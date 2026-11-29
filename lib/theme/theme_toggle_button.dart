@@ -62,14 +62,15 @@ class ThemeToggleButton extends StatelessWidget {
       child: GestureDetector(
         onLongPress: () => showThemePicker(context),
         onSecondaryTap: () => showThemePicker(context),
-        child: FloatingActionButton.small(
-          heroTag: 'theme',
+        // A plain icon button: it sits in the map's tool rail with the
+        // other quiet controls.
+        child: IconButton(
           onPressed: () => switchTheme(
             context,
             nextThemeMode(mode, brightness),
             _centreOf(context),
           ),
-          child: AnimatedSwitcher(
+          icon: AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
             transitionBuilder: (child, animation) => RotationTransition(
               turns: Tween(begin: -0.25, end: 0.0).animate(animation),

@@ -320,73 +320,114 @@ class MyLocationButton extends StatelessWidget {
   }
 }
 
-/// A rounded, translucent capsule used for the status lines.
-class _Capsule extends StatelessWidget {
-  const _Capsule({super.key, required this.icon, required this.text, this.color, this.onTap});
+/// A vertical pill of map tools that belong together, separated by short
+/// rules: one quiet surface instead of a column of loud buttons, so the
+/// one accented control below it (your location) is the one that stands out.
+class ToolRail extends StatelessWidget {
+  const ToolRail({super.key, required this.children});
 
-  final IconData icon;
-  final String text;
-  final Color? color;
-  final VoidCallback? onTap;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surfaceContainerHigh.withValues(alpha: 0.9),
+      color: scheme.surfaceContainerHigh,
+      elevation: 3,
       shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color ?? scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  text,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, child) in children.indexed) ...[
+              if (i > 0) SizedBox(width: 24, child: Divider(height: 1, color: scheme.outlineVariant)),
+              child,
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class SyncStatusChip extends StatelessWidget {
-  const SyncStatusChip({super.key, required this.status});
+/// A rounded, translucent capsule used for the status lines.
+class _Capsule extends StatelessWidget {
+  const _Capsule({required this.child, this.onTap, this.dense = false});
 
-  final SyncStatus status;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  /// The smaller size, for lines that must be there but needn't be read
+  /// often (the map credits).
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final (icon, text, color) = switch (status) {
-      SyncStatus.idle => (Icons.cloud_queue_rounded, 'Not synced yet', null),
-      SyncStatus.syncing => (Icons.sync_rounded, 'Syncing reports…', scheme.primary),
-      SyncStatus.synced => (Icons.cloud_done_rounded, 'Reports synced', scheme.primary),
-      SyncStatus.offline => (Icons.cloud_off_rounded, 'Offline: reports will sync later', scheme.error),
-      // Chosen, not a fault: no alarming colour.
-      SyncStatus.paused => (Icons.airplanemode_active_rounded, 'Offline mode: reports wait on this device', null),
-    };
-    // Cross-fade between states so the line never flickers.
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      child: _Capsule(key: ValueKey(status), icon: icon, text: text, color: color),
+    return Material(
+      color: scheme.surfaceContainerHigh.withValues(alpha: dense ? 0.8 : 0.94),
+      shape: const StadiumBorder(),
+      elevation: dense ? 0 : 2,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: dense
+              ? const EdgeInsets.symmetric(horizontal: 9, vertical: 3)
+              : const EdgeInsets.fromLTRB(12, 7, 8, 7),
+          child: child,
+        ),
+      ),
     );
   }
 }
 
-class RegionStatusChip extends StatelessWidget {
-  const RegionStatusChip({
+/// What the map part of the status line says: the map on screen, whether
+/// it is saved offline or streamed, and waiting updates, which lead
+/// because long names are cut off at the end. An update names the map
+/// that has it, which may not be the one on screen.
+(IconData, String) regionStatus({
+  required Region? region,
+  required bool offline,
+  List<Region> updates = const [],
+  bool streaming = false,
+  Region? centerRegion,
+}) {
+  final r = region;
+  if (r == null && streaming && updates.isEmpty) return (Icons.cloud_outlined, 'Streaming: no map saved offline yet');
+  if (r == null) return (Icons.map_outlined, 'No map yet');
+  return switch (updates) {
+    [final only] => (Icons.update_rounded, 'Map update ready: ${only.name}'),
+    [_, _, ...] => (Icons.update_rounded, '${updates.length} map updates ready'),
+    _ when streaming => switch (centerRegion) {
+        final here? => (Icons.offline_pin_rounded, 'Offline map: ${here.name}'),
+        null => (Icons.cloud_outlined, 'Streaming: not saved offline'),
+      },
+    _ when offline => (Icons.offline_pin_rounded, 'Offline map: ${r.name}'),
+    _ => (Icons.public_rounded, 'Streaming: ${r.name}'),
+  };
+}
+
+/// How report syncing is going: an icon, a colour and the words for it.
+(IconData, String, Color?) syncStatus(SyncStatus status, ColorScheme scheme) => switch (status) {
+      SyncStatus.idle => (Icons.cloud_queue_rounded, 'Reports not synced yet', null),
+      SyncStatus.syncing => (Icons.sync_rounded, 'Syncing reports', scheme.primary),
+      SyncStatus.synced => (Icons.cloud_done_rounded, 'Reports synced', scheme.primary),
+      SyncStatus.offline => (Icons.cloud_off_rounded, 'No connection: reports will sync later', scheme.error),
+      // Chosen, not a fault: no alarming colour.
+      SyncStatus.paused => (Icons.airplanemode_active_rounded, 'Offline mode: reports wait on this device', null),
+    };
+
+/// The one status line over the map: which map you're on (tap for My
+/// maps) and, at its end, how report syncing is going (tap the icon to
+/// read it). The map gets the words because it is what people look for;
+/// syncing gets an icon, unless it has a problem worth reading.
+class StatusLine extends StatelessWidget {
+  const StatusLine({
     super.key,
+    required this.sync,
     required this.region,
     required this.offline,
     this.updates = const [],
@@ -395,55 +436,89 @@ class RegionStatusChip extends StatelessWidget {
     this.onTap,
   });
 
+  final SyncStatus sync;
   final Region? region;
   final bool offline;
-
-  /// The world map is streaming beyond the downloaded maps. The chip then
-  /// follows the centre of the map: [centerRegion] is the downloaded region
-  /// there, or null when the centre is only streamed.
+  final List<Region> updates;
   final bool streaming;
   final Region? centerRegion;
-
-  /// Maps on this device with a newer build waiting (not necessarily the
-  /// one on screen). Said on the chip, which opens My maps, where the
-  /// Update button is.
-  final List<Region> updates;
 
   /// Opens the "My maps" switcher.
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final r = region;
-    if (r == null && streaming && updates.isEmpty) {
-      return _Capsule(icon: Icons.cloud_outlined, text: 'Streaming: no map saved offline yet', onTap: onTap);
-    }
-    if (r == null) return _Capsule(icon: Icons.map_outlined, text: 'No map yet', onTap: onTap);
-    // The update leads: long names are cut off at the end. It names the map
-    // that has the update, which may not be the one on screen.
-    final (icon, text) = switch (updates) {
-      [final only] => (Icons.update_rounded, 'Map update ready: ${only.name}'),
-      [_, _, ...] => (Icons.update_rounded, '${updates.length} map updates ready'),
-      _ when streaming => switch (centerRegion) {
-          final here? => (Icons.offline_pin_rounded, 'Offline map: ${here.name}'),
-          null => (Icons.cloud_outlined, 'Streaming: not saved offline'),
-        },
-      _ when offline => (Icons.offline_pin_rounded, 'Offline map: ${r.name}'),
-      _ => (Icons.public_rounded, 'Streaming: ${r.name}'),
-    };
-    return _Capsule(icon: icon, text: text, onTap: onTap);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (icon, text) = regionStatus(
+      region: region,
+      offline: offline,
+      updates: updates,
+      streaming: streaming,
+      centerRegion: centerRegion,
+    );
+    final (syncIcon, syncText, syncColor) = syncStatus(sync, scheme);
+    final problem = sync == SyncStatus.offline;
+    final shown = problem ? syncText : text;
+    return _Capsule(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: updates.isEmpty ? scheme.onSurfaceVariant : scheme.primary),
+          const SizedBox(width: 6),
+          Flexible(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...previous, ?current],
+              ),
+              child: Text(
+                shown,
+                key: ValueKey(shown),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 14,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            color: scheme.outlineVariant,
+          ),
+          Tooltip(
+            message: syncText,
+            triggerMode: TooltipTriggerMode.tap,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Icon(
+                syncIcon,
+                key: ValueKey(sync),
+                size: 16,
+                color: syncColor ?? scheme.onSurfaceVariant,
+                semanticLabel: syncText,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
   }
 }
 
-/// OpenStreetMap's licence requires visible attribution on the map.
+/// OpenStreetMap's licence requires visible attribution on the map. It
+/// stays on screen, one size down from the status line.
 class AttributionChip extends StatelessWidget {
   const AttributionChip({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return _Capsule(
-      icon: Icons.copyright_rounded,
-      text: 'OpenStreetMap · Protomaps',
+      dense: true,
       onTap: () => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -461,6 +536,10 @@ class AttributionChip extends StatelessWidget {
           ),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
         ),
+      ),
+      child: Text(
+        '© OpenStreetMap · Protomaps',
+        style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
     );
   }

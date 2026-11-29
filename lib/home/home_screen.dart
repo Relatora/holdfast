@@ -66,6 +66,8 @@ import '../theme/motion.dart';
 import '../theme/theme_toggle_button.dart';
 import '../training/training_hooks.dart';
 import 'map_overlays.dart';
+import 'mode_switcher.dart';
+import 'spot_sheet.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
@@ -845,47 +847,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// to the spot, report a hazard or add a reading there.
   Future<void> _openPointMenu(LatLng point) async {
     HapticFeedback.heavyImpact();
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.directions_rounded),
-              title: const Text('Directions to here'),
-              onTap: () => Navigator.pop(context, 'directions'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.add_alert_rounded),
-              title: const Text('Report a hazard here'),
-              onTap: () => Navigator.pop(context, 'hazard'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.volcano_rounded),
-              title: const Text('Place an incident here'),
-              subtitle: const Text('A detonation, leak, eruption or tsunami, with its spread'),
-              onTap: () => Navigator.pop(context, 'place'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.science_rounded),
-              title: const Text('Add a soil or radiation reading here'),
-              onTap: () => Navigator.pop(context, 'sample'),
-            ),
-          ],
-        ),
-      ),
-    );
+    final choice = await showSpotSheet(context, point, from: _locator.last?.at);
     if (!mounted) return;
     switch (choice) {
-      case 'directions':
+      case SpotAction.directions:
         _openDirections(point, 'the marked spot');
-      case 'hazard':
+      case SpotAction.report:
         showReportHazardSheet(context, latitude: point.latitude, longitude: point.longitude);
-      case 'place':
+      case SpotAction.place:
         _startPlacing(at: point);
-      case 'sample':
+      case SpotAction.reading:
         showAddSampleSheet(context, latitude: point.latitude, longitude: point.longitude);
+      case null:
+        break;
     }
   }
 
@@ -1051,175 +1025,179 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     child: RadarSweep(color: scheme.primary, onDone: _showNearest),
                   ),
 
-                // Placing: the pin in the middle, the banner on top...
+                // Placing: the pin stays in the middle while the map moves.
                 if (_placing case final type?) PlacementPin(type: type),
-                if (_placing case final type?)
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: PlacementBanner(
-                            key: ValueKey(type),
-                            type: type,
-                            searchOffline: _searchOffline,
-                            searchOnline: _searchOnline,
-                            onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
-                            onCancel: _cancelPlacing,
+
+                // Top edge: search and filters, or the placing banner.
+                SafeArea(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ModeSwitcher(
+                      mode: _placing == null ? MapMode.browse : MapMode.placing,
+                      fromTop: true,
+                      animate: animate,
+                      child: switch (_placing) {
+                        final type? => Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: PlacementBanner(
+                                key: ValueKey(type),
+                                type: type,
+                                searchOffline: _searchOffline,
+                                searchOnline: _searchOnline,
+                                onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
+                                onCancel: _cancelPlacing,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                  )
-                // ...otherwise search and category filters.
-                else
-                  SafeArea(
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                          child: PlaceSearchBar(
-                            index: _pois,
-                            controller: _search,
-                            onSelected: _focusPoi,
-                            onOpenSettings: _openSettings,
+                        null => Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                                child: PlaceSearchBar(
+                                  index: _pois,
+                                  controller: _search,
+                                  onSelected: _focusPoi,
+                                  onOpenSettings: _openSettings,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              CategoryChips(
+                                selected: _categories,
+                                onToggle: _toggleCategory,
+                                animate: animate,
+                                nightVision: nightVision,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        CategoryChips(
-                          selected: _categories,
-                          onToggle: _toggleCategory,
-                          animate: animate,
-                          nightVision: nightVision,
-                        ),
-                      ],
+                      },
                     ),
                   ),
+                ),
 
-                // Right: map tools.
+                // Right edge: map tools, grouped by job. Only "my location"
+                // carries the accent; the rest are quiet.
                 Positioned(
                   right: 12,
                   top: MediaQuery.paddingOf(context).top + 130,
                   child: Column(
                     children: [
-                      const ThemeToggleButton(),
-                      const SizedBox(height: 10),
-                      FloatingActionButton.small(
-                        heroTag: 'maps',
-                        tooltip: 'Maps',
-                        onPressed: _openRegions,
-                        child: const Icon(Icons.layers_rounded),
+                      ToolRail(
+                        children: [
+                          const ThemeToggleButton(),
+                          IconButton(
+                            tooltip: 'Maps',
+                            onPressed: _openRegions,
+                            icon: const Icon(Icons.layers_rounded),
+                          ),
+                          IconButton(
+                            tooltip: shownCategories.isEmpty ? 'Hazards' : 'Hazards (filtered)',
+                            onPressed: _openHazards,
+                            icon: Badge(
+                              // A dot when the map is filtered, so hidden hazards
+                              // are never a surprise; otherwise the count on the map.
+                              isLabelVisible: hazards.isNotEmpty || shownCategories.isNotEmpty,
+                              label: shownCategories.isEmpty ? Text('${hazards.length}') : null,
+                              smallSize: 9,
+                              child: const Icon(Icons.warning_amber_rounded),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                      FloatingActionButton.small(
-                        heroTag: 'hazards',
-                        tooltip: shownCategories.isEmpty ? 'Hazards' : 'Hazards (filtered)',
-                        onPressed: _openHazards,
-                        child: Badge(
-                          // A dot when the map is filtered, so hidden hazards are
-                          // never a surprise; otherwise the count on the map.
-                          isLabelVisible: hazards.isNotEmpty || shownCategories.isNotEmpty,
-                          label: shownCategories.isEmpty ? Text('${hazards.length}') : null,
-                          smallSize: 9,
-                          child: const Icon(Icons.warning_amber_rounded),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       MyLocationButton(busy: _locator.busy, located: _locator.last != null, onPressed: _goToMyLocation),
                     ],
                   ),
                 ),
 
-                // Bottom: while placing, the wind and "Place here"...
-                if (_placing case final type?)
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: MediaQuery.paddingOf(context).bottom + 12,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: PlacementFooter(
-                          type: type,
-                          wind: _placeWind,
-                          fetchingWind: _fetchingPlaceWind,
-                          onPlace: _placeHere,
-                        ),
-                      ),
-                    ),
-                  )
-                // ...the directions panel while it's open...
-                else if (_directions.isOpen)
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: MediaQuery.paddingOf(context).bottom + 12,
-                    child: Center(
-                      child: DirectionsPanel(
-                        directions: _directions,
-                        onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
-                      ),
-                    ),
-                  )
-                // ...otherwise status, attribution and the main actions.
-                else
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: MediaQuery.paddingOf(context).bottom + 12,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SyncStatusChip(status: hazardsRepo.syncStatus),
-                              const SizedBox(height: 6),
-                              RegionStatusChip(
-                                region: active,
-                                offline: regions.files.storesOffline,
-                                updates: regions.updatable,
-                                streaming: streaming,
-                                centerRegion: _centerRegion,
-                                onTap: _openMyMaps,
-                              ),
-                              const SizedBox(height: 6),
-                              const AttributionChip(),
-                            ],
+                // Bottom edge: one dock that changes with the mode.
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: MediaQuery.paddingOf(context).bottom + 12,
+                  child: ModeSwitcher(
+                    mode: _placing != null
+                        ? MapMode.placing
+                        : _directions.isOpen
+                            ? MapMode.directions
+                            : MapMode.browse,
+                    fromTop: false,
+                    animate: animate,
+                    child: switch (_placing) {
+                      // Placing: the wind and "Place here".
+                      final type? => Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: PlacementFooter(
+                              type: type,
+                              wind: _placeWind,
+                              fetchingWind: _fetchingPlaceWind,
+                              onPlace: _placeHere,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
+                      // A route: the directions panel.
+                      null when _directions.isOpen => Center(
+                          child: DirectionsPanel(
+                            directions: _directions,
+                            onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
+                          ),
+                        ),
+                      // Browsing: status on the left, the main actions on the right.
+                      null => Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            FloatingActionButton.small(
-                              heroTag: 'report',
-                              tooltip:
-                                  'Place an incident or report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
-                              backgroundColor: scheme.errorContainer,
-                              foregroundColor: scheme.onErrorContainer,
-                              onPressed: _startPlacing,
-                              child: const Icon(Icons.add_alert_rounded),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  StatusLine(
+                                    sync: hazardsRepo.syncStatus,
+                                    region: active,
+                                    offline: regions.files.storesOffline,
+                                    updates: regions.updatable,
+                                    streaming: streaming,
+                                    centerRegion: _centerRegion,
+                                    onTap: _openMyMaps,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const AttributionChip(),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 10),
-                            FloatingActionButton.extended(
-                              heroTag: 'nearest',
-                              onPressed: _pois.isEmpty ? _openRegions : _runRadar,
-                              icon: Icon(_pois.isEmpty ? Icons.download_rounded : Icons.radar_rounded),
-                              label: Text(_pois.isEmpty ? 'Get a map' : 'Nearest supplies'),
+                            const SizedBox(width: 12),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                FloatingActionButton.small(
+                                  heroTag: 'report',
+                                  tooltip:
+                                      'Place an incident or report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
+                                  backgroundColor: scheme.errorContainer,
+                                  foregroundColor: scheme.onErrorContainer,
+                                  onPressed: _startPlacing,
+                                  child: const Icon(Icons.add_alert_rounded),
+                                ),
+                                const SizedBox(height: 10),
+                                FloatingActionButton.extended(
+                                  heroTag: 'nearest',
+                                  onPressed: _pois.isEmpty ? _openRegions : _runRadar,
+                                  icon: Icon(_pois.isEmpty ? Icons.download_rounded : Icons.radar_rounded),
+                                  label: Text(_pois.isEmpty ? 'Get a map' : 'Nearest supplies'),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                    },
                   ),
+                ),
 
                 // While streaming, the world is on screen already; the Get a map
                 // button below still offers a download.
