@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
@@ -39,6 +40,9 @@ import '../map/poi_marker.dart';
 import '../map/radar_sweep.dart';
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
+import '../navigation/drive_controller.dart';
+import '../navigation/drive_view.dart';
+import '../navigation/route_track.dart';
 import '../net/network_gate.dart';
 import '../notify/notifications.dart';
 import '../onboarding/onboarding_carousel.dart';
@@ -50,6 +54,7 @@ import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../pois/poi_sheets.dart';
 import '../platform/pointer.dart';
+import '../platform/screen_awake.dart';
 import '../regions/region.dart';
 import '../regions/my_maps_sheet.dart';
 import '../regions/region_files.dart' show SidePack;
@@ -177,6 +182,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Shared through the app when provided; tests get a private one.
   late final DeviceLocator _locator = context.read<DeviceLocator?>() ?? DeviceLocator();
   RoutePlan? _shownPlan;
+
+  // ---- Driving (turn-by-turn guidance, see lib/navigation/) ----------------
+
+  /// The guided trip, when one runs.
+  late final DriveController _drive = DriveController(locator: _locator)
+    ..hazards = _shownHazards
+    ..reroute = _directions.rerouteFrom
+    ..addListener(_onDriveChanged);
+
+  /// Moves the camera and your arrow every frame while guiding, easing
+  /// between positions (which come once a second from a GPS) so the map
+  /// glides rather than jumps.
+  Ticker? _driveTicker;
+  Duration _lastDriveTick = Duration.zero;
+
+  /// Where your arrow is drawn and which way it points, eased towards the
+  /// latest position. Its own notifier, so the arrow redraws every frame
+  /// without rebuilding the whole screen.
+  final _puck = ValueNotifier<({LatLng at, double heading})?>(null);
+  double _driveZoomNow = 17;
+  bool _wasDriving = false;
+  NavState? _lastNavState;
+  LocateProblem? _shownProblem;
   late final HazardRepository _hazardRepo = context.read<HazardRepository>();
 
   @override
@@ -201,6 +229,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _hazardRepo.removeListener(_onHazardsChanged);
     _hazardRepo.thanks.removeListener(_onThanks);
     _locator.removeListener(_onLocatorChanged);
+    if (_drive.active) ScreenAwake.keepOn(false);
+    _driveTicker?.dispose();
+    _drive.dispose();
+    _puck.dispose();
     _directions.dispose();
     _search.dispose();
     _placeWindTimer?.cancel();
@@ -820,17 +852,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  void _onHazardsChanged() => _directions.updateAvoid(_avoidNow());
+  void _onHazardsChanged() {
+    // While guiding, the route only changes when you leave it: a new
+    // report shows as an alert ahead instead of swapping the road under you.
+    if (!_drive.active) _directions.updateAvoid(_avoidNow());
+  }
 
   /// Rebuilds, and frames a newly planned route so the whole of it shows
   /// above the panel.
   void _onDirectionsChanged() {
     if (!mounted) return;
     setState(() {});
+    // Directions closed under a running trip: the trip ends too.
+    if (!_directions.isOpen && _drive.active) _endDrive();
     final plan = _directions.plan;
     if (plan == null || identical(plan, _shownPlan)) return;
     _shownPlan = plan;
     TrainingHooks.report(PlannedRoute(plan));
+    // A new route while guiding is a re-plan: the camera keeps following.
+    if (!_drive.active) _framePlan(plan);
+  }
+
+  void _framePlan(RoutePlan plan) {
     final points = [for (final leg in plan.legs) ...leg.points];
     if (points.length < 2) return;
     _map.fitCamera(
@@ -841,6 +884,142 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
     _updateVisiblePois();
+  }
+
+  // ---- Driving ---------------------------------------------------------------
+
+  /// How much faster than planned the preview plays: a walk would be dull
+  /// in real time, a drive dizzying at ten times.
+  static double _previewSpeedUp(TravelMode mode) => switch (mode) {
+    TravelMode.walk => 10,
+    TravelMode.bike => 6,
+    TravelMode.car => 4,
+    TravelMode.train => 6,
+  };
+
+  /// Go (live, from the device) or Preview (played back along the route).
+  void _startDrive(DriveSource source) {
+    final plan = _directions.plan;
+    if (plan == null) return;
+    HapticFeedback.mediumImpact();
+    _lastNavState = null;
+    _shownProblem = null;
+    _puck.value = null;
+    _driveZoomNow = math.max(_map.camera.zoom, driveZoom(plan.mode, null) - 1.5);
+    _drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+    ScreenAwake.keepOn(true);
+    _lastDriveTick = Duration.zero;
+    (_driveTicker ??= createTicker(_onDriveTick))
+      ..stop()
+      ..start();
+  }
+
+  /// Back to the route overview, north up.
+  void _endDrive() {
+    if (!_drive.active) return;
+    _driveTicker?.stop();
+    _drive.stop();
+    ScreenAwake.keepOn(false);
+    _puck.value = null;
+    _map.rotate(0);
+    if (_directions.plan case final plan?) _framePlan(plan);
+  }
+
+  void _onDriveChanged() {
+    if (!mounted) return;
+    // The screen around the map changes only when guidance starts or
+    // stops; everything that moves during a trip listens to [_drive] itself.
+    if (_drive.active != _wasDriving) {
+      _wasDriving = _drive.active;
+      setState(() {});
+    }
+    final state = _drive.progress?.state;
+    if (state != _lastNavState) {
+      if (state == NavState.arrived) HapticFeedback.heavyImpact();
+      if (state == NavState.offRoute) HapticFeedback.selectionClick();
+      _lastNavState = state;
+    }
+    // Live guidance can't find the device: say why once, and offer the
+    // preview so the route can still be seen moving.
+    final problem = _drive.problem;
+    if (problem != null && problem != _shownProblem) {
+      _shownProblem = problem;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Guidance needs your location. Preview plays the trip along the route instead.'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Preview', onPressed: () => _startDrive(DriveSource.preview)),
+        ),
+      );
+    }
+  }
+
+  /// One frame of guidance: ease the arrow towards the latest position and,
+  /// while following, put the camera behind it facing the way you go.
+  void _onDriveTick(Duration elapsed) {
+    final progress = _drive.progress;
+    final track = _drive.track;
+    if (progress == null || track == null) return;
+    final dt = ((elapsed - _lastDriveTick).inMicroseconds / 1e6).clamp(0.0, 0.25);
+    _lastDriveTick = elapsed;
+    // Under reduced motion the arrow jumps to each position as it comes.
+    final ease = Motion.enabledNow(context) ? 1 - math.exp(-dt / 0.28) : 1.0;
+
+    final previous = _puck.value;
+    final target = progress.at;
+    final far =
+        previous == null ||
+        distanceMeters(previous.at.latitude, previous.at.longitude, target.latitude, target.longitude) > 400;
+    final at = far
+        ? target
+        : LatLng(
+            previous.at.latitude + (target.latitude - previous.at.latitude) * ease,
+            previous.at.longitude + (target.longitude - previous.at.longitude) * ease,
+          );
+    // Turn the short way round: from 350° to 10° is 20°, not 340°.
+    final from = previous?.heading ?? progress.heading;
+    final turn = ((progress.heading - from + 540) % 360) - 180;
+    final heading = far ? progress.heading : (from + turn * ease + 360) % 360;
+    _puck.value = (at: at, heading: heading);
+
+    if (!_drive.following) return;
+    final zoomTarget = driveZoom(track.plan.mode, _drive.speedMps);
+    _driveZoomNow += (zoomTarget - _driveZoomNow) * ease * 0.5;
+    // Your arrow sits low on the screen, so most of what shows is ahead.
+    final height = MediaQuery.sizeOf(context).height;
+    final center = lookAhead(at, heading, _driveZoomNow, height * 0.2);
+    _map.moveAndRotate(center, _driveZoomNow, _drive.headingUp ? -heading : 0);
+  }
+
+  /// "Still there?" answered: a vote like any other, from where you are.
+  void _answerAlert(HazardAhead alert, VoteKind? kind) {
+    _drive.answered(alert.hazard);
+    if (kind == null) return;
+    final here = _drive.progress?.at;
+    final hazard = alert.hazard;
+    _hazardRepo.vote(
+      hazard.id,
+      kind,
+      distanceMeters: here == null
+          ? null
+          : distanceMeters(here.latitude, here.longitude, hazard.latitude, hazard.longitude),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        content: Text(
+          kind == VoteKind.confirm
+              ? 'Thanks: ${hazard.type.label.toLowerCase()} confirmed for other travellers'
+              : 'Thanks: marked as gone',
+        ),
+      ),
+    );
+  }
+
+  /// The report button while guiding: report where you are now.
+  void _reportWhereIAm() {
+    final at = _puck.value?.at ?? _map.camera.center;
+    showReportHazardSheet(context, latitude: at.latitude, longitude: at.longitude);
   }
 
   /// Long-press (phone) or right-click (desktop) on the map: plan a route
@@ -894,6 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         : const <Sample>[];
     final zones = _zonesFor(samples);
     final preview = _previewHazard();
+    final driving = _drive.active;
 
     // Keyboard shortcuts (desktop). The Focus takes focus when nothing else
     // has it, so they work as soon as the map shows; clicking a field moves
@@ -901,14 +1081,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return PopScope(
       // Back (or Esc) while placing cancels the placing, rather than
       // leaving the app with the pin still out.
-      canPop: _placing == null,
+      // So does Back while guiding: it ends the trip, back to the route.
+      canPop: _placing == null && !driving,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _placing != null) _cancelPlacing();
+        if (didPop) return;
+        if (_placing != null) _cancelPlacing();
+        if (_drive.active) _endDrive();
       },
       child: CallbackShortcuts(
         bindings: {
           ..._shortcuts,
           if (_placing != null) const SingleActivator(LogicalKeyboardKey.escape): _cancelPlacing,
+          if (driving) const SingleActivator(LogicalKeyboardKey.escape): _endDrive,
         },
         child: Focus(
           autofocus: true,
@@ -925,6 +1109,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     backgroundColor: scheme.surface,
                     interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
                     onPositionChanged: (_, hasGesture) {
+                      // Moving the map yourself while guiding: look around;
+                      // Re-centre brings the camera back.
+                      if (hasGesture && _drive.active) _drive.lookAround();
                       // The preview follows the pin as the map moves.
                       if (_placing != null) {
                         setState(() {});
@@ -957,7 +1144,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           nightVision: nightVision,
                           dark: Theme.of(context).brightness == Brightness.dark,
                         ),
-                    if (_directions.plan case final plan?) ...routeLayers(plan, scheme),
+                    // The route: the whole of it before setting off; while
+                    // guiding, the road ahead bold and the road behind faded.
+                    if (driving)
+                      ListenableBuilder(
+                        listenable: _drive,
+                        builder: (context, _) => switch (_drive.track) {
+                          final track? => Stack(
+                            children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, scheme),
+                          ),
+                          null => const SizedBox.shrink(),
+                        },
+                      )
+                    else if (_directions.plan case final plan?)
+                      ...routeLayers(plan, scheme),
                     MarkerLayer(
                       markers: [
                         for (final (i, poi) in _visiblePois.indexed)
@@ -1016,7 +1216,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       onTap: _focusPoi,
                     ),
                     // Last, so your own position is never hidden under a pin.
-                    ...locationLayers(_locator.last, scheme),
+                    // While guiding, the arrow replaces the dot.
+                    if (driving)
+                      ValueListenableBuilder(
+                        valueListenable: _puck,
+                        builder: (context, puck, _) => MarkerLayer(
+                          markers: [
+                            if (puck != null)
+                              Marker(
+                                point: puck.at,
+                                width: DrivePuck.size,
+                                height: DrivePuck.size,
+                                // Upright on screen; the arrow turns itself.
+                                rotate: true,
+                                child: DrivePuck(
+                                  heading: puck.heading,
+                                  animate: animate,
+                                  lost: _drive.progress?.state == NavState.offRoute,
+                                ),
+                              ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...locationLayers(_locator.last, scheme),
                   ],
                 ),
 
@@ -1033,86 +1256,164 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: ModeSwitcher(
-                      mode: _placing == null ? MapMode.browse : MapMode.placing,
+                      mode: driving
+                          ? MapMode.driving
+                          : _placing == null
+                          ? MapMode.browse
+                          : MapMode.placing,
                       fromTop: true,
                       animate: animate,
                       child: switch (_placing) {
-                        final type? => Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 560),
-                              child: PlacementBanner(
-                                key: ValueKey(type),
-                                type: type,
-                                searchOffline: _searchOffline,
-                                searchOnline: _searchOnline,
-                                onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
-                                onCancel: _cancelPlacing,
-                              ),
+                        // Guiding: the next turn, and any hazard ahead under it.
+                        _ when driving => Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: ListenableBuilder(
+                              listenable: _drive,
+                              builder: (context, _) {
+                                final alert = _drive.alert;
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ManeuverSign(
+                                      progress: _drive.progress,
+                                      destination: _directions.destinationLabel,
+                                      problem: _drive.problem,
+                                      rerouteFailed: _drive.rerouteFailed,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ModeSwitcher(
+                                      mode: alert?.hazard.id ?? 'none',
+                                      fromTop: true,
+                                      animate: animate,
+                                      child: alert == null
+                                          ? const SizedBox(width: double.infinity)
+                                          : HazardAlertCard(
+                                              alert: alert,
+                                              preview: _drive.preview,
+                                              nightVision: nightVision,
+                                              onAnswer: (kind) => _answerAlert(alert, kind),
+                                            ),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
-                        null => Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                                child: PlaceSearchBar(
-                                  index: _pois,
-                                  controller: _search,
-                                  onSelected: _focusPoi,
-                                  onOpenSettings: _openSettings,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              CategoryChips(
-                                selected: _categories,
-                                onToggle: _toggleCategory,
-                                animate: animate,
-                                nightVision: nightVision,
-                              ),
-                            ],
+                        ),
+                        final type? => Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: PlacementBanner(
+                              key: ValueKey(type),
+                              type: type,
+                              searchOffline: _searchOffline,
+                              searchOnline: _searchOnline,
+                              onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
+                              onCancel: _cancelPlacing,
+                            ),
                           ),
+                        ),
+                        null => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                              child: PlaceSearchBar(
+                                index: _pois,
+                                controller: _search,
+                                onSelected: _focusPoi,
+                                onOpenSettings: _openSettings,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            CategoryChips(
+                              selected: _categories,
+                              onToggle: _toggleCategory,
+                              animate: animate,
+                              nightVision: nightVision,
+                            ),
+                          ],
+                        ),
                       },
                     ),
                   ),
                 ),
 
-                // Right edge: map tools, grouped by job. Only "my location"
-                // carries the accent; the rest are quiet.
-                Positioned(
-                  right: 12,
-                  top: MediaQuery.paddingOf(context).top + 130,
-                  child: Column(
-                    children: [
-                      ToolRail(
+                // Right edge while guiding: which way up, re-centre, report.
+                if (driving)
+                  Positioned(
+                    right: 12,
+                    bottom: MediaQuery.paddingOf(context).bottom + 120,
+                    child: ListenableBuilder(
+                      listenable: _drive,
+                      builder: (context, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          const ThemeToggleButton(),
-                          IconButton(
-                            tooltip: 'Maps',
-                            onPressed: _openRegions,
-                            icon: const Icon(Icons.layers_rounded),
+                          FloatingActionButton.small(
+                            heroTag: 'compass',
+                            tooltip: _drive.headingUp ? 'Heading up: tap for north up' : 'North up: tap for heading up',
+                            backgroundColor: scheme.surfaceContainerHigh,
+                            foregroundColor: scheme.onSurface,
+                            onPressed: _drive.toggleHeadingUp,
+                            child: Icon(_drive.headingUp ? Icons.navigation_rounded : Icons.explore_rounded),
                           ),
-                          IconButton(
-                            tooltip: shownCategories.isEmpty ? 'Hazards' : 'Hazards (filtered)',
-                            onPressed: _openHazards,
-                            icon: Badge(
-                              // A dot when the map is filtered, so hidden hazards
-                              // are never a surprise; otherwise the count on the map.
-                              isLabelVisible: hazards.isNotEmpty || shownCategories.isNotEmpty,
-                              label: shownCategories.isEmpty ? Text('${hazards.length}') : null,
-                              smallSize: 9,
-                              child: const Icon(Icons.warning_amber_rounded),
-                            ),
+                          const SizedBox(height: 12),
+                          FloatingActionButton(
+                            heroTag: 'driveReport',
+                            tooltip: 'Report a hazard where you are',
+                            backgroundColor: scheme.errorContainer,
+                            foregroundColor: scheme.onErrorContainer,
+                            onPressed: _reportWhereIAm,
+                            child: const Icon(Icons.add_alert_rounded),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
-                      const SizedBox(height: 12),
-                      MyLocationButton(busy: _locator.busy, located: _locator.last != null, onPressed: _goToMyLocation),
-                    ],
+                    ),
+                  )
+                // Right edge: map tools, grouped by job. Only "my location"
+                // carries the accent; the rest are quiet.
+                else
+                  Positioned(
+                    right: 12,
+                    top: MediaQuery.paddingOf(context).top + 130,
+                    child: Column(
+                      children: [
+                        ToolRail(
+                          children: [
+                            const ThemeToggleButton(),
+                            IconButton(
+                              tooltip: 'Maps',
+                              onPressed: _openRegions,
+                              icon: const Icon(Icons.layers_rounded),
+                            ),
+                            IconButton(
+                              tooltip: shownCategories.isEmpty ? 'Hazards' : 'Hazards (filtered)',
+                              onPressed: _openHazards,
+                              icon: Badge(
+                                // A dot when the map is filtered, so hidden hazards
+                                // are never a surprise; otherwise the count on the map.
+                                isLabelVisible: hazards.isNotEmpty || shownCategories.isNotEmpty,
+                                label: shownCategories.isEmpty ? Text('${hazards.length}') : null,
+                                smallSize: 9,
+                                child: const Icon(Icons.warning_amber_rounded),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
+                        const SizedBox(height: 12),
+                        MyLocationButton(
+                          busy: _locator.busy,
+                          located: _locator.last != null,
+                          onPressed: _goToMyLocation,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
 
                 // Bottom edge: one dock that changes with the mode.
                 Positioned(
@@ -1120,81 +1421,126 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   right: 12,
                   bottom: MediaQuery.paddingOf(context).bottom + 12,
                   child: ModeSwitcher(
-                    mode: _placing != null
+                    mode: driving
+                        ? MapMode.driving
+                        : _placing != null
                         ? MapMode.placing
                         : _directions.isOpen
-                            ? MapMode.directions
-                            : MapMode.browse,
+                        ? MapMode.directions
+                        : MapMode.browse,
                     fromTop: false,
                     animate: animate,
                     child: switch (_placing) {
-                      // Placing: the wind and "Place here".
-                      final type? => Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: PlacementFooter(
-                              type: type,
-                              wind: _placeWind,
-                              fetchingWind: _fetchingPlaceWind,
-                              onPlace: _placeHere,
-                            ),
-                          ),
-                        ),
-                      // A route: the directions panel.
-                      null when _directions.isOpen => Center(
-                          child: DirectionsPanel(
-                            directions: _directions,
-                            onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
-                          ),
-                        ),
-                      // Browsing: status on the left, the main actions on the right.
-                      null => Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
+                      // Guiding: speed and Re-centre above the arrival bar.
+                      _ when driving => ListenableBuilder(
+                        listenable: _drive,
+                        builder: (context, _) {
+                          final track = _drive.track;
+                          if (track == null) return const SizedBox.shrink();
+                          final speed = _drive.speedMps;
+                          final showSpeed = speed != null && track.plan.mode != TravelMode.walk;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  StatusLine(
-                                    sync: hazardsRepo.syncStatus,
-                                    region: active,
-                                    offline: regions.files.storesOffline,
-                                    updates: regions.updatable,
-                                    streaming: streaming,
-                                    centerRegion: _centerRegion,
-                                    onTap: _openMyMaps,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const AttributionChip(),
+                                  if (showSpeed) SpeedBubble(kmh: speed * 3.6),
+                                  const Spacer(),
+                                  if (!_drive.following)
+                                    FloatingActionButton.extended(
+                                      heroTag: 'recenter',
+                                      onPressed: _drive.recenter,
+                                      icon: const Icon(Icons.navigation_rounded),
+                                      label: const Text('Re-centre'),
+                                    ),
+                                  const Spacer(),
+                                  if (showSpeed) const SizedBox(width: 66),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
+                              const SizedBox(height: 10),
+                              Center(
+                                child: DriveBar(
+                                  progress: _drive.progress,
+                                  track: track,
+                                  preview: _drive.preview,
+                                  reroutes: _drive.reroutes,
+                                  onEnd: _endDrive,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      // Placing: the wind and "Place here".
+                      final type? => Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: PlacementFooter(
+                            type: type,
+                            wind: _placeWind,
+                            fetchingWind: _fetchingPlaceWind,
+                            onPlace: _placeHere,
+                          ),
+                        ),
+                      ),
+                      // A route: the directions panel.
+                      null when _directions.isOpen => Center(
+                        child: DirectionsPanel(
+                          directions: _directions,
+                          onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
+                          onGo: () => _startDrive(DriveSource.device),
+                          onPreview: () => _startDrive(DriveSource.preview),
+                        ),
+                      ),
+                      // Browsing: status on the left, the main actions on the right.
+                      null => Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                FloatingActionButton.small(
-                                  heroTag: 'report',
-                                  tooltip:
-                                      'Place an incident or report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
-                                  backgroundColor: scheme.errorContainer,
-                                  foregroundColor: scheme.onErrorContainer,
-                                  onPressed: _startPlacing,
-                                  child: const Icon(Icons.add_alert_rounded),
+                                StatusLine(
+                                  sync: hazardsRepo.syncStatus,
+                                  region: active,
+                                  offline: regions.files.storesOffline,
+                                  updates: regions.updatable,
+                                  streaming: streaming,
+                                  centerRegion: _centerRegion,
+                                  onTap: _openMyMaps,
                                 ),
-                                const SizedBox(height: 10),
-                                FloatingActionButton.extended(
-                                  heroTag: 'nearest',
-                                  onPressed: _pois.isEmpty ? _openRegions : _runRadar,
-                                  icon: Icon(_pois.isEmpty ? Icons.download_rounded : Icons.radar_rounded),
-                                  label: Text(_pois.isEmpty ? 'Get a map' : 'Nearest supplies'),
-                                ),
+                                const SizedBox(height: 6),
+                                const AttributionChip(),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 12),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              FloatingActionButton.small(
+                                heroTag: 'report',
+                                tooltip:
+                                    'Place an incident or report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
+                                backgroundColor: scheme.errorContainer,
+                                foregroundColor: scheme.onErrorContainer,
+                                onPressed: _startPlacing,
+                                child: const Icon(Icons.add_alert_rounded),
+                              ),
+                              const SizedBox(height: 10),
+                              FloatingActionButton.extended(
+                                heroTag: 'nearest',
+                                onPressed: _pois.isEmpty ? _openRegions : _runRadar,
+                                icon: Icon(_pois.isEmpty ? Icons.download_rounded : Icons.radar_rounded),
+                                label: Text(_pois.isEmpty ? 'Get a map' : 'Nearest supplies'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     },
                   ),
                 ),

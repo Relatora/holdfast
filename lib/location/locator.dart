@@ -17,7 +17,13 @@ enum FixSource {
 
 /// A position and how far off it may be.
 class Fix {
-  const Fix({required this.at, required this.accuracyMeters, required this.source, required this.time});
+  const Fix({
+    required this.at,
+    required this.accuracyMeters,
+    required this.source,
+    required this.time,
+    this.speedMps,
+  });
 
   final LatLng at;
 
@@ -25,6 +31,10 @@ class Fix {
   final double accuracyMeters;
   final FixSource source;
   final DateTime time;
+
+  /// Ground speed in metres per second, when the device measured it (GPS
+  /// does; a Wi-Fi position doesn't).
+  final double? speedMps;
 
   /// Anything other than GPS is an estimate the user should be told about.
   bool get approximate => source != FixSource.gps;
@@ -65,6 +75,16 @@ class LocateFailed extends LocateResult {
   final LocateProblem problem;
 }
 
+/// The error a [DeviceLocator.follow] stream ends with when it can't
+/// follow the device at all.
+class LocateException implements Exception {
+  const LocateException(this.problem);
+  final LocateProblem problem;
+
+  @override
+  String toString() => 'LocateException(${problem.name})';
+}
+
 /// The few calls the [DeviceLocator] makes, so tests can stand in for the
 /// device. [GeolocatorPlatformAdapter] is the real one.
 abstract interface class LocationPlatform {
@@ -76,6 +96,10 @@ abstract interface class LocationPlatform {
   /// network provider (cell towers and Wi-Fi, resolved by the system).
   /// Throws on timeout or failure.
   Future<Position> position({required bool precise, required Duration timeLimit});
+
+  /// Precise positions as they come, about every [interval], until the
+  /// subscription is cancelled: what turn-by-turn guidance follows.
+  Stream<Position> positions({required Duration interval});
 
   Future<bool> openLocationSettings();
   Future<bool> openAppSettings();
@@ -113,6 +137,15 @@ class GeolocatorPlatformAdapter implements LocationPlatform {
         : LocationSettings(accuracy: precise ? LocationAccuracy.high : LocationAccuracy.low, timeLimit: timeLimit);
     return Geolocator.getCurrentPosition(locationSettings: settings);
   }
+
+  @override
+  Stream<Position> positions({required Duration interval}) => Geolocator.getPositionStream(
+        locationSettings: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            // Every fix, however small the move: guidance needs the steady
+            // stream, and stopping at a light is a position too.
+            ? AndroidSettings(accuracy: LocationAccuracy.bestForNavigation, intervalDuration: interval)
+            : const LocationSettings(accuracy: LocationAccuracy.bestForNavigation),
+      );
 
   @override
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
@@ -207,6 +240,20 @@ class DeviceLocator extends ChangeNotifier {
         }
       });
 
+  /// Follows the device for guidance: a [Fix] for each position as it
+  /// comes in, each also becoming [last] so the dot on the map moves with
+  /// you. Ends with a [LocateException] when location is off, refused or
+  /// missing; runs until the subscription is cancelled.
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1)}) async* {
+    if (await _permissionProblem() case final problem?) throw LocateException(problem);
+    await for (final p in _platform.positions(interval: interval)) {
+      final fix = _fixFrom(p, _platform.sourceOf(p, precise: true));
+      _last = fix;
+      notifyListeners();
+      yield fix;
+    }
+  }
+
   /// Opens the device's location switch; true when the screen opened.
   Future<bool> openLocationSettings() async {
     try {
@@ -277,5 +324,8 @@ class DeviceLocator extends ChangeNotifier {
         accuracyMeters: p.accuracy,
         source: source,
         time: _clock(),
+        // Platforms report an unknown speed as zero or less; only a GPS
+        // measures one worth showing.
+        speedMps: source == FixSource.gps && p.speed > 0 ? p.speed : null,
       );
 }
