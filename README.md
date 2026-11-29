@@ -32,6 +32,8 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
   <img src="docs/screenshots/welcome-cards.jpg" width="200" alt="Welcome flashcards">
   <img src="docs/screenshots/map-picker.jpg" width="200" alt="Map picker by continent">
   <img src="docs/screenshots/hazard-details.jpg" width="200" alt="Hazard details with votes">
+  <img src="docs/screenshots/route-panel.png" width="200" alt="A route with Preview and Go">
+  <img src="docs/screenshots/drive-mode.png" width="200" alt="Drive mode: the next turn as a road sign, a hazard alert, the arrival bar">
 </p>
 
 ## Architecture
