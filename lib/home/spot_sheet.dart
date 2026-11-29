@@ -1,0 +1,171 @@
+/// "This spot": what a long-press (phone) or right-click (desktop) on the
+/// map offers, with where the spot is said up front.
+///
+/// It replaces a plain list of four actions. The list didn't say *where*
+/// it would act, and every action looked equally important. The sheet now
+/// names the spot (its coordinates, which can be copied for a radio call,
+/// and how far it is from you) and lays the actions out as large tiles,
+/// directions first.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../pois/poi.dart' show distanceMeters, formatDistance;
+import '../theme/motion.dart';
+
+/// What to do at the spot.
+enum SpotAction {
+  directions(Icons.directions_rounded, 'Directions', 'A route here, around hazards'),
+  report(Icons.add_alert_rounded, 'Report a hazard', 'Fire, flood, blocked road…'),
+  place(Icons.volcano_rounded, 'Place an incident', 'Detonation, leak, eruption or tsunami, with its spread'),
+  reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation');
+
+  const SpotAction(this.icon, this.title, this.subtitle);
+  final IconData icon;
+  final String title, subtitle;
+}
+
+/// "45.42150° N, 75.69720° W": five decimals is about a metre, as precise
+/// as a phone's position and short enough to read over a radio.
+String formatCoordinates(LatLng p) {
+  String part(double v, String positive, String negative) =>
+      '${v.abs().toStringAsFixed(5)}° ${v >= 0 ? positive : negative}';
+  return '${part(p.latitude, 'N', 'S')}, ${part(p.longitude, 'E', 'W')}';
+}
+
+/// Shows the sheet for [point]. [from] is where you are, when known, for
+/// the distance. Returns the chosen action, or null when dismissed.
+Future<SpotAction?> showSpotSheet(BuildContext context, LatLng point, {LatLng? from}) {
+  return showModalBottomSheet<SpotAction>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => _SpotSheet(point: point, from: from),
+  );
+}
+
+class _SpotSheet extends StatelessWidget {
+  const _SpotSheet({required this.point, required this.from});
+
+  final LatLng point;
+  final LatLng? from;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final animate = Motion.enabled(context);
+    final here = from;
+    final coordinates = formatCoordinates(point);
+    final away = here == null
+        ? null
+        : formatDistance(distanceMeters(here.latitude, here.longitude, point.latitude, point.longitude));
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.push_pin_rounded, color: scheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('This spot', style: theme.textTheme.titleLarge),
+                      Text(
+                        away == null ? coordinates : '$coordinates  ·  $away from you',
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Copy coordinates',
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: coordinates));
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(content: Text('Copied $coordinates'), duration: const Duration(seconds: 2)),
+                    );
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // Two columns of tiles; directions, the most common, leads and
+            // is the one filled with the accent.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = (constraints.maxWidth - 10) / 2;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final (i, action) in SpotAction.values.indexed)
+                      SizedBox(
+                        width: width,
+                        child: switch (_ActionTile(action: action, primary: i == 0)) {
+                          final tile when animate => tile
+                              .animate(delay: (40 * i).ms)
+                              .fadeIn(duration: 220.ms)
+                              .moveY(begin: 10, end: 0, curve: Curves.easeOutCubic),
+                          final tile => tile,
+                        },
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.action, required this.primary});
+
+  final SpotAction action;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final background = primary ? scheme.primaryContainer : scheme.surfaceContainerHighest;
+    final foreground = primary ? scheme.onPrimaryContainer : scheme.onSurface;
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.pop(context, action),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(action.icon, color: primary ? scheme.primary : scheme.onSurfaceVariant),
+              const SizedBox(height: 10),
+              Text(action.title, style: theme.textTheme.titleSmall?.copyWith(color: foreground)),
+              const SizedBox(height: 2),
+              Text(
+                action.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: foreground.withValues(alpha: 0.75)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
