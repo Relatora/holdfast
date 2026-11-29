@@ -3,6 +3,8 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 
 #include <memory>
 
@@ -32,6 +34,10 @@ class FlutterWindow : public Win32Window {
 
   // The Windows location service for "Go to my location".
   std::unique_ptr<LocationChannel> location_channel_;
+
+  // `holdfast/screen`, `keepOn(bool)`: keeps the display awake while
+  // turn-by-turn guidance runs.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> screen_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

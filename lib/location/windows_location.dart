@@ -96,6 +96,21 @@ class WindowsLocationPlatform implements LocationPlatform {
     );
   }
 
+  /// The channel answers single requests, so following the PC is asking
+  /// again every [interval]. A request that fails (no fix this time) is
+  /// skipped rather than ending the stream: the next one may work.
+  @override
+  Stream<Position> positions({required Duration interval}) async* {
+    while (true) {
+      try {
+        yield await position(precise: true, timeLimit: const Duration(seconds: 10));
+      } on Exception {
+        // No fix this time.
+      }
+      await Future<void>.delayed(interval);
+    }
+  }
+
   @override
   Future<bool> openLocationSettings() => _openUri(_privacySettings);
 

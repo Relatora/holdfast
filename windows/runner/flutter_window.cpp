@@ -27,6 +27,21 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   location_channel_ = std::make_unique<LocationChannel>(
       flutter_controller_->engine()->messenger(), GetHandle());
+  screen_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "holdfast/screen",
+      &flutter::StandardMethodCodec::GetInstance());
+  screen_channel_->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "keepOn") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* on = std::get_if<bool>(call.arguments());
+    // ES_CONTINUOUS holds the state until the next call; without
+    // ES_DISPLAY_REQUIRED the display may sleep as usual again.
+    SetThreadExecutionState(on && *on ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED
+                                      : ES_CONTINUOUS);
+    result->Success();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -43,6 +58,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   location_channel_ = nullptr;
+  screen_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

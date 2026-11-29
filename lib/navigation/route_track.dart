@@ -1,0 +1,522 @@
+/// Following a planned route as you travel it: where you are along it, the
+/// next turn, the time left, whether you've left it, and the hazards near
+/// the road ahead.
+///
+/// Plain Dart, no Flutter, so every rule is unit-tested. The drive view
+/// (drive_view.dart) only draws what [NavTracker] works out.
+library;
+
+import 'dart:math' as math;
+
+import 'package:latlong2/latlong.dart';
+
+import '../hazards/hazard.dart';
+import '../routing/directions.dart' show avoidAreas;
+import '../routing/router.dart';
+
+/// A step of the route with how far along the route it starts.
+class TrackStep {
+  const TrackStep(this.step, this.alongMeters, this.kind);
+  final RouteStep step;
+  final double alongMeters;
+  final LegKind kind;
+}
+
+/// The nearest point of a route to a position.
+class Snap {
+  const Snap({required this.point, required this.alongMeters, required this.offMeters});
+
+  /// The point on the route.
+  final LatLng point;
+
+  /// How far along the route it is.
+  final double alongMeters;
+
+  /// How far the position is from the route.
+  final double offMeters;
+}
+
+/// A route as one line, with the distance and the planned travel time at
+/// every vertex, so any position maps to "this far along, this long left".
+class RouteTrack {
+  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps);
+
+  factory RouteTrack(RoutePlan plan) {
+    final points = <LatLng>[];
+    final along = <double>[];
+    final seconds = <double>[];
+    final steps = <TrackStep>[];
+    for (final leg in plan.legs) {
+      // Planned speed of this leg, spread evenly over its length: a train
+      // leg is fast, the walks to and from the station slow.
+      final secondsPerMeter = leg.meters <= 0 ? 0.0 : leg.duration.inMilliseconds / 1000 / leg.meters;
+      final legStart = points.length;
+      for (final p in leg.points) {
+        if (points.isEmpty) {
+          points.add(p);
+          along.add(0);
+          seconds.add(0);
+          continue;
+        }
+        final d = _meters(points.last, p);
+        // Legs meet at a shared point; don't add it twice.
+        if (d < 0.01) continue;
+        points.add(p);
+        along.add(along.last + d);
+        seconds.add(seconds.last + d * secondsPerMeter);
+      }
+      // A step starts where the route passes closest to it, searching
+      // forward from the previous step so a route that doubles back on
+      // itself keeps its steps in order.
+      var from = legStart == 0 ? 0 : legStart - 1;
+      for (final step in leg.steps) {
+        final best = _nearestFrom(points, along, step.at, from);
+        steps.add(TrackStep(step, best.$2, leg.kind));
+        from = best.$1;
+      }
+    }
+    return RouteTrack._(plan, points, along, seconds, steps);
+  }
+
+  final RoutePlan plan;
+  final List<LatLng> points;
+  final List<double> _along;
+  final List<double> _seconds;
+  final List<TrackStep> steps;
+
+  double get length => _along.isEmpty ? 0 : _along.last;
+
+  /// The index of the segment containing [meters] along the route.
+  int _segmentAt(double meters) {
+    if (points.length < 2) return 0;
+    var lo = 0, hi = points.length - 2;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (_along[mid] <= meters) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
+
+  /// The point [meters] along the route (clamped to its ends).
+  LatLng pointAt(double meters) {
+    if (points.length < 2) return points.isEmpty ? const LatLng(0, 0) : points.first;
+    final m = meters.clamp(0.0, length);
+    final i = _segmentAt(m);
+    final span = _along[i + 1] - _along[i];
+    final t = span <= 0 ? 0.0 : (m - _along[i]) / span;
+    final a = points[i], b = points[i + 1];
+    return LatLng(a.latitude + (b.latitude - a.latitude) * t, a.longitude + (b.longitude - a.longitude) * t);
+  }
+
+  /// The direction of travel [meters] along the route, in degrees from north.
+  double bearingAt(double meters) {
+    if (points.length < 2) return 0;
+    final i = _segmentAt(meters.clamp(0.0, length));
+    return bearingDegrees(points[i], points[i + 1]);
+  }
+
+  /// Planned seconds from the start to [meters] along the route.
+  double secondsAt(double meters) {
+    if (points.length < 2) return 0;
+    final m = meters.clamp(0.0, length);
+    final i = _segmentAt(m);
+    final span = _along[i + 1] - _along[i];
+    final t = span <= 0 ? 0.0 : (m - _along[i]) / span;
+    return _seconds[i] + (_seconds[i + 1] - _seconds[i]) * t;
+  }
+
+  double get totalSeconds => _seconds.isEmpty ? 0 : _seconds.last;
+
+  /// How far along the route the planned clock reads [seconds] (the
+  /// inverse of [secondsAt]), for playing the route back.
+  double alongAtSeconds(double seconds) {
+    if (points.length < 2) return 0;
+    if (seconds <= 0) return 0;
+    if (seconds >= totalSeconds) return length;
+    var lo = 0, hi = points.length - 2;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (_seconds[mid] <= seconds) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    final span = _seconds[lo + 1] - _seconds[lo];
+    final t = span <= 0 ? 0.0 : (seconds - _seconds[lo]) / span;
+    return _along[lo] + (_along[lo + 1] - _along[lo]) * t;
+  }
+
+  /// The route's points between [from] and [to] metres along, with the
+  /// exact end points, for drawing the part already travelled and the part
+  /// still ahead.
+  List<LatLng> slice(double from, double to) {
+    if (points.length < 2 || to <= from) return const [];
+    final a = _segmentAt(from), b = _segmentAt(to);
+    return [pointAt(from), for (var i = a + 1; i <= b; i++) points[i], pointAt(to)];
+  }
+
+  /// The nearest point of the route to [p]. With [near], only the stretch
+  /// from [behind] metres before it to [ahead] metres after is searched:
+  /// on a route that passes the same corner twice, the one you're at is
+  /// the one near where you were.
+  Snap snap(LatLng p, {double? near, double behind = 150, double ahead = 800}) {
+    if (points.length < 2) {
+      return Snap(
+        point: points.isEmpty ? p : points.first,
+        alongMeters: 0,
+        offMeters: points.isEmpty ? 0 : _meters(p, points.first),
+      );
+    }
+    final first = near == null ? 0 : _segmentAt(math.max(0, near - behind));
+    final last = near == null ? points.length - 2 : _segmentAt(math.min(length, near + ahead));
+    Snap? best;
+    for (var i = first; i <= last; i++) {
+      final (t, d) = _project(p, points[i], points[i + 1]);
+      if (best == null || d < best.offMeters) {
+        final a = points[i], b = points[i + 1];
+        best = Snap(
+          point: LatLng(a.latitude + (b.latitude - a.latitude) * t, a.longitude + (b.longitude - a.longitude) * t),
+          alongMeters: _along[i] + (_along[i + 1] - _along[i]) * t,
+          offMeters: d,
+        );
+      }
+    }
+    return best!;
+  }
+
+  static (int, double) _nearestFrom(List<LatLng> points, List<double> along, LatLng p, int from) {
+    if (points.length < 2) return (0, 0);
+    var bestIndex = from, bestAlong = along[math.min(from, along.length - 1)];
+    var bestD = double.infinity;
+    for (var i = math.min(from, points.length - 2); i < points.length - 1; i++) {
+      final (t, d) = _project(p, points[i], points[i + 1]);
+      // Strictly closer, so a step at a shared point stays on the earlier
+      // segment rather than jumping to a later pass.
+      if (d < bestD - 0.5) {
+        bestD = d;
+        bestIndex = i;
+        bestAlong = along[i] + (along[i + 1] - along[i]) * t;
+      }
+    }
+    return (bestIndex, bestAlong);
+  }
+}
+
+/// Where [p] falls on the segment [a]-[b] (0 to 1) and its distance from
+/// it in metres, on a local flat projection: exact enough over the length
+/// of one street segment.
+(double, double) _project(LatLng p, LatLng a, LatLng b) {
+  final k = math.cos(a.latitude * math.pi / 180);
+  const m = 111320.0; // metres per degree of latitude
+  final bx = (b.longitude - a.longitude) * k * m, by = (b.latitude - a.latitude) * m;
+  final px = (p.longitude - a.longitude) * k * m, py = (p.latitude - a.latitude) * m;
+  final len2 = bx * bx + by * by;
+  final t = len2 <= 0 ? 0.0 : ((px * bx + py * by) / len2).clamp(0.0, 1.0);
+  final dx = px - bx * t, dy = py - by * t;
+  return (t, math.sqrt(dx * dx + dy * dy));
+}
+
+double _meters(LatLng a, LatLng b) => const Distance().as(LengthUnit.Meter, a, b);
+
+/// The compass bearing from [a] to [b], 0 to 360.
+double bearingDegrees(LatLng a, LatLng b) {
+  final lat1 = a.latitudeInRad, lat2 = b.latitudeInRad;
+  final dLon = b.longitudeInRad - a.longitudeInRad;
+  final y = math.sin(dLon) * math.cos(lat2);
+  final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+  return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+}
+
+/// Where guidance stands.
+enum NavState {
+  /// On the route, next turn ahead.
+  guiding,
+
+  /// Away from the route for long enough to plan again.
+  offRoute,
+
+  /// At the destination.
+  arrived,
+}
+
+/// A reported hazard near the road ahead.
+class HazardAhead {
+  const HazardAhead({required this.hazard, required this.aheadMeters, required this.clearanceMeters});
+  final Hazard hazard;
+
+  /// How far along the route until the closest approach.
+  final double aheadMeters;
+
+  /// How far outside the hazard's area the route passes at its closest:
+  /// zero or less means through it.
+  final double clearanceMeters;
+}
+
+/// Progress along the route at one moment.
+class NavProgress {
+  const NavProgress({
+    required this.state,
+    required this.at,
+    required this.alongMeters,
+    required this.offMeters,
+    required this.heading,
+    required this.remainingMeters,
+    required this.remaining,
+    required this.next,
+    required this.toNextMeters,
+    required this.then,
+    required this.hazards,
+  });
+
+  final NavState state;
+
+  /// Where to draw you: on the road when you're on the route.
+  final LatLng at;
+  final double alongMeters;
+  final double offMeters;
+
+  /// Direction of travel, degrees from north.
+  final double heading;
+  final double remainingMeters;
+  final Duration remaining;
+
+  /// The next turn (or the arrival), and how far to it.
+  final TrackStep? next;
+  final double toNextMeters;
+
+  /// The turn right after [next], when it comes too soon to wait for.
+  final TrackStep? then;
+
+  /// Hazards near the road ahead, nearest first.
+  final List<HazardAhead> hazards;
+}
+
+/// Turns positions into progress along one [RouteTrack].
+///
+/// It keeps a little state between positions: where along the route you
+/// were (so a corner passed twice resolves to the right pass) and how many
+/// positions in a row were off the route (one bad GPS fix isn't a wrong
+/// turn).
+class NavTracker {
+  NavTracker(this.track, {double? offRouteMeters, double? arriveMeters})
+    : offRouteMeters = offRouteMeters ?? (track.plan.mode == TravelMode.car ? 45 : 30),
+      arriveMeters = arriveMeters ?? (track.plan.mode == TravelMode.car ? 35 : 20);
+
+  final RouteTrack track;
+
+  /// Further than this from the route counts as off it.
+  final double offRouteMeters;
+
+  /// Closer than this to the end counts as arrived.
+  final double arriveMeters;
+
+  /// Off-route positions in a row needed before re-planning.
+  static const offRouteFixes = 3;
+
+  /// The turn after the next shows when it is this close after it.
+  static const thenWithinMeters = 150.0;
+
+  /// Hazards are looked for this far down the road.
+  static const lookAheadMeters = 3000.0;
+
+  /// A hazard counts as on the way when the route passes this close to
+  /// the edge of its area.
+  static const hazardMarginMeters = 150.0;
+
+  double? _along;
+  int _offCount = 0;
+  bool _arrived = false;
+
+  /// Where along the route the last position was.
+  double? get alongMeters => _along;
+
+  /// Progress at [at], a position whose likely error is [accuracyMeters].
+  NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const []}) {
+    var snap = track.snap(at, near: _along);
+    // Lost the thread (a long gap, or a jump): look along the whole route.
+    if (_along != null && snap.offMeters > offRouteMeters) {
+      final anywhere = track.snap(at);
+      if (anywhere.offMeters < snap.offMeters) snap = anywhere;
+    }
+    // A rough fix can't tell a parallel street from the route; allow for
+    // half its error before calling it off route.
+    final limit = offRouteMeters + math.min(accuracyMeters, 60) / 2;
+    final off = snap.offMeters > limit;
+    _offCount = off ? _offCount + 1 : 0;
+    if (!off) _along = snap.alongMeters;
+    final along = _along ?? snap.alongMeters;
+
+    final remainingMeters = math.max(0.0, track.length - along);
+    if (!off && remainingMeters <= arriveMeters) _arrived = true;
+    final state = _arrived
+        ? NavState.arrived
+        : _offCount >= offRouteFixes
+        ? NavState.offRoute
+        : NavState.guiding;
+
+    // The next step that starts ahead of you (the start step never counts).
+    TrackStep? next, then;
+    for (final (i, s) in track.steps.indexed) {
+      if (s.step.turn == Turn.start && s.kind != LegKind.rail) continue;
+      if (s.alongMeters > along + 3) {
+        next = s;
+        if (i + 1 < track.steps.length) {
+          final after = track.steps[i + 1];
+          if (after.alongMeters - s.alongMeters <= thenWithinMeters) then = after;
+        }
+        break;
+      }
+    }
+
+    return NavProgress(
+      state: state,
+      at: off ? at : snap.point,
+      alongMeters: along,
+      offMeters: snap.offMeters,
+      heading: track.bearingAt(along + 1),
+      remainingMeters: remainingMeters,
+      remaining: Duration(milliseconds: ((track.totalSeconds - track.secondsAt(along)) * 1000).round()),
+      next: next,
+      toNextMeters: next == null ? remainingMeters : math.max(0, next.alongMeters - along),
+      then: then,
+      hazards: hazardsAhead(track, along, hazards),
+    );
+  }
+}
+
+/// Hazards whose area (the spot itself, and any plume drifting from it)
+/// comes within [NavTracker.hazardMarginMeters] of the route in the next
+/// [lookAhead] metres after [along], nearest first.
+///
+/// The distance ahead is to where the road enters the area, which is what
+/// a driver needs warning of; for a road that only passes close by, it is
+/// to the closest approach. Already inside one, it is zero.
+List<HazardAhead> hazardsAhead(
+  RouteTrack track,
+  double along,
+  Iterable<Hazard> hazards, {
+  double lookAhead = NavTracker.lookAheadMeters,
+}) {
+  if (track.points.length < 2) return const [];
+  final end = math.min(track.length, along + lookAhead);
+  final first = track._segmentAt(along), last = track._segmentAt(end);
+  double alongOf(int i, double t) => track._along[i] + (track._along[i + 1] - track._along[i]) * t;
+  final found = <HazardAhead>[];
+  for (final hazard in hazards) {
+    final areas = avoidAreas([hazard]);
+    if (areas.isEmpty) continue;
+    double? clearance, entered, closest;
+    for (var i = first; i <= last; i++) {
+      final a = track.points[i], b = track.points[i + 1];
+      for (final area in areas) {
+        final (t, d) = _project(area.center, a, b);
+        final at = alongOf(i, t);
+        if (at >= along && at <= end && (clearance == null || d - area.radiusMeters < clearance)) {
+          clearance = d - area.radiusMeters;
+          closest = at;
+        }
+        // Where the road crosses into the area, if it does, and is still
+        // inside it from here.
+        if (_crossing(area.center, a, b, area.radiusMeters) case (final tIn, final tOut)) {
+          final inAt = alongOf(i, tIn), outAt = alongOf(i, tOut);
+          if (outAt < along || inAt > end) continue;
+          final entry = math.max(inAt, along);
+          if (entered == null || entry < entered) entered = entry;
+        }
+      }
+    }
+    if (clearance == null || clearance > NavTracker.hazardMarginMeters) {
+      // Not close at its closest; but you may be inside an area whose
+      // centre is behind you.
+      if (entered == null) continue;
+    }
+    found.add(
+      HazardAhead(
+        hazard: hazard,
+        aheadMeters: (entered ?? closest!) - along,
+        // A road that enters the area passes through it: never a positive
+        // clearance, even when its closest point is already behind you.
+        clearanceMeters: entered != null ? math.min(clearance ?? -1, 0) : clearance!,
+      ),
+    );
+  }
+  found.sort((a, b) => a.aheadMeters.compareTo(b.aheadMeters));
+  return found;
+}
+
+/// Where the segment [a]-[b] is inside the circle around [c] of [radius]
+/// metres: the entry and exit as fractions of the segment, or null when it
+/// never is.
+(double, double)? _crossing(LatLng c, LatLng a, LatLng b, double radius) {
+  final k = math.cos(a.latitude * math.pi / 180);
+  const m = 111320.0;
+  final bx = (b.longitude - a.longitude) * k * m, by = (b.latitude - a.latitude) * m;
+  final cx = (c.longitude - a.longitude) * k * m, cy = (c.latitude - a.latitude) * m;
+  final len2 = bx * bx + by * by;
+  if (len2 <= 0) return cx * cx + cy * cy <= radius * radius ? (0, 1) : null;
+  final t0 = (cx * bx + cy * by) / len2;
+  final px = cx - bx * t0, py = cy - by * t0;
+  final perp2 = px * px + py * py;
+  if (perp2 > radius * radius) return null;
+  final half = math.sqrt(radius * radius - perp2) / math.sqrt(len2);
+  final tIn = t0 - half, tOut = t0 + half;
+  if (tOut < 0 || tIn > 1) return null;
+  return (math.max(0.0, tIn), math.min(1.0, tOut));
+}
+
+/// A turn distance the way a driver reads it: "Now", "40 m", "350 m",
+/// "1.2 km", "14 km". Rounded harder the further it is, since nobody
+/// needs to know it's 347 metres.
+String formatTurnDistance(double meters) {
+  if (meters < 15) return 'Now';
+  if (meters < 100) return '${(meters / 10).round() * 10} m';
+  if (meters < 1000) {
+    final rounded = (meters / 50).round() * 50;
+    return rounded >= 1000 ? '1.0 km' : '$rounded m';
+  }
+  if (meters < 10000) return '${(meters / 1000).toStringAsFixed(1)} km';
+  return '${(meters / 1000).round()} km';
+}
+
+/// The words of a step split for a sign: the road in large type, the
+/// action above it. "Turn left onto Bank St" is ("Turn left", "Bank St").
+(String, String) signWords(String instruction) {
+  for (final joiner in const [' onto ', ' on ', ' at ', ' to ']) {
+    final i = instruction.indexOf(joiner);
+    if (i > 0) return (instruction.substring(0, i), instruction.substring(i + joiner.length));
+  }
+  return ('', instruction);
+}
+
+/// Plays a route back as if travelling it, [speedUp] times faster than
+/// planned: the preview, for seeing a route before taking it, or with no
+/// location at all (a desktop, a test).
+class RouteSimulator {
+  RouteSimulator(this.track, {this.speedUp = 4});
+
+  final RouteTrack track;
+  final double speedUp;
+
+  /// How long the playback lasts.
+  Duration get duration => Duration(milliseconds: (track.totalSeconds / speedUp * 1000).round());
+
+  /// Where the traveller is after [elapsed] of playback, how fast they're
+  /// going (planned speed, metres per second) and which way.
+  ({LatLng at, double speedMps, double heading, bool done}) at(Duration elapsed) {
+    final seconds = elapsed.inMilliseconds / 1000 * speedUp;
+    final along = track.alongAtSeconds(seconds);
+    // Planned speed over the next second of travel.
+    final ahead = track.alongAtSeconds(seconds + 1);
+    return (
+      at: track.pointAt(along),
+      speedMps: math.max(0.0, ahead - along),
+      heading: track.bearingAt(along + 1),
+      done: seconds >= track.totalSeconds,
+    );
+  }
+}

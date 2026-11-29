@@ -13,7 +13,7 @@ class _FakeDevice implements LocationPlatform {
   bool networkWorks = true;
   bool throwsOnService = false;
   int requests = 0;
-  final positions = <bool>[]; // the `precise` flag of each position request
+  final asked = <bool>[]; // the `precise` flag of each position request
 
   @override
   Future<bool> serviceEnabled() async {
@@ -32,7 +32,7 @@ class _FakeDevice implements LocationPlatform {
 
   @override
   Future<Position> position({required bool precise, required Duration timeLimit}) async {
-    positions.add(precise);
+    asked.add(precise);
     if (precise ? !gpsWorks : !networkWorks) throw Exception('timed out');
     return Position(
       latitude: 45.42,
@@ -56,6 +56,16 @@ class _FakeDevice implements LocationPlatform {
 
   @override
   FixSource sourceOf(Position position, {required bool precise}) => precise ? FixSource.gps : FixSource.network;
+
+  /// How many positions [positions] gives before it ends.
+  int streamed = 0;
+
+  @override
+  Stream<Position> positions({required Duration interval}) async* {
+    for (var i = 0; i < streamed; i++) {
+      yield await position(precise: true, timeLimit: interval);
+    }
+  }
 }
 
 /// Location is on when the attempt starts, and off by the time GPS gives up.
@@ -88,13 +98,13 @@ void main() {
     expect(fix.at, const LatLng(45.42, -75.69));
     expect(fix.accuracyMeters, 8);
     expect(locator.last, same(fix));
-    expect(device.positions, [true]);
+    expect(device.asked, [true]);
   });
 
   test('location switched off is reported, not worked around', () async {
     device.service = false;
     expect(problemOf(await locator.gps()), LocateProblem.serviceOff);
-    expect(device.positions, isEmpty, reason: 'no position is asked for with location off');
+    expect(device.asked, isEmpty, reason: 'no position is asked for with location off');
     expect(locator.last, isNull);
   });
 
@@ -119,7 +129,7 @@ void main() {
   test('no GPS fix in time is noFix; the rough fallback is never automatic', () async {
     device.gpsWorks = false;
     expect(problemOf(await locator.gps()), LocateProblem.noFix);
-    expect(device.positions, [true], reason: 'gps() must not quietly fall back to the network');
+    expect(device.asked, [true], reason: 'gps() must not quietly fall back to the network');
   });
 
   test('approximate tries rough sources (towers) before the system network location', () async {
@@ -134,14 +144,14 @@ void main() {
       ..addRoughSource(() async => null)
       ..addRoughSource(() async => towerFix);
     expect(fixOf(await locator.approximate()), same(towerFix));
-    expect(device.positions, isEmpty, reason: 'the towers answered first');
+    expect(device.asked, isEmpty, reason: 'the towers answered first');
   });
 
   test('approximate falls back to the network provider, marked as approximate', () async {
     final fix = fixOf(await locator.approximate())!;
     expect(fix.source, FixSource.network);
     expect(fix.approximate, isTrue);
-    expect(device.positions, [false]);
+    expect(device.asked, [false]);
 
     device.networkWorks = false;
     expect(problemOf(await locator.approximate()), LocateProblem.noFix);
@@ -164,6 +174,25 @@ void main() {
     now = now.add(const Duration(minutes: 3));
     expect(locator.recent(), isNull);
     expect(locator.last, isNotNull, reason: 'the dot stays; only directions want it fresh');
+  });
+
+  test('follow() gives every position and moves the dot with each', () async {
+    device.streamed = 3;
+    var notified = 0;
+    locator.addListener(() => notified++);
+    final fixes = await locator.follow().toList();
+    expect(fixes, hasLength(3));
+    expect(fixes.every((f) => f.source == FixSource.gps), isTrue);
+    expect(locator.last, same(fixes.last));
+    expect(notified, 3);
+  });
+
+  test('follow() ends with the reason when location is off', () async {
+    device.service = false;
+    await expectLater(
+      locator.follow(),
+      emitsError(isA<LocateException>().having((e) => e.problem, 'problem', LocateProblem.serviceOff)),
+    );
   });
 
   test('busy is true only while looking', () async {

@@ -200,6 +200,17 @@ class Directions extends ChangeNotifier {
     _replan();
   }
 
+  /// Guidance left the route: plan again from [from], where the device is
+  /// now. Returns the new plan, or null when there is no way from there.
+  RoutePlan? rerouteFrom(LatLng from) {
+    origin = from;
+    _myLocation = from;
+    fromMyLocation = true;
+    notice = null;
+    _replan();
+    return plan;
+  }
+
   /// New hazard reports arrived: plan again around them.
   void updateAvoid(List<Avoid> avoid) {
     if (!isOpen) return;

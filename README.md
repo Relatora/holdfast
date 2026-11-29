@@ -18,6 +18,7 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
 | **Offline maps, any size** | Download a city (Ottawa is 21 MB), any of 65 provinces and states, a country, a continent or the entire planet. Search the list; sizes are measured, not guessed. A region the server doesn't host yet is built on request. Downloads resume after interruption. |
 | **Supplies by category** | Big-box stores, groceries, hardware, outdoor, medical, drinking water, fuel, shelters and airports: 3,508 places for Ottawa alone, all searchable offline. Star places and save searches. |
 | **Offline directions** | Walk, bike, drive or take the train, computed on the device from the downloaded road and rail network, with step-by-step street names. Routes keep clear of reported hazards. |
+| **Drive mode** | **Go** starts turn-by-turn guidance with a heads-up view. The next turn shows as a road sign, the map turns to face your way, and arrival time and distance sit at the bottom. If you leave the route, it plans again. When a hazard is near the road ahead, it asks *Still there?*. **Preview** plays the trip back first, on a phone or a PC. |
 | **Nearest supplies** | A radar sweep finds the closest place of each kind. |
 | **Community hazards** | Long-press to report a fire, flood, blocked road or gas leak. A report is shown to everyone once people nearby confirm it, and expires when nobody does. |
 | **Place an incident anywhere** | Put a detonation, chemical or radioactive leak, volcanic eruption or tsunami under a pin, by moving the map or typing a street, crossing or address, and see its plume, danger zone or wave arrival rings before reporting it. Airports a hazard would likely close are flagged. |
@@ -31,6 +32,8 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
   <img src="docs/screenshots/welcome-cards.jpg" width="200" alt="Welcome flashcards">
   <img src="docs/screenshots/map-picker.jpg" width="200" alt="Map picker by continent">
   <img src="docs/screenshots/hazard-details.jpg" width="200" alt="Hazard details with votes">
+  <img src="docs/screenshots/route-panel.png" width="200" alt="A route with Preview and Go">
+  <img src="docs/screenshots/drive-mode.png" width="200" alt="Drive mode: the next turn as a road sign, a hazard alert, the arrival bar">
 </p>
 
 ## Architecture
