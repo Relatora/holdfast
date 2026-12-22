@@ -189,3 +189,16 @@ bool isVisible(HazardAssessment assessment, {required bool showUnverified}) {
     HazardStatus.cleared || HazardStatus.expired => false,
   };
 }
+
+/// The votes on a report in words. They are weighted by how close and how
+/// reliable each voter is, hence "worth": two far-off votes can be worth one.
+String describeVotes(HazardAssessment assessment) {
+  String worth(double weight) => weight.toStringAsFixed(weight == weight.roundToDouble() ? 0 : 1);
+  final HazardAssessment(confirmWeight: yes, clearWeight: gone) = assessment;
+  return switch ((yes > 0, gone > 0)) {
+    (false, false) => 'No confirmations yet',
+    (true, false) => 'Confirmations worth ${worth(yes)}',
+    (false, true) => '"It\'s gone" votes worth ${worth(gone)}',
+    (true, true) => 'Confirmations worth ${worth(yes)}, "it\'s gone" votes worth ${worth(gone)}',
+  };
+}

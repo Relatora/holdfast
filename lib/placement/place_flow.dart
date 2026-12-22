@@ -1,16 +1,16 @@
 /// "Place an incident": put a detonation, a leak, an eruption or a tsunami
 /// anywhere on the map, by moving the map under a pin or by typing an
-/// address, and see its plume, rings or waves before reporting it.
+/// address, and see who it reaches before reporting it.
 ///
-/// The flow, driven by the map screen:
-/// 1. [pickIncidentType]: what happened.
-/// 2. Placing: a pin stays in the middle of the screen while the map moves
-///    under it ([PlacementPin]); a banner offers address search
-///    ([PlacementBanner], not for tsunamis, which start out at sea); the
-///    map previews the hazard at the pin, with the wind there when it can
-///    be fetched.
-/// 3. "Place here" ([PlacementFooter]) opens the usual report sheet with
-///    the type, the place and the wind filled in.
+/// It all happens on the map screen, on one draft report:
+/// 1. The pin stands in the middle of the map you can see
+///    ([PlacementPin]) while the map moves under it. The bar at the top
+///    searches for an address ([PlacementBanner]; not for tsunamis, which
+///    start out at sea).
+/// 2. The ring round the pin is the wind (wind_ring.dart). It starts at the
+///    forecast when there is one, and turns by hand when there isn't.
+/// 3. The panel (place_deck.dart) says who the cloud reaches by the hour on
+///    the dial, and holds the rest of the report under "Add details".
 library;
 
 import 'dart:async';
@@ -18,110 +18,98 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../hazards/hazard.dart';
-import '../hazards/hazard_details.dart';
 import '../map/hazard_marker.dart';
+import '../theme/holdfast_colors.dart';
 import 'address_search.dart';
 
-/// The incidents offered first, with the words people use for them. The
-/// last choice opens the full list of hazard types.
-const incidentChoices = <(HazardType, String, String)>[
-  (HazardType.nuclearDetonation, 'Nuclear detonation', 'Blast, burn and fallout rings'),
-  (HazardType.leadDust, 'Explosives or lead detonation', 'Lead dust drifting downwind'),
-  (HazardType.chemicalSpill, 'Chemical leak', 'A toxic plume downwind'),
-  (HazardType.gasLeak, 'Gas leak', 'Gas drifting downwind'),
-  (HazardType.radiation, 'Radioactive leak', 'A damaged plant or source: fallout downwind'),
-  (HazardType.volcanicEruption, 'Volcanic eruption', 'Danger zone and an ash plume'),
-  (HazardType.tsunami, 'Tsunami', 'Where the wave starts, and when it arrives'),
-  (HazardType.fire, 'Wildfire', 'Smoke downwind'),
+/// The incidents offered first: the word on the button, and what it means.
+/// "Other", after them, opens the full list of hazard types.
+const incidentChoices = <({HazardType type, String short, String hint})>[
+  (type: HazardType.chemicalSpill, short: 'Chemical', hint: 'Chemical leak: a toxic plume downwind'),
+  (type: HazardType.gasLeak, short: 'Gas', hint: 'Gas leak: gas drifting downwind'),
+  (type: HazardType.fire, short: 'Wildfire', hint: 'Wildfire: smoke downwind'),
+  (type: HazardType.leadDust, short: 'Lead', hint: 'Explosives or lead detonation: lead dust drifting downwind'),
+  (
+    type: HazardType.radiation,
+    short: 'Radiation',
+    hint: 'Radioactive leak: a damaged plant or source, fallout downwind',
+  ),
+  (type: HazardType.nuclearDetonation, short: 'Nuclear', hint: 'Nuclear detonation: blast, burn and fallout rings'),
+  (type: HazardType.volcanicEruption, short: 'Eruption', hint: 'Volcanic eruption: danger zone and an ash plume'),
+  (type: HazardType.tsunami, short: 'Tsunami', hint: 'Tsunami: where the wave starts, and when it arrives'),
 ];
-
-/// Asks what to place. Returns the type, [HazardType.other] for "something
-/// else" (the caller opens the full report sheet), or null when dismissed.
-Future<HazardType?> pickIncidentType(BuildContext context) => showModalBottomSheet<HazardType>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) {
-        final theme = Theme.of(context);
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text('Place an incident', style: theme.textTheme.titleLarge),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text(
-                    'Put it anywhere on the map, or find it by address, and see where it spreads before you report it.',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                for (final (type, title, subtitle) in incidentChoices)
-                  ListTile(
-                    leading: CircleAvatar(backgroundColor: type.color, child: Icon(type.icon, color: Colors.white)),
-                    title: Text(title),
-                    subtitle: Text(subtitle),
-                    onTap: () => Navigator.pop(context, type),
-                  ),
-                ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.more_horiz_rounded)),
-                  title: const Text('Something else'),
-                  subtitle: const Text('Every kind of hazard, reported at the middle of the map'),
-                  onTap: () => Navigator.pop(context, HazardType.other),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
 
 /// Tsunamis are placed where the wave starts, out at sea, which no street
 /// address describes.
-bool placedByAddress(HazardType type) => type != HazardType.tsunami;
+bool placedByAddress(HazardType? type) => type != HazardType.tsunami;
 
-/// What the pin is asking for, under the type's name.
-String placementHint(HazardType type) => switch (type) {
-      HazardType.tsunami => 'Move the map to put the pin where the wave starts, out at sea.',
-      HazardType.volcanicEruption => 'Move the map to put the pin on the vent, or search for the volcano.',
-      _ => 'Move the map to put the pin on it, or search for an address.',
-    };
+/// What to do with the pin, said in the search bar's empty field.
+String placementHint(HazardType? type) => switch (type) {
+  HazardType.tsunami => 'Move the map to where the wave starts, out at sea',
+  HazardType.volcanicEruption => 'Move the map to the vent, or type its name',
+  _ => 'Move the map, or type a place',
+};
 
-/// The pin in the middle of the map. It doesn't move: the map moves under
-/// it, which works the same with a finger, a mouse and the keyboard.
+/// The pin, with its point on the middle of the map you can see. It doesn't
+/// move: the map moves under it, which works the same with a finger, a
+/// mouse and the keyboard.
 class PlacementPin extends StatelessWidget {
   const PlacementPin({super.key, required this.type});
-  final HazardType type;
+
+  /// Null until it is chosen.
+  final HazardType? type;
+
+  static const width = 52.0, height = 78.0;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: Center(
-          child: Semantics(
-            label: '${type.label} pin, at the middle of the map',
-            child: SizedBox(
-              width: 48,
-              height: 96, // the pin's point sits on the centre
-              child: Column(
-                children: [
-                  Icon(Icons.location_on_rounded, size: 48, color: type.color, shadows: const [
-                    Shadow(blurRadius: 6, color: Color(0x66000000)),
-                  ]),
-                  const SizedBox(height: 48),
-                ],
+  Widget build(BuildContext context) {
+    final colors = HoldfastColors.of(context);
+    final night = colors.onField == HoldfastColors.night.onField;
+    final head = night ? Colors.black : type?.color ?? colors.chrome;
+    final mark = night ? colors.onField : Colors.white;
+    return IgnorePointer(
+      child: Semantics(
+        label: '${type?.label ?? 'Incident'} pin, at the middle of the map',
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              // The needle, with a light edge so it shows on any map.
+              Positioned(
+                top: 44,
+                bottom: 0,
+                child: Container(
+                  width: 7,
+                  decoration: BoxDecoration(
+                    color: colors.map.ink,
+                    border: Border.all(color: colors.map.halo, width: 1.5),
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(4)),
+                  ),
+                ),
               ),
-            ),
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: head,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: mark, width: 3),
+                  boxShadow: const [BoxShadow(blurRadius: 8, offset: Offset(0, 3), color: Color(0x66000000))],
+                ),
+                child: Icon(type?.icon ?? Icons.question_mark_rounded, color: mark, size: 26),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
-/// The top of the screen while placing: what's being placed, an address
-/// search where it makes sense, and Cancel.
+/// The top of the screen while placing: an address search where one makes
+/// sense, and Cancel.
 class PlacementBanner extends StatefulWidget {
   const PlacementBanner({
     super.key,
@@ -133,7 +121,8 @@ class PlacementBanner extends StatefulWidget {
     this.practice = false,
   });
 
-  final HazardType type;
+  /// Null until it is chosen.
+  final HazardType? type;
 
   /// Streets, crossings and places on the downloaded map; instant.
   final Future<List<AddressResult>> Function(String query) searchOffline;
@@ -230,72 +219,82 @@ class _PlacementBannerState extends State<PlacementBanner> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final type = widget.type;
+    final colors = HoldfastColors.of(context);
+    final ink = colors.onChrome;
+    final quiet = ink.withValues(alpha: 0.78);
+    final hint = placementHint(widget.type);
     return Material(
       elevation: 4,
       borderRadius: BorderRadius.circular(20),
-      color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      color: colors.chrome,
+      clipBehavior: Clip.antiAlias,
+      child: ListTileTheme.merge(
+        textColor: ink,
+        iconColor: ink,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                CircleAvatar(radius: 16, backgroundColor: type.color, child: Icon(type.icon, size: 18, color: Colors.white)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Place: ${type.label}', style: theme.textTheme.titleMedium),
-                      Text(placementHint(type), style: theme.textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                TextButton(onPressed: widget.onCancel, child: const Text('Cancel')),
-              ],
-            ),
-            if (placedByAddress(type)) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: TextField(
-                  controller: _query,
-                  onChanged: _onChanged,
-                  onSubmitted: _submit,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: 'Street, crossing (Main & 2nd) or address',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: _searchingOnline
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Icon(placedByAddress(widget.type) ? Icons.search_rounded : Icons.waves_rounded, color: ink),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: placedByAddress(widget.type)
+                        ? TextField(
+                            controller: _query,
+                            onChanged: _onChanged,
+                            onSubmitted: _submit,
+                            textInputAction: TextInputAction.search,
+                            style: TextStyle(color: ink, fontSize: 17),
+                            cursorColor: ink,
+                            decoration: InputDecoration(
+                              hintText: hint,
+                              hintStyle: TextStyle(color: quiet, fontSize: 17),
+                              hintMaxLines: 2,
+                              border: InputBorder.none,
+                            ),
                           )
-                        : null,
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(hint, style: TextStyle(color: ink, fontSize: 16, height: 1.2)),
+                          ),
                   ),
-                ),
+                  if (_searchingOnline)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+                      ),
+                    ),
+                  TextButton(
+                    onPressed: widget.onCancel,
+                    style: TextButton.styleFrom(foregroundColor: ink, minimumSize: const Size(64, 52)),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 4),
+                ],
               ),
-              if (_message != null)
+            ),
+            if (placedByAddress(widget.type)) ...[
+              if (_message case final message?)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 8, 8, 0),
-                  child: Text(_message!, style: theme.textTheme.bodySmall),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(message, style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
                 ),
               if (_results.isNotEmpty)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 240),
                   child: ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.only(top: 4, right: 8),
+                    padding: EdgeInsets.zero,
                     children: [
                       for (final r in _results)
                         ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                           leading: Icon(switch (r.source) {
                             AddressSource.street => Icons.add_road_rounded,
                             AddressSource.crossing => Icons.alt_route_rounded,
@@ -303,7 +302,7 @@ class _PlacementBannerState extends State<PlacementBanner> {
                             AddressSource.online => Icons.public_rounded,
                           }),
                           title: Text(r.title),
-                          subtitle: Text(r.subtitle),
+                          subtitle: Text(r.subtitle, style: TextStyle(color: quiet)),
                           onTap: () => _pick(r),
                         ),
                     ],
@@ -311,61 +310,13 @@ class _PlacementBannerState extends State<PlacementBanner> {
                 ),
               if (widget.searchOnline != null && _results.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                   child: Text(
                     'Press Enter to also search full addresses online (photon.komoot.io).',
-                    style: theme.textTheme.labelSmall,
+                    style: theme.textTheme.bodySmall?.copyWith(color: quiet),
                   ),
                 ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The bottom of the screen while placing: the wind the preview uses, and
-/// the button that opens the report.
-class PlacementFooter extends StatelessWidget {
-  const PlacementFooter({super.key, required this.type, required this.wind, required this.fetchingWind, required this.onPlace});
-
-  final HazardType type;
-  final Wind? wind;
-  final bool fetchingWind;
-  final VoidCallback onPlace;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final windLine = !type.spreadsWithWind
-        ? null
-        : fetchingWind
-            ? 'Getting the wind at the pin…'
-            : switch (wind) {
-                final w? => 'Wind at the pin: from ${w.fromCompass} at ${w.speedKmh.round()} km/h (forecast)',
-                null => 'No wind yet: add it in the next step to draw the plume.',
-              };
-    return Material(
-      elevation: 4,
-      borderRadius: BorderRadius.circular(20),
-      color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                windLine ?? 'The rings show around the pin.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: onPlace,
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('Place here'),
-            ),
           ],
         ),
       ),

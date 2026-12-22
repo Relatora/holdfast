@@ -10,6 +10,7 @@ import '../outlook/outlook.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
+import '../training/drill_look.dart';
 
 /// From this width the panel is a card at the lower left, and the map keeps
 /// the rest of the window. Below it the panel spans the screen.
@@ -21,7 +22,13 @@ bool isWideLayout(BuildContext context) => MediaQuery.sizeOf(context).width >= d
 /// The panel's shell: the colour field, with the horizon dial rising out of
 /// it when there is a [dial].
 class AnswerDeck extends StatelessWidget {
-  const AnswerDeck({super.key, required this.state, required this.children, this.dial});
+  const AnswerDeck({super.key, required this.state, required this.children, this.dial, this.footer, this.share = 0.72});
+
+  /// Stays in place under [children] when those have to scroll.
+  final Widget? footer;
+
+  /// How much of the screen's height the panel may take.
+  final double share;
 
   final OutlookState state;
 
@@ -47,7 +54,7 @@ class AnswerDeck extends StatelessWidget {
         final night = colors.onField == HoldfastColors.night.onField;
         return ConstrainedBox(
           // Never the whole map, however large the text.
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.72),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * share),
           child: DeckScope(
             field: field,
             onAction: colors.onAction(state),
@@ -74,13 +81,24 @@ class AnswerDeck extends StatelessWidget {
                           type: MaterialType.transparency,
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(20, dial == null ? 20 : 4, 20, 20 + bottom),
-                            // Scrolls only when a large text size needs it to.
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: children,
-                              ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (DrillScope.maybeOf(context) case final drill?) DrillTask(drill),
+                                // Scrolls for a form, or when a large text
+                                // size needs it to.
+                                Flexible(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: children,
+                                    ),
+                                  ),
+                                ),
+                                ?footer,
+                              ],
                             ),
                           ),
                         ),
@@ -291,7 +309,7 @@ class DeckChoice extends StatelessWidget {
           child: Container(
             width: width,
             constraints: const BoxConstraints(minHeight: 58, minWidth: 58),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -413,14 +431,16 @@ class DeckNote extends StatelessWidget {
                 Icon(icon, size: 20, color: on),
                 const SizedBox(width: 8),
                 Expanded(
+                  flex: 3,
                   child: Text(text, style: TextStyle(color: on, fontSize: 15, height: 1.25)),
                 ),
                 if (action case final action?)
-                  Flexible(
+                  Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: Text(
                         action,
+                        textAlign: TextAlign.end,
                         style: TextStyle(
                           color: on,
                           fontSize: 15,

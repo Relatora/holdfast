@@ -37,7 +37,7 @@ void main() {
 
     test('a tsunami is placed on the map only: no street address out at sea', () {
       expect(placedByAddress(HazardType.tsunami), isFalse);
-      for (final (type, _, _) in incidentChoices) {
+      for (final (:type, short: _, hint: _) in incidentChoices) {
         if (type != HazardType.tsunami) expect(placedByAddress(type), isTrue, reason: type.name);
       }
     });
