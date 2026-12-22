@@ -34,6 +34,9 @@ String driftName(HazardType type) => switch (type) {
   _ => type.label,
 };
 
+/// Whether it comes to you, rather than lying where it was reported.
+bool travels(HazardType type) => driftName(type) != type.label;
+
 /// The same, mid-sentence: "you are in the smoke".
 String driftInSentence(HazardType type) => switch (type) {
   HazardType.chemicalSpill => 'the chemical cloud',

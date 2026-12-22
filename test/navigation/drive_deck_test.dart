@@ -69,6 +69,21 @@ void main() {
       expect(says.headline, 'You are in the smoke');
     });
 
+    test('what lies on the road is on it, not on its way', () {
+      final at = track.pointAt(track.length / 2);
+      final wires = Hazard(
+        id: 'w',
+        type: HazardType.powerLines,
+        severity: HazardSeverity.high,
+        latitude: at.latitude,
+        longitude: at.longitude,
+        reportedBy: 'someone',
+        reportedAt: _now,
+      );
+      expect(describe([wires]).headline, 'Downed power lines on this road');
+      expect(describe([wires], along: track.length / 2).headline, 'Downed power lines where you are');
+    });
+
     test('arrived', () {
       expect(describe(const [], along: track.length, arrived: true).headline, 'You\'ve arrived');
     });
@@ -198,6 +213,6 @@ void main() {
 /// A device that stays at the start of the route.
 class _StillLocator extends DeviceLocator {
   @override
-  Stream<Fix> follow({Duration interval = const Duration(seconds: 1)}) =>
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1), bool ask = true}) =>
       Stream.value(Fix(at: sw, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now()));
 }

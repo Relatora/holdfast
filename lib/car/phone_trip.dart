@@ -1,0 +1,238 @@
+/// The phone's own trip, as the car sees and steers it.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../hazards/hazard.dart';
+import '../location/locator.dart';
+import '../home/home_deck.dart' show compassTo, reachableFirst, wayOutFrom;
+import '../navigation/drive_answer.dart';
+import '../navigation/drive_controller.dart';
+import '../navigation/route_track.dart';
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../pois/poi.dart';
+import '../pois/poi_index.dart';
+import '../routing/directions.dart';
+import '../routing/routing_graph.dart';
+import 'car_frame.dart';
+import 'car_link.dart';
+
+/// Answers the car from the map screen's trip. What is pressed in the car
+/// goes through the same functions as the phone's own buttons, handed in
+/// here, so a trip started in one is the trip in the other.
+class PhoneTrip implements CarHost {
+  PhoneTrip({
+    required this.drive,
+    required this.directions,
+    required Listenable hazardChanges,
+    required this.hazards,
+    required this.isConfirmed,
+    required this.pois,
+    required this.place,
+    required this.clock,
+    required this.nightVision,
+    required this.loadStreets,
+    required this.openDirections,
+    required this.startDrive,
+    required this.endDrive,
+    required this.vote,
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
+
+  final DriveController drive;
+  final Directions directions;
+  final List<Hazard> Function() hazards;
+  final bool Function(Hazard) isConfirmed;
+  final PoiIndex Function() pois;
+
+  /// Where the answer is about, and whether that is where you are.
+  final ({LatLng at, bool here}) Function() place;
+  final String Function(DateTime) clock;
+  final bool Function() nightVision;
+  final Future<RoutingGraph?> Function() loadStreets;
+  final Future<void> Function(Poi) openDirections;
+  final void Function(DriveSource) startDrive;
+  final void Function() endDrive;
+  final void Function(HazardAhead, VoteKind?) vote;
+
+  @override
+  final Listenable changes;
+
+  /// Follows you for as long as a car is connected. The phone is often
+  /// locked by the time you press Go in the car, and Android won't let an
+  /// app start following you from there; one that already does may go on.
+  StreamSubscription<Fix>? _watch;
+
+  @override
+  void connected(bool on) {
+    if (on) {
+      _follow();
+    } else {
+      // It may still be finding out that it is not allowed to.
+      _watch?.cancel().ignore();
+      _watch = null;
+    }
+  }
+
+  void _follow() => _watch ??= drive.locator
+      .follow(ask: false)
+      .listen((_) {}, onError: (_) => _watch = null, onDone: () => _watch = null, cancelOnError: true);
+
+  DateTime? _tripFrom;
+
+  /// Guiding, but no position has come for a while: a still picture would
+  /// look like a car standing still.
+  bool _lost(DateTime now) {
+    if (!drive.active) _tripFrom = null;
+    if (!drive.active || drive.preview) return false;
+    if (drive.problem != null) return true;
+    final from = _tripFrom ??= now, last = drive.locator.last?.time;
+    return now.difference(last != null && last.isAfter(from) ? last : from) > const Duration(seconds: 15);
+  }
+
+  static const _lostSays = Statement(
+    'Lost your position',
+    'When you have stopped, open Holdfast on your phone.',
+    OutlookState.soon,
+  );
+
+  RoadCheck? _road;
+  String? _roadKey;
+
+  /// Checking a road against every cloud takes a moment: once a minute, or
+  /// when either changes.
+  RoadCheck _roadFor(RouteTrack track, List<Hazard> hazards, DateTime now) {
+    final key = [for (final h in hazards) h.id, now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute].join('|');
+    if (_road == null || !identical(_road!.track, track) || key != _roadKey) {
+      _road = RoadCheck(track, hazards, now: now);
+      _roadKey = key;
+    }
+    return _road!;
+  }
+
+  @override
+  CarScene scene() {
+    final all = hazards();
+    final (:at, :here) = place();
+    final track = drive.track, progress = drive.progress, now = drive.now;
+    final says = _lost(now)
+        ? _lostSays
+        : track != null && progress != null
+        ? describeDrive(
+            _roadFor(track, all, now),
+            along: progress.alongMeters,
+            now: now,
+            destination: directions.destinationLabel,
+            arrived: progress.state == NavState.arrived,
+            clock: clock,
+            distance: formatDistance,
+          )
+        : describe(
+            outlookFor(at, all, now: now, confirmed: isConfirmed),
+            now,
+            here: here,
+            clock: clock,
+          );
+    return CarScene(
+      at: at,
+      known: here,
+      says: says,
+      hazards: all,
+      now: now,
+      track: track,
+      progress: progress,
+      speedMps: drive.speedMps,
+      // A preview passes hazards nobody is near: no votes from it.
+      alert: drive.preview ? null : drive.alert,
+      destination: directions.destinationLabel,
+      preview: drive.preview,
+      nightVision: nightVision(),
+    );
+  }
+
+  @override
+  Future<RoutingGraph?> streets() => loadStreets();
+
+  /// How many places a car's list has room for while driving.
+  static const _most = 6;
+
+  @override
+  List<CarPlace> places() {
+    final from = place().at;
+    final reachable = reachableFirst(
+      pois().nearestPerCategory(from.latitude, from.longitude),
+      hazards(),
+      now: DateTime.now(),
+    )..sort((a, b) => (a.arrives == null ? 0 : 1).compareTo(b.arrives == null ? 0 : 1));
+    return [
+      for (final (:hit, :arrives) in reachable.take(_most))
+        (
+          id: hit.poi.id,
+          title: hit.poi.title,
+          detail:
+              '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+              '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}, '
+              '${arrives == null ? 'stays clear' : 'clear until ${clock(arrives)}'}',
+        ),
+    ];
+  }
+
+  @override
+  Future<String?> go(String placeId) async {
+    final poi = pois().pois.where((p) => p.id == placeId).firstOrNull;
+    return poi == null ? 'That place is no longer on your map.' : _driveTo(poi);
+  }
+
+  @override
+  Future<String?> wayOut() async {
+    final poi = wayOutFrom(place().at, pois().pois, hazards(), now: DateTime.now());
+    return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(poi);
+  }
+
+  Future<String?> _driveTo(Poi poi) async {
+    _follow();
+    if (drive.active) endDrive();
+    await openDirections(poi);
+    final problem = directions.plan == null
+        ? directions.error ?? 'No way there was found.'
+        : directions.fromMyLocation
+        ? null
+        // A road from the middle of the phone's map is no use to a driver.
+        : 'Holdfast can\'t tell where you are. When you have stopped, open it on your phone.';
+    if (problem != null) {
+      directions.close();
+      return problem;
+    }
+    startDrive(DriveSource.device);
+    return null;
+  }
+
+  @override
+  Future<String?> preview() async {
+    if (directions.plan == null) return 'Start a trip first.';
+    startDrive(DriveSource.preview);
+    return null;
+  }
+
+  @override
+  Future<String?> end() async {
+    endDrive();
+    directions.close();
+    return null;
+  }
+
+  @override
+  Future<String?> answer(String hazardId, {required bool? there}) async {
+    final alert = drive.alert;
+    if (alert == null || alert.hazard.id != hazardId || drive.preview) return null;
+    vote(alert, switch (there) {
+      true => VoteKind.confirm,
+      false => VoteKind.clear,
+      null => null,
+    });
+    return null;
+  }
+}

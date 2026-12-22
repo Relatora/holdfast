@@ -143,7 +143,29 @@ class GeolocatorPlatformAdapter implements LocationPlatform {
         locationSettings: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
             // Every fix, however small the move: guidance needs the steady
             // stream, and stopping at a light is a position too.
-            ? AndroidSettings(accuracy: LocationAccuracy.bestForNavigation, intervalDuration: interval)
+            ? AndroidSettings(
+                accuracy: LocationAccuracy.bestForNavigation,
+                intervalDuration: interval,
+                // Guidance has to go on with the phone's screen off, and in
+                // a car the app counts as being in the background: Android
+                // then only gives positions to a foreground service, which
+                // shows this notice while it runs.
+                foregroundNotificationConfig: const ForegroundNotificationConfig(
+                  notificationTitle: 'Holdfast is following your position',
+                  notificationText: 'Until you end the trip or leave the car.',
+                  notificationChannelName: 'Guidance',
+                  notificationIcon: AndroidResource(name: 'ic_guiding', defType: 'drawable'),
+                  setOngoing: true,
+                ),
+              )
+            : !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+            // The same on an iPhone, where the blue arrow in the status bar
+            // is the notice.
+            ? AppleSettings(
+                accuracy: LocationAccuracy.bestForNavigation,
+                activityType: ActivityType.otherNavigation,
+                showBackgroundLocationIndicator: true,
+              )
             : const LocationSettings(accuracy: LocationAccuracy.bestForNavigation),
       );
 
@@ -244,8 +266,11 @@ class DeviceLocator extends ChangeNotifier {
   /// comes in, each also becoming [last] so the dot on the map moves with
   /// you. Ends with a [LocateException] when location is off, refused or
   /// missing; runs until the subscription is cancelled.
-  Stream<Fix> follow({Duration interval = const Duration(seconds: 1)}) async* {
-    if (await _permissionProblem() case final problem?) throw LocateException(problem);
+  ///
+  /// With [ask] false it never puts a permission question on the screen:
+  /// for when nobody is looking at it.
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1), bool ask = true}) async* {
+    if (await _permissionProblem(ask: ask) case final problem?) throw LocateException(problem);
     await for (final p in _platform.positions(interval: interval)) {
       final fix = _fixFrom(p, _platform.sourceOf(p, precise: true));
       _last = fix;
@@ -281,11 +306,11 @@ class DeviceLocator extends ChangeNotifier {
 
   /// Checks the service and the permission, asking for it when allowed.
   /// Null means go ahead.
-  Future<LocateProblem?> _permissionProblem() async {
+  Future<LocateProblem?> _permissionProblem({bool ask = true}) async {
     try {
       if (!await _platform.serviceEnabled()) return LocateProblem.serviceOff;
       var permission = await _platform.checkPermission();
-      if (permission == LocationPermission.denied) permission = await _platform.requestPermission();
+      if (ask && permission == LocationPermission.denied) permission = await _platform.requestPermission();
       return switch (permission) {
         LocationPermission.denied => LocateProblem.denied,
         LocationPermission.deniedForever => LocateProblem.deniedForever,

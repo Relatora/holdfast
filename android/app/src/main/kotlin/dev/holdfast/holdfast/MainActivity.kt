@@ -18,6 +18,7 @@ import android.telephony.CellInfoTdscdma
 import android.telephony.CellInfoWcdma
 import android.telephony.TelephonyManager
 import android.view.WindowManager
+import dev.holdfast.holdfast.car.CarLink
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -45,6 +46,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        CarLink.attach(flutterEngine.dartExecutor.binaryMessenger)
         // `holdfast/screen`, `keepOn(bool)`: the screen stays on while
         // turn-by-turn guidance runs, as it would in a car mount.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "holdfast/screen").setMethodCallHandler { call, result ->
@@ -75,6 +77,12 @@ class MainActivity : FlutterActivity() {
             }
             scan(telephony) { cells -> runOnUiThread { result.success(cells) } }
         }
+    }
+
+    /** The app is closing: a car that is connected says to open it again. */
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        CarLink.detach()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /**

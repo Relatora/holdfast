@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'air/air_service.dart';
 import 'app.dart';
+import 'car/car_link.dart';
 import 'config.dart';
 import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
@@ -119,6 +120,8 @@ Future<void> main() async {
         // The active map's airports, for the hazard sheets.
         ChangeNotifierProvider(create: (_) => KnownAirports()),
         Provider<Notifications>.value(value: notifications),
+        // The car's screen, on the platforms that have one.
+        if (CarLink.supported) Provider<CarLink?>.value(value: CarLink()),
       ],
       child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro),
     ),

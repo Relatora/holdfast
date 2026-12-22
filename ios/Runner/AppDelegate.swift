@@ -12,5 +12,10 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    #if HOLDFAST_CARPLAY
+      if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HoldfastCar") {
+        CarPlayLink.shared.attach(registrar.messenger())
+      }
+    #endif
   }
 }

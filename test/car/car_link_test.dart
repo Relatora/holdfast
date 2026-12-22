@@ -1,0 +1,232 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/car/car_frame.dart';
+import 'package:holdfast/car/car_link.dart';
+import 'package:holdfast/car/phone_trip.dart';
+import 'package:holdfast/hazards/effects/danger_zone.dart';
+import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/location/locator.dart';
+import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/pois/poi.dart';
+import 'package:holdfast/pois/poi_index.dart';
+import 'package:holdfast/routing/directions.dart';
+import 'package:holdfast/routing/router.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../routing/router_test.dart' show ne, routerFor, sw, town;
+
+/// The other end of the channel: a car that remembers what it was sent.
+class _Car {
+  _Car({this.connected = true}) {
+    _messenger.setMockMethodCallHandler(channel, (call) async {
+      got.add(call);
+      return call.method == 'attached' ? connected : null;
+    });
+  }
+
+  static final _messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final channel = const MethodChannel('holdfast/car');
+  final got = <MethodCall>[];
+  bool connected;
+
+  Iterable<Object?> sent(String method) => got.where((c) => c.method == method).map((c) => c.arguments);
+  Map<Object?, Object?> get now => sent('now').last! as Map;
+
+  /// Presses something in the car.
+  Future<Object?> press(String method, [Object? arguments]) async {
+    final reply = Completer<Object?>();
+    await _messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall(method, arguments)),
+      (data) => reply.complete(channel.codec.decodeEnvelope(data!)),
+    );
+    return reply.future;
+  }
+
+  void dispose() => _messenger.setMockMethodCallHandler(channel, null);
+}
+
+Hazard _fire(LatLng at, {String id = 'fire', Wind? wind}) => Hazard(
+  id: id,
+  type: HazardType.fire,
+  severity: HazardSeverity.high,
+  latitude: at.latitude,
+  longitude: at.longitude,
+  reportedBy: 'a',
+  reportedAt: DateTime.now().toUtc(),
+  details: hazardDetails(wind: wind),
+);
+
+Poi _poi(String id, PoiCategory category, LatLng at) =>
+    Poi(id: id, name: id, category: category, latitude: at.latitude, longitude: at.longitude);
+
+/// Long enough for what changed to reach the car.
+Future<void> _tick() => Future<void>.delayed(CarLink.every + const Duration(milliseconds: 80));
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late DriveController drive;
+  late Directions directions;
+  late ValueNotifier<int> hazardChanges;
+  late List<Hazard> hazards;
+  late List<(String, VoteKind?)> votes;
+  late LatLng? here;
+  late PhoneTrip trip;
+  late CarLink link;
+
+  setUp(() {
+    hazards = [];
+    votes = [];
+    here = sw;
+    hazardChanges = ValueNotifier(0);
+    drive = DriveController(locator: DeviceLocator())..hazards = (() => hazards);
+    directions = Directions(loadPack: () async => town().build(), mapCenter: () => sw, locate: () async => here);
+    trip = PhoneTrip(
+      drive: drive,
+      directions: directions,
+      hazardChanges: hazardChanges,
+      hazards: () => hazards,
+      isConfirmed: (_) => true,
+      pois: () => PoiIndex([_poi('Clinic', PoiCategory.medical, ne)]),
+      place: () => (at: sw, here: true),
+      clock: (t) => '${t.hour}:${t.minute}',
+      nightVision: () => false,
+      loadStreets: () => directions.streets('town'),
+      openDirections: (poi) => directions.open(
+        to: LatLng(poi.latitude, poi.longitude),
+        label: poi.title,
+        regionId: 'town',
+        avoid: const [],
+        by: TravelMode.car,
+      ),
+      // A test has no GPS to follow: the preview stands in for the road.
+      startDrive: (_) => drive.start(directions.plan!, source: DriveSource.preview),
+      endDrive: drive.stop,
+      vote: (alert, kind) => votes.add((alert.hazard.id, kind)),
+    );
+    link = CarLink();
+  });
+
+  tearDown(() {
+    link.detach(trip);
+    drive.dispose();
+    directions.dispose();
+  });
+
+  test('nothing is sent until a car is there', () async {
+    final car = _Car(connected: false);
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    hazardChanges.value++;
+    await _tick();
+    expect(car.got.map((c) => c.method), ['attached']);
+
+    await car.press('connected', true);
+    expect(car.now['mode'], 'looking');
+    expect(car.now['headline'], isNotEmpty);
+    await car.press('connected', false);
+  });
+
+  test('a trip started in the car is the phone\'s trip', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    final places = await car.press('places') as List;
+    expect((places.single as Map)['title'], 'Clinic');
+    expect(await car.press('go', (places.single as Map)['id']), isNull);
+    expect(drive.active, isTrue);
+    expect(directions.mode, TravelMode.car);
+    await _tick();
+
+    final line = (car.sent('route').last! as Map)['line'] as Float64List;
+    expect(line.length, drive.track!.points.length * 2);
+    expect(car.now['mode'], 'guiding');
+    expect(car.now['destination'], 'Clinic');
+    expect((car.now['next']! as Map)['text'], isNotEmpty);
+    expect(car.now['leftSeconds'], greaterThan(0));
+
+    // The road is sent once, however far you get along it.
+    final roads = car.sent('route').length;
+    await _tick();
+    expect(car.sent('route').length, roads);
+
+    expect(await car.press('end'), isNull);
+    expect(drive.active, isFalse);
+    expect(directions.isOpen, isFalse);
+    await _tick();
+    expect(car.sent('route').last, isNull);
+    expect(car.now['mode'], 'looking');
+    await car.press('connected', false);
+  });
+
+  test('without your location it says so instead of guiding you', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    here = null;
+    await link.attach(trip);
+    expect(await car.press('go', 'Clinic'), contains('where you are'));
+    expect(await car.press('go', 'Nowhere'), contains('no longer on your map'));
+    await car.press('connected', false);
+    expect(drive.active, isFalse);
+    expect(directions.isOpen, isFalse);
+  });
+
+  test('a car that finds the app closed is told to open it', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    expect(await car.press('go', 'Clinic'), 'Open Holdfast on your phone first.');
+  });
+
+  test('a preview asks nobody whether a hazard is still there', () async {
+    final plan = routerFor(town()).plan(sw, ne, TravelMode.car);
+    hazards = [_fire(plan.legs.first.points[plan.legs.first.points.length ~/ 2])];
+    drive.start(plan, source: DriveSource.preview);
+    expect(drive.alert, isNotNull);
+    expect(carNow(trip.scene())['alert'], isNull);
+    await trip.answer('fire', there: true);
+    expect(votes, isEmpty);
+  });
+
+  test('clouds are the ones the phone draws', () {
+    final now = DateTime.now();
+    final fire = _fire(sw, wind: const Wind(fromDegrees: 270, speedKmh: 20));
+    final shape = carHazards([fire], now: now.add(const Duration(minutes: 30))).single;
+    expect(shape['radius'], dangerZoneMeters(fire));
+    double east(Object? points) {
+      final p = points! as Float64List;
+      return [for (var i = 1; i < p.length; i += 2) p[i]].reduce((a, b) => a > b ? a : b);
+    }
+
+    expect(east(shape['cloud']), greaterThan(sw.longitude));
+    expect(east(shape['soon']), greaterThan(east(shape['cloud'])), reason: 'an hour on it is further');
+    // No wind, no cloud: only its own ground.
+    expect(carHazards([_fire(sw)], now: now).single['cloud'], isEmpty);
+  });
+
+  test('streets come as lines that end where they say', () async {
+    final graph = (await directions.streets('town'))!;
+    final streets = carStreets(graph, sw);
+    var points = 0;
+    for (final level in ['street', 'road', 'highway']) {
+      final lines = streets[level]! as Map;
+      final ends = lines['ends'] as Int32List, all = lines['points'] as Float64List;
+      if (ends.isEmpty) continue;
+      expect(ends.last * 2, all.length);
+      points += all.length;
+    }
+    expect(points, greaterThan(0));
+    // Far away there is nothing to draw.
+    final far = carStreets(graph, const LatLng(10, 10));
+    expect(
+      [
+        for (final l in ['street', 'road', 'highway']) ((far[l]! as Map)['ends'] as Int32List).length,
+      ],
+      [0, 0, 0],
+    );
+  });
+}

@@ -1,0 +1,220 @@
+package dev.holdfast.holdfast.car
+
+import androidx.car.app.AppManager
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.Alert
+import androidx.car.app.model.AlertCallback
+import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarText
+import androidx.car.app.model.DateTimeWithZone
+import androidx.car.app.model.Distance
+import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.Template
+import androidx.car.app.navigation.model.MessageInfo
+import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.car.app.navigation.model.RoutingInfo
+import androidx.car.app.navigation.model.Step
+import androidx.car.app.navigation.model.TravelEstimate
+import androidx.car.app.versioning.CarAppApiLevels
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import java.util.TimeZone
+
+/**
+ * The car's one main screen. Not driving, it answers "am I safe here?" and
+ * offers the way out; on a trip it gives the next turn.
+ */
+class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carContext) {
+    /** The phone is working something out for us. */
+    private var busy = false
+
+    /** What the template last showed: the car only needs to hear of changes. */
+    private var shown: Any? = null
+
+    /** Hazards already asked about, so each is asked about once. */
+    private val asked = mutableSetOf<String>()
+    private var asking: Pair<Int, String>? = null
+
+    private val listener = CarLink.Listener { what ->
+        if (what == "now" || what == "attached" || what == "detached") {
+            ask(CarLink.now?.alert)
+            refresh()
+        }
+    }
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onCreate(owner: LifecycleOwner) {
+                CarLink.listen(listener)
+            }
+
+            override fun onDestroy(owner: LifecycleOwner) {
+                CarLink.unlisten(listener)
+            }
+        })
+    }
+
+    private fun refresh() {
+        val content = content()
+        if (content == shown) return
+        shown = content
+        invalidate()
+    }
+
+    /** Everything the template says, rounded the way it says it. */
+    private fun content(): Any {
+        val now = CarLink.now
+        if (!CarLink.phoneOpen || now == null) return "closed"
+        return listOf(
+            busy, now.mode, now.state, now.headline, now.detail, now.nightVision,
+            now.next?.kind, now.next?.text, now.next?.let { CarFormat.rounded(it.meters) }, now.then?.text,
+            CarFormat.rounded(now.leftMeters), now.leftSeconds / 60, now.arrives / 60_000,
+        )
+    }
+
+    override fun onGetTemplate(): Template {
+        shown = content()
+        val now = CarLink.now
+        if (!CarLink.phoneOpen || now == null) {
+            return MessageTemplate.Builder("When you have stopped, open Holdfast on your phone. It appears here by itself.")
+                .setTitle("Holdfast")
+                .setHeaderAction(Action.APP_ICON)
+                .build()
+        }
+        val template = NavigationTemplate.Builder().setActionStrip(actions(now)).setBackgroundColor(field(now))
+        if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_2) template.setMapActionStrip(mapActions())
+        val next = now.next
+        when {
+            busy || now.mode == CarNow.Mode.OFF_ROUTE ->
+                template.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
+            now.mode == CarNow.Mode.GUIDING && next != null -> template
+                .setNavigationInfo(routing(next, now.then))
+                .setDestinationTravelEstimate(CarFormat.estimate(now))
+            else -> template.setNavigationInfo(MessageInfo.Builder(now.headline).setText(now.detail).build())
+        }
+        return template.build()
+    }
+
+    /** The card takes the colour of the answer, as the phone's panel does. */
+    private fun field(now: CarNow): CarColor {
+        if (now.nightVision) return CarColor.createCustom(CarColors.night.field(now.state), CarColors.night.field(now.state))
+        return when (now.state) {
+            CarNow.State.CLEAR -> CarColor.GREEN
+            CarNow.State.SOON -> CarColor.YELLOW
+            CarNow.State.NOW -> CarColor.RED
+        }
+    }
+
+    private fun routing(next: CarNow.Turn, then: CarNow.Turn?): RoutingInfo {
+        fun step(turn: CarNow.Turn) = Step.Builder(turn.text).setManeuver(CarIcons.maneuver(turn.kind)).build()
+        return RoutingInfo.Builder()
+            .setCurrentStep(step(next), CarFormat.distance(next.meters))
+            .apply { if (then != null) setNextStep(step(then)) }
+            .build()
+    }
+
+    private fun actions(now: CarNow): ActionStrip {
+        fun button(title: String, press: () -> Unit) = Action.Builder().setTitle(title).setOnClickListener(press).build()
+        val strip = ActionStrip.Builder()
+        when (now.mode) {
+            CarNow.Mode.LOOKING -> strip
+                .addAction(button("Way out") { request("wayOut") })
+                .addAction(button("Places") { screenManager.push(PlacesScreen(carContext, this)) })
+            CarNow.Mode.ARRIVED -> strip.addAction(button("Done") { request("end") })
+            else -> strip
+                .addAction(button("End") { request("end") })
+                .addAction(button("Way out") { request("wayOut") })
+        }
+        return strip.build()
+    }
+
+    private fun mapActions(): ActionStrip = ActionStrip.Builder()
+        .addAction(Action.PAN)
+        .addAction(Action.Builder().setIcon(CarIcons.zoomIn).setOnClickListener { map.zoomBy(1.6f) }.build())
+        .addAction(Action.Builder().setIcon(CarIcons.zoomOut).setOnClickListener { map.zoomBy(1 / 1.6f) }.build())
+        .addAction(Action.Builder().setIcon(CarIcons.recentre).setOnClickListener { map.recentre() }.build())
+        .build()
+
+    /** Has the phone do [what], and says so here if it can't. */
+    internal fun request(what: String, arguments: Any? = null) {
+        if (busy) return
+        busy = true
+        map.recentre()
+        refresh()
+        CarLink.ask(what, arguments) { problem ->
+            busy = false
+            if (problem is String) CarToast.makeText(carContext, problem, CarToast.LENGTH_LONG).show()
+            refresh()
+        }
+    }
+
+    // --- "Still there?"
+
+    private fun ask(ahead: CarNow.Ahead?) {
+        asking?.let { (id, hazard) ->
+            // Answered on the phone, or passed.
+            if (ahead?.id != hazard) {
+                asking = null
+                carContext.getCarService(AppManager::class.java).dismissAlert(id)
+            }
+        }
+        if (ahead == null || ahead.id in asked) return
+        asked += ahead.id
+        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return
+        val id = ahead.id.hashCode()
+        asking = id to ahead.id
+        fun answer(there: Boolean?) {
+            if (asking?.first != id) return
+            asking = null
+            CarLink.ask("answer", mapOf("id" to ahead.id, "there" to there)) {}
+        }
+        val alert = Alert.Builder(id, CarText.create("${ahead.title}, ${CarFormat.spoken(ahead.meters)}"), ASK_MILLIS)
+            .setSubtitle(CarText.create("Is it still there?"))
+            .addAction(Action.Builder().setTitle("Still there").setOnClickListener { answer(true) }.build())
+            .addAction(Action.Builder().setTitle("Gone").setOnClickListener { answer(false) }.build())
+            .setCallback(object : AlertCallback {
+                // Not answering is no answer: the phone may still be asked.
+                override fun onCancel(reason: Int) = Unit
+
+                override fun onDismiss() = Unit
+            })
+            .build()
+        carContext.getCarService(AppManager::class.java).showAlert(alert)
+    }
+
+    private companion object {
+        const val ASK_MILLIS = 12_000L
+    }
+}
+
+/** Distances and times the way the phone writes them. */
+internal object CarFormat {
+    /** To the nearest 10 m near by, 50 m further off, then 100 m. */
+    fun rounded(meters: Double): Long {
+        val step = if (meters < 300) 10 else if (meters < 1000) 50 else 100
+        return Math.round(meters / step) * step
+    }
+
+    fun distance(meters: Double): Distance {
+        val m = rounded(meters)
+        return when {
+            m < 1000 -> Distance.create(m.toDouble(), Distance.UNIT_METERS)
+            m < 10_000 -> Distance.create(m / 1000.0, Distance.UNIT_KILOMETERS_P1)
+            else -> Distance.create(Math.round(m / 1000.0).toDouble(), Distance.UNIT_KILOMETERS)
+        }
+    }
+
+    fun spoken(meters: Double): String {
+        val m = rounded(meters)
+        return if (m < 1000) "$m m" else "${m / 1000}.${m % 1000 / 100} km"
+    }
+
+    fun estimate(now: CarNow): TravelEstimate =
+        TravelEstimate.Builder(distance(now.leftMeters), DateTimeWithZone.create(now.arrives, TimeZone.getDefault()))
+            .setRemainingTimeSeconds(maxOf(0, now.leftSeconds))
+            .build()
+}

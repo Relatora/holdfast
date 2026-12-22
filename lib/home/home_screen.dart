@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import '../car/car_link.dart';
+import '../car/phone_trip.dart';
 import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
 import '../outlook/outlook.dart';
@@ -292,11 +294,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onRegionsChanged();
       if (!widget.training) _maybeShowOnboarding();
+      _car?.attach(_phoneTrip);
     });
   }
 
   @override
   void dispose() {
+    _car?.detach(_phoneTrip);
     _regions.removeListener(_onRegionsChanged);
     _hazardRepo.removeListener(_onHazardsChanged);
     _hazardRepo.thanks.removeListener(_onThanks);
@@ -1038,6 +1042,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Every live hazard, whatever categories the map is filtered to: a filter
   /// tidies the map, and must never make the panel say "all clear".
+  bool _isConfirmed(Hazard h) => h.official || _hazardRepo.assess(h).status == HazardStatus.verified;
+
+  /// The same trip on the car's screen (see lib/car/). Not in a drill: a
+  /// pretend fire has no business on a dashboard.
+  late final CarLink? _car = widget.training ? null : context.read<CarLink?>();
+  late final PhoneTrip _phoneTrip = PhoneTrip(
+    drive: _drive,
+    directions: _directions,
+    hazardChanges: _hazardRepo,
+    hazards: _allHazards,
+    isConfirmed: _isConfirmed,
+    pois: () => _pois,
+    place: () => _answerPlace,
+    clock: (t) => formatClock(context, t),
+    nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
+    loadStreets: () async {
+      final region = _regions.activeRegion;
+      return region == null ? null : _directions.streets(_regions.dataKey(region));
+    },
+    openDirections: (poi) {
+      if (_draft != null) _stopPlacing();
+      return _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, by: TravelMode.car);
+    },
+    startDrive: _startDrive,
+    endDrive: _endDrive,
+    vote: _answerAlert,
+  );
+
   List<Hazard> _allHazards() {
     final showUnverified = context.read<AppSettings>().showUnverifiedHazards || _hazardRepo.isSandbox;
     return [
@@ -1070,12 +1102,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   String? _zonesKey;
   List<EstimatedZone> _zones = const [];
 
-  void _openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) {
+  Future<void> _openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
     final region = _regions.activeRegion;
     if (region == null) return;
     _view = HomeView.answer;
     _dial.value = 0;
-    _directions.open(
+    await _directions.open(
       to: to,
       label: label,
       // The data key, not the id: after an update the new routing pack loads.
@@ -1440,7 +1472,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       place.at,
       all,
       now: now,
-      confirmed: (h) => h.official || hazardsRepo.assess(h).status == HazardStatus.verified,
+      confirmed: _isConfirmed,
     );
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();

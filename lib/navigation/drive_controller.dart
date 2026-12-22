@@ -261,7 +261,7 @@ class DriveController extends ChangeNotifier {
   void _stopFeeds() {
     _peekHome?.cancel();
     _peek = null;
-    _follow?.cancel();
+    _follow?.cancel().ignore();
     _follow = null;
     _playback?.cancel();
     _playback = null;

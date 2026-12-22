@@ -107,7 +107,7 @@ Statement describeDrive(
     final out = ahead.where((p) => p.arrives == null || p.arrives!.isAfter(now.add(to(p.along)))).firstOrNull;
     final type = here.by!.type;
     return Statement(
-      'You are in ${driftInSentence(type)}',
+      travels(type) ? 'You are in ${driftInSentence(type)}' : '${type.label} where you are',
       out == null
           ? 'This road stays in it. Turn round, or get indoors. $facts'
           : 'Keep going: you are clear of it in ${distance(out.along - along)}. $facts',
@@ -117,10 +117,14 @@ Statement describeDrive(
 
   final caught = ahead.where((p) => p.arrives != null && !p.arrives!.isAfter(now.add(to(p.along)))).firstOrNull;
   if (caught != null) {
+    final type = caught.by!.type;
+    // Already lying across it: a wire, a flood, or smoke that got there
+    // first. Nothing is on its way.
+    final there = !caught.arrives!.isAfter(now);
     return Statement(
-      '${driftName(caught.by!.type)} gets to this road before you',
-      '${distance(caught.along - along)} ahead, from about ${clock(caught.arrives!)}. '
-          'Take another way, or get indoors. $facts',
+      there ? '${driftName(type)} on this road' : '${driftName(type)} gets to this road before you',
+      '${distance(caught.along - along)} ahead${there ? '' : ', from about ${clock(caught.arrives!)}'}. '
+      'Take another way, or get indoors. $facts',
       OutlookState.now,
     );
   }

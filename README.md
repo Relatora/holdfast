@@ -87,6 +87,13 @@ flutter analyze && flutter test   # rules, sync fold, search, routing, styles, o
 go -C server vet ./... && go -C server test ./...
 ```
 
+## In the car
+
+The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map is drawn from the downloaded directions data, so it needs no signal. Holdfast has to be open on the phone.
+
+- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest`. It has not been run on a head unit yet. Real cars only show apps like this one when they were installed through Google Play.
+- **Apple CarPlay** is written (`ios/Runner/CarPlay*.swift`) but has never been compiled, and is switched off. It needs a Mac and Apple's navigation entitlement. With both, copy `ios/Flutter/CarPlay.xcconfig.example` to `CarPlay.xcconfig`, and set `UIApplicationSupportsMultipleScenes` to true in `Info.plist`.
+
 ## Project status
 
 The MVP milestone covers offline maps, supplies, hazards and sync. Next up (see [issues](https://github.com/Relatora/holdfast/issues)): GPS-based "nearest" (#11), Meshtastic LoRa sync (#9), phone-to-phone mesh (#10), signed events (#14) and official alert feeds (#16). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).

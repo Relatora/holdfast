@@ -115,20 +115,13 @@ class Directions extends ChangeNotifier {
     busy = true;
     notifyListeners();
 
-    if (_routerRegion != regionId) {
-      _router = null;
-      final bytes = await loadPack();
-      if (bytes != null) {
-        try {
-          // Decoding a city's 7 MB pack takes a moment: keep it off the UI
-          // thread where the platform allows.
-          _router = Router(await compute(_decode, bytes));
-          _routerRegion = regionId;
-        } on RoutingFormatException catch (e) {
-          error = 'This map\'s directions data could not be read (${e.message}).';
-        }
-      }
+    try {
+      await _ready(regionId);
+    } on RoutingFormatException catch (e) {
+      error = 'This map\'s directions data could not be read (${e.message}).';
     }
+    // Closed, or asked for somewhere else, while the pack was read.
+    if (destination != to) return;
     if (_router == null) {
       busy = false;
       error ??=
@@ -138,7 +131,9 @@ class Directions extends ChangeNotifier {
       return;
     }
 
-    _myLocation ??= await locate();
+    // Asked every time: you may have come a long way since the last route.
+    _myLocation = await locate();
+    if (destination != to) return;
     notice = null;
     final here = _myLocation;
     if (here != null && !_router!.covers(here)) {
@@ -151,6 +146,46 @@ class Directions extends ChangeNotifier {
     }
     origin = fromMyLocation ? here : (_viewCenter ?? mapCenter());
     _replan();
+  }
+
+  Future<void>? _reading;
+  String? _readingRegion;
+
+  /// Reads the directions data of [regionId] unless it is in memory, once
+  /// however many ask while it is being read.
+  Future<void> _ready(String regionId) async {
+    if (_routerRegion == regionId) return;
+    if (_readingRegion != regionId) {
+      _readingRegion = regionId;
+      _reading = () async {
+        _router = null;
+        _routerRegion = null;
+        final bytes = await loadPack();
+        if (bytes == null) return;
+        // Decoding a city's 7 MB pack takes a moment: keep it off the UI
+        // thread where the platform allows.
+        final router = Router(await compute(_decode, bytes));
+        if (_readingRegion != regionId) return;
+        _router = router;
+        _routerRegion = regionId;
+      }();
+    }
+    try {
+      await _reading;
+    } finally {
+      if (_readingRegion == regionId) _readingRegion = null;
+    }
+  }
+
+  /// The streets of [regionId], for a map drawn from them (the car's), or
+  /// null when it has no directions data.
+  Future<RoutingGraph?> streets(String regionId) async {
+    try {
+      await _ready(regionId);
+    } on RoutingFormatException {
+      return null; // Said in the panel when a route is asked for.
+    }
+    return _router?.graph;
   }
 
   void setMode(TravelMode value) {

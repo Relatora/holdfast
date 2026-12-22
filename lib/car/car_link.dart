@@ -1,0 +1,195 @@
+/// The line to the car's screen (Android Auto, Apple CarPlay).
+///
+/// The car's screens are native: both systems only let an app fill in their
+/// templates and draw a map behind them. This side sends what to show and
+/// carries out what is pressed; the native side (CarLink.kt,
+/// CarPlayLink.swift) keeps the last of everything, for a car that connects
+/// later. Nothing is sent while no car is connected.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../navigation/route_track.dart';
+import '../pois/poi.dart' show distanceMeters;
+import '../routing/routing_graph.dart';
+import 'car_frame.dart';
+
+/// What the car asks of the phone's trip. Requests return null once done,
+/// or in a few words why not: the car shows them, as nobody is looking at
+/// the phone.
+abstract interface class CarHost {
+  /// Fires when [scene] would come out differently.
+  Listenable get changes;
+  CarScene scene();
+
+  /// The streets of the map in use, once they are read.
+  Future<RoutingGraph?> streets();
+
+  /// The nearest places worth driving to, best first.
+  List<CarPlace> places();
+  Future<String?> go(String placeId);
+  Future<String?> wayOut();
+
+  /// Plays the trip instead of following the device: how a car app is
+  /// tested without driving.
+  Future<String?> preview();
+  Future<String?> end();
+
+  /// "Still there?": yes, no, or null when it was waved away.
+  Future<String?> answer(String hazardId, {required bool? there});
+
+  /// A car's screen came on, or went.
+  void connected(bool on);
+}
+
+class CarLink {
+  CarLink({@visibleForTesting this.channel = const MethodChannel('holdfast/car')}) {
+    channel.setMethodCallHandler(_onCall);
+  }
+
+  /// Whether this platform has cars to connect to.
+  static bool get supported =>
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+  final MethodChannel channel;
+
+  /// Positions come ten times a second in a preview; the car eases between
+  /// fewer.
+  static const every = Duration(milliseconds: 300);
+
+  CarHost? _host;
+  bool _connected = false;
+  Timer? _soon, _minute;
+
+  // What the car already has.
+  RouteTrack? _track;
+  String? _hazards;
+  LatLng? _streetsAt;
+  RoutingGraph? _streetsOf;
+  bool _readingStreets = false;
+
+  bool get connected => _connected;
+
+  /// The map screen is up and speaks for the phone.
+  Future<void> attach(CarHost host) async {
+    _host?.changes.removeListener(_changed);
+    _host = host;
+    host.changes.addListener(_changed);
+    // The car may have been waiting for the app to open.
+    _connect(await _send('attached') == true);
+  }
+
+  void detach(CarHost host) {
+    if (!identical(_host, host)) return;
+    host.changes.removeListener(_changed);
+    _connect(false);
+    _host = null;
+    _send('detached');
+  }
+
+  void _connect(bool on) {
+    final was = _connected;
+    _connected = on && _host != null;
+    if (_connected != was) _host?.connected(_connected);
+    _soon?.cancel();
+    _soon = null;
+    _minute?.cancel();
+    _minute = null;
+    if (!_connected) return;
+    // A car that has just connected has nothing yet.
+    _track = null;
+    _hazards = null;
+    _streetsAt = null;
+    _streetsOf = null;
+    _push(first: true);
+    // "In 12 min" counts down while you stand still.
+    _minute = Timer.periodic(const Duration(seconds: 20), (_) => _changed());
+  }
+
+  void _changed() {
+    if (!_connected) return;
+    _soon ??= Timer(every, () {
+      _soon = null;
+      _push();
+    });
+  }
+
+  void _push({bool first = false}) {
+    final host = _host;
+    if (host == null || !_connected) return;
+    final scene = host.scene();
+    if (first || !identical(scene.track, _track)) {
+      _track = scene.track;
+      _send('route', carRoute(scene.track));
+    }
+    // Clouds grow by the minute, not by the metre.
+    final hazards = [
+      for (final h in scene.hazards) '${h.id}@${h.latitude},${h.longitude},${h.details}',
+      scene.now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
+    ].join('|');
+    if (hazards != _hazards) {
+      _hazards = hazards;
+      _send('hazards', carHazards(scene.hazards, now: scene.now));
+    }
+    _send('now', carNow(scene));
+    unawaited(_pushStreets(scene.progress?.at ?? scene.at));
+  }
+
+  Future<void> _pushStreets(LatLng at) async {
+    if (_readingStreets) return;
+    _readingStreets = true;
+    try {
+      final graph = await _host?.streets();
+      if (graph == null || !_connected) return;
+      final last = _streetsAt;
+      if (identical(graph, _streetsOf) &&
+          last != null &&
+          distanceMeters(last.latitude, last.longitude, at.latitude, at.longitude) < carStreetsEvery) {
+        return;
+      }
+      _streetsOf = graph;
+      _streetsAt = at;
+      await _send('streets', carStreets(graph, at));
+    } finally {
+      _readingStreets = false;
+    }
+  }
+
+  Future<Object?> _onCall(MethodCall call) async {
+    if (call.method == 'connected') {
+      _connect(call.arguments == true);
+      return null;
+    }
+    final host = _host;
+    if (host == null) return 'Open Holdfast on your phone first.';
+    return switch (call.method) {
+      'places' => [
+        for (final (:id, :title, :detail) in host.places()) {'id': id, 'title': title, 'detail': detail},
+      ],
+      'go' => host.go(call.arguments as String),
+      'wayOut' => host.wayOut(),
+      'preview' => host.preview(),
+      'end' => host.end(),
+      'answer' => host.answer(
+        (call.arguments as Map)['id'] as String,
+        there: (call.arguments as Map)['there'] as bool?,
+      ),
+      _ => throw MissingPluginException(call.method),
+    };
+  }
+
+  Future<Object?> _send(String method, [Object? arguments]) async {
+    try {
+      return await channel.invokeMethod<Object?>(method, arguments);
+    } on MissingPluginException {
+      return null; // No car on this platform.
+    } on PlatformException catch (e) {
+      debugPrint('Car: $method failed: ${e.message}');
+      return null;
+    }
+  }
+}

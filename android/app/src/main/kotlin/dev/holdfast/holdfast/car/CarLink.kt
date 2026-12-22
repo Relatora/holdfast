@@ -1,0 +1,103 @@
+package dev.holdfast.holdfast.car
+
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * The line between the app on the phone and the car's screen.
+ *
+ * The trip, the hazards and every decision live in the Flutter app
+ * (lib/car/car_link.dart). It sends what to show over the channel
+ * `holdfast/car`; the last of each is kept here, because a car can connect
+ * long after it was sent. What is pressed in the car goes back the same way
+ * and is answered with null, or a sentence saying why not.
+ *
+ * Everything here runs on the main thread, as channels and the car library
+ * both do.
+ */
+object CarLink {
+    /** The app is open on the phone and answering. */
+    var phoneOpen = false
+        private set
+    var now: CarNow? = null
+        private set
+    var route: DoubleArray? = null
+        private set
+    var hazards: List<CarHazard> = emptyList()
+        private set
+    var streets: CarStreets? = null
+        private set
+
+    private var channel: MethodChannel? = null
+    private var carHere = false
+    private val listeners = LinkedHashSet<Listener>()
+
+    fun interface Listener {
+        /** Something above changed; [what] is the message that did it. */
+        fun onCarData(what: String)
+    }
+
+    /** Asks the phone for something. Tests put their own phone here. */
+    internal var ask: (String, Any?, (Any?) -> Unit) -> Unit = ::askPhone
+
+    fun attach(messenger: BinaryMessenger) {
+        channel = MethodChannel(messenger, "holdfast/car").apply {
+            setMethodCallHandler { call, result ->
+                if (receive(call.method, call.arguments)) result.success(carHere) else result.notImplemented()
+            }
+        }
+    }
+
+    fun detach() {
+        channel?.setMethodCallHandler(null)
+        channel = null
+        receive("detached", null)
+    }
+
+    /** A car's screen came on, or went. */
+    fun carConnected(on: Boolean) {
+        carHere = on
+        channel?.invokeMethod("connected", on)
+    }
+
+    fun listen(listener: Listener) = listeners.add(listener)
+
+    fun unlisten(listener: Listener) = listeners.remove(listener)
+
+    /** One message from the phone; false when this version doesn't know it. */
+    internal fun receive(method: String, arguments: Any?): Boolean {
+        when (method) {
+            "attached" -> phoneOpen = true
+            "detached" -> {
+                phoneOpen = false
+                now = null
+                route = null
+                hazards = emptyList()
+                streets = null
+            }
+            "now" -> now = CarNow.of(arguments as Map<*, *>)
+            "route" -> route = (arguments as Map<*, *>?)?.get("line") as DoubleArray?
+            "hazards" -> hazards = (arguments as List<*>).map { CarHazard.of(it as Map<*, *>) }
+            "streets" -> streets = CarStreets.of(arguments as Map<*, *>)
+            else -> return false
+        }
+        // A copy: a listener may leave while being told.
+        listeners.toList().forEach { it.onCarData(method) }
+        return true
+    }
+
+    private fun askPhone(method: String, arguments: Any?, done: (Any?) -> Unit) {
+        val channel = channel ?: return done("Open Holdfast on your phone first.")
+        channel.invokeMethod(
+            method,
+            arguments,
+            object : MethodChannel.Result {
+                override fun success(result: Any?) = done(result)
+
+                override fun error(code: String, message: String?, details: Any?) = done("That didn't work. Try again.")
+
+                override fun notImplemented() = done("Holdfast is still starting. Try again.")
+            },
+        )
+    }
+}
