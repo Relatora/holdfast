@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../pois/poi.dart' show formatDistance;
 import 'directions.dart';
 import 'router.dart';
+import '../map/map_palette.dart';
 
 /// The arrow for a step, as on a road sign.
 IconData turnIcon(Turn turn, LegKind kind) {
@@ -297,8 +298,7 @@ class _Badge extends StatelessWidget {
 
 /// The route on the map: one line per leg (walking legs dotted, the train
 /// leg thicker), plus start and destination markers.
-List<Widget> routeLayers(RoutePlan plan, ColorScheme scheme) {
-  final walkColor = scheme.primary, rideColor = scheme.tertiary;
+List<Widget> routeLayers(RoutePlan plan, MapPalette map) {
   return [
     PolylineLayer(
       polylines: [
@@ -306,9 +306,9 @@ List<Widget> routeLayers(RoutePlan plan, ColorScheme scheme) {
           Polyline(
             points: leg.points,
             strokeWidth: leg.kind == LegKind.rail ? 7 : 6,
-            color: leg.kind == LegKind.rail ? rideColor : walkColor,
+            color: map.route,
             borderStrokeWidth: 2.5,
-            borderColor: scheme.surface,
+            borderColor: map.routeCasing,
             pattern: leg.kind == LegKind.walk && plan.mode == TravelMode.train
                 ? StrokePattern.dotted(spacingFactor: 1.6)
                 : const StrokePattern.solid(),
@@ -317,8 +317,8 @@ List<Widget> routeLayers(RoutePlan plan, ColorScheme scheme) {
     ),
     MarkerLayer(
       markers: [
-        _endpoint(plan.legs.first.points.first, Icons.trip_origin_rounded, scheme.primary, scheme.surface),
-        _endpoint(plan.legs.last.points.last, Icons.flag_rounded, scheme.error, scheme.surface),
+        _endpoint(plan.legs.first.points.first, Icons.trip_origin_rounded, map.route, map.routeCasing),
+        _endpoint(plan.legs.last.points.last, Icons.flag_rounded, map.route, map.routeCasing),
       ],
     ),
   ];

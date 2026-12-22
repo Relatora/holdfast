@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../location/locator.dart';
+import 'map_palette.dart';
 
 /// The device's position on the map: a dot for a GPS fix, inside a circle
 /// as wide as its likely error.
@@ -9,9 +10,9 @@ import '../location/locator.dart';
 /// A rough fix (cell towers, network) gets a hollow, dashed-looking ring
 /// and no solid dot, so a position that may be kilometres off never reads
 /// as "you are exactly here".
-List<Widget> locationLayers(Fix? fix, ColorScheme scheme) {
+List<Widget> locationLayers(Fix? fix, MapPalette map) {
   if (fix == null) return const [];
-  final color = fix.approximate ? scheme.tertiary : scheme.primary;
+  final color = map.ink;
   return [
     CircleLayer(
       circles: [
@@ -34,9 +35,9 @@ List<Widget> locationLayers(Fix? fix, ColorScheme scheme) {
           child: Semantics(
             label: fix.approximate
                 ? 'Your approximate location, from ${fix.source.label.toLowerCase()}, '
-                    'within ${formatAccuracy(fix.accuracyMeters)}'
+                      'within ${formatAccuracy(fix.accuracyMeters)}'
                 : 'Your location, within ${formatAccuracy(fix.accuracyMeters)}',
-            child: _Dot(color: color, hollow: fix.approximate),
+            child: _Dot(color: color, edge: map.halo, hollow: fix.approximate),
           ),
         ),
       ],
@@ -49,9 +50,9 @@ String formatAccuracy(double meters) =>
     meters < 1000 ? '±${meters.round()} m' : '±${(meters / 1000).toStringAsFixed(1)} km';
 
 class _Dot extends StatelessWidget {
-  const _Dot({required this.color, required this.hollow});
+  const _Dot({required this.color, required this.edge, required this.hollow});
 
-  final Color color;
+  final Color color, edge;
   final bool hollow;
 
   @override
@@ -59,8 +60,8 @@ class _Dot extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: hollow ? Colors.white.withValues(alpha: 0.85) : color,
-        border: Border.all(color: hollow ? color : Colors.white, width: 3),
+        color: hollow ? edge.withValues(alpha: 0.85) : color,
+        border: Border.all(color: hollow ? color : edge, width: 3),
         boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
       ),
     );
