@@ -2,10 +2,18 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../deck/answer_deck.dart';
+import '../deck/outlook_dial.dart';
+import '../deck/time_dial.dart';
+import '../hazards/hazard.dart';
+import '../map/map_palette.dart';
+import '../navigation/drive_view.dart' show formatClock;
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
 import 'directions.dart';
+import 'route_answer.dart';
 import 'router.dart';
-import '../map/map_palette.dart';
 
 /// The arrow for a step, as on a road sign.
 IconData turnIcon(Turn turn, LegKind kind) {
@@ -24,14 +32,26 @@ IconData turnIcon(Turn turn, LegKind kind) {
   };
 }
 
-/// The bottom panel while a route is shown, before setting off: how, from
-/// where, how long, and **Go**.
+/// The panel while a route is shown, before setting off: whether you can
+/// still get there ahead of what is coming, how, from where, and **Go**.
 ///
-/// The step list folds away behind "Steps", so the route on the map (the
-/// point of the panel) stays in view; Go starts turn-by-turn guidance,
-/// which reads the steps out one at a time instead.
+/// The dial is when you set out. Its rim turns red where it is too late.
+/// The step list opens in place of the choices, so the panel never grows
+/// over the route; Go starts turn-by-turn guidance, which reads the steps
+/// out one at a time instead.
 class DirectionsPanel extends StatefulWidget {
-  const DirectionsPanel({super.key, required this.directions, required this.onStepTap, this.onGo, this.onPreview});
+  const DirectionsPanel({
+    super.key,
+    required this.directions,
+    required this.onStepTap,
+    this.onGo,
+    this.onPreview,
+    this.hazards = const [],
+    this.outlook,
+    this.place,
+    this.dial = 0,
+    this.onDial,
+  });
 
   final Directions directions;
 
@@ -43,6 +63,15 @@ class DirectionsPanel extends StatefulWidget {
 
   /// Plays the trip back along the route.
   final VoidCallback? onPreview;
+
+  /// What the trip has to stay ahead of.
+  final List<Hazard> hazards;
+
+  /// Where you stand, at [place], for the dial; without them there is none.
+  final Outlook? outlook;
+  final LatLng? place;
+  final double dial;
+  final ValueChanged<double>? onDial;
 
   static IconData iconFor(TravelMode mode) => switch (mode) {
     TravelMode.walk => Icons.directions_walk_rounded,
@@ -58,241 +87,146 @@ class DirectionsPanel extends StatefulWidget {
 class _DirectionsPanelState extends State<DirectionsPanel> {
   bool _steps = false;
 
+  /// When to leave by, worked out once per route, set of hazards and
+  /// minute: dragging the dial only reads it.
+  LeaveBy _leave = LeaveBy.never;
+  Object? _leaveKey;
+
+  LeaveBy _leaveBy(RoutePlan plan, DateTime now) {
+    final key = (plan, Object.hashAll(widget.hazards), now.millisecondsSinceEpoch ~/ 60000);
+    if (key != _leaveKey) {
+      _leaveKey = key;
+      _leave = leaveByFor(plan, widget.hazards, now: now);
+    }
+    return _leave;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final d = widget.directions;
     final plan = d.plan;
-    final arrival = plan == null ? null : DateTime.now().add(plan.duration);
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      elevation: 6,
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        // Never cover more than half the map: the route is the point.
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5, maxWidth: 560),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 4, 0),
-              child: Row(
-                children: [
-                  Icon(Icons.flag_rounded, color: scheme.error),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'To ${d.destinationLabel}',
-                      style: theme.textTheme.titleMedium,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(tooltip: 'Close directions', onPressed: d.close, icon: const Icon(Icons.close_rounded)),
-                ],
-              ),
+    final now = widget.outlook?.now ?? DateTime.now();
+    final start = now.add(dialTime(widget.dial));
+    final leave = plan == null ? LeaveBy.never : _leaveBy(plan, now);
+    final says = plan == null
+        ? Statement(
+            d.busy ? 'Finding a way to ${d.destinationLabel}' : 'No route to ${d.destinationLabel}',
+            d.error ?? '',
+            // Nothing to say about the way: the colour stays the answer to
+            // where you stand.
+            widget.outlook?.stateAt(start) ?? OutlookState.clear,
+          )
+        : describeRoute(plan, d.destinationLabel, leave, now: now, start: start, clock: (t) => formatClock(context, t));
+    final outlook = widget.outlook, place = widget.place;
+    return AnswerDeck(
+      state: says.state,
+      dial: outlook == null || place == null
+          ? null
+          : (field) => OutlookDial(
+              outlook: outlook,
+              place: place,
+              value: widget.dial,
+              onChanged: widget.onDial,
+              field: field,
+              segments: plan == null ? null : _rim(plan, leave, now),
+              label: 'Time to leave',
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: SegmentedButton<TravelMode>(
-                segments: [
-                  for (final mode in TravelMode.values)
-                    ButtonSegment(
-                      value: mode,
-                      icon: Icon(DirectionsPanel.iconFor(mode)),
-                      tooltip: mode.label,
-                      // Labels only on a wide panel; icons say it on a phone.
-                      label: MediaQuery.sizeOf(context).width > 420 ? Text(mode.label) : null,
-                    ),
-                ],
-                selected: {d.mode},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => d.setMode(s.first),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('From', style: theme.textTheme.labelLarge),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.my_location_rounded, size: 18),
-                    label: const Text('My location'),
-                    selected: d.fromMyLocation,
-                    onSelected: (_) => d.useMyLocation(true),
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.center_focus_strong_rounded, size: 18),
-                    label: const Text('Map centre'),
-                    selected: !d.fromMyLocation,
-                    onSelected: (_) => d.useMyLocation(false),
-                  ),
-                ],
-              ),
-            ),
-            if (d.busy) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
-            if (d.notice != null)
-              _Note(icon: Icons.location_off_outlined, text: d.notice!, color: scheme.onSurfaceVariant),
-            if (d.error != null) _Note(icon: Icons.info_outline_rounded, text: d.error!, color: scheme.error),
-            if (plan != null) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 16, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      _duration(plan.duration),
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(formatDistance(plan.meters), style: theme.textTheme.titleMedium),
-                    const SizedBox(width: 10),
-                    // The arrival time gives way first on a narrow screen
-                    // or with large text: time and distance matter more.
-                    Expanded(
-                      child: Text(
-                        'arrive ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(arrival!), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}',
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 2, 16, 0),
-                child: plan.throughHazard
-                    ? _Badge(
-                        icon: Icons.warning_amber_rounded,
-                        text: 'No route avoids every hazard. Take care on the way.',
-                        color: scheme.error,
-                      )
-                    : plan.avoided > 0
-                    ? _Badge(
-                        icon: Icons.shield_outlined,
-                        text: 'Avoiding ${plan.avoided} hazard area${plan.avoided == 1 ? '' : 's'}',
-                        color: scheme.primary,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 12, 10),
-                child: Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => setState(() => _steps = !_steps),
-                      icon: Icon(_steps ? Icons.expand_more_rounded : Icons.format_list_bulleted_rounded),
-                      label: Text(_steps ? 'Hide steps' : 'Steps'),
-                    ),
-                    const Spacer(),
-                    if (widget.onPreview != null)
-                      Tooltip(
-                        message: 'Play the trip along the route, faster than real time',
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onPreview,
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Preview'),
-                        ),
-                      ),
-                    const SizedBox(width: 8),
-                    // Live guidance follows the device, so it needs the route
-                    // to start where the device is.
-                    Tooltip(
-                      message: d.fromMyLocation ? 'Start turn-by-turn guidance' : 'Start from My location to go live',
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(minimumSize: const Size(104, 48)),
-                        onPressed: d.fromMyLocation ? widget.onGo : null,
-                        icon: const Icon(Icons.navigation_rounded),
-                        label: const Text('Go'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_steps)
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    children: [
-                      const Divider(height: 1),
-                      for (final leg in plan.legs)
-                        for (final step in leg.steps)
-                          ListTile(
-                            dense: true,
-                            leading: Icon(turnIcon(step.turn, leg.kind), color: scheme.onSurfaceVariant),
-                            title: Text(step.instruction),
-                            trailing: step.meters > 0 ? Text(formatDistance(step.meters)) : null,
-                            onTap: () => widget.onStepTap(step),
-                          ),
-                    ],
+      children: [
+        DeckSentence(says.headline, detail: says.detail, small: true),
+        if (d.busy)
+          const Padding(
+            padding: EdgeInsets.only(top: 14),
+            child: LinearProgressIndicator(minHeight: 6, borderRadius: BorderRadius.all(Radius.circular(3))),
+          ),
+        if (d.notice case final notice?) DeckNote(icon: Icons.location_off_outlined, text: notice),
+        if (_steps && plan != null)
+          _StepList(plan: plan, onTap: widget.onStepTap)
+        else ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final mode in TravelMode.values)
+                Expanded(
+                  child: DeckChoice(
+                    icon: DirectionsPanel.iconFor(mode),
+                    label: mode.label,
+                    selected: d.mode == mode,
+                    onTap: () => d.setMode(mode),
                   ),
                 ),
-            ] else
-              const SizedBox(height: 12),
+            ],
+          ),
+          DeckNote(
+            icon: d.fromMyLocation ? Icons.my_location_rounded : Icons.center_focus_strong_rounded,
+            // Live guidance follows the device, so it needs the route to
+            // start where the device is: say so where you'd look.
+            text: d.fromMyLocation ? 'From my location' : 'From the map centre. Go starts from my location.',
+            action: d.fromMyLocation ? 'Use map centre' : 'Use my location',
+            onAction: () => d.useMyLocation(!d.fromMyLocation),
+          ),
+        ],
+        DeckActions([
+          DeckButton(icon: Icons.close_rounded, tooltip: 'Close directions', onPressed: d.close),
+          if (plan != null) ...[
+            DeckButton(
+              label: _steps ? 'Hide' : 'Steps',
+              tooltip: _steps ? 'Hide steps' : 'Every turn on the way',
+              onPressed: () => setState(() => _steps = !_steps),
+            ),
+            if (widget.onPreview != null)
+              DeckButton(
+                label: 'Preview',
+                tooltip: 'Play the trip along the route, faster than real time',
+                onPressed: widget.onPreview,
+              ),
+            DeckButton(
+              label: 'Go',
+              icon: Icons.navigation_rounded,
+              main: true,
+              tooltip: d.fromMyLocation ? 'Start turn-by-turn guidance' : 'Start from My location to go live',
+              onPressed: d.fromMyLocation ? widget.onGo : null,
+            ),
           ],
-        ),
-      ),
+        ]),
+      ],
     );
   }
 
-  static String _duration(Duration d) {
-    if (d.inMinutes < 1) return '< 1 min';
-    if (d.inMinutes < 60) return '${d.inMinutes} min';
-    return '${d.inHours} h ${d.inMinutes % 60} min';
+  static List<DialSegment> _rim(RoutePlan plan, LeaveBy leave, DateTime now) {
+    if (plan.throughHazard) return const [DialSegment(0, 1, DialTone.now)];
+    final by = leave.at;
+    if (by == null) return const [DialSegment(0, 1, DialTone.clear)];
+    final turn = by.isAfter(now) ? dialTurn(by.difference(now)) : 0.0;
+    return [DialSegment(turn, 1, DialTone.now), DialSegment(0, turn, DialTone.soon)];
   }
 }
 
-class _Note extends StatelessWidget {
-  const _Note({required this.icon, required this.text, required this.color});
-  final IconData icon;
-  final String text;
-  final Color color;
+/// Every turn, in order; tapping one shows it on the map.
+class _StepList extends StatelessWidget {
+  const _StepList({required this.plan, required this.onTap});
+  final RoutePlan plan;
+  final ValueChanged<RouteStep> onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
-        ),
-      ],
-    ),
-  );
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.icon, required this.text, required this.color});
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: 18, color: color),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          text,
-          style: TextStyle(color: color, fontWeight: FontWeight.w600),
-        ),
+    padding: const EdgeInsets.only(top: 10),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
+      child: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          for (final leg in plan.legs)
+            for (final step in leg.steps)
+              DeckRow(
+                icon: turnIcon(step.turn, leg.kind),
+                title: step.instruction,
+                figure: step.meters > 0 ? formatDistance(step.meters) : null,
+                onTap: () => onTap(step),
+              ),
+        ],
       ),
-    ],
+    ),
   );
 }
 

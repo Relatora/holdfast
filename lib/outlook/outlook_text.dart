@@ -35,7 +35,7 @@ String driftName(HazardType type) => switch (type) {
 };
 
 /// The same, mid-sentence: "you are in the smoke".
-String _drifting(HazardType type) => switch (type) {
+String driftInSentence(HazardType type) => switch (type) {
   HazardType.chemicalSpill => 'the chemical cloud',
   HazardType.tsunami => 'the first wave',
   _ => 'the ${driftName(type).toLowerCase()}',
@@ -100,10 +100,10 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     if (type == HazardType.tsunami && drifted) {
       headline = ahead ? 'By ${clock(at)} the first wave could be here' : 'The first wave could be here by now';
     } else if (ahead) {
-      final what = drifted ? 'in ${_drifting(type)}' : 'in the danger area';
+      final what = drifted ? 'in ${driftInSentence(type)}' : 'in the danger area';
       headline = 'At ${clock(at)} ${here ? 'you would be' : 'this spot is'} $what';
     } else if (drifted) {
-      headline = here ? 'You are in ${_drifting(type)}' : 'This spot is in ${_drifting(type)}';
+      headline = here ? 'You are in ${driftInSentence(type)}' : 'This spot is in ${driftInSentence(type)}';
     } else {
       headline = '${type.label} ${here ? 'where you are' : 'at this spot'}';
     }

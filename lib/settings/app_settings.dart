@@ -32,11 +32,13 @@ class AppSettings extends ChangeNotifier {
   static const _kBatterySaver = 'batterySaver';
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
+  static const _kZoomButtons = 'zoomButtons';
   static const _kOnboardingDismissed = 'onboardingDismissed';
   static const _kShowUnverified = 'showUnverifiedHazards';
   static const _kHazardCategories = 'hazardCategories';
   static const _kNuclearView = 'nuclearView';
   static const _kFetchWind = 'fetchWind';
+  static const _kFetchAir = 'fetchAir';
   static const _kOfflineMode = 'offlineMode';
   static const _kStreamWorld = 'streamWorld';
   static const _kUpdateNotices = 'updateNotices';
@@ -77,6 +79,15 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// Zoom buttons on the map. On by default, for gloves, trackpads and
+  /// anyone who can't pinch; a phone user who doesn't need them can have the
+  /// room back.
+  bool get zoomButtons => _prefs.getBool(_kZoomButtons) ?? true;
+  set zoomButtons(bool value) {
+    _prefs.setBool(_kZoomButtons, value);
     notifyListeners();
   }
 
@@ -166,6 +177,14 @@ class AppSettings extends ChangeNotifier {
   bool get fetchWind => _prefs.getBool(_kFetchWind) ?? true;
   set fetchWind(bool value) {
     _prefs.setBool(_kFetchWind, value);
+    notifyListeners();
+  }
+
+  /// Whether the panel shows the air quality, from Open-Meteo. The place
+  /// asked about is rounded to about 11 kilometres first.
+  bool get fetchAir => _prefs.getBool(_kFetchAir) ?? true;
+  set fetchAir(bool value) {
+    _prefs.setBool(_kFetchAir, value);
     notifyListeners();
   }
 

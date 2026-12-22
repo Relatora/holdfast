@@ -26,10 +26,10 @@ List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now}) {
   final at = now ?? DateTime.now();
   return [
     for (final h in hazards) ...[
-      if (dangerZoneMeters(h) > 0) Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h)),
+      if (dangerZoneMeters(h) > 0) Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h), source: h.id),
       // Where smoke, gas, ash or fallout is likely to be by the end.
       for (final c in plumeCircles(h, hours: _tripHours + math.max(hoursSinceStart(h, at), 0)))
-        Avoid(c.center, c.radius),
+        Avoid(c.center, c.radius, source: h.id),
     ],
   ];
 }
@@ -103,8 +103,10 @@ class Directions extends ChangeNotifier {
     required String regionId,
     required List<Avoid> avoid,
     LatLng? viewCenter,
+    TravelMode? by,
   }) async {
     destination = to;
+    if (by != null) mode = by;
     _viewCenter = viewCenter;
     destinationLabel = label;
     _avoid = avoid;

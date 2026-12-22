@@ -36,4 +36,11 @@ void main() {
       }
     }
   });
+
+  test('only areas of water are filled, never the lines of streams', () {
+    // Filling a line joins its ends: dark triangles over dry land.
+    final water = groundLayers(MapPalette.dusk).firstWhere((l) => l['id'] == 'water');
+    expect(water['filter'], ['==', r'$type', 'Polygon']);
+    expect(basemapStyleFor(AppThemeMode.dark).layers.map((l) => l.id), contains('water'));
+  });
 }

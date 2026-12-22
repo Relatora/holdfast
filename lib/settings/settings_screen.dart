@@ -9,7 +9,7 @@ import '../reputation/my_reporting_screen.dart';
 import '../training/training_screen.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_mode.dart';
-import '../theme/theme_toggle_button.dart';
+import '../theme/switch_theme.dart';
 import 'app_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -105,6 +105,13 @@ class SettingsScreen extends StatelessWidget {
             value: settings.tiltedDriving && !settings.batterySaver,
             onChanged: settings.batterySaver ? null : (value) => settings.tiltedDriving = value,
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.zoom_in_rounded),
+            title: const Text('Zoom buttons on the map'),
+            subtitle: const Text('Handy with gloves. Without them, pinch or double-tap to zoom.'),
+            value: settings.zoomButtons,
+            onChanged: (value) => settings.zoomButtons = value,
+          ),
           const _Header('Hazards'),
           ListTile(
             leading: const Icon(Icons.school_rounded),
@@ -129,6 +136,16 @@ class SettingsScreen extends StatelessWidget {
             ),
             value: settings.fetchWind,
             onChanged: (value) => settings.fetchWind = value,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.masks_rounded),
+            title: const Text('Show air quality'),
+            subtitle: const Text(
+              'When online, asks Open-Meteo about the air where you are looking, rounded to about 11 km. '
+              'The next day of it stays on this device.',
+            ),
+            value: settings.fetchAir,
+            onChanged: (value) => settings.fetchAir = value,
           ),
           SwitchListTile(
             secondary: const Icon(Icons.hourglass_top_rounded),

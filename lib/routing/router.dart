@@ -29,9 +29,13 @@ enum LegKind { walk, bike, car, rail }
 
 /// An area the route must keep out of, e.g. a reported flood.
 class Avoid {
-  const Avoid(this.center, this.radiusMeters);
+  const Avoid(this.center, this.radiusMeters, {this.source});
   final LatLng center;
   final double radiusMeters;
+
+  /// What the area belongs to, when one hazard takes several: a cloud is
+  /// avoided as a row of circles.
+  final Object? source;
 }
 
 enum Turn { start, straight, slightLeft, left, sharpLeft, slightRight, right, sharpRight, uTurn, arrive }
@@ -66,7 +70,7 @@ class RoutePlan {
   final TravelMode mode;
   final List<RouteLeg> legs;
 
-  /// Hazard areas the route was planned around.
+  /// Hazards the route was planned around.
   final int avoided;
 
   /// No route avoided every hazard, so this one passes through at least one.
@@ -113,7 +117,7 @@ class Router {
     final blocked = _blockedEdges(avoid);
     try {
       final plan = _plan(from, to, mode, blocked);
-      return RoutePlan(mode: mode, legs: plan, avoided: avoid.length);
+      return RoutePlan(mode: mode, legs: plan, avoided: {for (final a in avoid) a.source ?? a}.length);
     } on NoRouteException {
       if (avoid.isEmpty) rethrow;
       final plan = _plan(from, to, mode, null);

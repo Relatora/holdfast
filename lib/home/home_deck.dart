@@ -1,0 +1,318 @@
+/// The panel while looking around: whether you are safe here and for how
+/// long, and the nearest places you can get to first.
+library;
+
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../air/air_quality.dart';
+import '../air/air_view.dart';
+import '../deck/answer_deck.dart';
+import '../deck/outlook_dial.dart';
+import '../deck/time_dial.dart';
+import '../hazards/hazard.dart';
+import '../navigation/drive_view.dart' show formatClock;
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../outlook/sun.dart';
+import '../pois/poi.dart';
+import '../pois/poi_index.dart';
+
+/// What the home panel shows.
+enum HomeView { answer, nearest }
+
+/// The answer for [place] at the dial's hour.
+class HomeDeck extends StatelessWidget {
+  const HomeDeck({
+    super.key,
+    required this.outlook,
+    required this.place,
+    required this.here,
+    required this.dial,
+    required this.onDial,
+    required this.hasMap,
+    required this.hasPlaces,
+    required this.onWayOut,
+    required this.onNearest,
+    required this.onReport,
+    required this.onHazards,
+    required this.onGetMap,
+    this.reportHint,
+    this.notes = const [],
+    this.air,
+  });
+
+  /// The air here for the next day, when it is known.
+  final AirForecast? air;
+
+  final Outlook outlook;
+  final LatLng place;
+
+  /// [place] is where you are, rather than the middle of the map.
+  final bool here;
+
+  final double dial;
+  final ValueChanged<double> onDial;
+
+  /// There is a map on screen at all, and one with places in it.
+  final bool hasMap, hasPlaces;
+
+  final VoidCallback onWayOut, onNearest, onReport, onHazards, onGetMap;
+  final String? reportHint;
+
+  /// Worth knowing before trusting the sentence: a filter that hides
+  /// hazards, a report nobody has confirmed.
+  final List<Widget> notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = DeckButton(
+      icon: Icons.add_alert_rounded,
+      tooltip: reportHint ?? 'Report or place an incident',
+      onPressed: onReport,
+    );
+    if (!hasMap) {
+      return AnswerDeck(
+        state: OutlookState.clear,
+        children: [
+          const DeckSentence(
+            'No map on this device yet',
+            detail: 'Download a city, a country or the whole world. It keeps working when the network doesn\'t.',
+          ),
+          DeckActions([
+            DeckButton(label: 'Choose a map', icon: Icons.download_rounded, main: true, onPressed: onGetMap),
+            report,
+          ]),
+        ],
+      );
+    }
+
+    final at = outlook.now.add(dialTime(dial));
+    final says = withAir(
+      describe(outlook, at, here: here, clock: (t) => formatClock(context, t)),
+      air?.at(at),
+      here: here,
+    );
+    // Clear of hazards, but not of the air: there is nowhere to run to.
+    final badAir = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
+    var detail = says.detail;
+    if (says.state == OutlookState.clear && !isDark(place, at)) {
+      // How much daylight is left is half of any plan without power.
+      final sunset = nextSunset(place, outlook.now);
+      if (sunset != null) detail += ' It gets dark at ${formatClock(context, sunset)}.';
+    }
+    final nearest = hasPlaces
+        ? DeckButton(label: 'Nearest', icon: Icons.radar_rounded, onPressed: onNearest)
+        : DeckButton(label: 'Get a map', icon: Icons.download_rounded, onPressed: onGetMap);
+    return AnswerDeck(
+      state: says.state,
+      dial: (field) => OutlookDial(
+        outlook: outlook,
+        place: place,
+        value: dial,
+        onChanged: onDial,
+        field: field,
+        segments: switch (air) {
+          final air? when outlook.stateAt(outlook.now) == OutlookState.clear => airRim(air, outlook.now),
+          _ => null,
+        },
+      ),
+      children: [
+        DeckSentence(says.headline, detail: detail, onTap: onHazards, tapHint: 'Shows the reports behind this'),
+        if (air case final air?) AirNote(forecast: air, at: at),
+        ...notes,
+        DeckActions([
+          if (says.state != OutlookState.clear && !badAir && hasPlaces)
+            DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
+          nearest,
+          report,
+        ]),
+      ],
+    );
+  }
+}
+
+/// The nearest place of each kind that you can get to before a hazard does,
+/// with the filters for what to look for and what the map shows.
+class NearestDeck extends StatelessWidget {
+  const NearestDeck({
+    super.key,
+    required this.outlook,
+    required this.place,
+    required this.hits,
+    required this.hazards,
+    required this.dial,
+    required this.onDial,
+    required this.selected,
+    required this.onToggle,
+    required this.onOpen,
+    required this.onBack,
+  });
+
+  final Outlook outlook;
+  final LatLng place;
+  final List<PoiHit> hits;
+  final List<Hazard> hazards;
+  final double dial;
+  final ValueChanged<double> onDial;
+
+  final Set<PoiCategory> selected;
+  final ValueChanged<PoiCategory> onToggle;
+  final ValueChanged<Poi> onOpen;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final reachable = reachableFirst(hits, hazards, now: outlook.now);
+    final lost = hits.length - reachable.length;
+    return AnswerDeck(
+      state: outlook.stateAt(outlook.now.add(dialTime(dial))),
+      dial: (field) => OutlookDial(outlook: outlook, place: place, value: dial, onChanged: onDial, field: field),
+      children: [
+        DeckSentence(lost > 0 ? 'Nearest you can reach first' : 'Nearest to here', small: true),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 62,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final category in PoiCategory.values)
+                DeckChoice(
+                  icon: category.icon,
+                  label: category.shortLabel,
+                  selected: selected.contains(category),
+                  onTap: () => onToggle(category),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [
+              for (final (:hit, :arrives) in reachable)
+                DeckRow(
+                  icon: hit.poi.category.icon,
+                  title: hit.poi.title,
+                  subtitle:
+                      '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+                      '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
+                      '${hazards.isEmpty
+                          ? ''
+                          : arrives == null
+                          ? ', stays clear'
+                          : ', clear until'}',
+                  figure: hazards.isEmpty
+                      ? null
+                      : arrives == null
+                      ? 'Clear'
+                      : formatClock(context, arrives),
+                  onTap: () => onOpen(hit.poi),
+                ),
+              if (reachable.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    hits.isEmpty
+                        ? 'No places of this kind on your maps near here.'
+                        : 'The nearest ones are in the danger area. Go indoors where you are, or take the way out.',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        DeckActions([DeckButton(label: 'Back', icon: Icons.arrow_back_rounded, onPressed: onBack)]),
+      ],
+    );
+  }
+}
+
+/// Those of [hits] you could reach before a hazard does, with when one
+/// arrives. Going by a car in town, with some minutes to get out the door:
+/// enough to leave out what is plainly too late, not to time a trip by.
+List<({PoiHit hit, DateTime? arrives})> reachableFirst(
+  Iterable<PoiHit> hits,
+  Iterable<Hazard> hazards, {
+  required DateTime now,
+}) {
+  const metersPerMinute = 300, headStart = 8;
+  final result = <({PoiHit hit, DateTime? arrives})>[];
+  for (final hit in hits) {
+    final at = LatLng(hit.poi.latitude, hit.poi.longitude);
+    DateTime? first;
+    for (final hazard in hazards) {
+      final arrives = arrivalAt(hazard, at);
+      if (arrives != null && (first == null || arrives.isBefore(first))) first = arrives;
+    }
+    if (first != null && first.isAfter(now.add(outlookHorizon))) first = null;
+    final ready = now.add(Duration(minutes: headStart + hit.meters ~/ metersPerMinute));
+    if (first == null || first.isAfter(ready)) result.add((hit: hit, arrives: first));
+  }
+  return result;
+}
+
+/// The dial's rim where only the air is the matter: amber through the hours
+/// that harm everybody, red through the hazardous ones.
+List<DialSegment> airRim(AirForecast air, DateTime now) {
+  const pieces = 48;
+  final segments = <DialSegment>[];
+  for (var i = 0; i < pieces; i++) {
+    final tone = switch (air.at(now.add(dialTime((i + 0.5) / pieces)))?.level) {
+      AirLevel.hazardous => DialTone.now,
+      final level? when level.harmsEveryone => DialTone.soon,
+      _ => DialTone.clear,
+    };
+    final to = (i + 1) / pieces;
+    if (segments.isNotEmpty && segments.last.tone == tone) {
+      segments.last = DialSegment(segments.last.from, to, tone);
+    } else {
+      segments.add(DialSegment(segments.isEmpty ? 0 : segments.last.to, to, tone));
+    }
+  }
+  return segments;
+}
+
+/// How far outside every cloud a place to go has to be. The clouds are
+/// estimates: just past the edge of one is no place to send anybody.
+const _clearanceMeters = 500.0;
+
+/// Clinics for animals carry the same map tag as clinics for people in some
+/// places, so the name decides.
+final _forAnimals = RegExp(r'\b(animal|vet|vets|veterinar\w*|pet)\b', caseSensitive: false);
+
+/// The closest place to be safe in that no hazard on the map comes near: a
+/// shelter or a clinic, or failing those a shop. Null when nowhere is clear.
+Poi? wayOutFrom(LatLng place, Iterable<Poi> pois, Iterable<Hazard> hazards, {required DateTime now}) {
+  final horizon = now.add(outlookHorizon);
+  for (final kinds in const [
+    {PoiCategory.shelter, PoiCategory.medical},
+    {PoiCategory.grocery, PoiCategory.bigbox, PoiCategory.hardware},
+  ]) {
+    final near = [
+      for (final poi in pois)
+        if (kinds.contains(poi.category) && !_forAnimals.hasMatch(poi.title))
+          (poi: poi, meters: distanceMeters(place.latitude, place.longitude, poi.latitude, poi.longitude)),
+    ]..sort((a, b) => a.meters.compareTo(b.meters));
+    for (final (:poi, meters: _) in near) {
+      final at = LatLng(poi.latitude, poi.longitude);
+      final around = [
+        at,
+        for (final bearing in const [0.0, 60.0, 120.0, 180.0, 240.0, 300.0])
+          const Distance().offset(at, _clearanceMeters, bearing),
+      ];
+      final reached = hazards.any((h) => around.any((p) => !(arrivalAt(h, p)?.isAfter(horizon) ?? true)));
+      if (!reached) return poi;
+    }
+  }
+  return null;
+}
+
+/// "NE", the direction from [from] to [to].
+String compassTo(LatLng from, LatLng to) {
+  const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return points[((const Distance().bearing(from, to) + 360 + 22.5) ~/ 45) % 8];
+}

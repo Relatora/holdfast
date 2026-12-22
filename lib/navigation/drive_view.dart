@@ -19,14 +19,12 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../hazards/hazard.dart';
 import '../location/locator.dart';
-import '../map/hazard_marker.dart';
-import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
+import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 
 /// "14:32", in the device's 24-hour or 12-hour style.
@@ -59,8 +57,7 @@ class ManeuverSign extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = HoldfastColors.of(context);
     final p = progress;
 
     // What the sign says: (icon, big line, small line above it, key).
@@ -105,15 +102,15 @@ class ManeuverSign extends StatelessWidget {
     };
 
     final then = p?.state == NavState.guiding ? p?.then : null;
-    final foreground = scheme.onPrimary;
+    final foreground = colors.onChrome;
     return Semantics(
       liveRegion: true,
       label: [?distance, overline, headline].join(', '),
       child: Material(
-        color: scheme.primary,
-        elevation: 8,
+        color: colors.chrome,
+        elevation: 4,
         shadowColor: Colors.black54,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -131,56 +128,45 @@ class ManeuverSign extends StatelessWidget {
               layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
               child: Padding(
                 key: ValueKey(key),
-                padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
-                child: Row(
-                  children: [
-                    // The arrow and, under it, how far: the two things read first.
-                    SizedBox(
-                      width: 76,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(icon, size: 52, color: foreground),
-                          if (distance != null)
-                            Text(
-                              distance,
-                              maxLines: 1,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                color: foreground,
-                                fontWeight: FontWeight.w700,
-                                height: 1.0,
+                padding: const EdgeInsets.fromLTRB(10, 10, 18, 12),
+                // As on a road sign: which way, how far, which road. Large
+                // already, so only so much larger with the text size.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.25,
+                  child: Row(
+                    children: [
+                      Icon(icon, size: distance == null ? 64 : 92, color: foreground),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (distance != null)
+                              Text(distance, maxLines: 1, style: _display(62, FontWeight.w700, foreground)),
+                            if (overline.isNotEmpty)
+                              Text(
+                                overline,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w500,
+                                  color: foreground.withValues(alpha: 0.8),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (overline.isNotEmpty)
                             Text(
-                              overline,
-                              maxLines: 1,
+                              headline,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(color: foreground.withValues(alpha: 0.8)),
+                              style: _display(27, FontWeight.w600, foreground, height: 1.05),
                             ),
-                          Text(
-                            headline,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              color: foreground,
-                              fontWeight: FontWeight.w700,
-                              height: 1.05,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -192,11 +178,14 @@ class ManeuverSign extends StatelessWidget {
               child: then == null
                   ? const SizedBox(width: double.infinity)
                   : Container(
-                      color: Colors.black.withValues(alpha: 0.18),
+                      color: foreground.withValues(alpha: 0.1),
                       padding: const EdgeInsets.fromLTRB(20, 6, 16, 8),
                       child: Row(
                         children: [
-                          Text('Then', style: theme.textTheme.titleSmall?.copyWith(color: foreground)),
+                          Text(
+                            'Then',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: foreground),
+                          ),
                           const SizedBox(width: 8),
                           Icon(turnIcon(then.step.turn, then.kind), color: foreground, size: 22),
                           const SizedBox(width: 6),
@@ -205,7 +194,7 @@ class ManeuverSign extends StatelessWidget {
                               signWords(then.step.instruction).$2,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(color: foreground.withValues(alpha: 0.85)),
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: foreground),
                             ),
                           ),
                         ],
@@ -217,6 +206,15 @@ class ManeuverSign extends StatelessWidget {
       ),
     );
   }
+
+  static TextStyle _display(double size, FontWeight weight, Color color, {double height = 0.95}) => TextStyle(
+    fontFamily: AppTheme.displayFamily,
+    fontSize: size,
+    height: height,
+    fontWeight: weight,
+    color: color,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
 
   static String _problemText(LocateProblem problem) => switch (problem) {
     LocateProblem.serviceOff => 'Location is switched off',
@@ -226,309 +224,34 @@ class ManeuverSign extends StatelessWidget {
   };
 }
 
-/// "Still there?": a reported hazard near the road ahead.
-class HazardAlertCard extends StatelessWidget {
-  const HazardAlertCard({
-    super.key,
-    required this.alert,
-    required this.preview,
-    required this.onAnswer,
-    this.nightVision = false,
-  });
-
-  final HazardAhead alert;
-
-  /// Hazard colours include greens and blues; night vision keeps to red.
-  final bool nightVision;
-
-  /// In the preview you aren't really there, so there is nothing to vote on.
-  final bool preview;
-
-  /// A vote, or null to wave the alert away.
-  final void Function(VoteKind? kind) onAnswer;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final type = alert.hazard.type;
-    final color = nightVision ? scheme.primary : type.color;
-    final where = alert.aheadMeters < 15
-        ? 'You are in it'
-        : alert.clearanceMeters <= 0
-        ? 'On the route in ${formatTurnDistance(alert.aheadMeters)}'
-        : 'Beside the route in ${formatTurnDistance(alert.aheadMeters)}';
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      elevation: 6,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 6, color: color),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 4, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: color,
-                          child: Icon(type.icon, color: scheme.surface, size: 20),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('${type.label} ahead', style: theme.textTheme.titleMedium),
-                              Text(where, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Dismiss',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => onAnswer(null),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    if (preview)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4, right: 8),
-                        child: Text(
-                          'Preview: when you drive past for real, you can say whether it is still there.',
-                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      )
-                    else
-                      Row(
-                        children: [
-                          Text('Still there?', style: theme.textTheme.labelLarge),
-                          const Spacer(),
-                          FilledButton.tonalIcon(
-                            onPressed: () => onAnswer(VoteKind.confirm),
-                            icon: const Icon(Icons.check_rounded, size: 18),
-                            label: const Text('Yes'),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            onPressed: () => onAnswer(VoteKind.clear),
-                            icon: const Icon(Icons.do_not_disturb_on_outlined, size: 18),
-                            label: const Text('Gone'),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The bar at the bottom: when you'll arrive, how long and how far, End,
-/// and the remaining steps behind a tap.
-class DriveBar extends StatefulWidget {
-  const DriveBar({
-    super.key,
-    required this.progress,
-    required this.track,
-    required this.preview,
-    required this.onEnd,
-    this.reroutes = 0,
-  });
-
-  final NavProgress? progress;
-  final RouteTrack track;
-  final bool preview;
-  final VoidCallback onEnd;
-  final int reroutes;
-
-  @override
-  State<DriveBar> createState() => _DriveBarState();
-}
-
-class _DriveBarState extends State<DriveBar> {
-  bool _steps = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final p = widget.progress;
-    final remaining = p?.remaining ?? Duration(seconds: widget.track.totalSeconds.round());
-    final meters = p?.remainingMeters ?? widget.track.length;
-    final arrived = p?.state == NavState.arrived;
-    final along = p?.alongMeters ?? 0;
-    final upcoming = [
-      for (final s in widget.track.steps)
-        if (s.alongMeters > along + 3 && s.step.turn != Turn.start) s,
-    ];
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      elevation: 8,
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(context).height * 0.45),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              onTap: arrived ? null : () => setState(() => _steps = !_steps),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                child: Row(
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: arrived ? 'Done' : 'End guidance',
-                      style: IconButton.styleFrom(
-                        backgroundColor: arrived ? scheme.primaryContainer : scheme.errorContainer,
-                        foregroundColor: arrived ? scheme.onPrimaryContainer : scheme.onErrorContainer,
-                        minimumSize: const Size(52, 52),
-                      ),
-                      onPressed: widget.onEnd,
-                      icon: Icon(arrived ? Icons.check_rounded : Icons.close_rounded),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                arrived ? 'Arrived' : formatClock(context, DateTime.now().add(remaining)),
-                                style: theme.textTheme.headlineMedium?.copyWith(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (!arrived) Text('arrival', style: theme.textTheme.labelLarge),
-                              if (widget.preview) ...[
-                                const SizedBox(width: 8),
-                                _Tag(text: 'Preview', color: scheme.tertiary),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            arrived
-                                ? 'Guidance has ended'
-                                : [
-                                    formatMinutes(remaining),
-                                    formatDistance(meters),
-                                    if (widget.reroutes > 0) 'new route',
-                                  ].join('  ·  '),
-                            style: theme.textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!arrived)
-                      Icon(
-                        _steps ? Icons.expand_more_rounded : Icons.format_list_bulleted_rounded,
-                        color: scheme.onSurfaceVariant,
-                        semanticLabel: _steps ? 'Hide steps' : 'Show steps',
-                      ),
-                    const SizedBox(width: 8),
-                  ],
-                ),
-              ),
-            ),
-            Flexible(
-              child: AnimatedSize(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: !_steps || arrived
-                    ? const SizedBox(width: double.infinity)
-                    : ListView(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: 8),
-                        children: [
-                          const Divider(height: 1),
-                          for (final s in upcoming)
-                            ListTile(
-                              dense: true,
-                              leading: Icon(turnIcon(s.step.turn, s.kind), color: scheme.onSurfaceVariant),
-                              title: Text(s.step.instruction),
-                              trailing: Text(formatTurnDistance(s.alongMeters - along)),
-                            ),
-                        ],
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag({required this.text, required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      border: Border.all(color: color),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(text, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
-  );
-}
-
 /// Your speed, in a round gauge-like bubble.
 class SpeedBubble extends StatelessWidget {
   const SpeedBubble({super.key, required this.kmh});
   final double kmh;
 
+  static const size = 82.0;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = HoldfastColors.of(context);
     return Semantics(
       label: '${kmh.round()} kilometres an hour',
-      child: Container(
-        width: 66,
-        height: 66,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          shape: BoxShape.circle,
-          border: Border.all(color: scheme.outlineVariant, width: 2),
-          boxShadow: const [BoxShadow(blurRadius: 8, color: Color(0x44000000))],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '${kmh.round()}',
-              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1),
+      excludeSemantics: true,
+      child: Material(
+        color: colors.chrome,
+        shape: const CircleBorder(),
+        elevation: 4,
+        child: SizedBox.square(
+          dimension: size,
+          child: MediaQuery.withNoTextScaling(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('${kmh.round()}', style: ManeuverSign._display(36, FontWeight.w700, colors.onChrome)),
+                Text('km/h', style: TextStyle(fontSize: 14, height: 1.1, color: colors.onChrome)),
+              ],
             ),
-            Text('km/h', style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-          ],
+          ),
         ),
       ),
     );
@@ -539,7 +262,7 @@ class SpeedBubble extends StatelessWidget {
 /// halo that breathes while guidance runs. [turn] is how far round from
 /// straight up the screen it points: 0 when the map is heading up.
 class DrivePuck extends StatefulWidget {
-  const DrivePuck({super.key, required this.turn, required this.animate, this.lost = false});
+  const DrivePuck({super.key, required this.turn, required this.animate, this.lost = false, this.lean = 0});
 
   final double turn;
   final bool animate;
@@ -547,7 +270,11 @@ class DrivePuck extends StatefulWidget {
   /// Off the route or without a fix: drawn hollow.
   final bool lost;
 
-  static const size = 64.0;
+  /// How far the ground it lies on leans away, in radians: it is squashed
+  /// the way the road is.
+  final double lean;
+
+  static const size = 96.0;
 
   @override
   State<DrivePuck> createState() => _DrivePuckState();
@@ -591,6 +318,7 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
               breath: widget.animate ? _breath.value : 0.4,
               fill: widget.lost ? scheme.outline : map.ink,
               edge: map.halo,
+              squash: math.cos(widget.lean),
             ),
           ),
         ),
@@ -600,26 +328,33 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
 }
 
 class _PuckPainter extends CustomPainter {
-  _PuckPainter({required this.angle, required this.breath, required this.fill, required this.edge});
+  _PuckPainter({
+    required this.angle,
+    required this.breath,
+    required this.fill,
+    required this.edge,
+    required this.squash,
+  });
 
-  final double angle, breath;
+  final double angle, breath, squash;
   final Color fill, edge;
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    // The halo swells and fades, once every breath.
-    canvas.drawCircle(c, 14 + 16 * breath, Paint()..color = fill.withValues(alpha: 0.30 * (1 - breath)));
-    canvas.drawCircle(c, 17, Paint()..color = edge);
     canvas.save();
     canvas.translate(c.dx, c.dy);
+    canvas.scale(1, squash);
+    // The halo swells and fades, once every breath.
+    canvas.drawCircle(Offset.zero, 30 + 17 * breath, Paint()..color = fill.withValues(alpha: 0.30 * (1 - breath)));
+    canvas.drawCircle(Offset.zero, 34, Paint()..color = edge);
     canvas.rotate(angle);
     // A chevron arrow: point forward, notch at the back.
     final arrow = ui.Path()
-      ..moveTo(0, -14)
-      ..lineTo(11, 11)
-      ..lineTo(0, 5)
-      ..lineTo(-11, 11)
+      ..moveTo(0, -26)
+      ..lineTo(19, 18)
+      ..lineTo(0, 8)
+      ..lineTo(-19, 18)
       ..close();
     canvas.drawShadow(arrow, Colors.black, 3, false);
     canvas.drawPath(arrow, Paint()..color = fill);
@@ -628,7 +363,7 @@ class _PuckPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PuckPainter old) =>
-      old.angle != angle || old.breath != breath || old.fill != fill || old.edge != edge;
+      old.angle != angle || old.squash != squash || old.breath != breath || old.fill != fill || old.edge != edge;
 }
 
 /// The route while guiding: the road ahead bold, the road behind faded.

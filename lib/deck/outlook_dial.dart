@@ -1,0 +1,65 @@
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../navigation/drive_view.dart' show formatClock;
+import '../outlook/outlook.dart';
+import '../outlook/sun.dart';
+import 'time_dial.dart';
+
+/// The dial over the next six hours at a place: its rim shows when a hazard
+/// arrives there, and its sun sets when the sun does.
+class OutlookDial extends StatelessWidget {
+  const OutlookDial({
+    super.key,
+    required this.outlook,
+    required this.place,
+    required this.value,
+    required this.onChanged,
+    required this.field,
+    this.segments,
+    this.label = 'Time to look at',
+  });
+
+  final Outlook outlook;
+  final LatLng place;
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final Color field;
+
+  /// Overrides the rim, for a panel whose colour turns on something else.
+  final List<DialSegment>? segments;
+
+  /// For screen readers.
+  final String label;
+
+  static final List<(double, String)> hours = [
+    (0, 'Now'),
+    (dialTurn(const Duration(minutes: 15)), '15 min'),
+    (dialTurn(const Duration(hours: 1)), '1 h'),
+    (dialTurn(const Duration(hours: 3)), '3 h'),
+    (1, '6 h'),
+  ];
+
+  /// Amber until the first arrival, red after; clear when nothing comes.
+  static List<DialSegment> rimOf(Outlook outlook) {
+    final arrives = outlook.first?.arrives;
+    if (arrives == null) {
+      return [DialSegment(0, 1, outlook.uncertain == null ? DialTone.clear : DialTone.soon)];
+    }
+    final turn = arrives.isAfter(outlook.now) ? dialTurn(arrives.difference(outlook.now)) : 0.0;
+    // The later stretch first: the earlier one's round end lies on top.
+    return [DialSegment(turn, 1, DialTone.now), DialSegment(0, turn, DialTone.soon)];
+  }
+
+  @override
+  Widget build(BuildContext context) => TimeDial(
+    value: value,
+    onChanged: onChanged,
+    segments: segments ?? rimOf(outlook),
+    ticks: hours,
+    field: field,
+    knob: isDark(place, outlook.now.add(dialTime(value))) ? DialKnob.moon : DialKnob.sun,
+    label: label,
+    valueText: (v) => v < 0.02 ? 'Now' : formatClock(context, outlook.now.add(dialTime(v))),
+  );
+}

@@ -1,16 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_view.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/directions_panel.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../routing/router_test.dart' show ne, routerFor, se, sw, town;
+import '../routing/router_test.dart' show ne, routerFor, sw, town;
 
 Widget _app(Widget child) => MaterialApp(
   theme: AppTheme.dark(),
@@ -44,44 +46,9 @@ void main() {
     expect(find.text('Location is switched off'), findsOneWidget);
   });
 
-  testWidgets('a hazard alert asks "Still there?" live, but not in the preview', (tester) async {
-    final hazard = Hazard(
-      id: 'h',
-      type: HazardType.flood,
-      severity: HazardSeverity.high,
-      latitude: se.latitude,
-      longitude: se.longitude,
-      reportedBy: 'someone',
-      reportedAt: DateTime.utc(2026, 11, 28),
-    );
-    final alert = HazardAhead(hazard: hazard, aheadMeters: 420, clearanceMeters: -100);
-    VoteKind? answer;
-    var answered = false;
-    await tester.pumpWidget(
-      _app(
-        HazardAlertCard(
-          alert: alert,
-          preview: false,
-          onAnswer: (kind) {
-            answered = true;
-            answer = kind;
-          },
-        ),
-      ),
-    );
-    expect(find.text('Flood ahead'), findsOneWidget);
-    expect(find.text('On the route in 400 m'), findsOneWidget);
-    await tester.tap(find.text('Gone'));
-    expect(answer, VoteKind.clear);
-
-    answered = false;
-    await tester.pumpWidget(_app(HazardAlertCard(alert: alert, preview: true, onAnswer: (_) => answered = true)));
-    expect(find.text('Still there?'), findsNothing, reason: 'nobody is really there to vote');
-    await tester.tap(find.byTooltip('Dismiss'));
-    expect(answered, isTrue);
-  });
-
   testWidgets('Go needs the route to start where you are; Preview works from anywhere', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load();
     tester.view.physicalSize = const Size(1080, 2200);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -91,7 +58,15 @@ void main() {
       var went = false, previewed = false;
       await tester.pumpWidget(
         _app(
-          DirectionsPanel(directions: d, onStepTap: (_) {}, onGo: () => went = true, onPreview: () => previewed = true),
+          ChangeNotifierProvider<AppSettings>.value(
+            value: settings,
+            child: DirectionsPanel(
+              directions: d,
+              onStepTap: (_) {},
+              onGo: () => went = true,
+              onPreview: () => previewed = true,
+            ),
+          ),
         ),
       );
       await tester.tap(find.text('Go'));
@@ -99,6 +74,8 @@ void main() {
       expect(went, goEnabled);
       expect(previewed, isTrue);
       expect(find.textContaining('arrive'), findsOneWidget);
+      // Greyed out, Go says what it needs, in words.
+      expect(find.textContaining('Go starts from my location'), goEnabled ? findsNothing : findsOneWidget);
     }
   });
 

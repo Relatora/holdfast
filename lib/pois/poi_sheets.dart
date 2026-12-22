@@ -1,12 +1,9 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../favorites/star_button.dart';
 import '../hazards/aviation_impact.dart';
 import '../map/hazard_marker.dart';
-import '../theme/motion.dart';
 import 'poi.dart';
-import 'poi_index.dart';
 
 /// Details for one supply location. [onDirections], when given, adds a
 /// Directions button that closes the sheet and plans a route there.
@@ -110,54 +107,3 @@ Future<void> showPlaceSheet(
     },
   );
 }
-
-/// The radar's result: the closest place of each kind, nearest first.
-Future<Poi?> showNearestSheet(BuildContext context, List<PoiHit> hits) {
-  return showModalBottomSheet<Poi>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) {
-      final animate = Motion.enabled(context);
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.5,
-        minChildSize: 0.3,
-        maxChildSize: 0.85,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Text('Nearest supplies', style: Theme.of(context).textTheme.titleLarge),
-            ),
-            if (hits.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No supply locations in this map yet. Download a region with a supply pack.'),
-              ),
-            for (final (i, hit) in hits.indexed)
-              _maybeAnimate(
-                animate,
-                i,
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: hit.poi.category.color,
-                    child: Icon(hit.poi.category.icon, color: Colors.white, size: 20),
-                  ),
-                  title: Text(hit.poi.title),
-                  subtitle: Text(hit.poi.category.label),
-                  trailing: Text(formatDistance(hit.meters), style: Theme.of(context).textTheme.titleSmall),
-                  onTap: () => Navigator.pop(context, hit.poi),
-                ),
-              ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-Widget _maybeAnimate(bool animate, int index, Widget child) => animate
-    ? child.animate(delay: (50 * index).ms).fadeIn(duration: 220.ms).slideY(begin: 0.3, end: 0)
-    : child;

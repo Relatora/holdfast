@@ -1,0 +1,227 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../deck/answer_deck.dart';
+import '../deck/time_dial.dart';
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../pois/poi.dart' show formatDistance;
+import '../routing/directions_panel.dart' show turnIcon;
+import '../routing/router.dart' show Turn;
+import 'drive_answer.dart';
+import 'drive_controller.dart';
+import 'drive_view.dart' show formatClock;
+import 'route_track.dart';
+
+/// The panel while driving. The dial has become the trip: you are the arrow
+/// on it, the dots are the turns, and dragging it looks ahead down the road.
+///
+/// It says whether you stay ahead of what is coming, and turns into the
+/// question when a reported hazard is near: "Flood ahead. Still there?"
+class DriveDeck extends StatefulWidget {
+  const DriveDeck({
+    super.key,
+    required this.drive,
+    required this.destination,
+    required this.hazards,
+    required this.onEnd,
+    required this.onAnswer,
+    required this.onReport,
+  });
+
+  final DriveController drive;
+  final String destination;
+  final List<Hazard> hazards;
+  final VoidCallback onEnd;
+
+  /// A vote on the hazard ahead, or null to wave the question away.
+  final void Function(HazardAhead alert, VoteKind? kind) onAnswer;
+
+  /// Report a hazard where you are.
+  final VoidCallback onReport;
+
+  @override
+  State<DriveDeck> createState() => _DriveDeckState();
+}
+
+class _DriveDeckState extends State<DriveDeck> {
+  bool _steps = false;
+  RoadCheck? _road;
+  Object? _roadKey;
+
+  RoadCheck _check(RouteTrack track, DateTime now) {
+    final key = (track, Object.hashAll(widget.hazards), now.millisecondsSinceEpoch ~/ 60000);
+    if (key != _roadKey) {
+      _roadKey = key;
+      _road = RoadCheck(track, widget.hazards, now: now);
+    }
+    return _road!;
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.drive,
+    builder: (context, _) {
+      final drive = widget.drive;
+      final track = drive.track;
+      if (track == null) return const SizedBox.shrink();
+      final now = drive.now;
+      final road = _check(track, now);
+      final progress = drive.progress;
+      final along = progress?.alongMeters ?? 0;
+      final arrived = progress?.state == NavState.arrived;
+      final looking = drive.peekMeters;
+      final alert = arrived || looking != null ? null : drive.alert;
+      String clock(DateTime t) => formatClock(context, t);
+
+      var says = describeDrive(
+        road,
+        along: along,
+        now: now,
+        destination: widget.destination,
+        arrived: arrived,
+        clock: clock,
+        distance: formatDistance,
+      );
+      if (looking != null) says = _lookingAt(track, looking, says.state, clock);
+      if (alert != null) says = _asking(alert, says, preview: drive.preview);
+      final arrival = now.add(Duration(milliseconds: ((track.totalSeconds - track.secondsAt(along)) * 1000).round()));
+      final length = track.length <= 0 ? 1.0 : track.length;
+
+      return AnswerDeck(
+        state: says.state,
+        dial: (field) => TimeDial(
+          value: ((looking ?? along) / length).clamp(0.0, 1.0),
+          onChanged: arrived ? null : (v) => drive.peek(v * length),
+          segments: road.rim(arrival.subtract(Duration(milliseconds: (track.totalSeconds * 1000).round()))),
+          ticks: [(0, 'Start'), (1, clock(arrival))],
+          dots: _turns(track, length),
+          field: field,
+          knob: DialKnob.arrow,
+          label: 'Look along the route',
+          valueText: (v) => '${formatDistance((1 - v) * length)} from the end',
+        ),
+        children: [
+          DeckSentence(says.headline, detail: _detail(says.detail, drive), small: true),
+          if (_steps && !arrived && alert == null)
+            _StepsLeft(track: track, along: along, onTap: (s) => drive.peek(s.alongMeters)),
+          if (alert != null)
+            DeckActions([
+              if (drive.preview)
+                DeckButton(label: 'Carry on', main: true, onPressed: () => widget.onAnswer(alert, null))
+              else ...[
+                DeckButton(label: 'Still there', main: true, onPressed: () => widget.onAnswer(alert, VoteKind.confirm)),
+                DeckButton(label: 'Gone', onPressed: () => widget.onAnswer(alert, VoteKind.clear)),
+                DeckButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Dismiss',
+                  onPressed: () => widget.onAnswer(alert, null),
+                ),
+              ],
+            ])
+          else if (arrived)
+            DeckActions([
+              DeckButton(label: 'Done', icon: Icons.check_rounded, main: true, onPressed: widget.onEnd),
+              _report(),
+            ])
+          else
+            DeckActions([
+              DeckButton(label: 'End', tooltip: 'End guidance', onPressed: widget.onEnd),
+              DeckButton(
+                label: _steps ? 'Hide' : 'Steps',
+                tooltip: _steps ? 'Hide steps' : 'Show steps',
+                onPressed: () => setState(() => _steps = !_steps),
+              ),
+              if (drive.preview) DeckButton(label: drive.paused ? 'Drive on' : 'Pause', onPressed: drive.togglePause),
+              _report(),
+            ]),
+        ],
+      );
+    },
+  );
+
+  DeckButton _report() =>
+      DeckButton(icon: Icons.add_alert_rounded, tooltip: 'Report a hazard where you are', onPressed: widget.onReport);
+
+  static String _detail(String detail, DriveController drive) =>
+      [if (drive.preview) 'Preview.', if (drive.reroutes > 0) 'New route.', detail].join(' ');
+
+  /// Looking down the road with the dial.
+  static Statement _lookingAt(RouteTrack track, double along, OutlookState state, String Function(DateTime) clock) {
+    TrackStep? road;
+    for (final s in track.steps) {
+      if (s.alongMeters <= along + 3) road = s;
+    }
+    return Statement(
+      road == null ? 'Looking ahead' : signWords(road.step.instruction).$2,
+      '${formatDistance(track.length - along)} before the end. Let go to come back.',
+      state,
+    );
+  }
+
+  static Statement _asking(HazardAhead alert, Statement drive, {required bool preview}) {
+    final where = alert.aheadMeters < 15
+        ? 'You are in it.'
+        : alert.clearanceMeters <= 0
+        ? 'On the route in ${formatTurnDistance(alert.aheadMeters)}.'
+        : 'Beside the route in ${formatTurnDistance(alert.aheadMeters)}.';
+    final ago = DateTime.now().difference(alert.hazard.reportedAt);
+    final reported = alert.hazard.startsAt != null || ago.isNegative
+        ? ''
+        : ' Reported ${ago.inMinutes < 1 ? 'just now' : '${formatAhead(Duration(minutes: ago.inMinutes))} ago'}.';
+    return Statement(
+      // In the preview you aren't really there, so there is nothing to vote on.
+      preview ? '${alert.hazard.type.label} ahead' : '${alert.hazard.type.label} ahead. Still there?',
+      '$where$reported${preview ? ' Drive past for real, and you can say whether it is still there.' : ''}',
+      alert.aheadMeters < 15 || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
+    );
+  }
+
+  /// The turns, as marks on the dial; a street full of them is thinned out.
+  static List<double> _turns(RouteTrack track, double length) {
+    final marks = <double>[];
+    for (final s in track.steps) {
+      if (s.step.turn == Turn.start || s.step.turn == Turn.arrive) continue;
+      final at = s.alongMeters / length;
+      if (at > 0.03 && at < 0.97 && (marks.isEmpty || at - marks.last > 0.03)) marks.add(at);
+    }
+    return marks;
+  }
+}
+
+/// The turns still to come; tapping one looks at it on the map.
+class _StepsLeft extends StatelessWidget {
+  const _StepsLeft({required this.track, required this.along, required this.onTap});
+
+  final RouteTrack track;
+  final double along;
+  final ValueChanged<TrackStep> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final upcoming = [
+      for (final s in track.steps)
+        if (s.alongMeters > along + 3 && s.step.turn != Turn.start) s,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.25),
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            for (final s in upcoming)
+              DeckRow(
+                icon: turnIcon(s.step.turn, s.kind),
+                title: s.step.instruction,
+                figure: formatTurnDistance(s.alongMeters - along),
+                onTap: () => onTap(s),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

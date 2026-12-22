@@ -40,7 +40,7 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: PlaceSearchBar(index: _index, onSelected: selected.add, onOpenSettings: () {}),
+            body: PlaceSearchBar(index: _index, onSelected: selected.add, menu: const SizedBox.shrink()),
           ),
         ),
       ),
