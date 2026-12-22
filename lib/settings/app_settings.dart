@@ -31,6 +31,7 @@ class AppSettings extends ChangeNotifier {
   static const _kThemeMode = 'themeMode';
   static const _kBatterySaver = 'batterySaver';
   static const _kShowIntro = 'showIntro';
+  static const _kTiltedDriving = 'tiltedDriving';
   static const _kOnboardingDismissed = 'onboardingDismissed';
   static const _kShowUnverified = 'showUnverifiedHazards';
   static const _kHazardCategories = 'hazardCategories';
@@ -71,6 +72,14 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// While driving, the map leans towards the horizon. Battery saver keeps
+  /// it flat whatever this says: a tilted map loads more of the road ahead.
+  bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
+  set tiltedDriving(bool value) {
+    _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
   /// The animated intro on start. On by default; when off, the system's
   /// static splash still covers loading.
   bool get showIntro => _prefs.getBool(_kShowIntro) ?? true;
@@ -98,9 +107,9 @@ class AppSettings extends ChangeNotifier {
   /// shortlist, so someone tracking floods isn't wading through every
   /// police report. Directions still avoid hazards that are filtered out.
   Set<HazardCategory> get hazardCategories => {
-        for (final name in _prefs.getStringList(_kHazardCategories) ?? const <String>[])
-          ?HazardCategory.values.asNameMap()[name],
-      };
+    for (final name in _prefs.getStringList(_kHazardCategories) ?? const <String>[])
+      ?HazardCategory.values.asNameMap()[name],
+  };
   set hazardCategories(Set<HazardCategory> value) {
     _prefs.setStringList(_kHazardCategories, [for (final c in value) c.name]);
     notifyListeners();
