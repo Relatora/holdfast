@@ -3,10 +3,13 @@
 /// it is scored. Plain Dart, so scenarios are unit-tested.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart' show IconData;
 
 import '../contamination/contaminants.dart';
 import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
 import '../pois/poi.dart';
 import 'training_hooks.dart';
 
@@ -90,6 +93,7 @@ class Objective {
 
 // Common objectives, so scenarios read like a checklist.
 Objective reportA(HazardType type, String text) => Objective(text, (a) => a is ReportedHazard && a.type == type);
+Objective placeA(HazardType type, String text) => Objective(text, (a) => a is PlacedIncident && a.type == type);
 Objective confirmA(HazardType type, String text) =>
     Objective(text, (a) => a is VotedOnHazard && a.type == type && a.kind == VoteKind.confirm);
 Objective clearA(HazardType type, String text) =>
@@ -99,8 +103,14 @@ Objective findA(PoiCategory category, String text) =>
     Objective(text, (a) => a is OpenedPlace && a.category == category);
 Objective filterTo(HazardCategory category, String text) =>
     Objective(text, (a) => a is FilteredHazards && a.shown.contains(category));
-Objective routeAround(String text) =>
-    Objective(text, (a) => a is PlannedRoute && a.plan.avoided > 0 && !a.plan.throughHazard);
+
+/// A route that keeps clear of the hazards, or gets you out of one you are
+/// already in. Most plumes blow over the middle of the map, where the
+/// player starts, and no route from there avoids them entirely.
+Objective routeAround(String text) => Objective(
+  text,
+  (a) => a is PlannedRoute && ((a.plan.avoided > 0 && !a.plan.throughHazard) || a.wayOut),
+);
 Objective readRings(String text) => Objective(text, (a) => a is ViewedNuclearRings);
 Objective findMe(String text) => Objective(text, (a) => a is FoundMyLocation);
 Objective openReading(String text) => Objective(text, (a) => a is OpenedSample);
@@ -135,6 +145,31 @@ class Scenario {
 
   final List<ScriptedEvent> events;
   final List<Objective> objectives;
+
+  /// The wind that blows in this scenario: that of its first scripted
+  /// hazard that has one. Everything the player places drifts with it, so
+  /// two plumes never blow opposite ways. Null when the script has no wind.
+  Wind? get wind {
+    for (final event in events) {
+      if (event is! ScriptedReport) continue;
+      if (Wind.fromJson(event.details['wind']) case final wind?) return wind;
+    }
+    return null;
+  }
+
+  /// The zoom a run opens at, so every scripted hazard is on the screen and
+  /// not somewhere past its edge: an eruption 13 km away is no use unseen.
+  /// Never closer than [closest], the map's usual opening zoom.
+  /// [halfScreen] is half the screen's shorter side, in logical pixels.
+  double openingZoom({required double latitude, required double halfScreen, required double closest}) {
+    final farthest = events.whereType<ScriptedReport>().map((e) => e.meters).fold(0.0, math.max);
+    if (farthest == 0) return closest;
+    // Web Mercator: metres per pixel at zoom 0 at this latitude, halved by
+    // each zoom level. A quarter more than the distance leaves a margin.
+    final metersPerPixel = 156543.03 * math.cos(latitude * math.pi / 180);
+    final fits = math.log(metersPerPixel * halfScreen / (farthest * 1.25)) / math.ln2;
+    return math.min(fits, closest);
+  }
 
   int get maxPoints => objectives.fold(0, (sum, o) => sum + o.points);
 }

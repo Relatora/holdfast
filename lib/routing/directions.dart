@@ -48,6 +48,14 @@ List<Avoid> avoidAreas(Iterable<Hazard> hazards) => [
       ],
     ];
 
+/// Whether a route from [from] to [to] leads out of danger: it starts inside
+/// one of the [avoid] areas and ends outside them all.
+bool leadsOut(LatLng from, LatLng to, List<Avoid> avoid) {
+  const distance = Distance();
+  bool inside(LatLng p) => avoid.any((a) => distance(p, a.center) <= a.radiusMeters);
+  return inside(from) && !inside(to);
+}
+
 /// A nuclear detonation with a known yield is avoided out to the furthest
 /// of its 5 psi (collapsed buildings, blocked roads), burn and radiation
 /// rings, rather than the type's fixed floor.

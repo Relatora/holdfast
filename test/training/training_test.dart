@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/contamination/contaminants.dart';
 import 'package:holdfast/contamination/interpolation.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/pois/poi.dart';
+import 'package:holdfast/map/effects/effects_layer.dart';
 import 'package:holdfast/reputation/achievements.dart';
+import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/training/scenario.dart';
 import 'package:holdfast/training/scenarios.dart';
 import 'package:holdfast/training/training_controller.dart';
@@ -30,6 +34,96 @@ void main() {
         expect(s.events, isNotEmpty, reason: s.id);
         expect(s.lesson.length, greaterThan(40), reason: s.id);
       }
+    });
+  });
+
+  group('placing and motion', () {
+    Hazard hazardOf(ScriptedReport e) => Hazard(
+      id: e.ref,
+      type: e.type,
+      severity: e.severity,
+      latitude: 45.42,
+      longitude: -75.69,
+      reportedBy: 'n',
+      reportedAt: DateTime.utc(2026),
+      details: e.details,
+    );
+
+    Future<TrainingController> run(String id) async {
+      SharedPreferences.setMockInitialValues({});
+      final c = TrainingController(
+        scenario: scenarios.firstWhere((s) => s.id == id),
+        center: const LatLng(45.42, -75.69),
+        playerId: 'me',
+        clock: () => DateTime.utc(2026, 12, 22, 12),
+        tick: const Duration(days: 1),
+      );
+      await c.start();
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    int placing(Scenario s, HazardType type) =>
+        s.objectives.indexWhere((o) => o.done(PlacedIncident(type, const LatLng(0, 0))));
+
+    test('every scenario with a hazard that moves asks you to place one', () {
+      for (final s in scenarios) {
+        final moves = s.events.whereType<ScriptedReport>().map(hazardOf).any(hasEffects);
+        final places = HazardType.values.any((t) => placing(s, t) >= 0);
+        expect(places, moves, reason: s.id);
+      }
+    });
+
+    test('the ones that move are the seven with a plume, waves, a vent or a blast', () {
+      final moving = {
+        for (final s in scenarios)
+          if (s.events.whereType<ScriptedReport>().map(hazardOf).any(hasEffects)) s.id,
+      };
+      expect(moving, {
+        'wildfireSmoke', 'chemicalSpill', 'radiationAlert', 'nuclearDrill',
+        'tsunamiWarning', 'volcanicEruption', 'leadDustRelease',
+      });
+    });
+
+    test('placing counts; reporting the same thing another way does not', () async {
+      final spill = await run('chemicalSpill');
+      final index = placing(spill.scenario, HazardType.gasLeak);
+      await spill.sandbox.report(type: HazardType.gasLeak, severity: HazardSeverity.moderate, latitude: 45.42, longitude: -75.69);
+      expect(spill.done, isNot(contains(index)), reason: 'a plain report is not a placement');
+      TrainingHooks.report(const PlacedIncident(HazardType.fire, LatLng(45.42, -75.69)));
+      await Future<void>.delayed(Duration.zero);
+      expect(spill.done, isNot(contains(index)), reason: 'the wrong incident');
+      TrainingHooks.report(const PlacedIncident(HazardType.gasLeak, LatLng(45.42, -75.69)));
+      await Future<void>.delayed(Duration.zero);
+      expect(spill.done, contains(index));
+    });
+
+    test("the drill's own wind is the one everything drifts with", () async {
+      final spill = await run('chemicalSpill');
+      expect(spill.sandbox.sandboxWind?.fromCompass, 'N');
+      expect(spill.sandbox.sandboxWind?.speedKmh, 12);
+      final storm = await run('iceStorm');
+      expect(storm.sandbox.sandboxWind, isNull);
+    });
+
+    test('a run opens far enough out to see its hazards, and never closer than usual', () {
+      double zoom(String id) => scenarios
+          .firstWhere((s) => s.id == id)
+          .openingZoom(latitude: 42.98, halfScreen: 205, closest: 12.5);
+      // How far from the middle the edge of a 410-wide screen is.
+      double edgeMeters(double zoom) => 205 * 156543.03 * 0.7316 / (1 << zoom.floor()) / (math.pow(2, zoom - zoom.floor()));
+      expect(edgeMeters(zoom('volcanicEruption')), closeTo(13000 * 1.25, 100));
+      expect(edgeMeters(zoom('tsunamiWarning')), greaterThan(15000));
+      expect(zoom('iceStorm'), 12.5, reason: 'everything is within the usual view');
+    });
+
+    test('a way out of the hazard you start in counts as a route around it', () {
+      final around = scenarios.firstWhere((s) => s.id == 'chemicalSpill').objectives.singleWhere(
+        (o) => o.done(const PlannedRoute(RoutePlan(mode: TravelMode.walk, legs: [], avoided: 2))),
+      );
+      const through = RoutePlan(mode: TravelMode.walk, legs: [], throughHazard: true);
+      expect(around.done(const PlannedRoute(through)), isFalse);
+      expect(around.done(const PlannedRoute(through, wayOut: true)), isTrue);
     });
   });
 

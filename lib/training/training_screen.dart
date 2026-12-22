@@ -74,7 +74,11 @@ class TrainingScreen extends StatelessWidget {
                 onTap: region == null
                     ? null
                     : () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => TrainingRunScreen(scenario: scenario, center: region.center),
+                          builder: (_) => TrainingRunScreen(
+                            scenario: scenario,
+                            center: region.center,
+                            closestZoom: region.fitZoom + 1.5,
+                          ),
                         )),
               ),
             ),
@@ -106,10 +110,13 @@ class _Stars extends StatelessWidget {
 /// One scenario in progress: the normal map, running on a sandbox, under a
 /// banner that never lets you forget it's practice.
 class TrainingRunScreen extends StatefulWidget {
-  const TrainingRunScreen({super.key, required this.scenario, required this.center});
+  const TrainingRunScreen({super.key, required this.scenario, required this.center, required this.closestZoom});
 
   final Scenario scenario;
   final LatLng center;
+
+  /// The map's usual opening zoom; a scenario may start further out.
+  final double closestZoom;
 
   @override
   State<TrainingRunScreen> createState() => _TrainingRunScreenState();
@@ -121,6 +128,18 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   bool _started = false;
   bool _showObjectives = true;
   bool _reportedResult = false;
+
+  /// The map is placing an incident or driving, or a sheet or page is open
+  /// over it. The objectives step aside then, or they would cover the
+  /// controls they ask for; the checklist button brings them back.
+  bool _mapBusy = false;
+  bool _peek = false;
+  late final _overlays = _OverlayObserver(_onOverlays);
+  int _openOverlays = 0;
+  final _mapNavigator = GlobalKey<NavigatorState>();
+
+  bool get _busy => _mapBusy || _openOverlays > 0;
+  bool get _objectivesShown => _busy ? _peek : _showObjectives;
 
   static const _bannerHeight = 48.0;
 
@@ -152,12 +171,33 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     super.dispose();
   }
 
+  void _onOverlays(int open) {
+    if (!mounted) return;
+    setState(() {
+      _openOverlays = open;
+      _peek = false;
+    });
+  }
+
+  void _onFocusMode(bool busy) {
+    if (!mounted) return;
+    setState(() {
+      _mapBusy = busy;
+      _peek = false;
+    });
+  }
+
+  void _toggleObjectives() => setState(() => _busy ? _peek = !_peek : _showObjectives = !_showObjectives);
+
   void _onNotice() {
     final notice = _controller.notices.value;
     if (notice == null || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('[Training] $notice'),
       behavior: SnackBarBehavior.floating,
+      // Above the dock and left of the report button: a notice must not
+      // cover "Place here" while the clock is running.
+      margin: EdgeInsets.fromLTRB(12, 0, 84, MediaQuery.paddingOf(context).bottom + 92),
       duration: const Duration(seconds: 5),
     ));
   }
@@ -195,7 +235,11 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     if (!mounted) return;
     if (again == true) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => TrainingRunScreen(scenario: widget.scenario, center: widget.center),
+        builder: (_) => TrainingRunScreen(
+          scenario: widget.scenario,
+          center: widget.center,
+          closestZoom: widget.closestZoom,
+        ),
       ));
     } else {
       Navigator.of(context).pop();
@@ -221,8 +265,23 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
             data: media.copyWith(padding: media.padding.copyWith(top: media.padding.top + _bannerHeight)),
             child: ChangeNotifierProvider<HazardRepository>.value(
               value: _controller.sandbox,
-              child: Navigator(
-                onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const HomeScreen(training: true)),
+              child: BackInside(
+                navigator: _mapNavigator,
+                child: Navigator(
+                  key: _mapNavigator,
+                  observers: [_overlays],
+                  onGenerateRoute: (_) => MaterialPageRoute(
+                    builder: (_) => HomeScreen(
+                      training: true,
+                      openingZoom: widget.scenario.openingZoom(
+                        latitude: widget.center.latitude,
+                        halfScreen: media.size.shortestSide / 2,
+                        closest: widget.closestZoom,
+                      ),
+                      onFocusMode: _onFocusMode,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -257,8 +316,8 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: _showObjectives ? 'Hide objectives' : 'Show objectives',
-                        onPressed: () => setState(() => _showObjectives = !_showObjectives),
+                        tooltip: _objectivesShown ? 'Hide objectives' : 'Show objectives',
+                        onPressed: _toggleObjectives,
                         icon: Badge(
                           label: Text('${_controller.done.length}/${widget.scenario.objectives.length}'),
                           child: Icon(Icons.checklist_rounded, color: scheme.onTertiaryContainer),
@@ -276,8 +335,8 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
             ),
           ),
           // Objectives float on the left, below the search bar and chips,
-          // so they never cover the controls they ask you to use.
-          if (_showObjectives)
+          // and step aside while a sheet is open or an incident is placed.
+          if (_objectivesShown)
             Positioned(
               top: media.padding.top + _bannerHeight + 112,
               left: 12,
@@ -303,6 +362,52 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Sends the system Back button to [navigator] first. A nested Navigator
+/// doesn't hear it by itself, so Back with a sheet open, or with the placing
+/// pin out, used to end the whole drill. Once nothing inside wants it, Back
+/// leaves the drill as usual.
+class BackInside extends StatelessWidget {
+  const BackInside({super.key, required this.navigator, required this.child});
+
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final handled = await navigator.currentState?.maybePop() ?? false;
+      if (!handled && context.mounted) Navigator.of(context).pop();
+    },
+    child: child,
+  );
+}
+
+/// Counts what is open over the training map: sheets, dialogs, the search
+/// view and pages. The map itself is the first route, and doesn't count.
+class _OverlayObserver extends NavigatorObserver {
+  _OverlayObserver(this.onChanged);
+
+  final ValueChanged<int> onChanged;
+  int _open = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(++_open);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(--_open);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(--_open);
   }
 }
 
@@ -372,8 +477,8 @@ class _Briefing extends StatelessWidget {
                 ),
               const SizedBox(height: 8),
               Text(
-                'Three stars for finishing everything within ${scenario.par.inMinutes} min '
-                '${scenario.par.inSeconds % 60 == 0 ? '' : '${scenario.par.inSeconds % 60} s'}. '
+                'Three stars for finishing everything within ${scenario.par.inMinutes} min'
+                '${scenario.par.inSeconds % 60 == 0 ? '' : ' ${scenario.par.inSeconds % 60} s'}. '
                 'Pretend reports will arrive as notifications marked [Training].',
                 style: theme.textTheme.bodySmall,
               ),

@@ -8,6 +8,8 @@ library;
 
 import 'dart:async';
 
+import 'package:latlong2/latlong.dart';
+
 import '../contamination/contaminants.dart';
 import '../hazards/hazard.dart';
 import '../pois/poi.dart';
@@ -20,6 +22,15 @@ sealed class TrainingAction {
 class ReportedHazard extends TrainingAction {
   const ReportedHazard(this.type);
   final HazardType type;
+}
+
+/// The player put an incident on the map with the placing pin and reported
+/// it. A report made any other way is only a [ReportedHazard]: placing is
+/// the skill being practised, so the two count separately.
+class PlacedIncident extends TrainingAction {
+  const PlacedIncident(this.type, this.at);
+  final HazardType type;
+  final LatLng at;
 }
 
 class VotedOnHazard extends TrainingAction {
@@ -65,8 +76,12 @@ class FoundMyLocation extends TrainingAction {
 }
 
 class PlannedRoute extends TrainingAction {
-  const PlannedRoute(this.plan);
+  const PlannedRoute(this.plan, {this.wayOut = false});
   final RoutePlan plan;
+
+  /// The route starts inside a hazard area and ends clear of them all. It
+  /// has to cross the hazard to leave it, and is still the right answer.
+  final bool wayOut;
 }
 
 abstract final class TrainingHooks {

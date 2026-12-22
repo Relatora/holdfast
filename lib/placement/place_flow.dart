@@ -130,6 +130,7 @@ class PlacementBanner extends StatefulWidget {
     required this.searchOnline,
     required this.onResult,
     required this.onCancel,
+    this.practice = false,
   });
 
   final HazardType type;
@@ -142,6 +143,9 @@ class PlacementBanner extends StatefulWidget {
 
   final ValueChanged<AddressResult> onResult;
   final VoidCallback onCancel;
+
+  /// In a training drill, which only ever searches the map on this device.
+  final bool practice;
 
   @override
   State<PlacementBanner> createState() => _PlacementBannerState();
@@ -182,9 +186,11 @@ class _PlacementBannerState extends State<PlacementBanner> {
     setState(() {
       _results = results;
       _message = results.isEmpty
-          ? (widget.searchOnline == null
-              ? 'Nothing on your map by that name. Offline mode is on, so full addresses aren\'t searched.'
-              : 'Nothing on your map by that name. Press Enter to search full addresses online.')
+          ? switch (widget.searchOnline) {
+              _ when widget.practice => 'Nothing on your map by that name. Drills search only the map on this device.',
+              null => 'Nothing on your map by that name. Offline mode is on, so full addresses aren\'t searched.',
+              _ => 'Nothing on your map by that name. Press Enter to search full addresses online.',
+            }
           : null;
     });
   }

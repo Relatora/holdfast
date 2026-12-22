@@ -24,7 +24,7 @@ class TrainingController extends ChangeNotifier {
     DateTime Function()? clock,
     this.tick = const Duration(seconds: 1),
   })  : _clock = clock ?? DateTime.now,
-        sandbox = HazardRepository.sandbox(deviceId: playerId, clock: clock);
+        sandbox = HazardRepository.sandbox(deviceId: playerId, clock: clock, wind: scenario.wind);
 
   final Scenario scenario;
 

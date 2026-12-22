@@ -75,7 +75,7 @@ final scenarios = <Scenario>[
     briefing: 'A wildfire is burning outside town. The wind is picking up and smoke is drifting in.',
     lesson: 'Keep a go-bag by the door in fire season, with N95 masks, medicines and copies of documents. '
         'Leave early: roads jam once an evacuation order comes.',
-    par: _s(150),
+    par: _s(180),
     events: [
       ScriptedReport(
         at: _s(3),
@@ -93,7 +93,8 @@ final scenarios = <Scenario>[
     objectives: [
       filterTo(HazardCategory.fire, 'Too much on the map? Filter the hazards list to Fire & explosion.'),
       findA(PoiCategory.water, 'Find drinking water to take with you.'),
-      routeAround('Plan a route that keeps out of the smoke plume.'),
+      placeA(HazardType.fire, 'Embers have started a second fire. Place a wildfire with the red report button and watch where its smoke goes.'),
+      routeAround('Plan a route out of the smoke.'),
     ],
   ),
   Scenario(
@@ -118,8 +119,8 @@ final scenarios = <Scenario>[
     ],
     objectives: [
       open(HazardType.chemicalSpill, 'Open the spill report: how far is it likely to spread?'),
-      routeAround('Plan a route that avoids the spill and its plume.'),
-      reportA(HazardType.gasLeak, 'You smell gas on your street too: report a gas leak.'),
+      routeAround('Plan a route that avoids the spill, or gets you out of its plume.'),
+      placeA(HazardType.gasLeak, 'You smell gas too. Place a gas leak where it comes from, with the red report button.'),
     ],
   ),
   Scenario(
@@ -130,7 +131,7 @@ final scenarios = <Scenario>[
         'A neighbour with a meter reports high readings.',
     lesson: 'Get inside, stay inside, stay tuned. A basement or the middle of a large building cuts '
         'your dose the most. Keep potassium iodide only if officials tell you to take it.',
-    par: _s(120),
+    par: _s(150),
     events: [
       ScriptedReport(
         at: _s(3),
@@ -149,6 +150,7 @@ final scenarios = <Scenario>[
     objectives: [
       open(HazardType.radiation, 'Open the radiation report and read what to do.'),
       filterTo(HazardCategory.chemical, 'Shortlist the map to Chemical & radiological hazards.'),
+      placeA(HazardType.radiation, 'A second damaged source has been found. Place a radioactive leak and see where it drifts.'),
       findA(PoiCategory.shelter, 'Find the nearest shelter.'),
     ],
   ),
@@ -160,7 +162,7 @@ final scenarios = <Scenario>[
         'and get yourself to safety.',
     lesson: 'If you see a flash: get down and cover your head. Then get inside the most solid building '
         'nearby within minutes: fallout arrives in 10 to 30 minutes. Stay in for at least 24 hours.',
-    par: _s(150),
+    par: _s(180),
     events: [
       ScriptedReport(
         at: _s(3),
@@ -180,24 +182,74 @@ final scenarios = <Scenario>[
     objectives: [
       readRings('Open the detonation and read its rings (try both views).'),
       findA(PoiCategory.medical, 'Find medical help for the injured.'),
-      routeAround('Plan a route that keeps out of the rings and the fallout.'),
+      placeA(HazardType.nuclearDetonation, 'What would a second one reach? Place a nuclear detonation and compare its rings.'),
+      routeAround('Plan a route out of the rings and the fallout.'),
     ],
   ),
   Scenario(
     id: 'tsunamiWarning',
     title: 'Tsunami warning',
     icon: Icons.tsunami_rounded,
-    briefing: 'A strong earthquake offshore. A tsunami is possible within the hour.',
+    briefing: 'A strong earthquake has set off a landslide under the shallow water just offshore. '
+        'The first wave could arrive in minutes.',
     lesson: 'If the ground shakes hard near the coast, go to high ground or inland at once. Don\'t wait '
         'for a warning, and don\'t go to the shore to watch. Several waves come over hours.',
-    par: _s(100),
+    par: _s(130),
     events: [
-      ScriptedReport(at: _s(3), notice: 'New report: tsunami expected.', ref: 'wave', type: HazardType.tsunami, bearing: 90, meters: 2000, severity: HazardSeverity.extreme),
-      ScriptedVotes(at: _s(8), notice: 'Officials confirmed the warning.', ref: 'wave', kind: VoteKind.confirm, count: 3),
+      // Where the wave starts: it has a depth, so its fronts race out from
+      // here and its arrival rings are drawn. Shallow water, because deep
+      // ocean waves cross a city-sized map too fast to see.
+      ScriptedReport(
+        at: _s(3),
+        notice: 'ALERT: a tsunami has started offshore, to the south-west.',
+        ref: 'origin',
+        type: HazardType.tsunami,
+        bearing: 225,
+        meters: 15000,
+        severity: HazardSeverity.extreme,
+        details: {'tsunami': {'depth': 'shallow'}},
+      ),
+      // Where it comes ashore: the place to stay away from.
+      ScriptedReport(at: _s(6), notice: 'New report: the sea is pulling back from the shore.', ref: 'wave', type: HazardType.tsunami, bearing: 225, meters: 2000, severity: HazardSeverity.extreme),
+      ScriptedVotes(at: _s(10), notice: 'Officials confirmed the warning.', ref: 'wave', kind: VoteKind.confirm, count: 3),
     ],
     objectives: [
       open(HazardType.tsunami, 'Open the tsunami report and read what to do.'),
+      placeA(HazardType.tsunami, 'An aftershock starts another wave. Place a tsunami out at sea and read when it arrives.'),
       routeAround('Plan a walking route away from the danger zone.'),
+    ],
+  ),
+  // Set so the danger zone (10 km) stops short of the middle of the map and
+  // the ash passes beside it: there is a clear way to go, if you look first.
+  Scenario(
+    id: 'volcanicEruption',
+    title: 'Volcanic eruption',
+    icon: Icons.volcano_rounded,
+    briefing: 'A volcano west of you, quiet for centuries, has started to erupt. '
+        'Ash is climbing into the wind and starting to fall downwind.',
+    lesson: 'Ash is ground rock, not soft like soot. Stay inside with windows shut, and outside wear an N95 mask '
+        'and goggles, not contact lenses. Clear it off roofs before it gets wet and heavy, and keep away from '
+        'river valleys below the volcano: mudflows follow them for years.',
+    par: _s(150),
+    events: [
+      ScriptedReport(
+        at: _s(3),
+        notice: 'ALERT: volcanic eruption to the west, wind from the north.',
+        ref: 'vent',
+        type: HazardType.volcanicEruption,
+        bearing: 270,
+        meters: 13000,
+        severity: HazardSeverity.extreme,
+        details: {'wind': {'from': 0.0, 'kmh': 18.0, 'source': 'forecast'}},
+      ),
+      ScriptedVotes(at: _s(8), notice: 'The volcano observatory confirmed the eruption.', ref: 'vent', kind: VoteKind.confirm, count: 3),
+      ScriptedNotice(at: _s(30), notice: 'Official: ash can clog water plants. Fill bottles while the taps run clear.'),
+    ],
+    objectives: [
+      open(HazardType.volcanicEruption, 'Open the eruption: how big is the danger zone, and where is the ash going?'),
+      placeA(HazardType.volcanicEruption, 'A second vent has opened. Place a volcanic eruption and see what its ash would cover.'),
+      findA(PoiCategory.water, 'Find drinking water before ash gets into the supply.'),
+      routeAround('Plan a route that keeps out of the danger zone and the ash.'),
     ],
   ),
   // Modelled on the U.S. Army's November 2026 detonation of degraded lead
@@ -243,7 +295,7 @@ final scenarios = <Scenario>[
     objectives: [
       open(HazardType.leadDust, 'Open the release and see where the dust will drift.'),
       findMe('Find your own location on the map.'),
-      routeAround('Plan a route that keeps out of the dust plume.'),
+      placeA(HazardType.leadDust, 'A second detonation is announced. Place it with the red report button and see where its dust would go.'),
       openReading("Open a neighbour's soil reading and read what it means."),
       addReading(Contaminant.lead, 'Test your own yard: add a lead reading where you are.'),
     ],
@@ -287,6 +339,7 @@ bool scenarioDetailsParse() {
       if (e.details.containsKey('wind') && h.wind == null) return false;
       if (e.details.containsKey('nuclear') && h.nuclear == null) return false;
       if (e.details.containsKey('radiation') && h.radiation == null) return false;
+      if (e.details.containsKey('tsunami') && h.tsunami == null) return false;
     }
   }
   return true;

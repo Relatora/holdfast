@@ -11,6 +11,7 @@ import '../contamination/sample.dart';
 import '../net/network_gate.dart';
 import '../sync/sync_client.dart';
 import 'hazard.dart';
+import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_events.dart';
 import 'reputation.dart';
@@ -42,7 +43,8 @@ class HazardRepository extends ChangeNotifier {
     this.network,
     DateTime Function()? clock,
     this.persist = true,
-  }) : _clock = clock ?? DateTime.now {
+  }) : sandboxWind = null,
+       _clock = clock ?? DateTime.now {
     network?.addListener(_onNetworkChanged);
   }
 
@@ -63,11 +65,16 @@ class HazardRepository extends ChangeNotifier {
   /// A throwaway repository for training: nothing is read from or written to
   /// storage and nothing is synced, so practice reports can never reach the
   /// real map or anyone else.
-  HazardRepository.sandbox({required this.deviceId, DateTime Function()? clock})
+  HazardRepository.sandbox({required this.deviceId, DateTime Function()? clock, Wind? wind})
       : sync = null,
         network = null,
         persist = false,
+        sandboxWind = wind,
         _clock = clock ?? DateTime.now;
+
+  /// The wind in the pretend world of a sandbox, used instead of a live
+  /// forecast; null when the scenario has none. Always null on the real map.
+  final Wind? sandboxWind;
 
   /// False for [HazardRepository.sandbox]: the log lives in memory only.
   final bool persist;

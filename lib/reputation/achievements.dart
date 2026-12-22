@@ -68,7 +68,7 @@ class Achievement {
 
 /// Number of training scenarios; kept here so the badge rule doesn't depend
 /// on the training UI.
-int trainingScenarioCount = 9;
+int trainingScenarioCount = 10;
 
 final achievements = <Achievement>[
   Achievement(
@@ -132,7 +132,10 @@ final achievements = <Achievement>[
     title: 'Trained responder',
     howTo: 'Finish every training scenario.',
     icon: Icons.military_tech_rounded,
-    unlocked: (i) => i.trainingStars.values.where((s) => s > 0).length >= trainingScenarioCount,
+    // Or the published credential: someone who finished every scenario there
+    // was keeps the badge when a new one is added.
+    unlocked: (i) =>
+        i.record.trained || i.trainingStars.values.where((s) => s > 0).length >= trainingScenarioCount,
   ),
   Achievement(
     id: 'allStars',
