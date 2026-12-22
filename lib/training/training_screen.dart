@@ -136,6 +136,7 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   bool _peek = false;
   late final _overlays = _OverlayObserver(_onOverlays);
   int _openOverlays = 0;
+  final _mapNavigator = GlobalKey<NavigatorState>();
 
   bool get _busy => _mapBusy || _openOverlays > 0;
   bool get _objectivesShown => _busy ? _peek : _showObjectives;
@@ -264,17 +265,21 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
             data: media.copyWith(padding: media.padding.copyWith(top: media.padding.top + _bannerHeight)),
             child: ChangeNotifierProvider<HazardRepository>.value(
               value: _controller.sandbox,
-              child: Navigator(
-                observers: [_overlays],
-                onGenerateRoute: (_) => MaterialPageRoute(
-                  builder: (_) => HomeScreen(
-                    training: true,
-                    openingZoom: widget.scenario.openingZoom(
-                      latitude: widget.center.latitude,
-                      halfScreen: media.size.shortestSide / 2,
-                      closest: widget.closestZoom,
+              child: BackInside(
+                navigator: _mapNavigator,
+                child: Navigator(
+                  key: _mapNavigator,
+                  observers: [_overlays],
+                  onGenerateRoute: (_) => MaterialPageRoute(
+                    builder: (_) => HomeScreen(
+                      training: true,
+                      openingZoom: widget.scenario.openingZoom(
+                        latitude: widget.center.latitude,
+                        halfScreen: media.size.shortestSide / 2,
+                        closest: widget.closestZoom,
+                      ),
+                      onFocusMode: _onFocusMode,
                     ),
-                    onFocusMode: _onFocusMode,
                   ),
                 ),
               ),
@@ -358,6 +363,28 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
       ),
     );
   }
+}
+
+/// Sends the system Back button to [navigator] first. A nested Navigator
+/// doesn't hear it by itself, so Back with a sheet open, or with the placing
+/// pin out, used to end the whole drill. Once nothing inside wants it, Back
+/// leaves the drill as usual.
+class BackInside extends StatelessWidget {
+  const BackInside({super.key, required this.navigator, required this.child});
+
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final handled = await navigator.currentState?.maybePop() ?? false;
+      if (!handled && context.mounted) Navigator.of(context).pop();
+    },
+    child: child,
+  );
 }
 
 /// Counts what is open over the training map: sheets, dialogs, the search
@@ -450,8 +477,8 @@ class _Briefing extends StatelessWidget {
                 ),
               const SizedBox(height: 8),
               Text(
-                'Three stars for finishing everything within ${scenario.par.inMinutes} min '
-                '${scenario.par.inSeconds % 60 == 0 ? '' : '${scenario.par.inSeconds % 60} s'}. '
+                'Three stars for finishing everything within ${scenario.par.inMinutes} min'
+                '${scenario.par.inSeconds % 60 == 0 ? '' : ' ${scenario.par.inSeconds % 60} s'}. '
                 'Pretend reports will arrive as notifications marked [Training].',
                 style: theme.textTheme.bodySmall,
               ),

@@ -201,16 +201,16 @@ final scenarios = <Scenario>[
       // ocean waves cross a city-sized map too fast to see.
       ScriptedReport(
         at: _s(3),
-        notice: 'ALERT: a tsunami has started offshore, to the east.',
+        notice: 'ALERT: a tsunami has started offshore, to the south-west.',
         ref: 'origin',
         type: HazardType.tsunami,
-        bearing: 90,
+        bearing: 225,
         meters: 15000,
         severity: HazardSeverity.extreme,
         details: {'tsunami': {'depth': 'shallow'}},
       ),
       // Where it comes ashore: the place to stay away from.
-      ScriptedReport(at: _s(6), notice: 'New report: the sea is pulling back from the shore.', ref: 'wave', type: HazardType.tsunami, bearing: 90, meters: 2000, severity: HazardSeverity.extreme),
+      ScriptedReport(at: _s(6), notice: 'New report: the sea is pulling back from the shore.', ref: 'wave', type: HazardType.tsunami, bearing: 225, meters: 2000, severity: HazardSeverity.extreme),
       ScriptedVotes(at: _s(10), notice: 'Officials confirmed the warning.', ref: 'wave', kind: VoteKind.confirm, count: 3),
     ],
     objectives: [
