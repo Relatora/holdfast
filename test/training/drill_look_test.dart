@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -11,6 +14,19 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// The app's own letters, for what depends on how wide they are.
+Future<void> _loadBarlow() async {
+  final fonts = Directory('assets/fonts').listSync(recursive: true).whereType<File>().where((f) {
+    final name = f.uri.pathSegments.last;
+    return name.startsWith('Barlow-') && name.endsWith('.ttf');
+  });
+  final loader = FontLoader('Barlow');
+  for (final f in fonts) {
+    loader.addFont(f.readAsBytes().then((b) => ByteData.sublistView(b)));
+  }
+  await loader.load();
+}
 
 /// How a drill presents itself: the task on every panel, what neighbours
 /// say, the briefing and the result.
@@ -61,21 +77,48 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('what a neighbour says shows for a while, or until it is tapped', (tester) async {
+  testWidgets('what a neighbour says shows in the bar for a while, or until it is tapped', (tester) async {
+    await tester.runAsync(_loadBarlow);
     final notices = ValueNotifier<String?>(null);
     addTearDown(notices.dispose);
-    await show(tester, Scaffold(body: DrillNotice(notices: notices)));
-    notices.value = 'Smoke over the ridge';
-    await tester.pump();
-    expect(find.text('Smoke over the ridge'), findsOneWidget);
-    await tester.pump(DrillNotice.stay);
-    await tester.pump();
-    expect(find.text('Smoke over the ridge'), findsNothing);
+    await show(
+      tester,
+      Scaffold(
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: DrillBar(
+            title: 'Wildfire smoke',
+            elapsed: const Duration(seconds: 65),
+            done: 1,
+            total: 4,
+            notices: notices,
+            listOpen: false,
+            onList: () {},
+            onFinish: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Wildfire smoke, 1:05'), findsOneWidget);
+    // The longest any drill has, in the app's own letters: it must not grow
+    // over the search bar below.
+    final longest = [
+      for (final s in scenarios)
+        for (final e in s.events) e.notice,
+    ].reduce((a, b) => a.length > b.length ? a : b);
+    notices.value = longest;
+    await tester.pumpAndSettle();
+    expect(find.text(longest), findsOneWidget);
+    expect(tester.getSize(find.byType(DrillBar)).height, lessThanOrEqualTo(DrillBar.height + 8));
+    await tester.pump(DrillBar.noticeStays);
+    await tester.pumpAndSettle();
+    expect(find.text(longest), findsNothing);
     notices.value = 'The road is closed';
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('The road is closed'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('The road is closed'), findsNothing);
+    expect(find.text('Drill, not real'), findsOneWidget);
   });
 
   testWidgets('every briefing says what to do and fits, at any text size', (tester) async {

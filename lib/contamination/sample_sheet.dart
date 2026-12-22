@@ -332,7 +332,7 @@ class _SampleDetails extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: AchievementBadge(icon: tier.icon, color: tier.color, size: 36, animate: false),
             title: Text('Added by ${mine ? 'you' : record.settledReports == 0 ? 'a new reporter' : 'a ${tier.label.toLowerCase()}'}'),
-            subtitle: Text('counts ${record.multiplier.toStringAsFixed(1)}× · shown until ${_date(sample.expiresAt)}'),
+            subtitle: Text('Counts ${record.multiplier.toStringAsFixed(1)}× · shown until ${_date(sample.expiresAt)}'),
           ),
           if (!mine) ...[
             const SizedBox(height: 8),

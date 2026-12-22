@@ -201,6 +201,7 @@ void main() {
                 elapsed: const Duration(seconds: 74),
                 done: 1,
                 total: 4,
+                notices: ValueNotifier(null),
                 listOpen: false,
                 onList: () {},
                 onFinish: () {},

@@ -162,9 +162,11 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         contentPadding: EdgeInsets.zero,
         leading: Icon(planned ? Icons.schedule_rounded : Icons.history_rounded),
         title: Text(planned ? 'Planned: ${formatPlanned(startsAt)}' : 'Planned for ${formatPlanned(startsAt)}'),
-        subtitle: Text(planned
-            ? 'The plume shows where it would drift at that time.'
-            : 'That time has passed. Confirm or clear this report if you know whether it happened.'),
+        subtitle: Text(
+          planned
+              ? 'The plume shows where it would drift at that time.'
+              : 'That time has passed. Confirm or clear this report if you know whether it happened.',
+        ),
       ),
     if (nuclear != null)
       ListTile(
@@ -179,8 +181,10 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         color: radiation.level.color.withValues(alpha: 0.18),
         child: ListTile(
           leading: CircleAvatar(radius: 12, backgroundColor: radiation.level.color),
-          title: Text('${radiation.level.label} radiation · '
-              '${radiation.reading != null ? '${radiation.reading} µSv/h measured' : radiation.level.range}'),
+          title: Text(
+            '${radiation.level.label} radiation · '
+            '${radiation.reading != null ? '${radiation.reading} µSv/h measured' : radiation.level.range}',
+          ),
           subtitle: Text(radiation.level.advice),
         ),
       ),
@@ -188,13 +192,15 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.blur_on_rounded),
-        title: Text('Likely spread: ${[
-          for (final p in plumes) '${p.hours.round()} h → ${(p.lengthMeters / 1000).toStringAsFixed(p.lengthMeters < 10000 ? 1 : 0)} km'
-        ].join(', ')}'),
-        subtitle: Text(hazard.type == HazardType.leadDust
-            ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '
-                'test before children play outside. An estimate: terrain and weather change it.'
-            : 'Downwind, widening as it goes. An estimate: terrain and weather change it.'),
+        title: Text(
+          'Likely spread: ${[for (final p in plumes) '${p.hours.round()} h → ${(p.lengthMeters / 1000).toStringAsFixed(p.lengthMeters < 10000 ? 1 : 0)} km'].join(', ')}',
+        ),
+        subtitle: Text(
+          hazard.type == HazardType.leadDust
+              ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '
+                    'test before children play outside. An estimate: terrain and weather change it.'
+              : 'Downwind, widening as it goes. An estimate: terrain and weather change it.',
+        ),
       ),
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
     if (hazard.tsunami case final tsunami?)
@@ -212,15 +218,19 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.volcano_rounded),
         title: Text('Stay out of the 10 km danger zone'),
-        subtitle: Text('Falling rock and pyroclastic flows (fast avalanches of hot gas and ash) kill near the vent. '
-            'Downwind, ash: stay indoors, wear a mask or wet cloth, and keep ash out of engines and water.'),
+        subtitle: Text(
+          'Falling rock and pyroclastic flows (fast avalanches of hot gas and ash) kill near the vent. '
+          'Downwind, ash: stay indoors, wear a mask or wet cloth, and keep ash out of engines and water.',
+        ),
       ),
     if (hazard.type == HazardType.tsunami)
       const ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.landscape_rounded),
         title: Text('Move to high ground or inland now'),
-        subtitle: Text('Tsunamis come in several waves over hours. Stay away from the coast until officials give the all-clear.'),
+        subtitle: Text(
+          'Tsunamis come in several waves over hours. Stay away from the coast until officials give the all-clear.',
+        ),
       ),
     if (hazard.type == HazardType.lava)
       const ListTile(
@@ -258,12 +268,12 @@ class _LeadGuidance extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     Widget item(IconData icon, String title, String body) => ListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          leading: Icon(icon),
-          title: Text(title, style: theme.textTheme.titleSmall),
-          subtitle: Text(body),
-        );
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: Icon(icon),
+      title: Text(title, style: theme.textTheme.titleSmall),
+      subtitle: Text(body),
+    );
     return Card(
       margin: const EdgeInsets.only(top: 10),
       color: HazardType.leadDust.color.withValues(alpha: 0.12),
@@ -272,17 +282,29 @@ class _LeadGuidance extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            item(Icons.child_care_rounded, 'Most at risk',
-                'Children under 6, pregnant women and people with chronic illness. Protect them first.'),
-            item(Icons.home_rounded, 'Shelter in place',
-                'Close windows and doors. Set heating or air conditioning to recirculate and turn off exhaust '
-                    'fans. Cover animal feed and water.'),
-            item(Icons.cleaning_services_rounded, 'Afterwards',
-                'Wet-wipe and mop surfaces children touch. Never sweep or dry-dust: it lifts the dust again. '
-                    'Wash hands, toys and garden produce.'),
-            item(Icons.science_rounded, 'Get tested',
-                'Have soil tested before children play on it or you grow food there. A blood lead test shows '
-                    'exposure from about the past month.'),
+            item(
+              Icons.child_care_rounded,
+              'Most at risk',
+              'Children under 6, pregnant women and people with chronic illness. Protect them first.',
+            ),
+            item(
+              Icons.home_rounded,
+              'Shelter in place',
+              'Close windows and doors. Set heating or air conditioning to recirculate and turn off exhaust '
+                  'fans. Cover animal feed and water.',
+            ),
+            item(
+              Icons.cleaning_services_rounded,
+              'Afterwards',
+              'Wet-wipe and mop surfaces children touch. Never sweep or dry-dust: it lifts the dust again. '
+                  'Wash hands, toys and garden produce.',
+            ),
+            item(
+              Icons.science_rounded,
+              'Get tested',
+              'Have soil tested before children play on it or you grow food there. A blood lead test shows '
+                  'exposure from about the past month.',
+            ),
           ],
         ),
       ),
@@ -336,7 +358,10 @@ class _HazardDetailsSheet extends StatelessWidget {
 
     final (statusLabel, statusIcon) = switch (assessment.status) {
       HazardStatus.unverified => ('Unverified: needs confirmation', Icons.hourglass_top_rounded),
-      HazardStatus.verified => (hazard.official ? 'Official source' : 'Verified by people nearby', Icons.verified_rounded),
+      HazardStatus.verified => (
+        hazard.official ? 'Official source' : 'Verified by people nearby',
+        Icons.verified_rounded,
+      ),
       HazardStatus.disputed => ('Disputed: someone says it is gone', Icons.help_outline_rounded),
       HazardStatus.cleared => ('Cleared', Icons.check_circle_outline_rounded),
       HazardStatus.expired => ('Expired', Icons.history_rounded),
@@ -361,7 +386,9 @@ class _HazardDetailsSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(hazard.type.label, style: theme.textTheme.titleLarge),
-                    Text('${hazard.severity.label} severity · reported ${_ago(repo.now.difference(hazard.reportedAt))}'),
+                    Text(
+                      '${hazard.severity.label} severity · reported ${_ago(repo.now.difference(hazard.reportedAt))}',
+                    ),
                   ],
                 ),
               ),
@@ -381,9 +408,7 @@ class _HazardDetailsSheet extends StatelessWidget {
             leading: Icon(statusIcon),
             title: Text(statusLabel),
             subtitle: Text(
-              '${assessment.confirmWeight.toStringAsFixed(1)} confirmations · '
-              '${assessment.clearWeight.toStringAsFixed(1)} "gone" votes · '
-              'expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
+              '${describeVotes(assessment)}. Expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
             ),
           ),
           // Linear timer showing how much of the lifetime is left.
@@ -419,7 +444,9 @@ class _HazardDetailsSheet extends StatelessWidget {
                       HapticFeedback.lightImpact();
                       repo.vote(hazard.id, VoteKind.clear, distanceMeters: _myDistance(context, repo, hazard));
                     },
-                    icon: Icon(myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined),
+                    icon: Icon(
+                      myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+                    ),
                     label: const Text("It's gone"),
                   ),
                 ),
@@ -459,8 +486,10 @@ class _AffectedAirports extends StatelessWidget {
               child: const Icon(Icons.local_airport_rounded),
             ),
             title: Text(impact.airport.title),
-            subtitle: Text('${impact.band == AirportBand.wavesSoon ? 'Waves in about ${impact.minutes} min, if on the coast' : impact.band.label} · '
-                '${(distanceMeters(hazard.latitude, hazard.longitude, impact.airport.latitude, impact.airport.longitude) / 1000).round()} km away'),
+            subtitle: Text(
+              '${impact.band == AirportBand.wavesSoon ? 'Waves in about ${impact.minutes} min, if on the coast' : impact.band.label} · '
+              '${(distanceMeters(hazard.latitude, hazard.longitude, impact.airport.latitude, impact.airport.longitude) / 1000).round()} km away',
+            ),
             trailing: known?.open == null ? null : const Icon(Icons.chevron_right_rounded),
             onTap: known?.open == null
                 ? null
@@ -491,12 +520,12 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.article_outlined),
-        title: Text('Source: ${source.name} (${source.site})'),
-        subtitle: const Text('A citation, not a confirmation: people nearby still confirm or clear it.'),
-        trailing: TextButton(onPressed: () => _open(context), child: const Text('Open source')),
-      );
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.article_outlined),
+    title: Text('Source: ${source.name} (${source.site})'),
+    subtitle: const Text('A citation, not a confirmation: people nearby still confirm or clear it.'),
+    trailing: TextButton(onPressed: () => _open(context), child: const Text('Open source')),
+  );
 }
 
 /// How far this device is from [hazard], when it knows: a vote from next to
@@ -508,8 +537,9 @@ double? _myDistance(BuildContext context, HazardRepository repo, Hazard hazard) 
 
 /// "within 100 m", "about 3 km away": distances are shared rough, so they
 /// are said rough.
-String describeRough(double meters) =>
-    meters <= 100 ? 'within 100 m' : 'about ${meters < 1000 ? '${meters.round()} m' : '${(meters / 1000).round()} km'} away';
+String describeRough(double meters) => meters <= 100
+    ? 'within 100 m'
+    : 'about ${meters < 1000 ? '${meters.round()} m' : '${(meters / 1000).round()} km'} away';
 
 /// The people who say it is still there, and how far from it they were.
 /// Distances only: where anybody was is never shared.
@@ -559,18 +589,21 @@ class _ReporterRow extends StatelessWidget {
     final who = mine
         ? 'you'
         : record.settledReports == 0
-            ? 'a new reporter'
-            : 'a ${tier.label.toLowerCase()}';
+        ? 'a new reporter'
+        : 'a ${tier.label.toLowerCase()}';
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: AchievementBadge(icon: tier.icon, color: tier.color, size: 36, animate: false),
       title: Text('Reported by $who'),
-      subtitle: Text([
-        if (reporterDistance(hazard) case final meters?) '${describeRough(meters)} when reporting',
-        if (record.goodReports > 0) '${record.goodReports} report${record.goodReports == 1 ? '' : 's'} held up',
-        'counts ${record.multiplier.toStringAsFixed(1)}×',
-      ].join(' · ')),
+      subtitle: Text(
+        sentenceCase(
+          [
+            if (reporterDistance(hazard) case final meters?) '${describeRough(meters)} when reporting',
+            if (record.goodReports > 0) '${record.goodReports} report${record.goodReports == 1 ? '' : 's'} held up',
+            'counts ${record.multiplier.toStringAsFixed(1)}×',
+          ].join(' · '),
+        ),
+      ),
     );
   }
 }
-

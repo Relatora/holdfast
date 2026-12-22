@@ -29,7 +29,8 @@ import '../theme/holdfast_colors.dart';
 
 /// "14:32", in the device's 24-hour or 12-hour style.
 String formatClock(BuildContext context, DateTime time) => MaterialLocalizations.of(context)
-    .formatTimeOfDay(TimeOfDay.fromDateTime(time), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    // Reports carry UTC times; the clock on the wall doesn't.
+    .formatTimeOfDay(TimeOfDay.fromDateTime(time.toLocal()), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
 
 /// "12 min" or "1 h 05 min".
 String formatMinutes(Duration d) {

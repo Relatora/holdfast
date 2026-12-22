@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
@@ -71,15 +72,17 @@ class _TapePainter extends CustomPainter {
 }
 
 /// The bar along the top of a drill: that it is one, how long it has run,
-/// every task, and a way to finish. What a pretend neighbour reports drops
-/// down under it like a notification.
-class DrillBar extends StatelessWidget {
+/// every task, and a way to finish. What a pretend neighbour reports takes
+/// its place for a few seconds: a notice of its own would cover the search
+/// bar or the panel, and the clock is running.
+class DrillBar extends StatefulWidget {
   const DrillBar({
     super.key,
     required this.title,
     required this.elapsed,
     required this.done,
     required this.total,
+    required this.notices,
     required this.listOpen,
     required this.onList,
     required this.onFinish,
@@ -87,90 +90,24 @@ class DrillBar extends StatelessWidget {
 
   static const height = 52.0;
 
+  /// How long a notice stays, unless it is tapped away.
+  static const noticeStays = Duration(seconds: 7);
+
   final String title;
   final Duration elapsed;
   final int done, total;
+
+  /// What was last reported, in words.
+  final ValueListenable<String?> notices;
   final bool listOpen;
   final VoidCallback onList, onFinish;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = HoldfastColors.of(context);
-    final ink = colors.onChrome;
-    final time = '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
-    return Material(
-      color: colors.chrome,
-      elevation: 4,
-      borderRadius: BorderRadius.circular(20),
-      child: SizedBox(
-        height: height,
-        child: Row(
-          children: [
-            const SizedBox(width: 16),
-            Icon(Icons.school_rounded, color: ink),
-            const SizedBox(width: 10),
-            Expanded(
-              // The bar has a fixed height, so its text can only grow so far.
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.2,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Drill, not real',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: ink, fontSize: 15, height: 1.15, fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      '$title, $time',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ink.withValues(alpha: 0.8),
-                        fontSize: 13,
-                        height: 1.2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: listOpen ? 'Hide the tasks' : 'Show all tasks, $done of $total done',
-              onPressed: onList,
-              icon: Icon(listOpen ? Icons.expand_less_rounded : Icons.checklist_rounded, color: ink),
-            ),
-            IconButton(
-              tooltip: 'Finish now',
-              onPressed: onFinish,
-              icon: Icon(Icons.flag_rounded, color: ink),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-      ),
-    );
-  }
+  State<DrillBar> createState() => _DrillBarState();
 }
 
-/// Shows the latest of [notices] for a while, then puts it away. A tap puts
-/// it away sooner; the task list keeps it.
-class DrillNotice extends StatefulWidget {
-  const DrillNotice({super.key, required this.notices});
-
-  final ValueNotifier<String?> notices;
-
-  static const stay = Duration(seconds: 7);
-
-  @override
-  State<DrillNotice> createState() => _DrillNoticeState();
-}
-
-class _DrillNoticeState extends State<DrillNotice> {
-  String? _shown;
+class _DrillBarState extends State<DrillBar> {
+  String? _notice;
   Timer? _timer;
 
   @override
@@ -183,13 +120,13 @@ class _DrillNoticeState extends State<DrillNotice> {
     final notice = widget.notices.value;
     if (notice == null) return;
     _timer?.cancel();
-    _timer = Timer(DrillNotice.stay, _hide);
-    setState(() => _shown = notice);
+    _timer = Timer(DrillBar.noticeStays, _clear);
+    setState(() => _notice = notice);
   }
 
-  void _hide() {
+  void _clear() {
     _timer?.cancel();
-    if (mounted) setState(() => _shown = null);
+    if (mounted) setState(() => _notice = null);
   }
 
   @override
@@ -202,47 +139,135 @@ class _DrillNoticeState extends State<DrillNotice> {
   @override
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
-    final shown = _shown;
-    return AnimatedSwitcher(
-      duration: Motion.enabled(context) ? const Duration(milliseconds: 280) : Duration.zero,
-      switchInCurve: Curves.easeOutCubic,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, -0.35), end: Offset.zero).animate(animation),
-          child: child,
-        ),
-      ),
-      child: shown == null
-          ? const SizedBox.shrink()
-          : Semantics(
-              key: ValueKey(shown),
-              liveRegion: true,
-              child: Material(
-                color: colors.chrome,
-                elevation: 6,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: _hide,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.campaign_rounded, color: colors.onChrome),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(shown, style: TextStyle(color: colors.onChrome, fontSize: 16, height: 1.3)),
-                        ),
-                      ],
-                    ),
+    final ink = colors.onChrome;
+    final elapsed = widget.elapsed;
+    final time = '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
+    final notice = _notice;
+    return Material(
+      color: colors.chrome,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: _Grow(
+        child: ConstrainedBox(
+          // Taller only for a long notice in a large text size.
+          constraints: const BoxConstraints(minHeight: DrillBar.height),
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: Motion.enabled(context) ? const Duration(milliseconds: 280) : Duration.zero,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      // Going away: it must not hold the bar open.
+                      for (final p in previous) Positioned.fill(child: p),
+                      ?current,
+                    ],
                   ),
+                  child: notice == null
+                      ? _about(ink, '${widget.title}, $time')
+                      : Semantics(
+                          key: ValueKey(notice),
+                          liveRegion: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _clear,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.campaign_rounded, color: ink),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: MediaQuery.withClampedTextScaling(
+                                      maxScaleFactor: 1.6,
+                                      child: Text(
+                                        notice,
+                                        style: TextStyle(
+                                          color: ink,
+                                          fontSize: 14.5,
+                                          height: 1.2,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
               ),
-            ),
+              IconButton(
+                tooltip: widget.listOpen ? 'Hide the tasks' : 'Show all tasks, ${widget.done} of ${widget.total} done',
+                onPressed: widget.onList,
+                icon: Icon(widget.listOpen ? Icons.expand_less_rounded : Icons.checklist_rounded, color: ink),
+              ),
+              IconButton(
+                tooltip: 'Finish now',
+                onPressed: widget.onFinish,
+                icon: Icon(Icons.flag_rounded, color: ink),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
     );
   }
+
+  Widget _about(Color ink, String line) => Row(
+    key: const ValueKey('about'),
+    children: [
+      Icon(Icons.school_rounded, color: ink),
+      const SizedBox(width: 10),
+      Expanded(
+        // The bar has a fixed height, so its text can only grow so far.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Drill, not real',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink, fontSize: 15, height: 1.15, fontWeight: FontWeight.w700),
+              ),
+              Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ink.withValues(alpha: 0.8),
+                  fontSize: 13,
+                  height: 1.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Eases to its child's size, or takes it at once when motion is off: a
+/// resize that lasts no time at all is an error in [AnimatedSize].
+class _Grow extends StatelessWidget {
+  const _Grow({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Motion.enabled(context)
+      ? AnimatedSize(duration: const Duration(milliseconds: 220), alignment: Alignment.topCenter, child: child)
+      : child;
 }
 
 /// Puts the current task on every panel under it. [AnswerDeck] looks for

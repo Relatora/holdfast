@@ -729,7 +729,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// chosen on the panel, with the pin already in view.
   void _startPlacing({LatLng? at}) {
     final point = at ?? _mapCentre;
-    _draft?.dispose();
+    if (_draft case final last?) _disposeSoon(last);
     setState(() {
       _draft = ReportDraft(at: point)..addListener(_onDraft);
       _placeStep = PlaceStep.pin;
@@ -751,7 +751,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _fetchingPlaceWind = false;
     });
     _dial.value = 0;
-    // After the panel that is still sliding away has let go of it.
+    _disposeSoon(draft);
+  }
+
+  /// Disposes a finished draft after the panel that is still sliding away
+  /// has let go of it.
+  void _disposeSoon(ReportDraft draft) {
+    draft.removeListener(_onDraft);
     Timer(const Duration(milliseconds: 600), draft.dispose);
   }
 

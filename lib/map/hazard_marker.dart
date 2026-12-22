@@ -81,6 +81,19 @@ extension HazardCategoryStyle on HazardCategory {
       };
 }
 
+/// What a screen reader says for a hazard's marker: everything its colour,
+/// size and badges show, e.g. "Fire, extreme severity, confirmed".
+String hazardMarkerLabel(Hazard hazard, HazardStatus status, {DateTime? now}) => [
+  hazard.type.label,
+  if (hazard.plannedAt(now ?? DateTime.now())) 'planned',
+  '${hazard.severity.label.toLowerCase()} severity',
+  switch (status) {
+    HazardStatus.verified => 'confirmed',
+    HazardStatus.disputed => 'disputed',
+    _ => 'not confirmed yet',
+  },
+].join(', ');
+
 /// A hazard on the map: an icon badge with rings pulsing out of it.
 ///
 /// * Severity sets the pulse speed and ring size, so an extreme hazard reads
@@ -208,19 +221,21 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
           Positioned(
             left: HazardMarker.size / 2 - badgeSize / 2 - 6,
             top: HazardMarker.size / 2 - badgeSize / 2 - 6,
-            child: Semantics(
-              label: 'Planned',
-              child: CircleAvatar(
-                radius: 9,
-                backgroundColor: scheme.surface,
-                child: Icon(Icons.schedule_rounded, size: 13, color: scheme.onSurface),
-              ),
+            child: CircleAvatar(
+              radius: 9,
+              backgroundColor: scheme.surface,
+              child: Icon(Icons.schedule_rounded, size: 13, color: scheme.onSurface),
             ),
           ),
       ],
     );
 
-    return Opacity(opacity: widget.assessment.opacity, child: marker);
+    return Semantics(
+      button: true,
+      label: hazardMarkerLabel(widget.hazard, status),
+      excludeSemantics: true,
+      child: Opacity(opacity: widget.assessment.opacity, child: marker),
+    );
   }
 }
 

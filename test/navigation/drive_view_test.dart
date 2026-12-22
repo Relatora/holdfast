@@ -20,6 +20,15 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('a clock shows local time, whatever the time was stamped in', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) => SizedBox(key: ValueKey(context = c)))));
+    // As reports carry it, and as the clock on the wall has it.
+    final stamped = DateTime.utc(2026, 12, 22, 21, 5);
+    expect(formatClock(context, stamped), formatClock(context, stamped.toLocal()));
+    expect(formatClock(context, DateTime(2026, 12, 22, 16, 5)), contains('4:05'));
+  });
+
   final track = RouteTrack(routerFor(town()).plan(sw, ne, TravelMode.walk));
 
   testWidgets('the sign shows the next turn: arrow, distance and road', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/hazards/hazard_engine.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/report_draft.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -77,8 +78,17 @@ void main() {
   test('distances are shared rough', () {
     expect(roughDistance(3), 100);
     expect(roughDistance(320), 400);
-    expect(roughDistance(1499), 1000);
+    expect(roughDistance(1499), 2000);
     expect(roughDistance(12700), 13000);
+  });
+
+  test('rounding never changes how much a vote counts', () {
+    const policy = HazardPolicy();
+    double weight(double meters) =>
+        voteWeight(HazardVote(deviceId: 'a', kind: VoteKind.confirm, at: _now, distanceMeters: meters), policy);
+    for (var meters = 0.0; meters < 6000; meters += 50) {
+      expect(weight(roughDistance(meters)), weight(meters), reason: '$meters m');
+    }
   });
 
   group('the ring', () {

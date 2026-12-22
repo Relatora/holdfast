@@ -285,13 +285,17 @@ Map<String, Object?> hazardDetails({
 const reporterDistanceKey = 'reporterMeters';
 
 /// [meters] made rough before it is shared: up to the next 100 m near by,
-/// to the kilometre beyond. Enough to weigh a report by, and too coarse to
-/// find anybody with.
+/// to the next kilometre beyond. Enough to weigh a report by, and too coarse
+/// to find anybody with. Always up: rounding must never bring a voter near
+/// enough to count as a witness when they weren't.
 double roughDistance(double meters) =>
-    meters < 1000 ? math.max(100, (meters / 100).ceil() * 100).toDouble() : (meters / 1000).round() * 1000.0;
+    meters < 1000 ? math.max(100, (meters / 100).ceil() * 100).toDouble() : (meters / 1000).ceil() * 1000.0;
 
 /// How far away the reporter of [hazard] was, when their device knew.
 double? reporterDistance(Hazard hazard) => switch (hazard.details[reporterDistanceKey]) {
   final num meters when meters >= 0 => meters.toDouble(),
   _ => null,
 };
+
+/// [text] with its first letter as a sentence starts.
+String sentenceCase(String text) => text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);

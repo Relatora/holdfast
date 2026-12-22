@@ -346,11 +346,6 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
                 said: _controller.notices.value,
                 maxHeight: media.size.height * 0.6,
               ),
-            )
-          else
-            onTop(
-              top: _barTop + DrillBar.height + 8,
-              child: DrillNotice(notices: _controller.notices),
             ),
           onTop(
             top: _barTop,
@@ -359,6 +354,7 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
               elapsed: _controller.elapsed,
               done: done.length,
               total: objectives.length,
+              notices: _controller.notices,
               listOpen: _listOpen,
               onList: _toggleList,
               onFinish: _controller.finish,
@@ -532,7 +528,7 @@ class _Briefing extends StatelessWidget {
                         icon: Icons.star_rounded,
                         text:
                             'Three stars for finishing everything within ${scenario.par.inMinutes} min'
-                            '${seconds == 0 ? '' : ' $seconds s'}. Pretend reports drop down from the top as you play.',
+                            '${seconds == 0 ? '' : ' $seconds s'}. Pretend reports show in the bar at the top as you play.',
                       ),
                     ],
                   ),
