@@ -119,7 +119,7 @@ AirportImpact? impactOn(Hazard hazard, Poi airport) {
   // Plume bands, nearest first.
   for (final plume in spreadPlumes(hazard)) {
     if (pointInPolygon(at, plume.outline)) {
-      final band = switch (plume.hours) {
+      final band = switch (plume.hours.round()) {
         1 => AirportBand.within1h,
         3 => AirportBand.within3h,
         _ => AirportBand.within6h,

@@ -1,0 +1,175 @@
+/// The outlook in words: one sentence for the panel, and a line under it
+/// saying what to do or how sure this is.
+///
+/// Plain Dart. The wording follows a few rules. It says "you" only when it
+/// knows where you are. A time to come is "about", never a promise. A report
+/// nobody has confirmed says so. And advice is what can be done in the
+/// next minute, not a lecture: the report's own page has the rest.
+library;
+
+import '../hazards/effects/danger_zone.dart';
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+import '../pois/poi.dart' show formatDistance;
+import 'outlook.dart';
+
+/// What the panel says.
+class Statement {
+  const Statement(this.headline, this.detail, this.state);
+  final String headline;
+  final String detail;
+  final OutlookState state;
+}
+
+/// What reaches you, for a hazard that travels: "Smoke reaches you…".
+String driftName(HazardType type) => switch (type) {
+  HazardType.fire => 'Smoke',
+  HazardType.gasLeak => 'Gas',
+  HazardType.chemicalSpill => 'The chemical cloud',
+  HazardType.volcanicAsh || HazardType.volcanicEruption => 'Ash',
+  HazardType.radiation => 'Radioactive dust',
+  HazardType.nuclearDetonation => 'Fallout',
+  HazardType.leadDust => 'Lead dust',
+  HazardType.tsunami => 'The first wave',
+  _ => type.label,
+};
+
+/// The same, mid-sentence: "you are in the smoke".
+String _drifting(HazardType type) => switch (type) {
+  HazardType.chemicalSpill => 'the chemical cloud',
+  HazardType.tsunami => 'the first wave',
+  _ => 'the ${driftName(type).toLowerCase()}',
+};
+
+/// What to do about being in it, in one breath.
+String adviceFor(HazardType type) => switch (type) {
+  HazardType.fire => 'Go indoors and shut the windows. If the fire is coming your way, leave now.',
+  HazardType.gasLeak => 'Walk away, into the wind. No flames, switches or phone calls until you are clear.',
+  HazardType.chemicalSpill => 'Get indoors, shut windows and vents, and seal the gaps with tape or wet towels.',
+  HazardType.radiation || HazardType.nuclearDetonation =>
+    'Get to the middle of a solid building and stay there. Take off dusty clothes at the door.',
+  HazardType.leadDust => 'Stay indoors with the windows shut. Wash your hands before you eat.',
+  HazardType.volcanicAsh => 'Stay indoors and cover your nose and mouth. Ash stalls engines, so don\'t drive.',
+  HazardType.volcanicEruption => 'Leave the area now, and keep out of the valleys.',
+  HazardType.lava => 'Leave now, away from the flow and uphill.',
+  HazardType.flood => 'Get to higher ground. Don\'t walk or drive through the water.',
+  HazardType.tsunami => 'Near the coast, get to high ground now and stay there: later waves can be bigger.',
+  HazardType.powerLines => 'Stay 10 m back, and touch nothing the wire touches.',
+  HazardType.structuralCollapse => 'Keep clear of it and of anything leaning.',
+  HazardType.unrest => 'Go indoors or take another street.',
+  HazardType.roadBlocked => 'Take another way round.',
+  HazardType.police => 'Keep clear and do what officers say.',
+  HazardType.peopleHurt => 'Help only if it is safe, and call an ambulance if you can.',
+  HazardType.contaminatedWater => 'Don\'t drink the tap water, even boiled, until you know what is in it.',
+  HazardType.other => 'Keep clear.',
+};
+
+/// "12 min", "1 h", "2 h 05 min".
+String formatAhead(Duration d) {
+  final minutes = (d.inSeconds / 60).ceil();
+  if (minutes < 60) return '$minutes min';
+  final rest = minutes % 60;
+  return rest == 0 ? '${minutes ~/ 60} h' : '${minutes ~/ 60} h ${rest.toString().padLeft(2, '0')} min';
+}
+
+/// What the panel says about [outlook] at [at], its now or a later time
+/// picked on the dial.
+///
+/// [here] is true when the place is where you are, false for the middle of
+/// the map. [clock] writes a time the way the device does.
+Statement describe(Outlook outlook, DateTime at, {required bool here, required String Function(DateTime) clock}) {
+  final state = outlook.stateAt(at);
+  final ahead = at.difference(outlook.now) >= const Duration(minutes: 1);
+  final you = here ? 'you' : 'this spot';
+  final first = outlook.first;
+
+  String sure(Threat threat, String text) => threat.confirmed ? text : '$text This is one report, not confirmed yet.';
+
+  if (state == OutlookState.now) {
+    final inside = outlook.here(at);
+    final threat = inside.first;
+    final type = threat.hazard.type;
+    // Overtaken by what drifts from it, or standing in the thing itself?
+    final drifted = threat.metersAway > dangerZoneMeters(threat.hazard);
+    final more = switch (inside.length - 1) {
+      0 => '',
+      1 => ' There is one more hazard here.',
+      final n => ' There are $n more hazards here.',
+    };
+    final String headline;
+    if (type == HazardType.tsunami && drifted) {
+      headline = ahead ? 'By ${clock(at)} the first wave could be here' : 'The first wave could be here by now';
+    } else if (ahead) {
+      final what = drifted ? 'in ${_drifting(type)}' : 'in the danger area';
+      headline = 'At ${clock(at)} ${here ? 'you would be' : 'this spot is'} $what';
+    } else if (drifted) {
+      headline = here ? 'You are in ${_drifting(type)}' : 'This spot is in ${_drifting(type)}';
+    } else {
+      headline = '${type.label} ${here ? 'where you are' : 'at this spot'}';
+    }
+    return Statement(headline, '${sure(threat, adviceFor(type))}$more', state);
+  }
+
+  if (first != null) {
+    final type = first.hazard.type;
+    final arrives = first.arrives!;
+    final speed = frontMetersPerHour(first.hazard);
+    if (!ahead) {
+      final left = formatAhead(arrives.difference(outlook.now));
+      if (type == HazardType.tsunami) {
+        return Statement(
+          'The first wave could reach $you in $left',
+          sure(first, 'About ${clock(arrives)}. Only the coast and low ground near it are at risk: go high, not far.'),
+          state,
+        );
+      }
+      return Statement(
+        speed == null ||
+                first.hazard.startsAt?.isAfter(outlook.now) == true &&
+                    first.metersAway <= dangerZoneMeters(first.hazard)
+            ? '${type.label} planned ${here ? 'where you are' : 'here'} in $left'
+            : '${driftName(type)} reaches $you in $left',
+        sure(
+          first,
+          'About ${clock(arrives)}, at the wind reported. Leave before then, or get indoors and shut the windows.',
+        ),
+        state,
+      );
+    }
+    final gap = speed == null
+        ? first.metersAway
+        : speed * arrives.difference(at).inMilliseconds / Duration.millisecondsPerHour;
+    // Before a planned release there is nothing on its way yet.
+    final started = !hazardStart(first.hazard).isAfter(at);
+    return Statement(
+      started ? 'At ${clock(at)} it is ${formatDistance(gap)} from $you' : 'Nothing here yet at ${clock(at)}',
+      sure(first, '${driftName(type)} gets here at about ${clock(arrives)}.'),
+      state,
+    );
+  }
+
+  if (outlook.uncertain case final threat?) {
+    final type = threat.hazard.type;
+    return Statement(
+      '${driftName(type)} could reach $you',
+      sure(
+        threat,
+        '${type.label}, ${formatDistance(threat.metersAway)} away, and nobody has said which way the wind blows.',
+      ),
+      state,
+    );
+  }
+
+  final nearest = outlook.nearest;
+  final where = here ? 'around you' : 'around this spot';
+  final String detail;
+  if (nearest == null) {
+    detail = 'No hazards reported on your map.';
+  } else {
+    final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
+    detail =
+        'Nearest: ${nearest.hazard.type.label.toLowerCase()}, ${formatDistance(nearest.metersAway)} away'
+        '${passes ? ', drifting clear of $you' : ''}.';
+  }
+  return Statement(ahead ? 'Still clear at ${clock(at)}' : 'All clear $where', detail, state);
+}

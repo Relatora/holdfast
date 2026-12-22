@@ -1,0 +1,233 @@
+/// Where you stand, and for how long: for one place, when each hazard on
+/// the map reaches it, and what that makes of any moment in the next six
+/// hours.
+///
+/// Plain Dart. It adds no sums of its own: when a cloud arrives comes from
+/// the shape the map draws (spread.dart), how far a hazard's own ground
+/// reaches from what routes stay out of (danger_zone.dart), so the
+/// sentence, the picture and the directions never disagree. All of it is an
+/// estimate, and outlook_text.dart words it as one.
+library;
+
+import 'dart:math' as math;
+
+import 'package:latlong2/latlong.dart';
+
+import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/spread.dart';
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+
+/// How far ahead the outlook looks: as far as the clouds are drawn.
+const outlookHorizon = Duration(hours: 6);
+
+/// The answer, and the colour of the panel that gives it.
+enum OutlookState {
+  /// Nothing on the map reaches here in the time looked at.
+  clear,
+
+  /// Something is on its way, or may be: there is time to act.
+  soon,
+
+  /// Inside it.
+  now,
+}
+
+/// What one hazard means for the place asked about.
+class Threat {
+  const Threat({
+    required this.hazard,
+    required this.metersAway,
+    this.arrives,
+    this.driftUnknown = false,
+    this.confirmed = true,
+  });
+
+  final Hazard hazard;
+
+  /// From the hazard's own position, not from the edge of its cloud.
+  final double metersAway;
+
+  /// When it gets here; in the past when it already has. Null when it
+  /// isn't expected to, within the horizon.
+  final DateTime? arrives;
+
+  /// It drifts with the wind and nobody has said what the wind is: it could
+  /// reach here, and there is no telling.
+  final bool driftUnknown;
+
+  /// Confirmed by people nearby, rather than one person's report.
+  final bool confirmed;
+
+  bool reachedBy(DateTime at) => arrives != null && !arrives!.isAfter(at);
+}
+
+/// Everything there is to say about one place.
+class Outlook {
+  Outlook({required this.now, required List<Threat> threats})
+    : threats = List.unmodifiable(threats..sort(_soonestFirst));
+
+  final DateTime now;
+
+  /// Soonest first; then those that might come, then the rest by distance.
+  final List<Threat> threats;
+
+  /// The first thing to get here, now or later.
+  Threat? get first => threats.where((t) => t.arrives != null).firstOrNull;
+
+  /// The nearest thing that might get here, for all anyone knows.
+  Threat? get uncertain => threats.where((t) => t.driftUnknown && t.arrives == null).firstOrNull;
+
+  /// The nearest hazard of any kind.
+  Threat? get nearest => threats.isEmpty ? null : threats.reduce((a, b) => b.metersAway < a.metersAway ? b : a);
+
+  /// What has reached here by [at].
+  List<Threat> here(DateTime at) => [
+    for (final t in threats)
+      if (t.reachedBy(at)) t,
+  ];
+
+  OutlookState stateAt(DateTime at) {
+    final arrives = first?.arrives;
+    if (arrives != null) return arrives.isAfter(at) ? OutlookState.soon : OutlookState.now;
+    return uncertain != null ? OutlookState.soon : OutlookState.clear;
+  }
+
+  static int _soonestFirst(Threat a, Threat b) {
+    final x = a.arrives, y = b.arrives;
+    if (x != null && y != null) return x.compareTo(y);
+    if (x != null) return -1;
+    if (y != null) return 1;
+    if (a.driftUnknown != b.driftUnknown) return a.driftUnknown ? -1 : 1;
+    return a.metersAway.compareTo(b.metersAway);
+  }
+}
+
+/// When a hazard's clock starts: at the planned time of a planned release,
+/// otherwise when it was reported. A cloud reported two hours ago has two
+/// hours' travel behind it.
+DateTime hazardStart(Hazard hazard) => hazard.startsAt ?? hazard.reportedAt;
+
+/// Hours since [hazard] started, at [at]; negative before a planned one.
+double hoursSinceStart(Hazard hazard, DateTime at) =>
+    at.difference(hazardStart(hazard)).inMilliseconds / Duration.millisecondsPerHour;
+
+/// How far a hazard with no known wind is worth a warning: as far as a
+/// moderate breeze would carry it in an hour.
+const _unknownDriftMeters = 15000.0;
+
+/// When [hazard] reaches [place], or null if it isn't expected to.
+DateTime? arrivalAt(Hazard hazard, LatLng place) {
+  final start = hazardStart(hazard);
+  DateTime after(double hours) => start.add(Duration(milliseconds: (hours * Duration.millisecondsPerHour).round()));
+  final meters = metersBetween(hazard, place);
+
+  // Its own ground: a fire's edge, a detonation's rings.
+  if (dangerZoneMeters(hazard) case final zone when zone > 0 && meters <= zone) return start;
+
+  // The first wave. It is taken to slow down for nothing, so it is early
+  // rather than late; and only the coast is in its way, which the map can't
+  // tell: the sentence says so.
+  if (hazard.tsunami case final tsunami?) {
+    final hours = meters / tsunami.depth.speedMetersPerSecond / 3600;
+    return hours <= outlookHorizon.inHours ? after(hours) : null;
+  }
+
+  final hours = plumeReachesAfter(hazard, place);
+  return hours == null ? null : after(hours);
+}
+
+/// How fast the front of [hazard] moves, in metres an hour; null for one
+/// that stays where it is.
+double? frontMetersPerHour(Hazard hazard) =>
+    hazard.tsunami == null ? plumeFrontMetersPerHour(hazard) : hazard.tsunami!.depth.speedKmh * 1000;
+
+double metersBetween(Hazard hazard, LatLng place) =>
+    const Distance().as(LengthUnit.Millimeter, LatLng(hazard.latitude, hazard.longitude), place) / 1000;
+
+/// The outlook for [place] at [now], from the live hazards on the map.
+/// [confirmed] says whether a report has been confirmed by people nearby.
+Outlook outlookFor(
+  LatLng place,
+  Iterable<Hazard> hazards, {
+  required DateTime now,
+  bool Function(Hazard hazard)? confirmed,
+}) {
+  final horizon = now.add(outlookHorizon);
+  return Outlook(
+    now: now,
+    threats: [
+      for (final hazard in hazards)
+        () {
+          final arrives = arrivalAt(hazard, place);
+          final meters = metersBetween(hazard, place);
+          return Threat(
+            hazard: hazard,
+            metersAway: meters,
+            arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
+            driftUnknown: driftUnknown(hazard) && meters <= _unknownDriftMeters,
+            confirmed: confirmed?.call(hazard) ?? true,
+          );
+        }(),
+    ],
+  );
+}
+
+/// Drifts with the wind, and the wind is anyone's guess.
+bool driftUnknown(Hazard hazard) => hazard.wind == null && plumeDrifts(hazard);
+
+/// The last moment to set out along [route] and still pass every point of
+/// it before a hazard gets there.
+///
+/// [route] is points with the time each takes to reach. A point a hazard
+/// already covers can't be passed in time, except at the start of a route
+/// that leads out: ground you are standing in is ground you are leaving, so
+/// points up to the first clear one don't count.
+///
+/// [LeaveBy.never] when nothing comes near the route.
+LeaveBy leaveBy(Iterable<({LatLng at, Duration after})> route, Iterable<Hazard> hazards, {required DateTime now}) {
+  DateTime? latest;
+  Hazard? because;
+  var leftDanger = false;
+  for (final point in route) {
+    DateTime? arrives;
+    Hazard? by;
+    for (final hazard in hazards) {
+      final at = arrivalAt(hazard, point.at);
+      if (at != null && (arrives == null || at.isBefore(arrives))) {
+        arrives = at;
+        by = hazard;
+      }
+    }
+    if (arrives == null || arrives.isAfter(now)) leftDanger = true;
+    if (arrives == null || !leftDanger) continue;
+    final leave = arrives.subtract(point.after);
+    if (latest == null || leave.isBefore(latest)) {
+      latest = leave;
+      because = by;
+    }
+  }
+  return LeaveBy(latest, because);
+}
+
+class LeaveBy {
+  const LeaveBy(this.at, this.because);
+  static const never = LeaveBy(null, null);
+
+  /// Null when the route stays clear however late you leave.
+  final DateTime? at;
+
+  /// The hazard that sets the time.
+  final Hazard? because;
+
+  bool tooLate(DateTime now) => at != null && at!.isBefore(now);
+}
+
+/// Where the dial puts a time: a quarter of the way round is the first
+/// twenty minutes or so and the end is six hours, so the near future, which matters
+/// most, gets the most room. [turn] runs 0 to 1.
+Duration dialTime(double turn) =>
+    Duration(seconds: (outlookHorizon.inSeconds * math.pow(turn.clamp(0.0, 1.0), 2)).round());
+
+/// The inverse of [dialTime].
+double dialTurn(Duration ahead) => math.sqrt((ahead.inMilliseconds / outlookHorizon.inMilliseconds).clamp(0.0, 1.0));
