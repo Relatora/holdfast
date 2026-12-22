@@ -18,11 +18,16 @@ import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/deck/outlook_dial.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/hazards/hazard_repository.dart';
+import 'package:holdfast/hazards/report_draft.dart';
 import 'package:holdfast/home/home_deck.dart';
 import 'package:holdfast/navigation/drive_view.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/navigation/tilt.dart';
 import 'package:holdfast/outlook/outlook.dart';
+import 'package:holdfast/placement/place_deck.dart';
+import 'package:holdfast/placement/place_flow.dart';
+import 'package:holdfast/placement/wind_ring.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -58,6 +63,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final settings = await AppSettings.load();
     final now = DateTime.now();
+    final repo = HazardRepository.sandbox(deviceId: 'me');
     final dust = Hazard(
       id: 'dust',
       type: HazardType.leadDust,
@@ -90,6 +96,19 @@ void main() {
       poi('Canadian Tire', PoiCategory.hardware, 42.99, -82.32),
       poi('Food Basics', PoiCategory.grocery, 42.96, -82.31),
     ];
+    Widget place(HazardType? type, PlaceStep step) => PlaceDeck(
+      draft: ReportDraft(at: const LatLng(42.97, -82.40), type: type, wind: const Wind(fromDegrees: 270, speedKmh: 12)),
+      step: step,
+      now: now,
+      dial: dialTurn(const Duration(hours: 1)),
+      onDial: (_) {},
+      places: pois,
+      onStep: (_) {},
+      onReport: () {},
+      onAnother: () {},
+      onDone: () {},
+      onAddReading: () {},
+    );
     final panels = <Widget Function()>[
       () => home(0, const []),
       () => home(0, [dust]),
@@ -109,6 +128,11 @@ void main() {
         onOpen: (_) {},
         onBack: () {},
       ),
+      () => place(null, PlaceStep.pin),
+      () => place(HazardType.fire, PlaceStep.pin),
+      () => place(HazardType.fire, PlaceStep.details),
+      () => place(HazardType.nuclearDetonation, PlaceStep.details),
+      () => place(HazardType.fire, PlaceStep.reported),
     ];
     final track = RouteTrack(routerFor(town()).plan(sw, ne, TravelMode.walk));
     final progress = NavTracker(track).update(const LatLng(45.0, -74.997));
@@ -123,6 +147,39 @@ void main() {
           DrivePuck(turn: 40, animate: false),
         ],
       ),
+      () => Builder(
+        builder: (context) {
+          final map = HoldfastColors.of(context).map;
+          const scale = RingScale(inner: 80, outer: 130);
+          return SizedBox(
+            height: 330,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                WindRing(
+                  wind: const Wind(fromDegrees: 300, speedKmh: 22),
+                  scale: scale,
+                  onTurn: (_, _) {},
+                  ink: map.ink,
+                  onInk: map.halo,
+                  halo: map.halo,
+                ),
+                Transform.translate(
+                  offset: const Offset(0, -PlacementPin.height / 2),
+                  child: const PlacementPin(type: HazardType.fire),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      () => PlacementBanner(
+        type: HazardType.fire,
+        searchOffline: (_) async => const [],
+        searchOnline: null,
+        onResult: (_) {},
+        onCancel: () {},
+      ),
     ];
     for (final (name, theme) in [
       ('dusk', AppTheme.dark()),
@@ -133,8 +190,11 @@ void main() {
       tester.view.physicalSize = Size(410.0 * tiles.length, 520);
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
-        ChangeNotifierProvider<AppSettings>.value(
-          value: settings,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppSettings>.value(value: settings),
+            ChangeNotifierProvider<HazardRepository>.value(value: repo),
+          ],
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: theme,

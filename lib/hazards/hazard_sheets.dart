@@ -1,18 +1,16 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../contamination/sample_sheet.dart';
+import '../location/locator.dart';
 import '../map/hazard_marker.dart';
-import '../net/network_gate.dart';
 import '../pois/known_airports.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
-import '../settings/app_settings.dart';
-import '../theme/motion.dart';
 import '../training/training_hooks.dart';
 import 'effects/nuclear_view.dart';
 import 'aviation_impact.dart';
@@ -21,7 +19,11 @@ import 'hazard.dart';
 import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_repository.dart';
-import 'wind_service.dart';
+import 'planned_time.dart';
+import 'report_draft.dart';
+import 'report_form.dart';
+
+export 'planned_time.dart';
 
 /// Bottom sheet for reporting a hazard at a map position.
 ///
@@ -29,9 +31,8 @@ import 'wind_service.dart';
 /// note. Grouping by category keeps 16 hazard types from becoming a wall of
 /// chips, and the details only appear for the types that need them.
 ///
-/// [initialType] and [initialWind] come from the placement flow, which has
-/// already chosen what and where; a tsunami placed that way is at its
-/// origin out at sea ([tsunamiAtOrigin]).
+/// [initialType] and [initialWind] fill in what the caller already knows; a
+/// tsunami can be reported at its origin out at sea ([tsunamiAtOrigin]).
 ///
 /// Completes with the type that was reported, which can differ from
 /// [initialType], or null when the sheet was closed without reporting.
@@ -43,15 +44,18 @@ Future<HazardType?> showReportHazardSheet(
   Wind? initialWind,
   bool tsunamiAtOrigin = false,
 }) {
+  final draft = ReportDraft(
+    at: LatLng(latitude, longitude),
+    type: initialType,
+    wind: initialWind,
+    tsunamiAtOrigin: tsunamiAtOrigin,
+  );
   return showModalBottomSheet<HazardType>(
     context: context,
     isScrollControlled: true,
     builder: (_) => _ReportHazardSheet(
-      latitude: latitude,
-      longitude: longitude,
-      initialType: initialType,
-      initialWind: initialWind,
-      tsunamiAtOrigin: tsunamiAtOrigin,
+      draft: draft,
+      from: context.read<DeviceLocator?>()?.last?.at,
       // Opened from the caller's context: this sheet is gone by then.
       onAddReading: () => showAddSampleSheet(context, latitude: latitude, longitude: longitude),
     ),
@@ -59,20 +63,12 @@ Future<HazardType?> showReportHazardSheet(
 }
 
 class _ReportHazardSheet extends StatefulWidget {
-  const _ReportHazardSheet({
-    required this.latitude,
-    required this.longitude,
-    required this.onAddReading,
-    this.initialType,
-    this.initialWind,
-    this.tsunamiAtOrigin = false,
-  });
+  const _ReportHazardSheet({required this.draft, required this.onAddReading, this.from});
 
-  final double latitude;
-  final double longitude;
-  final HazardType? initialType;
-  final Wind? initialWind;
-  final bool tsunamiAtOrigin;
+  final ReportDraft draft;
+
+  /// Where the reporter is, when the device knows.
+  final LatLng? from;
 
   /// Switches to the "Add a reading" sheet, for someone with a number
   /// rather than a sighting.
@@ -83,181 +79,26 @@ class _ReportHazardSheet extends StatefulWidget {
 }
 
 class _ReportHazardSheetState extends State<_ReportHazardSheet> {
-  HazardCategory _category = HazardCategory.fire;
-  HazardType? _type;
-  HazardSeverity _severity = HazardSeverity.moderate;
-  final _details = TextEditingController();
-  bool _sending = false;
-
-  // Nuclear detonation.
-  NuclearPreset? _preset = NuclearPreset.hiroshima;
-  final _yield = TextEditingController();
-  bool _megatons = false;
-  BurstType _burst = BurstType.air;
-
-  // Radiation.
-  RadiationLevel _radiation = RadiationLevel.elevated;
-  final _reading = TextEditingController();
-
-  // Wind (optional, for hazards that drift).
-  bool _withWind = false;
-  double _windFrom = 270;
-  double _windKmh = 15;
-  WindSource _windSource = WindSource.manual;
-  bool _fetchingWind = false;
-
-  /// When a planned release happens (a controlled detonation or burn); null
-  /// for something happening now.
-  DateTime? _startsAt;
-
-  // Tsunami: reported where the wave starts (with the depth its speed
-  // depends on, for arrival rings) or where waves are hitting.
-  late bool _tsunamiOrigin = widget.tsunamiAtOrigin;
-  TsunamiDepth _tsunamiDepth = TsunamiDepth.deepOcean;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialType case final type?) {
-      _category = type.category;
-      _type = type;
-    }
-    if (widget.initialWind case final wind?) {
-      _withWind = true;
-      _windFrom = wind.fromDegrees;
-      _windKmh = wind.speedKmh.clamp(0, 100).toDouble();
-      _windSource = wind.source;
-    }
-  }
-
-  Future<void> _pickStartsAt() async {
-    final now = DateTime.now();
-    final initial = _startsAt ?? now.add(const Duration(hours: 1));
-    final day = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(now.year, now.month, now.day),
-      // Open-Meteo forecasts 16 days ahead; later than that, no wind.
-      lastDate: now.add(const Duration(days: 16)),
-      helpText: 'Planned for',
-    );
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
-    if (time == null || !mounted) return;
-    setState(() {
-      _startsAt = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-      // A wind fetched for "now" no longer applies.
-      if (_windSource == WindSource.forecast) _windSource = WindSource.manual;
-    });
-  }
-
-  /// In training the wind is the scenario's, never today's weather.
-  void _useScenarioWind(Wind? wind) {
-    if (wind == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This drill has no wind. Enter one by hand if you want to try it.')),
-      );
-      return;
-    }
-    setState(() {
-      _windFrom = wind.fromDegrees;
-      _windKmh = wind.speedKmh.clamp(0, 100).toDouble();
-      _windSource = wind.source;
-    });
-  }
-
-  /// The wind now, or for a planned release the forecast wind at that hour.
-  Future<void> _useCurrentWind() async {
-    final repo = context.read<HazardRepository>();
-    if (repo.isSandbox) {
-      _useScenarioWind(repo.sandboxWind);
-      return;
-    }
-    setState(() => _fetchingWind = true);
-    final gate = context.read<NetworkGate?>();
-    final service = WindService(client: gate == null ? null : GatedClient(gate));
-    final startsAt = _startsAt;
-    final wind = startsAt != null && startsAt.isAfter(DateTime.now())
-        ? await service.forecastAt(widget.latitude, widget.longitude, startsAt)
-        : await service.current(widget.latitude, widget.longitude);
-    if (!mounted) return;
-    setState(() {
-      _fetchingWind = false;
-      if (wind != null) {
-        _windFrom = wind.fromDegrees;
-        _windKmh = wind.speedKmh.clamp(0, 100).toDouble();
-        _windSource = WindSource.forecast;
-      }
-    });
-    if (wind == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Couldn't get the wind (no connection?). Enter it by hand.")),
-      );
-    }
-  }
-
   @override
   void dispose() {
-    _details.dispose();
-    _yield.dispose();
-    _reading.dispose();
+    widget.draft.dispose();
     super.dispose();
   }
 
-  /// The yield in kt from the preset or the typed number, or null if the
-  /// typed number isn't valid.
-  double? get _yieldKt {
-    if (_preset != null) return _preset!.yieldKt;
-    final typed = double.tryParse(_yield.text.trim().replaceAll(',', '.'));
-    if (typed == null || typed <= 0) return null;
-    return _megatons ? typed * 1000 : typed;
-  }
-
-  bool get _ready => _type != null && (_type != HazardType.nuclearDetonation || _yieldKt != null);
-
-  Map<String, Object?> _buildDetails(HazardType type) => hazardDetails(
-        wind: type.spreadsWithWind && _withWind
-            ? Wind(fromDegrees: _windFrom, speedKmh: _windKmh, source: _windSource)
-            : null,
-        radiation: type == HazardType.radiation
-            ? RadiationDetails(level: _radiation, reading: double.tryParse(_reading.text.trim().replaceAll(',', '.')))
-            : null,
-        nuclear: type == HazardType.nuclearDetonation
-            ? NuclearDetails(yieldKt: _yieldKt!, preset: _preset, burst: _burst)
-            : null,
-        startsAt: type.spreadsWithWind ? _startsAt : null,
-        tsunami: type == HazardType.tsunami && _tsunamiOrigin ? TsunamiDetails(depth: _tsunamiDepth) : null,
-      );
-
-  /// Severity the report carries: chosen by the reporter, except where the
-  /// details already say how bad it is.
-  HazardSeverity _severityFor(HazardType type) => switch (type) {
-        HazardType.nuclearDetonation => HazardSeverity.extreme,
-        HazardType.radiation => _radiation.severity,
-        _ => _severity,
-      };
-
   Future<void> _submit() async {
-    final type = _type;
-    if (type == null || !_ready) return;
-    setState(() => _sending = true);
-    await context.read<HazardRepository>().report(
-          type: type,
-          severity: _severityFor(type),
-          latitude: widget.latitude,
-          longitude: widget.longitude,
-          description: _details.text,
-          details: _buildDetails(type),
-        );
+    final repo = context.read<HazardRepository>();
+    final reported = await widget.draft.submit(repo, from: repo.isSandbox ? null : widget.from);
+    if (reported == null) return;
     await HapticFeedback.mediumImpact();
     if (!mounted) return;
-    final practice = context.read<HazardRepository>().isSandbox;
-    Navigator.pop(context, type);
+    Navigator.pop(context, reported.type);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(practice
-            ? 'Practice report added. It stays in this training run.'
-            : 'Reported. It will show for everyone once others nearby confirm it.'),
+        content: Text(
+          repo.isSandbox
+              ? 'Practice report added. It stays in this training run.'
+              : 'Reported. It will show for everyone once others nearby confirm it.',
+        ),
       ),
     );
   }
@@ -265,356 +106,50 @@ class _ReportHazardSheetState extends State<_ReportHazardSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final animate = Motion.enabled(context);
-    final type = _type;
+    final draft = widget.draft;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Report a hazard', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'At ${widget.latitude.toStringAsFixed(5)}, ${widget.longitude.toStringAsFixed(5)}',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            // Step 1: what kind of thing. A wrap rather than a sideways
-            // scroller: a mouse can't drag-scroll a row on desktop or web.
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final category in HazardCategory.values)
-                  if (category != HazardCategory.other)
-                    ChoiceChip(
-                      avatar: Icon(category.icon, size: 18),
-                      label: Text(category.label),
-                      selected: _category == category,
-                      onSelected: (_) => setState(() {
-                        _category = category;
-                        if (_type?.category != category) _type = null;
-                      }),
-                    ),
-              ],
-            ),
-            const Divider(height: 24),
-            const SizedBox(height: 12),
-            // Step 2: which hazard.
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (i, t) in _category.types.indexed)
-                  _staggered(
-                    animate,
-                    i,
-                    ChoiceChip(
-                      key: ValueKey(t),
-                      avatar: Icon(t.icon, color: t.color, size: 18),
-                      label: Text(t.label),
-                      selected: _type == t,
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _type = t);
-                      },
-                    ),
-                  ),
-              ],
-            ),
-            // Step 3: details for the types that have them.
-            if (type == HazardType.nuclearDetonation) ..._nuclearInputs(theme),
-            if (type == HazardType.radiation) ..._radiationInputs(theme),
-            if (type == HazardType.tsunami) ..._tsunamiInputs(theme),
-            if (type != null && type.spreadsWithWind) ...[
-              const SizedBox(height: 12),
-              _plannedInput(theme),
-              ..._windInputs(theme),
-            ],
-            if (type != null && type != HazardType.nuclearDetonation && type != HazardType.radiation) ...[
-              const SizedBox(height: 20),
-              Text('How serious?', style: theme.textTheme.titleSmall),
+        child: ListenableBuilder(
+          listenable: draft,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Report a hazard', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                'At ${draft.at.latitude.toStringAsFixed(5)}, ${draft.at.longitude.toStringAsFixed(5)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 14),
+              ReportForm(
+                draft: draft,
+                onAddReading: () {
+                  Navigator.pop(context);
+                  widget.onAddReading();
+                },
+              ),
               const SizedBox(height: 8),
-              SegmentedButton<HazardSeverity>(
-                segments: [for (final s in HazardSeverity.values) ButtonSegment(value: s, label: Text(s.label))],
-                selected: {_severity},
-                onSelectionChanged: (s) => setState(() => _severity = s.first),
-              ),
-            ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _details,
-              maxLength: 280,
-              minLines: 1,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'What do you see? (optional)', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: !_ready || _sending ? null : _submit,
-                icon: const Icon(Icons.campaign_rounded),
-                label: Text(type == null ? 'Choose a hazard type' : 'Report ${type.label.toLowerCase()}'),
-              ),
-            ),
-            if (_category == HazardCategory.chemical)
-              Center(
-                child: TextButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    widget.onAddReading();
-                  },
-                  icon: const Icon(Icons.science_rounded),
-                  label: const Text('Measured something? Add a reading instead'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: !draft.ready || draft.sending ? null : _submit,
+                  icon: const Icon(Icons.campaign_rounded),
+                  label: Text(switch (draft.type) {
+                    null => 'Choose a hazard type',
+                    final type => 'Report ${type.label.toLowerCase()}',
+                  }),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
-  }
-
-  List<Widget> _nuclearInputs(ThemeData theme) => [
-        const SizedBox(height: 20),
-        Text('Weapon size', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Text(
-          'Pick the closest, or enter the yield if it has been announced.',
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final preset in NuclearPreset.values)
-              ChoiceChip(
-                label: Text('${preset.label} · ${NuclearDetails(yieldKt: preset.yieldKt).yieldLabel}'),
-                selected: _preset == preset,
-                onSelected: (_) => setState(() => _preset = preset),
-              ),
-            ChoiceChip(
-              avatar: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('Enter yield'),
-              selected: _preset == null,
-              onSelected: (_) => setState(() => _preset = null),
-            ),
-          ],
-        ),
-        if (_preset == null) ...[
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _yield,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Yield',
-                    border: const OutlineInputBorder(),
-                    errorText: _yield.text.isNotEmpty && _yieldKt == null ? 'Enter a number above 0' : null,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SegmentedButton<bool>(
-                segments: const [ButtonSegment(value: false, label: Text('kt')), ButtonSegment(value: true, label: Text('Mt'))],
-                selected: {_megatons},
-                onSelectionChanged: (s) => setState(() => _megatons = s.first),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 12),
-        SegmentedButton<BurstType>(
-          segments: [for (final b in BurstType.values) ButtonSegment(value: b, label: Text(b.label))],
-          selected: {_burst},
-          onSelectionChanged: (s) => setState(() => _burst = s.first),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _burst == BurstType.air
-              ? 'Exploded in the air: the widest blast damage, little local fallout.'
-              : 'Exploded at ground level: a smaller blast, but heavy fallout downwind.',
-          style: theme.textTheme.bodySmall,
-        ),
-      ];
-
-  List<Widget> _tsunamiInputs(ThemeData theme) => [
-        const SizedBox(height: 20),
-        Text('Where is this?', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('Where it starts'), icon: Icon(Icons.waves_rounded)),
-            ButtonSegment(value: false, label: Text('Where waves hit'), icon: Icon(Icons.beach_access_rounded)),
-          ],
-          selected: {_tsunamiOrigin},
-          onSelectionChanged: (s) => setState(() => _tsunamiOrigin = s.first),
-        ),
-        if (_tsunamiOrigin) ...[
-          const SizedBox(height: 12),
-          Text('How deep is the water there?', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            'The deeper the water, the faster the wave: it sets the arrival rings.',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final depth in TsunamiDepth.values)
-                ChoiceChip(
-                  label: Text('${depth.label} · ${depth.speedKmh.round()} km/h'),
-                  selected: _tsunamiDepth == depth,
-                  onSelected: (_) => setState(() => _tsunamiDepth = depth),
-                ),
-            ],
-          ),
-        ],
-      ];
-
-  List<Widget> _radiationInputs(ThemeData theme) => [
-        const SizedBox(height: 20),
-        Text('How high is it?', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final level in RadiationLevel.values)
-          Card(
-            margin: const EdgeInsets.only(bottom: 6),
-            color: _radiation == level ? level.color.withValues(alpha: 0.2) : null,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: _radiation == level ? level.color : Colors.transparent, width: 2),
-            ),
-            child: ListTile(
-              dense: true,
-              leading: CircleAvatar(radius: 10, backgroundColor: level.color),
-              title: Text('${level.label} · ${level.range}'),
-              subtitle: Text(level.advice),
-              onTap: () => setState(() {
-                _radiation = level;
-                _reading.clear();
-              }),
-            ),
-          ),
-        const SizedBox(height: 4),
-        TextField(
-          controller: _reading,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Meter reading in µSv/h (optional)',
-            helperText: 'If you have a meter, the level is set from it.',
-            border: OutlineInputBorder(),
-          ),
-          onChanged: (text) {
-            final value = double.tryParse(text.trim().replaceAll(',', '.'));
-            if (value != null && value >= 0) setState(() => _radiation = RadiationLevel.forReading(value));
-          },
-        ),
-      ];
-
-  /// "Happening now", or the time of a planned release.
-  Widget _plannedInput(ThemeData theme) {
-    final startsAt = _startsAt;
-    return Row(
-      children: [
-        const Icon(Icons.schedule_rounded, size: 20),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            startsAt == null ? 'Happening now' : 'Planned: ${formatPlanned(startsAt)}',
-            style: theme.textTheme.bodyMedium,
-          ),
-        ),
-        TextButton(
-          onPressed: _pickStartsAt,
-          child: Text(startsAt == null ? "It's planned…" : 'Change'),
-        ),
-        if (startsAt != null)
-          IconButton(
-            tooltip: 'Happening now instead',
-            onPressed: () => setState(() => _startsAt = null),
-            icon: const Icon(Icons.close_rounded),
-          ),
-      ],
-    );
-  }
-
-  List<Widget> _windInputs(ThemeData theme) {
-    final wind = Wind(fromDegrees: _windFrom, speedKmh: _windKmh);
-    return [
-      const SizedBox(height: 12),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Add the wind'),
-        subtitle: const Text('Shows where smoke, gas, dust, ash or fallout is likely to drift.'),
-        value: _withWind,
-        onChanged: (v) => setState(() => _withWind = v),
-      ),
-      if (_withWind) ...[
-        // Hidden in offline mode: the wind can still be set by hand below.
-        if (context.watch<AppSettings>().fetchWind && (context.watch<NetworkGate?>()?.online ?? true))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _fetchingWind ? null : _useCurrentWind,
-              icon: _fetchingWind
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.cloud_download_outlined),
-              label: Text(switch ((_startsAt != null, _windSource == WindSource.forecast)) {
-                (true, true) => 'Forecast wind at ${formatClock(_startsAt!)} filled in',
-                (true, false) => 'Use forecast wind at ${formatClock(_startsAt!)}',
-                (false, true) => 'Current wind filled in',
-                (false, false) => 'Use current wind',
-              }),
-            ),
-          ),
-        const SizedBox(height: 8),
-        Text('Blowing from', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (i, label) in const ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].indexed)
-              ChoiceChip(
-                label: Text(label),
-                selected: wind.fromCompass == label,
-                onSelected: (_) => setState(() {
-                  _windFrom = i * 45.0;
-                  _windSource = WindSource.manual;
-                }),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text('Strength: ${wind.strength}, ${wind.speedKmh.round()} km/h', style: theme.textTheme.labelLarge),
-        Slider(
-          value: _windKmh,
-          max: 100,
-          divisions: 20,
-          label: '${_windKmh.round()} km/h',
-          onChanged: (v) => setState(() {
-            _windKmh = v;
-            _windSource = WindSource.manual;
-          }),
-        ),
-      ],
-    ];
   }
 }
-
-/// Pops the hazard-type chips in one after another (skipped in reduced motion).
-Widget _staggered(bool animate, int index, Widget child) => animate
-    ? child.animate(delay: (25 * index).ms).fadeIn(duration: 200.ms).scaleXY(begin: 0.9, end: 1)
-    : child;
 
 /// The type-specific facts a report carries, as rows for the details sheet.
 List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
@@ -710,22 +245,6 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         }),
       ),
   ];
-}
-
-/// "Wed 09:00" within the coming week, "Wed 3 Dec 09:00" otherwise; local time.
-String formatPlanned(DateTime at) {
-  final local = at.toLocal();
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final soon = local.difference(DateTime.now()).abs() < const Duration(days: 6);
-  final day = days[local.weekday - 1];
-  return soon ? '$day ${formatClock(local)}' : '$day ${local.day} ${months[local.month - 1]} ${formatClock(local)}';
-}
-
-/// "09:00", local time.
-String formatClock(DateTime at) {
-  final local = at.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }
 
 /// What to do about lead dust, after the U.S. Army's public advice for the
@@ -877,6 +396,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _ReporterRow(hazard: hazard, mine: mine),
+          _WitnessRow(hazard: hazard),
           if (mine)
             const Text('You reported this. Others nearby need to confirm it.')
           else
@@ -886,7 +406,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                   child: FilledButton.tonalIcon(
                     onPressed: () {
                       HapticFeedback.lightImpact();
-                      repo.vote(hazard.id, VoteKind.confirm);
+                      repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
                     },
                     icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
                     label: const Text('Still there'),
@@ -897,7 +417,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: () {
                       HapticFeedback.lightImpact();
-                      repo.vote(hazard.id, VoteKind.clear);
+                      repo.vote(hazard.id, VoteKind.clear, distanceMeters: _myDistance(context, repo, hazard));
                     },
                     icon: Icon(myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined),
                     label: const Text("It's gone"),
@@ -979,6 +499,50 @@ class _SourceRow extends StatelessWidget {
       );
 }
 
+/// How far this device is from [hazard], when it knows: a vote from next to
+/// it counts for more. Not in a drill, which may be set somewhere else.
+double? _myDistance(BuildContext context, HazardRepository repo, Hazard hazard) {
+  final me = repo.isSandbox ? null : context.read<DeviceLocator?>()?.last?.at;
+  return me == null ? null : distanceMeters(me.latitude, me.longitude, hazard.latitude, hazard.longitude);
+}
+
+/// "within 100 m", "about 3 km away": distances are shared rough, so they
+/// are said rough.
+String describeRough(double meters) =>
+    meters <= 100 ? 'within 100 m' : 'about ${meters < 1000 ? '${meters.round()} m' : '${(meters / 1000).round()} km'} away';
+
+/// The people who say it is still there, and how far from it they were.
+/// Distances only: where anybody was is never shared.
+class _WitnessRow extends StatelessWidget {
+  const _WitnessRow({required this.hazard});
+  final Hazard hazard;
+
+  @override
+  Widget build(BuildContext context) {
+    // Each device's latest word counts, as in the assessment.
+    final latest = <String, HazardVote>{};
+    for (final vote in hazard.votes) {
+      if (vote.deviceId == hazard.reportedBy) continue;
+      final before = latest[vote.deviceId];
+      if (before == null || vote.at.isAfter(before.at)) latest[vote.deviceId] = vote;
+    }
+    final confirmed = latest.values.where((v) => v.kind == VoteKind.confirm).toList();
+    if (confirmed.isEmpty) return const SizedBox.shrink();
+    final known = [for (final v in confirmed) ?v.distanceMeters]..sort();
+    final n = confirmed.length;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.group_rounded, size: 36),
+      title: Text('Confirmed by $n ${n == 1 ? 'person' : 'people'}'),
+      subtitle: Text(switch (known) {
+        [] => 'How far away they were isn\'t known.',
+        [final only] => '${n == 1 ? 'They were' : 'One was'} ${describeRough(only)}.',
+        [final near, ..., final far] => 'The nearest was ${describeRough(near)}, the furthest ${describeRough(far)}.',
+      }),
+    );
+  }
+}
+
 /// Who reported it and how reliable they have been, so people can weigh a
 /// report before acting on it.
 class _ReporterRow extends StatelessWidget {
@@ -1002,6 +566,7 @@ class _ReporterRow extends StatelessWidget {
       leading: AchievementBadge(icon: tier.icon, color: tier.color, size: 36, animate: false),
       title: Text('Reported by $who'),
       subtitle: Text([
+        if (reporterDistance(hazard) case final meters?) '${describeRough(meters)} when reporting',
         if (record.goodReports > 0) '${record.goodReports} report${record.goodReports == 1 ? '' : 's'} held up',
         'counts ${record.multiplier.toStringAsFixed(1)}×',
       ].join(' · ')),

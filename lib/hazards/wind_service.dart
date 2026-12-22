@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
+import '../net/network_gate.dart';
 import 'hazard_details.dart';
 
 /// Current wind at a point, from Open-Meteo (https://open-meteo.com): free,
@@ -80,4 +82,13 @@ class WindService {
       return null;
     }
   }
+}
+
+/// The wind at [at] now, or at [planned] when that is still to come. Goes
+/// through [gate], so offline mode sends nothing.
+Future<Wind?> windFor(NetworkGate? gate, LatLng at, DateTime? planned) {
+  final service = WindService(client: gate == null ? null : GatedClient(gate));
+  return planned != null && planned.isAfter(DateTime.now())
+      ? service.forecastAt(at.latitude, at.longitude, planned)
+      : service.current(at.latitude, at.longitude);
 }

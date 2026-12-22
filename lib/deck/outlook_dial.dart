@@ -18,6 +18,7 @@ class OutlookDial extends StatelessWidget {
     required this.field,
     this.segments,
     this.label = 'Time to look at',
+    this.startLabel,
   });
 
   final Outlook outlook;
@@ -31,6 +32,9 @@ class OutlookDial extends StatelessWidget {
 
   /// For screen readers.
   final String label;
+
+  /// What the dial starts at, when that isn't now.
+  final String? startLabel;
 
   static final List<(double, String)> hours = [
     (0, 'Now'),
@@ -56,10 +60,10 @@ class OutlookDial extends StatelessWidget {
     value: value,
     onChanged: onChanged,
     segments: segments ?? rimOf(outlook),
-    ticks: hours,
+    ticks: startLabel == null ? hours : [(0, startLabel!), ...hours.skip(1)],
     field: field,
     knob: isDark(place, outlook.now.add(dialTime(value))) ? DialKnob.moon : DialKnob.sun,
     label: label,
-    valueText: (v) => v < 0.02 ? 'Now' : formatClock(context, outlook.now.add(dialTime(v))),
+    valueText: (v) => v < 0.02 ? startLabel ?? 'Now' : formatClock(context, outlook.now.add(dialTime(v))),
   );
 }

@@ -20,15 +20,16 @@ import '../contamination/sample_layer.dart';
 import '../contamination/sample_sheet.dart';
 import '../hazards/effects/nuclear_view.dart';
 import '../hazards/aviation_impact.dart';
+import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
 import '../hazards/hazard.dart';
-import '../hazards/hazard_details.dart';
 import '../hazards/hazard_engine.dart';
 import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_repository.dart';
 import '../hazards/hazard_sheets.dart' hide formatClock;
 import '../hazards/hazards_sheet.dart';
+import '../hazards/report_draft.dart';
 import '../hazards/wind_service.dart';
 import '../location/locate_flow.dart';
 import '../location/locator.dart';
@@ -54,7 +55,9 @@ import '../notify/notifications.dart';
 import '../onboarding/onboarding_carousel.dart';
 import '../onboarding/onboarding_gate.dart';
 import '../placement/address_search.dart';
+import '../placement/place_deck.dart';
 import '../placement/place_flow.dart';
+import '../placement/wind_ring.dart';
 import '../pois/known_airports.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
@@ -156,11 +159,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Placing an incident (see lib/placement/place_flow.dart) -------------
 
-  /// What is being placed, while the pin is on screen.
-  HazardType? _placing;
+  /// The report being placed, while the pin is on screen.
+  ReportDraft? _draft;
+  PlaceStep _placeStep = PlaceStep.pin;
 
-  /// The wind at the pin, for the plume preview; null until fetched.
-  Wind? _placeWind;
+  /// The kind the map was last framed for.
+  HazardType? _placeType;
   bool _fetchingPlaceWind = false;
   Timer? _placeWindTimer;
   String? _placeWindKey;
@@ -306,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _directions.dispose();
     _search.dispose();
     _placeWindTimer?.cancel();
+    _draft?.dispose();
     _dropTimer?.cancel();
     _viewportDebounce?.cancel();
     _dialHome?.cancel();
@@ -558,13 +563,27 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// The middle of the map you can see. On a phone that is above the panel;
   /// on a wide screen the panel stands to one side and it is the middle.
-  /// Placing keeps its pin in the middle of the screen.
   Offset get _eye {
     final screen = MediaQuery.sizeOf(context);
-    if (isWideLayout(context) || _placing != null || _drive.active) return screen.center(Offset.zero);
+    if (isWideLayout(context) || _drive.active) return screen.center(Offset.zero);
     final top = MediaQuery.paddingOf(context).top + 76;
     return Offset(screen.width / 2, (top + screen.height - _deckHeight.value) / 2);
   }
+
+  /// How far the wind ring can reach from the pin and stay in view.
+  double _ringRoom(bool wide) {
+    final screen = MediaQuery.sizeOf(context);
+    final top = MediaQuery.paddingOf(context).top + 72;
+    final below = wide ? screen.height - _eye.dy : screen.height - _deckHeight.value - _eye.dy;
+    final aside = wide ? screen.width - _eye.dx : _eye.dx - 56;
+    return math.min(aside, math.min(_eye.dy - top, below)) - 26;
+  }
+
+  /// Where you are, unless this is a drill set somewhere else.
+  LatLng? get _meOnMap => switch (_answerPlace) {
+    (:final at, here: true) => at,
+    _ => null,
+  };
 
   /// What you are looking at.
   LatLng get _mapCentre => _map.camera.screenOffsetToLatLng(_eye);
@@ -580,7 +599,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _onDeckSized() {
     if (!mounted) return;
     if (_drive.active) _drivePanel = math.max(_drivePanel, _deckHeight.value);
-    if (_openedOn case final opened? when _placing == null && !_drive.active) {
+    if (_draft case final draft? when !_drive.active) {
+      // The pin stays on its spot, whatever the panel's height does to where
+      // the middle of the map is. A flight on its way there ends with this.
+      if (_flight?.isAnimating ?? false) {
+        setState(() {});
+      } else {
+        _map.move(_cameraFor(draft.at, _map.camera.zoom), _map.camera.zoom);
+        setState(() {});
+      }
+    } else if (_openedOn case final opened? when !_drive.active) {
       _map.move(_cameraFor(opened.at, opened.zoom), opened.zoom);
       _updateVisiblePois();
     } else {
@@ -591,6 +619,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _onDial(double value) {
     _dial.value = value < 0.02 ? 0 : value;
     _dialHome?.cancel();
+    // Placing is about an hour you choose; there it stays put.
+    if (_draft != null) return;
     // An hour from now must never be mistaken for now by someone glancing
     // back at the phone.
     _dialHome = Timer(const Duration(seconds: 30), () => _dial.value = 0);
@@ -644,7 +674,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         final z = start.zoom + (zoom - start.zoom) * t - pullBack * math.sin(math.pi * t);
         _map.move(LatLng(lat, lng), z);
       })
-      ..forward().whenComplete(() => _updateVisiblePois());
+      ..forward().whenComplete(() {
+        _updateVisiblePois();
+        // The panel may have changed height on the way.
+        if (_draft case final draft? when mounted) _map.move(_cameraFor(draft.at, zoom), zoom);
+      });
   }
 
   /// The on-screen zoom buttons. Pinch and the scroll wheel already zoom,
@@ -688,104 +722,101 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Placing an incident ---------------------------------------------------
 
-  /// Asks what to place, then puts the pin on the map at [at] (or where the
-  /// map is). "Something else" opens the full report sheet instead.
-  Future<void> _startPlacing({LatLng? at}) async {
-    final type = await pickIncidentType(context);
-    if (type == null || !mounted) return;
+  /// Puts the pin on the map at [at], or where the map is. What it is gets
+  /// chosen on the panel, with the pin already in view.
+  void _startPlacing({LatLng? at}) {
     final point = at ?? _mapCentre;
-    if (type == HazardType.other) {
-      showReportHazardSheet(context, latitude: point.latitude, longitude: point.longitude);
-      return;
-    }
-    // A tsunami's wave rings span hundreds of kilometres: start zoomed out.
-    final zoom = type == HazardType.tsunami ? math.min(_map.camera.zoom, 7.0) : _map.camera.zoom;
+    _draft?.dispose();
     setState(() {
-      _placing = type;
-      _placeWind = null;
+      _draft = ReportDraft(at: point)..addListener(_onDraft);
+      _placeStep = PlaceStep.pin;
       _placeWindKey = null;
+      _placeType = null;
     });
-    // After the mode changes: the pin stands in the middle of the screen.
-    _flyTo(point, zoom, duration: const Duration(milliseconds: 600));
+    _dialHome?.cancel();
+    // An hour on: a cloud that has only just started has no shape to see.
+    _dial.value = dialTurn(const Duration(hours: 1));
+    if (at != null) _flyTo(point, _map.camera.zoom, duration: const Duration(milliseconds: 600));
+  }
+
+  void _stopPlacing() {
+    final draft = _draft;
+    if (draft == null) return;
+    _placeWindTimer?.cancel();
+    setState(() {
+      _draft = null;
+      _fetchingPlaceWind = false;
+    });
+    _dial.value = 0;
+    // After the panel that is still sliding away has let go of it.
+    Timer(const Duration(milliseconds: 600), draft.dispose);
+  }
+
+  /// The draft changed: the kind, the wind, the time, or anything on the
+  /// form. The map draws it, and a new kind or time wants its own wind.
+  void _onDraft() {
+    final draft = _draft;
+    if (draft == null || !mounted) return;
+    setState(() {});
+    if (draft.type != _placeType) {
+      _placeType = draft.type;
+      // A tsunami's wave rings span hundreds of kilometres.
+      if (draft.type == HazardType.tsunami && _map.camera.zoom > 7) {
+        _flyTo(draft.at, 7, duration: const Duration(milliseconds: 600));
+      }
+    }
     _schedulePlaceWind();
   }
 
-  void _cancelPlacing() => setState(() => _placing = null);
+  void _onPlaceStep(PlaceStep step) => setState(() => _placeStep = step);
 
-  /// Done: the report sheet, with the type, the pin and the wind filled in.
-  Future<void> _placeHere() async {
-    final type = _placing;
-    if (type == null) return;
-    final at = _map.camera.center;
-    final wind = _placeWind;
-    setState(() => _placing = null);
-    final reported = await showReportHazardSheet(
-      context,
-      latitude: at.latitude,
-      longitude: at.longitude,
-      initialType: type,
-      initialWind: wind,
-      tsunamiAtOrigin: type == HazardType.tsunami,
-    );
-    // Only now: the sheet can be closed without reporting anything.
-    if (reported != null) TrainingHooks.report(PlacedIncident(reported, at));
+  Future<void> _reportPlaced() async {
+    final draft = _draft;
+    if (draft == null) return;
+    final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
+    if (reported == null) return;
+    HapticFeedback.mediumImpact();
+    // Only now does it count in a drill: the pin can be put away unused.
+    TrainingHooks.report(PlacedIncident(reported.type, draft.at));
+    if (mounted && identical(_draft, draft)) setState(() => _placeStep = PlaceStep.reported);
   }
 
-  /// The hazard as it would be reported at the pin, for the preview. A
-  /// nuclear detonation shows a Hiroshima-sized air burst until the report
-  /// sheet says otherwise; a tsunami, deep-ocean waves.
-  Hazard? _previewHazard() {
-    final type = _placing;
-    if (type == null) return null;
-    final at = _map.camera.center;
-    return Hazard(
-      id: 'placing',
-      type: type,
-      severity: HazardSeverity.high,
-      latitude: at.latitude,
-      longitude: at.longitude,
-      reportedBy: 'placing',
-      reportedAt: DateTime.now(),
-      details: hazardDetails(
-        wind: type.spreadsWithWind ? _placeWind : null,
-        nuclear: type == HazardType.nuclearDetonation
-            ? NuclearDetails(yieldKt: NuclearPreset.hiroshima.yieldKt, preset: NuclearPreset.hiroshima)
-            : null,
-        tsunami: type == HazardType.tsunami ? const TsunamiDetails(depth: TsunamiDepth.deepOcean) : null,
-      ),
-    );
+  /// "Add a reading instead": the same spot, with a number.
+  void _readingInstead() {
+    final at = _draft?.at ?? _mapCentre;
+    _stopPlacing();
+    showAddSampleSheet(context, latitude: at.latitude, longitude: at.longitude);
   }
 
   /// Fetches the wind at the pin once the map stops moving, for types that
-  /// drift. Skipped offline; the report sheet then asks for it.
+  /// drift. Never over a wind set by hand, and never when that is switched
+  /// off or offline: the ring then asks for it.
   void _schedulePlaceWind() {
-    final type = _placing;
+    final draft = _draft;
     _placeWindTimer?.cancel();
-    if (type == null || !type.spreadsWithWind) return;
+    if (draft == null || draft.windByHand || !(draft.type?.spreadsWithWind ?? false)) return;
     // A drill has its own weather: today's forecast could blow the other way.
     if (_hazardRepo.isSandbox) {
-      if (_placeWind != _hazardRepo.sandboxWind) setState(() => _placeWind = _hazardRepo.sandboxWind);
+      final wind = _hazardRepo.sandboxWind;
+      if (wind != null && !draft.withWind) draft.offerWind(wind);
       return;
     }
+    final gate = context.read<NetworkGate?>();
+    if (!context.read<AppSettings>().fetchWind || (gate != null && !gate.online)) return;
+    // Wind changes over tens of kilometres, not metres: one fetch per
+    // tenth of a degree, and per hour of a planned release.
+    final key =
+        '${(draft.at.latitude * 10).round()},${(draft.at.longitude * 10).round()},'
+        '${draft.startsAt?.toUtc().toIso8601String().substring(0, 13)}';
+    if (key == _placeWindKey) return;
     _placeWindTimer = Timer(const Duration(milliseconds: 700), () async {
-      final at = _map.camera.center;
-      // Wind changes over tens of kilometres, not metres: one fetch per
-      // tenth of a degree.
-      final key = '${(at.latitude * 10).round()},${(at.longitude * 10).round()}';
-      if (key == _placeWindKey) return;
-      final gate = context.read<NetworkGate?>();
-      if (gate != null && !gate.online) return;
+      _placeWindKey = key;
       setState(() => _fetchingPlaceWind = true);
-      final wind = await WindService(client: gate == null ? null : GatedClient(gate))
-          .current(at.latitude, at.longitude);
-      if (!mounted) return;
-      setState(() {
-        _fetchingPlaceWind = false;
-        if (wind != null) {
-          _placeWind = wind;
-          _placeWindKey = key;
-        }
-      });
+      final wind = await windFor(gate, draft.at, draft.startsAt);
+      if (!mounted || !identical(_draft, draft)) return;
+      setState(() => _fetchingPlaceWind = false);
+      // The pin or the time moved on while this was on its way.
+      if (key == _placeWindKey && wind != null) draft.offerWind(wind);
     });
   }
 
@@ -1317,8 +1348,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Back, or Esc: out of the innermost thing that is open.
   void _stepBack() {
-    if (_placing != null) {
-      _cancelPlacing();
+    if (_draft != null) {
+      _placeStep == PlaceStep.details ? _onPlaceStep(PlaceStep.pin) : _stopPlacing();
     } else if (_drive.active) {
       _endDrive();
     } else if (_directions.isOpen) {
@@ -1333,30 +1364,27 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _deck(Widget Function(double dial) build) {
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
+    // Above the keyboard, and never taller than what that leaves.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final room = MediaQuery.sizeOf(context).height - keyboard - safe.top - 24;
     return HeightReporter(
       height: _deckHeight,
       child: Padding(
-        padding: wide ? EdgeInsets.fromLTRB(16, 0, 16, safe.bottom + 16) : EdgeInsets.zero,
+        padding: wide ? EdgeInsets.fromLTRB(16, 0, 16, safe.bottom + 16 + keyboard) : EdgeInsets.only(bottom: keyboard),
         child: Align(
           alignment: Alignment.bottomLeft,
           heightFactor: 1,
           child: SizedBox(
             width: wide ? deckWideWidth : null,
-            child: ValueListenableBuilder(valueListenable: _dial, builder: (context, dial, _) => build(dial)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: math.max(160, room)),
+              child: ValueListenableBuilder(valueListenable: _dial, builder: (context, dial, _) => build(dial)),
+            ),
           ),
         ),
       ),
     );
   }
-
-  /// The older, floating controls of placing.
-  Widget _dock(Widget child) => HeightReporter(
-    height: _deckHeight,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, MediaQuery.paddingOf(context).bottom + 12),
-      child: Center(heightFactor: 1, child: child),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -1387,7 +1415,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ? hazardsRepo.liveSamples
         : const <Sample>[];
     final zones = _zonesFor(samples);
-    final preview = _previewHazard();
+    // What is under the pin, until it is reported and on the map for real. A
+    // planned release is drawn from when it starts.
+    final placing = _draft != null;
+    final pinned = placing && _placeStep != PlaceStep.reported;
+    final plannedFor = _draft?.type?.spreadsWithWind == true ? _draft?.startsAt : null;
+    final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
+    final preview = pinned ? _draft?.preview(previewFrom) : null;
     final driving = _drive.active;
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
@@ -1402,10 +1436,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
-    final browsing = !driving && _placing == null;
+    final browsing = !driving && !placing;
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
-    if ((driving || _placing != null) != _focusMode) {
+    if ((driving || placing) != _focusMode) {
       _focusMode = !_focusMode;
       final focused = _focusMode;
       // After the frame: the listener rebuilds a widget above this one.
@@ -1433,6 +1467,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         child: Focus(
           autofocus: true,
           child: Scaffold(
+            // The panel moves up for the keyboard; the map stays as it is.
+            resizeToAvoidBottomInset: false,
             body: Stack(
               children: [
                 AnimatedBuilder(
@@ -1460,9 +1496,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         if (hasGesture) _openedOn = null;
                         if (hasGesture && _drive.active) _drive.lookAround();
                         // The preview follows the pin as the map moves.
-                        if (_placing != null) {
-                          setState(() {});
-                          _schedulePlaceWind();
+                        if (_draft case final draft? when hasGesture && _placeStep != PlaceStep.reported) {
+                          draft.update(() => draft.at = _mapCentre);
                         }
                         _viewportDebounce?.cancel();
                         _viewportDebounce = Timer(const Duration(milliseconds: 120), _updateVisiblePois);
@@ -1485,14 +1520,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             ValueListenableBuilder(
                               valueListenable: _dial,
                               builder: (context, dial, _) => Stack(
-                                children: spreadLayers(
-                                  [for (final h in hazards) h.hazard, ?preview],
-                                  map: colors.map,
-                                  now: now,
-                                  // Placing: an hour on, so there is a shape to see.
-                                  ahead: _placing == null ? dialTime(dial) : const Duration(hours: 1),
-                                  clock: (t) => formatClock(context, t),
-                                ),
+                                children: [
+                                  ...spreadLayers(
+                                    [for (final h in hazards) h.hazard],
+                                    map: colors.map,
+                                    now: now,
+                                    ahead: dialTime(dial),
+                                    clock: (t) => formatClock(context, t),
+                                  ),
+                                  if (preview != null)
+                                    ...spreadLayers(
+                                      [preview],
+                                      map: colors.map,
+                                      now: previewFrom,
+                                      ahead: dialTime(dial),
+                                      clock: (t) => formatClock(context, t),
+                                    ),
+                                ],
                               ),
                             ),
                             nuclearRingsLayer([for (final h in hazards) h.hazard, ?preview], settings.nuclearView),
@@ -1674,22 +1718,48 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     child: SpotRing(color: colors.map.ink, halo: colors.map.halo),
                   ),
 
-                // Placing: the pin stays in the middle while the map moves.
-                if (_placing case final type?) PlacementPin(type: type),
+                // Placing: the pin stays in the middle while the map moves, with
+                // the wind around it.
+                if (pinned && _draft != null) ...[
+                  if (preview != null && plumeDrifts(preview) && _placeStep == PlaceStep.pin)
+                    () {
+                      final scale = RingScale.within(_ringRoom(wide));
+                      final box = WindRing.boxFor(scale);
+                      return Positioned(
+                        left: _eye.dx - box / 2,
+                        top: _eye.dy - box / 2,
+                        child: WindRing(
+                          wind: _draft!.wind,
+                          scale: scale,
+                          onTurn: (from, kmh) => _draft?.turnWind(from: from, kmh: kmh),
+                          ink: colors.map.ink,
+                          onInk: colors.map.halo,
+                          halo: colors.map.halo,
+                        ),
+                      );
+                    }(),
+                  Positioned(
+                    left: _eye.dx - PlacementPin.width / 2,
+                    top: _eye.dy - PlacementPin.height,
+                    child: PlacementPin(type: _draft!.type),
+                  ),
+                ],
 
                 // Top edge: search and filters, or the placing banner.
                 SafeArea(
                   child: Align(
-                    alignment: wide && _placing == null ? Alignment.topLeft : Alignment.topCenter,
+                    alignment: wide ? Alignment.topLeft : Alignment.topCenter,
                     child: ModeSwitcher(
                       mode: driving
                           ? MapMode.driving
-                          : _placing == null
+                          : !placing
                           ? MapMode.browse
-                          : MapMode.placing,
+                          : _placeStep == PlaceStep.pin
+                          ? MapMode.placing
+                          : _placeStep,
                       fromTop: true,
                       animate: animate,
-                      child: switch (_placing) {
+                      child: switch (_draft) {
                         // Guiding: the next turn, and any hazard ahead under it.
                         _ when driving => Padding(
                           padding: wide
@@ -1708,18 +1778,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             ),
                           ),
                         ),
-                        final type? => Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        // Nothing to search for once the pin is down.
+                        _? when _placeStep != PlaceStep.pin => const SizedBox.shrink(),
+                        final draft? => Padding(
+                          padding: wide
+                              ? const EdgeInsets.fromLTRB(16, 16, 0, 0)
+                              : const EdgeInsets.fromLTRB(14, 10, 14, 0),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
+                            constraints: BoxConstraints(maxWidth: wide ? deckWideWidth : 560),
                             child: PlacementBanner(
-                              key: ValueKey(type),
-                              type: type,
+                              type: draft.type,
                               searchOffline: _searchOffline,
                               searchOnline: _searchOnline,
                               practice: widget.training,
-                              onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
-                              onCancel: _cancelPlacing,
+                              onResult: (r) {
+                                draft.update(() => draft.at = r.point);
+                                _flyTo(r.point, math.max(_map.camera.zoom, 14));
+                              },
+                              onCancel: _stopPlacing,
                             ),
                           ),
                         ),
@@ -1860,8 +1936,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   child: ModeSwitcher(
                     mode: driving
                         ? MapMode.driving
-                        : _placing != null
-                        ? MapMode.placing
+                        : placing
+                        ? _placeStep
                         : _directions.isOpen
                         ? MapMode.directions
                         : _view == HomeView.nearest
@@ -1869,7 +1945,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         : MapMode.browse,
                     fromTop: false,
                     animate: animate,
-                    child: switch (_placing) {
+                    child: switch (_draft) {
                       // Guiding: whether you stay ahead of it, and the trip.
                       _ when driving => _deck(
                         (_) => DriveDeck(
@@ -1881,16 +1957,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onReport: _reportWhereIAm,
                         ),
                       ),
-                      // Placing: the wind and "Place here".
-                      final type? => _dock(
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: PlacementFooter(
-                            type: type,
-                            wind: _placeWind,
-                            fetchingWind: _fetchingPlaceWind,
-                            onPlace: _placeHere,
-                          ),
+                      // Placing: who it reaches, and the rest of the report.
+                      final draft? => _deck(
+                        (dial) => PlaceDeck(
+                          draft: draft,
+                          step: _placeStep,
+                          now: now,
+                          dial: dial,
+                          onDial: _onDial,
+                          places: _pois.pois,
+                          me: _meOnMap,
+                          fetchingWind: _fetchingPlaceWind,
+                          practice: widget.training,
+                          onStep: _onPlaceStep,
+                          onReport: _reportPlaced,
+                          onAnother: _startPlacing,
+                          onDone: _stopPlacing,
+                          onAddReading: _readingInstead,
                         ),
                       ),
                       // A route: when to leave, how, and Go.

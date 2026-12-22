@@ -215,6 +215,7 @@ class HazardRepository extends ChangeNotifier {
     required double longitude,
     String description = '',
     Map<String, Object?> details = const {},
+    double? distanceMeters,
   }) async {
     final hazard = Hazard(
       id: _uuid.v4(),
@@ -225,7 +226,7 @@ class HazardRepository extends ChangeNotifier {
       description: description.trim(),
       reportedBy: deviceId,
       reportedAt: now.toUtc(),
-      details: details,
+      details: {...details, if (distanceMeters != null) reporterDistanceKey: roughDistance(distanceMeters)},
     );
     await _record(HazardEvent.report(_uuid.v4(), hazard));
     return hazard;
@@ -271,7 +272,7 @@ class HazardRepository extends ChangeNotifier {
         HazardEvent.vote(
           _uuid.v4(),
           hazardId,
-          HazardVote(deviceId: deviceId, kind: kind, at: now.toUtc(), distanceMeters: distanceMeters),
+          HazardVote(deviceId: deviceId, kind: kind, at: now.toUtc(), distanceMeters: distanceMeters == null ? null : roughDistance(distanceMeters)),
         ),
       );
 
