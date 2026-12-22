@@ -74,6 +74,7 @@ import '../training/training_hooks.dart';
 import 'map_overlays.dart';
 import 'mode_switcher.dart';
 import 'spot_sheet.dart';
+import '../theme/holdfast_colors.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
@@ -1115,6 +1116,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final regions = context.watch<RegionStore>();
     final hazardsRepo = context.watch<HazardRepository>();
     final scheme = Theme.of(context).colorScheme;
+    final colors = HoldfastColors.of(context);
     final mode = resolveThemeMode(settings.themeMode, MediaQuery.platformBrightnessOf(context));
     final nightVision = mode == AppThemeMode.nightVision;
     final animate = Motion.enabled(context);
@@ -1232,13 +1234,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           listenable: _drive,
                           builder: (context, _) => switch (_drive.track) {
                             final track? => Stack(
-                              children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, scheme),
+                              children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, colors.map),
                             ),
                             null => const SizedBox.shrink(),
                           },
                         )
                       else if (_directions.plan case final plan?)
-                        ...routeLayers(plan, scheme),
+                        ...routeLayers(plan, colors.map),
                       MarkerLayer(
                         markers: [
                           // While driving, the road and what's wrong with it.
@@ -1302,7 +1304,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       ),
                       // Last, so your own position is never hidden under a pin.
                       // While guiding, the arrow replaces the dot.
-                      if (!driving) ...locationLayers(_locator.last, scheme),
+                      if (!driving) ...locationLayers(_locator.last, colors.map),
                     ],
                   ),
                 ),

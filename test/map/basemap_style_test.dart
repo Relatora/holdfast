@@ -1,60 +1,39 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/map/basemap_style.dart';
+import 'package:holdfast/map/map_palette.dart';
 import 'package:holdfast/theme/app_theme_mode.dart';
 
 void main() {
-  group('parseCssColor', () {
-    test('reads the formats used in Protomaps styles', () {
-      expect(parseCssColor('#fff')!.toARGB32(), 0xFFFFFFFF);
-      expect(parseCssColor('#34373d')!.toARGB32(), 0xFF34373D);
-      expect(parseCssColor('rgba(0, 0, 0, 0.5)')!.a, closeTo(0.5, 0.01));
-      expect(parseCssColor('rgb(255,0,0)')!.r, 1);
-    });
+  const modes = [AppThemeMode.light, AppThemeMode.dark, AppThemeMode.nightVision];
 
-    test('ignores strings that are not colours', () {
-      expect(parseCssColor('Noto Sans Regular'), isNull);
-      expect(parseCssColor('#zzzzzz'), isNull);
-    });
-  });
-
-  group('toNightVision', () {
-    test('produces red-only colours', () {
-      final converted = parseCssColor(toNightVision('#4aa3df')!)!;
-      expect(converted.b, 0);
-      expect(converted.r, greaterThan(converted.g * 5));
-    });
-
-    test('keeps brighter inputs brighter, so roads stay visible on land', () {
-      final dark = parseCssColor(toNightVision('#222222')!)!;
-      final light = parseCssColor(toNightVision('#dddddd')!)!;
-      expect(light.r, greaterThan(dark.r));
-    });
-
-    test('preserves transparency', () {
-      expect(toNightVision('rgba(255,255,255,0.25)'), startsWith('rgba('));
-    });
-  });
-
-  test('every layer of the night-vision style is free of blue light', () {
-    final colours = <String>[];
-    void collect(Object? value) {
-      if (value is Map) value.values.forEach(collect);
-      if (value is List) value.forEach(collect);
-      if (value is String && parseCssColor(value) != null) colours.add(value);
-    }
-
-    nightVisionLayers().forEach(collect);
+  test('every colour of the night-vision map is a red', () {
+    final layers = jsonEncode([...groundLayers(MapPalette.night), ...nameLayers(MapPalette.night)]);
+    final colours = RegExp('#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})').allMatches(layers).toList();
     expect(colours, isNotEmpty);
-    expect(colours.every((c) => parseCssColor(c)!.b == 0), isTrue);
+    for (final c in colours) {
+      final [red, green, blue] = [for (var i = 1; i <= 3; i++) int.parse(c[i]!, radix: 16)];
+      expect(blue, 0, reason: c[0]);
+      expect(green * 5, lessThanOrEqualTo(red), reason: c[0]);
+    }
   });
 
   test('each map style has its own cache id', () {
     // Regression: the renderer caches tiles per theme id, and shared ids
     // left grey tiles on screen after switching to night vision.
-    final ids = {
-      for (final mode in [AppThemeMode.light, AppThemeMode.dark, AppThemeMode.nightVision])
-        basemapStyleFor(mode).id,
-    };
-    expect(ids, hasLength(3));
+    expect({for (final mode in modes) basemapStyleFor(mode).id}, hasLength(3));
+  });
+
+  test('streets, towns and water have names the renderer can read (#26)', () {
+    // The renderer drops a text layer whose rule it can't evaluate, with
+    // nothing but a log line: that is how the map had no names for months.
+    for (final mode in modes) {
+      final drawn = basemapStyleFor(mode).layers.map((l) => l.id).toSet();
+      for (final layer in nameLayers(MapPalette.of(mode))) {
+        expect(drawn, contains(layer['id']));
+        expect((layer['layout']! as Map)['text-field'], ['get', 'name']);
+      }
+    }
   });
 }

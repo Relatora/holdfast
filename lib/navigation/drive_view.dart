@@ -26,6 +26,8 @@ import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart';
 import 'route_track.dart';
+import '../map/map_palette.dart';
+import '../theme/holdfast_colors.dart';
 
 /// "14:32", in the device's 24-hour or 12-hour style.
 String formatClock(BuildContext context, DateTime time) => MaterialLocalizations.of(context)
@@ -576,6 +578,7 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final map = HoldfastColors.of(context).map;
     return Semantics(
       label: 'You',
       child: RepaintBoundary(
@@ -586,8 +589,8 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
             painter: _PuckPainter(
               angle: widget.turn * math.pi / 180,
               breath: widget.animate ? _breath.value : 0.4,
-              fill: widget.lost ? scheme.outline : scheme.primary,
-              edge: scheme.surface,
+              fill: widget.lost ? scheme.outline : map.ink,
+              edge: map.halo,
             ),
           ),
         ),
@@ -630,22 +633,15 @@ class _PuckPainter extends CustomPainter {
 
 /// The route while guiding: the road ahead bold, the road behind faded.
 /// The destination stands on the map as a sign (see tilt.dart).
-List<Widget> driveRouteLayers(RouteTrack track, double along, ColorScheme scheme) {
+List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
   final ahead = track.slice(along, track.length);
   final behind = track.slice(0, along);
   return [
     PolylineLayer(
       polylines: [
-        if (behind.length >= 2)
-          Polyline(points: behind, strokeWidth: 6, color: scheme.onSurfaceVariant.withValues(alpha: 0.45)),
+        if (behind.length >= 2) Polyline(points: behind, strokeWidth: 6, color: map.route.withValues(alpha: 0.35)),
         if (ahead.length >= 2)
-          Polyline(
-            points: ahead,
-            strokeWidth: 9,
-            color: scheme.primary,
-            borderStrokeWidth: 3,
-            borderColor: scheme.surface,
-          ),
+          Polyline(points: ahead, strokeWidth: 9, color: map.route, borderStrokeWidth: 3, borderColor: map.routeCasing),
       ],
     ),
   ];
