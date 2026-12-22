@@ -76,11 +76,16 @@ import 'spot_sheet.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.training = false});
+  const HomeScreen({super.key, this.training = false, this.onFocusMode});
 
   /// Running inside a training scenario: no welcome cards. Everything else
   /// is the real screen, fed by a sandbox hazard repository.
   final bool training;
+
+  /// Told true when the screen turns to one task that needs all of it
+  /// (placing an incident, driving) and false when it's done. Training uses
+  /// it to move its objectives out of the way.
+  final ValueChanged<bool>? onFocusMode;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -182,6 +187,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Shared through the app when provided; tests get a private one.
   late final DeviceLocator _locator = context.read<DeviceLocator?>() ?? DeviceLocator();
   RoutePlan? _shownPlan;
+
+  /// The last value given to [HomeScreen.onFocusMode].
+  bool _focusMode = false;
 
   // ---- Driving (turn-by-turn guidance, see lib/navigation/) ----------------
 
@@ -564,13 +572,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _cancelPlacing() => setState(() => _placing = null);
 
   /// Done: the report sheet, with the type, the pin and the wind filled in.
-  void _placeHere() {
+  Future<void> _placeHere() async {
     final type = _placing;
     if (type == null) return;
     final at = _map.camera.center;
     final wind = _placeWind;
     setState(() => _placing = null);
-    showReportHazardSheet(
+    final reported = await showReportHazardSheet(
       context,
       latitude: at.latitude,
       longitude: at.longitude,
@@ -578,6 +586,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       initialWind: wind,
       tsunamiAtOrigin: type == HazardType.tsunami,
     );
+    // Only now: the sheet can be closed without reporting anything.
+    if (reported != null) TrainingHooks.report(PlacedIncident(reported, at));
   }
 
   /// The hazard as it would be reported at the pin, for the preview. A
@@ -611,6 +621,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final type = _placing;
     _placeWindTimer?.cancel();
     if (type == null || !type.spreadsWithWind) return;
+    // A drill has its own weather: today's forecast could blow the other way.
+    if (_hazardRepo.isSandbox) {
+      if (_placeWind != _hazardRepo.sandboxWind) setState(() => _placeWind = _hazardRepo.sandboxWind);
+      return;
+    }
     _placeWindTimer = Timer(const Duration(milliseconds: 700), () async {
       final at = _map.camera.center;
       // Wind changes over tens of kilometres, not metres: one fetch per
@@ -651,8 +666,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ];
   }
 
-  /// Full addresses from Photon, or null (no online search) in offline mode.
+  /// Full addresses from Photon, or null (no online search) in offline mode
+  /// and in training, which never sends anything anywhere.
   Future<List<AddressResult>> Function(String)? get _searchOnline {
+    if (widget.training) return null;
     final gate = context.read<NetworkGate?>();
     if (gate != null && !gate.online) return null;
     return (query) =>
@@ -868,7 +885,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final plan = _directions.plan;
     if (plan == null || identical(plan, _shownPlan)) return;
     _shownPlan = plan;
-    TrainingHooks.report(PlannedRoute(plan));
+    final from = plan.legs.first.points.first, to = plan.legs.last.points.last;
+    TrainingHooks.report(PlannedRoute(plan, wayOut: leadsOut(from, to, _avoidNow())));
     // A new route while guiding is a re-plan: the camera keeps following.
     if (!_drive.active) _framePlan(plan);
   }
@@ -1074,6 +1092,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final zones = _zonesFor(samples);
     final preview = _previewHazard();
     final driving = _drive.active;
+    if ((driving || _placing != null) != _focusMode) {
+      _focusMode = !_focusMode;
+      final now = _focusMode;
+      // After the frame: the listener rebuilds a widget above this one.
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFocusMode?.call(now));
+    }
 
     // Keyboard shortcuts (desktop). The Focus takes focus when nothing else
     // has it, so they work as soon as the map shows; clicking a field moves
@@ -1311,6 +1335,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               type: type,
                               searchOffline: _searchOffline,
                               searchOnline: _searchOnline,
+                              practice: widget.training,
                               onResult: (r) => _flyTo(r.point, math.max(_map.camera.zoom, 14)),
                               onCancel: _cancelPlacing,
                             ),

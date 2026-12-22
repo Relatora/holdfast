@@ -7,6 +7,15 @@ import 'package:latlong2/latlong.dart';
 import 'router_test.dart' show ne, se, sw, town;
 
 void main() {
+  test('leadsOut: from inside a hazard area to clear ground, and only that', () {
+    const spill = Avoid(LatLng(45.42, -75.69), 500);
+    const inside = LatLng(45.421, -75.69), alsoInside = LatLng(45.419, -75.69), clear = LatLng(45.44, -75.69);
+    expect(leadsOut(inside, clear, const [spill]), isTrue);
+    expect(leadsOut(inside, alsoInside, const [spill]), isFalse);
+    expect(leadsOut(clear, inside, const [spill]), isFalse);
+    expect(leadsOut(inside, clear, const [spill, Avoid(clear, 100)]), isFalse, reason: 'out of one, into another');
+  });
+
   test('plans from the device location when it has one', () async {
     final d = Directions(loadPack: () async => town().build(), mapCenter: () => ne, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []);

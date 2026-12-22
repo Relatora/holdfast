@@ -63,6 +63,11 @@ void main() {
       expect(unlocked(withStars(perfect)), {'firstTraining', 'trained', 'allStars'});
     });
 
+    test('someone already trained keeps the badge when a scenario is added', () {
+      final ids = unlocked(AchievementInput(record: record(trained: true), reportsMade: 0, trainingStars: const {'iceStorm': 2}));
+      expect(ids, contains('trained'));
+    });
+
     test('ids are unique, since they are stored', () {
       final ids = achievements.map((a) => a.id).toList();
       expect(ids.toSet(), hasLength(ids.length));

@@ -122,6 +122,17 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   bool _showObjectives = true;
   bool _reportedResult = false;
 
+  /// The map is placing an incident or driving, or a sheet or page is open
+  /// over it. The objectives step aside then, or they would cover the
+  /// controls they ask for; the checklist button brings them back.
+  bool _mapBusy = false;
+  bool _peek = false;
+  late final _overlays = _OverlayObserver(_onOverlays);
+  int _openOverlays = 0;
+
+  bool get _busy => _mapBusy || _openOverlays > 0;
+  bool get _objectivesShown => _busy ? _peek : _showObjectives;
+
   static const _bannerHeight = 48.0;
 
   @override
@@ -151,6 +162,24 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     _controller.dispose();
     super.dispose();
   }
+
+  void _onOverlays(int open) {
+    if (!mounted) return;
+    setState(() {
+      _openOverlays = open;
+      _peek = false;
+    });
+  }
+
+  void _onFocusMode(bool busy) {
+    if (!mounted) return;
+    setState(() {
+      _mapBusy = busy;
+      _peek = false;
+    });
+  }
+
+  void _toggleObjectives() => setState(() => _busy ? _peek = !_peek : _showObjectives = !_showObjectives);
 
   void _onNotice() {
     final notice = _controller.notices.value;
@@ -222,7 +251,10 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
             child: ChangeNotifierProvider<HazardRepository>.value(
               value: _controller.sandbox,
               child: Navigator(
-                onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const HomeScreen(training: true)),
+                observers: [_overlays],
+                onGenerateRoute: (_) => MaterialPageRoute(
+                  builder: (_) => HomeScreen(training: true, onFocusMode: _onFocusMode),
+                ),
               ),
             ),
           ),
@@ -257,8 +289,8 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: _showObjectives ? 'Hide objectives' : 'Show objectives',
-                        onPressed: () => setState(() => _showObjectives = !_showObjectives),
+                        tooltip: _objectivesShown ? 'Hide objectives' : 'Show objectives',
+                        onPressed: _toggleObjectives,
                         icon: Badge(
                           label: Text('${_controller.done.length}/${widget.scenario.objectives.length}'),
                           child: Icon(Icons.checklist_rounded, color: scheme.onTertiaryContainer),
@@ -276,8 +308,8 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
             ),
           ),
           // Objectives float on the left, below the search bar and chips,
-          // so they never cover the controls they ask you to use.
-          if (_showObjectives)
+          // and step aside while a sheet is open or an incident is placed.
+          if (_objectivesShown)
             Positioned(
               top: media.padding.top + _bannerHeight + 112,
               left: 12,
@@ -303,6 +335,30 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Counts what is open over the training map: sheets, dialogs, the search
+/// view and pages. The map itself is the first route, and doesn't count.
+class _OverlayObserver extends NavigatorObserver {
+  _OverlayObserver(this.onChanged);
+
+  final ValueChanged<int> onChanged;
+  int _open = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(++_open);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(--_open);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) onChanged(--_open);
   }
 }
 

@@ -32,7 +32,10 @@ import 'wind_service.dart';
 /// [initialType] and [initialWind] come from the placement flow, which has
 /// already chosen what and where; a tsunami placed that way is at its
 /// origin out at sea ([tsunamiAtOrigin]).
-Future<void> showReportHazardSheet(
+///
+/// Completes with the type that was reported, which can differ from
+/// [initialType], or null when the sheet was closed without reporting.
+Future<HazardType?> showReportHazardSheet(
   BuildContext context, {
   required double latitude,
   required double longitude,
@@ -40,7 +43,7 @@ Future<void> showReportHazardSheet(
   Wind? initialWind,
   bool tsunamiAtOrigin = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<HazardType>(
     context: context,
     isScrollControlled: true,
     builder: (_) => _ReportHazardSheet(
@@ -148,8 +151,28 @@ class _ReportHazardSheetState extends State<_ReportHazardSheet> {
     });
   }
 
+  /// In training the wind is the scenario's, never today's weather.
+  void _useScenarioWind(Wind? wind) {
+    if (wind == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This drill has no wind. Enter one by hand if you want to try it.')),
+      );
+      return;
+    }
+    setState(() {
+      _windFrom = wind.fromDegrees;
+      _windKmh = wind.speedKmh.clamp(0, 100).toDouble();
+      _windSource = wind.source;
+    });
+  }
+
   /// The wind now, or for a planned release the forecast wind at that hour.
   Future<void> _useCurrentWind() async {
+    final repo = context.read<HazardRepository>();
+    if (repo.isSandbox) {
+      _useScenarioWind(repo.sandboxWind);
+      return;
+    }
     setState(() => _fetchingWind = true);
     final gate = context.read<NetworkGate?>();
     final service = WindService(client: gate == null ? null : GatedClient(gate));
@@ -229,7 +252,7 @@ class _ReportHazardSheetState extends State<_ReportHazardSheet> {
     await HapticFeedback.mediumImpact();
     if (!mounted) return;
     final practice = context.read<HazardRepository>().isSandbox;
-    Navigator.pop(context);
+    Navigator.pop(context, type);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(practice
