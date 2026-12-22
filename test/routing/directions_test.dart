@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/hazards/effects/danger_zone.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,6 +9,30 @@ import 'package:latlong2/latlong.dart';
 import 'router_test.dart' show ne, se, sw, town;
 
 void main() {
+  test('an older cloud is avoided further out: it has had longer to travel', () {
+    final now = DateTime.utc(2026, 12, 22, 13);
+    double reach(Duration age) {
+      final fire = Hazard(
+        id: 'f',
+        type: HazardType.fire,
+        severity: HazardSeverity.high,
+        latitude: 45.42,
+        longitude: -75.69,
+        reportedBy: 'a',
+        reportedAt: now.subtract(age),
+        details: hazardDetails(wind: const Wind(fromDegrees: 270, speedKmh: 5)),
+      );
+      const distance = Distance();
+      return avoidAreas([fire], now: now)
+          .map((a) => distance(const LatLng(45.42, -75.69), a.center))
+          .reduce((a, b) => a > b ? a : b);
+    }
+
+    expect(reach(Duration.zero), closeTo(15000, 3500));
+    expect(reach(const Duration(hours: 2)), closeTo(25000, 5500));
+    expect(reach(const Duration(days: 2)), lessThanOrEqualTo(30000), reason: 'no further than the last band drawn');
+  });
+
   test('leadsOut: from inside a hazard area to clear ground, and only that', () {
     const spill = Avoid(LatLng(45.42, -75.69), 500);
     const inside = LatLng(45.421, -75.69), alsoInside = LatLng(45.419, -75.69), clear = LatLng(45.44, -75.69);

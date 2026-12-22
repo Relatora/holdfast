@@ -654,7 +654,7 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.blur_on_rounded),
         title: Text('Likely spread: ${[
-          for (final p in plumes) '${p.hours} h → ${(p.lengthMeters / 1000).toStringAsFixed(p.lengthMeters < 10000 ? 1 : 0)} km'
+          for (final p in plumes) '${p.hours.round()} h → ${(p.lengthMeters / 1000).toStringAsFixed(p.lengthMeters < 10000 ? 1 : 0)} km'
         ].join(', ')}'),
         subtitle: Text(hazard.type == HazardType.leadDust
             ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '

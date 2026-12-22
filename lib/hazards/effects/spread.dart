@@ -26,10 +26,13 @@ const _spreadDegrees = 12.0;
 /// Below this the air is calm and things spread evenly in every direction.
 const _calmKmh = 3.0;
 
+/// How fast it creeps outward then.
+const _calmMetersPerHour = 300.0;
+
 class Plume {
   const Plume({required this.hours, required this.lengthMeters, required this.outline});
 
-  final int hours;
+  final double hours;
 
   /// How far downwind the band reaches.
   final double lengthMeters;
@@ -63,6 +66,10 @@ class Plume {
   };
 }
 
+/// Whether [hazard] is of a kind that spreads on the wind, with or without
+/// the wind being known.
+bool plumeDrifts(Hazard hazard) => _plumeShape(hazard) != null;
+
 /// Plume bands for [hazard], smallest first; empty when the hazard doesn't
 /// drift or no wind is known.
 List<Plume> spreadPlumes(Hazard hazard) {
@@ -72,15 +79,76 @@ List<Plume> spreadPlumes(Hazard hazard) {
   final origin = LatLng(hazard.latitude, hazard.longitude);
   return [
     for (final hours in plumeHours)
-      _plume(origin, wind, hours, shape.sourceMeters, shape.maxMeters),
+      _plume(origin, wind, hours.toDouble(), shape.sourceMeters, shape.maxMeters),
   ];
 }
 
-Plume _plume(LatLng origin, Wind wind, int hours, double source, double max) {
+/// The cloud as it is [hours] after it started (up to the last band: past
+/// that the wind it was drawn with is out of date). Null when the hazard
+/// doesn't drift, has no wind, or hasn't started.
+Plume? plumeAfter(Hazard hazard, double hours) {
+  final wind = hazard.wind;
+  final shape = _plumeShape(hazard);
+  if (wind == null || shape == null || hours < 0) return null;
+  return _plume(
+    LatLng(hazard.latitude, hazard.longitude),
+    wind,
+    math.min(hours, plumeHours.last.toDouble()),
+    shape.sourceMeters,
+    shape.maxMeters,
+  );
+}
+
+/// How fast the front of [hazard]'s cloud moves, in metres an hour.
+double? plumeFrontMetersPerHour(Hazard hazard) {
+  final wind = hazard.wind;
+  if (wind == null || _plumeShape(hazard) == null) return null;
+  return wind.speedKmh < _calmKmh ? _calmMetersPerHour : wind.speedKmh * 1000;
+}
+
+/// Hours after it starts that [hazard]'s cloud first reaches [point], or
+/// null if it never does within the last band. 0 at the source itself.
+///
+/// This is [plumeAfter] solved for time rather than an estimate of its own,
+/// so "it reaches you at 3:10" and the cloud drawn at 3:10 always agree.
+double? plumeReachesAfter(Hazard hazard, LatLng point) {
+  final wind = hazard.wind;
+  final shape = _plumeShape(hazard);
+  if (wind == null || shape == null) return null;
+  const distance = Distance();
+  final origin = LatLng(hazard.latitude, hazard.longitude);
+  final meters = distance.as(LengthUnit.Millimeter, origin, point) / 1000;
+  final source = shape.sourceMeters;
+  if (meters <= source) return 0;
+  final lastHour = plumeHours.last.toDouble();
+  if (wind.speedKmh < _calmKmh) {
+    final hours = (meters - source) / _calmMetersPerHour;
+    return hours <= lastHour ? hours : null;
+  }
+
+  // How far along the wind it is; the rest of the distance is across it.
+  final angle = (distance.bearing(origin, point) - wind.towardDegrees) * math.pi / 180;
+  final along = meters * math.cos(angle);
+  if (along <= 0) return null; // upwind, outside the source
+
+  // The front is a half circle of radius source + L·k round the tip of a
+  // plume L long: (along − L)² + across² = (source + L·k)², smallest L.
+  final k = math.tan(_spreadDegrees * math.pi / 180);
+  final a = 1 - k * k, b = along + source * k, c = meters * meters - source * source;
+  final discriminant = b * b - a * c;
+  if (discriminant < 0) return null; // passes to one side
+  final length = (b - math.sqrt(discriminant)) / a;
+  // The other half of that circle is inside the plume, not its front.
+  if (length > along || length > shape.maxMeters) return null;
+  final hours = math.max(length, 0) / (wind.speedKmh * 1000);
+  return hours <= lastHour ? hours : null;
+}
+
+Plume _plume(LatLng origin, Wind wind, double hours, double source, double max) {
   const distance = Distance();
   if (wind.speedKmh < _calmKmh) {
     // Calm: it creeps outward a little in every direction.
-    final r = source + 300.0 * hours;
+    final r = source + _calmMetersPerHour * hours;
     return Plume(
       hours: hours,
       lengthMeters: r,
@@ -105,13 +173,13 @@ Plume _plume(LatLng origin, Wind wind, int hours, double source, double max) {
 
 /// Circles covering a plume band, for route avoidance (the router avoids
 /// circles): spaced along the axis, each as wide as the plume there.
-List<({LatLng center, double radius})> plumeCircles(Hazard hazard, {int hours = 3}) {
+List<({LatLng center, double radius})> plumeCircles(Hazard hazard, {double hours = 3}) {
   final wind = hazard.wind;
   final shape = _plumeShape(hazard);
   if (wind == null || shape == null || wind.speedKmh < _calmKmh) return const [];
   const distance = Distance();
   final origin = LatLng(hazard.latitude, hazard.longitude);
-  final length = math.min(wind.speedKmh * 1000 * hours, shape.maxMeters);
+  final length = math.min(wind.speedKmh * 1000 * math.min(hours, plumeHours.last), shape.maxMeters);
   final tan = math.tan(_spreadDegrees * math.pi / 180);
   final circles = <({LatLng center, double radius})>[];
   var along = 0.0;

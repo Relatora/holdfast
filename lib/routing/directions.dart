@@ -2,51 +2,37 @@
 /// resulting route.
 library;
 
-
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../hazards/effects/nuclear_effects.dart';
+import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
-import '../hazards/hazard_details.dart';
 import '../location/locator.dart';
+import '../outlook/outlook.dart' show hoursSinceStart;
 import 'router.dart';
 import 'routing_graph.dart';
 
-/// How far around a hazard a route should stay, by type. Floods, fires and
-/// chemical spills cover an area; a downed line or a collapse blocks a
-/// street. Contaminated water doesn't affect travel at all.
-///
-/// The nuclear and radiation figures are a floor: once effect rings and
-/// wind plumes exist for a report, those shapes are avoided as well.
-double avoidRadiusMeters(HazardType type) => switch (type) {
-      HazardType.volcanicEruption => 10000,
-      HazardType.nuclearDetonation => 5000,
-      HazardType.volcanicAsh => 2000,
-      // The Army's 2026 Iowa lead azide detonation evacuated a 5-mile
-      // cone downwind; the plume covers that, this covers the site.
-      HazardType.leadDust => 1500,
-      HazardType.tsunami => 1500,
-      HazardType.radiation => 1000,
-      HazardType.fire || HazardType.chemicalSpill || HazardType.lava => 500,
-      HazardType.flood || HazardType.gasLeak => 300,
-      HazardType.unrest => 250,
-      HazardType.police || HazardType.other => 100,
-      HazardType.powerLines || HazardType.structuralCollapse => 60,
-      HazardType.roadBlocked || HazardType.peopleHurt => 40,
-      HazardType.contaminatedWater => 0,
-    };
+/// How long a trip might take: a route keeps out of where a cloud is now
+/// and where it will be by then.
+const _tripHours = 3.0;
 
-List<Avoid> avoidAreas(Iterable<Hazard> hazards) => [
-      for (final h in hazards) ...[
-        if (_radiusFor(h) > 0) Avoid(LatLng(h.latitude, h.longitude), _radiusFor(h)),
-        // Where smoke, gas, ash or fallout is likely to be within 3 hours.
-        for (final c in plumeCircles(h)) Avoid(c.center, c.radius),
-      ],
-    ];
+/// The ground a route planned at [now] should keep out of. A cloud is
+/// counted from when it started, as the outlook counts it, so one reported
+/// two hours ago is avoided as far as it will be in three more.
+List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now}) {
+  final at = now ?? DateTime.now();
+  return [
+    for (final h in hazards) ...[
+      if (dangerZoneMeters(h) > 0) Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h)),
+      // Where smoke, gas, ash or fallout is likely to be by the end.
+      for (final c in plumeCircles(h, hours: _tripHours + math.max(hoursSinceStart(h, at), 0)))
+        Avoid(c.center, c.radius),
+    ],
+  ];
+}
 
 /// Whether a route from [from] to [to] leads out of danger: it starts inside
 /// one of the [avoid] areas and ends outside them all.
@@ -56,18 +42,6 @@ bool leadsOut(LatLng from, LatLng to, List<Avoid> avoid) {
   return inside(from) && !inside(to);
 }
 
-/// A nuclear detonation with a known yield is avoided out to the furthest
-/// of its 5 psi (collapsed buildings, blocked roads), burn and radiation
-/// rings, rather than the type's fixed floor.
-double _radiusFor(Hazard hazard) {
-  final nuclear = hazard.nuclear;
-  if (nuclear == null) return avoidRadiusMeters(hazard.type);
-  final reach = nuclearEffects(nuclear)
-      .where((r) => r.kind != RingKind.lightBlast)
-      .fold(0.0, (m, r) => math.max(m, r.radiusMeters));
-  return math.max(reach, avoidRadiusMeters(hazard.type));
-}
-
 /// The device's GPS position, or null when it has none or may not share it.
 ///
 /// GPS works with no network at all, which is the point; but a desktop
@@ -75,18 +49,14 @@ double _radiusFor(Hazard hazard) {
 /// simply means routes start from the middle of the map instead. The home
 /// screen passes its own [DeviceLocator] so routes start from the dot on the map.
 Future<LatLng?> currentLocation() async => switch (await DeviceLocator().gps()) {
-      Located(:final fix) => fix.at,
-      LocateFailed() => null,
-    };
+  Located(:final fix) => fix.at,
+  LocateFailed() => null,
+};
 
 RoutingGraph _decode(Uint8List bytes) => RoutingGraph.decode(bytes);
 
 class Directions extends ChangeNotifier {
-  Directions({
-    required this.loadPack,
-    required this.mapCenter,
-    this.locate = currentLocation,
-  });
+  Directions({required this.loadPack, required this.mapCenter, this.locate = currentLocation});
 
   /// Loads the active region's routing pack (null when it has none).
   final Future<Uint8List?> Function() loadPack;
@@ -159,7 +129,8 @@ class Directions extends ChangeNotifier {
     }
     if (_router == null) {
       busy = false;
-      error ??= 'Directions aren\'t available for this map yet. They are built for city maps; '
+      error ??=
+          'Directions aren\'t available for this map yet. They are built for city maps; '
           'download a city to get them.';
       notifyListeners();
       return;
