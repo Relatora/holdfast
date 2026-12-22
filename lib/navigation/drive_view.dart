@@ -534,13 +534,12 @@ class SpeedBubble extends StatelessWidget {
 }
 
 /// You, on the map: an arrow pointing the way you're going, with a soft
-/// halo that breathes while guidance runs. [heading] is degrees from
-/// north; the marker cancels the map's own rotation, so the arrow points
-/// the right way whether the map is heading up or north up.
+/// halo that breathes while guidance runs. [turn] is how far round from
+/// straight up the screen it points: 0 when the map is heading up.
 class DrivePuck extends StatefulWidget {
-  const DrivePuck({super.key, required this.heading, required this.animate, this.lost = false});
+  const DrivePuck({super.key, required this.turn, required this.animate, this.lost = false});
 
-  final double heading;
+  final double turn;
   final bool animate;
 
   /// Off the route or without a fix: drawn hollow.
@@ -577,7 +576,6 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final rotation = MapCamera.maybeOf(context)?.rotation ?? 0;
     return Semantics(
       label: 'You',
       child: RepaintBoundary(
@@ -586,9 +584,7 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
           builder: (context, _) => CustomPaint(
             size: const Size.square(DrivePuck.size),
             painter: _PuckPainter(
-              // The marker is drawn upright on screen; turn the arrow by
-              // the heading plus however far the map is turned.
-              angle: (widget.heading + rotation) * math.pi / 180,
+              angle: widget.turn * math.pi / 180,
               breath: widget.animate ? _breath.value : 0.4,
               fill: widget.lost ? scheme.outline : scheme.primary,
               edge: scheme.surface,
@@ -632,8 +628,8 @@ class _PuckPainter extends CustomPainter {
       old.angle != angle || old.breath != breath || old.fill != fill || old.edge != edge;
 }
 
-/// The route while guiding: the road ahead bold, the road behind faded,
-/// and the destination flag.
+/// The route while guiding: the road ahead bold, the road behind faded.
+/// The destination stands on the map as a sign (see tilt.dart).
 List<Widget> driveRouteLayers(RouteTrack track, double along, ColorScheme scheme) {
   final ahead = track.slice(along, track.length);
   final behind = track.slice(0, along);
@@ -649,23 +645,6 @@ List<Widget> driveRouteLayers(RouteTrack track, double along, ColorScheme scheme
             color: scheme.primary,
             borderStrokeWidth: 3,
             borderColor: scheme.surface,
-          ),
-      ],
-    ),
-    MarkerLayer(
-      markers: [
-        if (track.points.isNotEmpty)
-          Marker(
-            point: track.points.last,
-            width: 40,
-            height: 40,
-            alignment: Alignment.topCenter,
-            child: Icon(
-              Icons.flag_rounded,
-              size: 36,
-              color: scheme.error,
-              shadows: const [Shadow(blurRadius: 6, color: Color(0x66000000))],
-            ),
           ),
       ],
     ),

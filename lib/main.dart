@@ -25,6 +25,7 @@ import 'regions/update_watcher.dart';
 import 'reputation/my_reporting_screen.dart';
 import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
+import 'platform/frame_log.dart';
 import 'pois/known_airports.dart';
 
 Future<void> main() async {
@@ -32,6 +33,7 @@ Future<void> main() async {
 
   final settings = await AppSettings.load();
   final favorites = await FavoritesStore.load();
+  startFrameLog(() => settings.tiltedDriving && !settings.batterySaver ? 'tilted' : 'flat');
 
   // Every HTTP client goes through the gate, so offline mode really means
   // no network. The setting drives the gate for the app's whole life.

@@ -34,7 +34,9 @@ class SettingsScreen extends StatelessWidget {
             child: Row(
               children: [
                 for (final mode in AppThemeMode.values)
-                  Expanded(child: _ThemeSwatch(mode: mode, selected: settings.themeMode == mode)),
+                  Expanded(
+                    child: _ThemeSwatch(mode: mode, selected: settings.themeMode == mode),
+                  ),
               ],
             ),
           ),
@@ -48,9 +50,9 @@ class SettingsScreen extends StatelessWidget {
               subtitle: Text(
                 settings.offlineMode
                     ? 'Holdfast uses no network. Your maps work as usual; reports wait on this '
-                        'device and send when you turn this off.'
+                          'device and send when you turn this off.'
                     : 'Keep Holdfast off the network entirely, to save battery or data. '
-                        'Maps on this device keep working.',
+                          'Maps on this device keep working.',
               ),
               value: settings.offlineMode,
               onChanged: (value) => settings.offlineMode = value,
@@ -95,6 +97,13 @@ class SettingsScreen extends StatelessWidget {
             subtitle: const Text('The short animation with the solar-storm message. Takes effect next launch.'),
             value: settings.showIntro,
             onChanged: (value) => settings.showIntro = value,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.threed_rotation_rounded),
+            title: const Text('Tilt the map while driving'),
+            subtitle: const Text('Shows more of the road ahead. Battery saver keeps the map flat.'),
+            value: settings.tiltedDriving && !settings.batterySaver,
+            onChanged: settings.batterySaver ? null : (value) => settings.tiltedDriving = value,
           ),
           const _Header('Hazards'),
           ListTile(
@@ -207,12 +216,12 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
 }
 
 /// A miniature preview of a palette; tapping it switches with the reveal.
@@ -229,8 +238,7 @@ class _ThemeSwatch extends StatelessWidget {
       AppThemeMode.dark => AppTheme.dark(),
       AppThemeMode.nightVision => AppTheme.nightVision(),
       _ => AppTheme.light(),
-    }
-        .colorScheme;
+    }.colorScheme;
     final scheme = Theme.of(context).colorScheme;
 
     return Padding(

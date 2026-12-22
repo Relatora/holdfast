@@ -42,6 +42,7 @@ import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/drive_view.dart';
+import '../navigation/tilt.dart';
 import '../navigation/route_track.dart';
 import '../net/network_gate.dart';
 import '../notify/notifications.dart';
@@ -213,6 +214,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// without rebuilding the whole screen.
   final _puck = ValueNotifier<({LatLng at, double heading})?>(null);
   double _driveZoomNow = 17;
+
+  /// How far the map leans over: 0 flat, 1 fully tilted.
+  late final _tilt = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  /// Ticks when the camera moves, for what is drawn over the map rather
+  /// than on it (the signs standing on the tilted road).
+  final _cameraMoved = ValueNotifier<int>(0);
   bool _wasDriving = false;
   NavState? _lastNavState;
   LocateProblem? _shownProblem;
@@ -242,6 +250,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _locator.removeListener(_onLocatorChanged);
     if (_drive.active) ScreenAwake.keepOn(false);
     _driveTicker?.dispose();
+    _tilt.dispose();
+    _cameraMoved.dispose();
     _drive.dispose();
     _puck.dispose();
     _directions.dispose();
@@ -944,8 +954,38 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _drive.stop();
     ScreenAwake.keepOn(false);
     _puck.value = null;
+    _tilt.value = 0;
     _map.rotate(0);
-    if (_directions.plan case final plan?) _framePlan(plan);
+    // Once the map is back to the size of the screen, which the fit uses.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _drive.active) return;
+      if (_directions.plan case final plan?) _framePlan(plan);
+    });
+  }
+
+  /// Where the tilted map puts things on this screen. Your arrow sits low,
+  /// above the bar at the bottom, so most of what shows is ahead.
+  TiltGeometry _tiltGeometry(Size screen) => TiltGeometry(
+    viewport: screen,
+    pivot: Offset(screen.width / 2, screen.height * 0.68),
+    tilt: Curves.easeInOutCubic.transform(_tilt.value),
+  );
+
+  /// Leans the map over while it follows you facing the way you go, and
+  /// lays it flat when you look around or turn it north up: panning a
+  /// tilted map feels like dragging a rug.
+  void _updateTilt() {
+    final settings = context.read<AppSettings>();
+    final tilted =
+        _drive.active && _drive.following && _drive.headingUp && settings.tiltedDriving && !settings.batterySaver;
+    final target = tilted ? 1.0 : 0.0;
+    if (!Motion.enabledNow(context)) {
+      _tilt.value = target;
+    } else if (tilted) {
+      _tilt.forward();
+    } else {
+      _tilt.reverse();
+    }
   }
 
   void _onDriveChanged() {
@@ -956,6 +996,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _wasDriving = _drive.active;
       setState(() {});
     }
+    _updateTilt();
     final state = _drive.progress?.state;
     if (state != _lastNavState) {
       if (state == NavState.arrived) HapticFeedback.heavyImpact();
@@ -1006,12 +1047,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _puck.value = (at: at, heading: heading);
 
     if (!_drive.following) return;
-    final zoomTarget = driveZoom(track.plan.mode, _drive.speedMps);
+    // Tilted, the road ahead is squeezed towards the horizon but the road
+    // under you is not: pull back a little so it doesn't fill the screen.
+    final zoomTarget = driveZoom(track.plan.mode, _drive.speedMps) - _tilt.value;
     _driveZoomNow += (zoomTarget - _driveZoomNow) * ease * 0.5;
-    // Your arrow sits low on the screen, so most of what shows is ahead.
-    final height = MediaQuery.sizeOf(context).height;
-    final center = lookAhead(at, heading, _driveZoomNow, height * 0.2);
-    _map.moveAndRotate(center, _driveZoomNow, _drive.headingUp ? -heading : 0);
+    final up = _drive.headingUp ? heading : 0.0;
+    final center = lookAhead(at, up, _driveZoomNow, _tiltGeometry(MediaQuery.sizeOf(context)).lookAheadPixels);
+    _map.moveAndRotate(center, _driveZoomNow, -up);
   }
 
   /// "Still there?" answered: a vote like any other, from where you are.
@@ -1128,152 +1170,200 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           child: Scaffold(
             body: Stack(
               children: [
-                FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    // Already on the active map when it is known, as in
-                    // training; at launch it is still loading, and the
-                    // world shows until [_loadRegion] moves here.
-                    initialCenter: active?.center ?? const LatLng(45.42, -75.69),
-                    initialZoom: active == null ? 3 : _openingZoom(active),
-                    minZoom: 2,
-                    maxZoom: BasemapLayer.maxMapZoom,
-                    backgroundColor: scheme.surface,
-                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-                    onPositionChanged: (_, hasGesture) {
-                      // Moving the map yourself while guiding: look around;
-                      // Re-centre brings the camera back.
-                      if (hasGesture && _drive.active) _drive.lookAround();
-                      // The preview follows the pin as the map moves.
-                      if (_placing != null) {
-                        setState(() {});
-                        _schedulePlaceWind();
-                      }
-                      _viewportDebounce?.cancel();
-                      _viewportDebounce = Timer(const Duration(milliseconds: 120), _updateVisiblePois);
-                    },
-                    onLongPress: (_, point) => _openPointMenu(point),
-                    onSecondaryTap: (_, point) => _openPointMenu(point),
-                  ),
-                  children: [
-                    if (_localSources.isEmpty && planet == null)
-                      TopoBackground(animate: animate)
-                    else
-                      BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
-                    // Streaming blurs where the device's maps end, so draw it.
-                    if (streaming) ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),
-                    ...sampleZoneLayers(zones, onTapLabel: (_) => _openHazards()),
-                    spreadLayer([for (final h in hazards) h.hazard, ?preview]),
-                    nuclearRingsLayer([for (final h in hazards) h.hazard, ?preview], settings.nuclearView),
-                    ...zoneLayers([for (final h in hazards) h.hazard, ?preview]),
-                    // The motion on top: wind, drifting motes, waves, the vent.
-                    // Left out entirely when motion is off or nothing moves.
-                    if (animate)
-                      if ([for (final h in hazards) h.hazard, ?preview].where(hasEffects).toList() case final moving
-                          when moving.isNotEmpty)
-                        EffectsLayer(
-                          hazards: moving,
-                          nightVision: nightVision,
-                          dark: Theme.of(context).brightness == Brightness.dark,
-                        ),
-                    // The route: the whole of it before setting off; while
-                    // guiding, the road ahead bold and the road behind faded.
-                    if (driving)
-                      ListenableBuilder(
-                        listenable: _drive,
-                        builder: (context, _) => switch (_drive.track) {
-                          final track? => Stack(
-                            children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, scheme),
+                AnimatedBuilder(
+                  animation: _tilt,
+                  builder: (context, map) =>
+                      TiltedMap(geometry: driving ? _tiltGeometry(MediaQuery.sizeOf(context)) : null, child: map!),
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      // Already on the active map when it is known, as in
+                      // training; at launch it is still loading, and the
+                      // world shows until [_loadRegion] moves here.
+                      initialCenter: active?.center ?? const LatLng(45.42, -75.69),
+                      initialZoom: active == null ? 3 : _openingZoom(active),
+                      minZoom: 2,
+                      maxZoom: BasemapLayer.maxMapZoom,
+                      backgroundColor: scheme.surface,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
+                      onPositionChanged: (_, hasGesture) {
+                        _cameraMoved.value++;
+                        // Moving the map yourself while guiding: look around;
+                        // Re-centre brings the camera back.
+                        if (hasGesture && _drive.active) _drive.lookAround();
+                        // The preview follows the pin as the map moves.
+                        if (_placing != null) {
+                          setState(() {});
+                          _schedulePlaceWind();
+                        }
+                        _viewportDebounce?.cancel();
+                        _viewportDebounce = Timer(const Duration(milliseconds: 120), _updateVisiblePois);
+                      },
+                      onLongPress: (_, point) => _openPointMenu(point),
+                      onSecondaryTap: (_, point) => _openPointMenu(point),
+                    ),
+                    children: [
+                      if (_localSources.isEmpty && planet == null)
+                        TopoBackground(animate: animate)
+                      else
+                        BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
+                      // Streaming blurs where the device's maps end, so draw it.
+                      if (streaming) ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),
+                      ...sampleZoneLayers(zones, onTapLabel: (_) => _openHazards()),
+                      spreadLayer([for (final h in hazards) h.hazard, ?preview]),
+                      nuclearRingsLayer([for (final h in hazards) h.hazard, ?preview], settings.nuclearView),
+                      ...zoneLayers([for (final h in hazards) h.hazard, ?preview]),
+                      // The motion on top: wind, drifting motes, waves, the vent.
+                      // Left out entirely when motion is off or nothing moves.
+                      if (animate)
+                        if ([for (final h in hazards) h.hazard, ?preview].where(hasEffects).toList() case final moving
+                            when moving.isNotEmpty)
+                          EffectsLayer(
+                            hazards: moving,
+                            nightVision: nightVision,
+                            dark: Theme.of(context).brightness == Brightness.dark,
                           ),
-                          null => const SizedBox.shrink(),
-                        },
-                      )
-                    else if (_directions.plan case final plan?)
-                      ...routeLayers(plan, scheme),
-                    MarkerLayer(
-                      markers: [
-                        for (final (i, poi) in _visiblePois.indexed)
-                          Marker(
-                            key: ValueKey(poi.id),
-                            point: LatLng(poi.latitude, poi.longitude),
-                            width: PoiMarker.width,
-                            height: PoiMarker.height,
-                            alignment: Alignment.topCenter,
-                            child: GestureDetector(
-                              onTap: () => _focusPoi(poi),
-                              child: PoiMarker(
-                                poi: poi,
-                                animate: animate && _dropping,
-                                highlighted: poi.id == _highlightedPoi,
-                                dropDelay: Duration(milliseconds: math.min(i, 30) * 18),
-                                nightVision: nightVision,
-                                streamed: _streamedPois.contains(poi.id),
-                              ),
+                      // The route: the whole of it before setting off; while
+                      // guiding, the road ahead bold and the road behind faded.
+                      if (driving)
+                        ListenableBuilder(
+                          listenable: _drive,
+                          builder: (context, _) => switch (_drive.track) {
+                            final track? => Stack(
+                              children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, scheme),
                             ),
-                          ),
-                      ],
-                    ),
-                    sampleDotLayer(
-                      samples,
-                      disputed: (s) => hazardsRepo.assessSampleNow(s) == SampleStatus.disputed,
-                      onTap: (s) => showSampleDetailsSheet(context, s.id),
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        for (final (:hazard, :assessment) in hazards)
-                          Marker(
-                            key: ValueKey(hazard.id),
-                            point: LatLng(hazard.latitude, hazard.longitude),
-                            width: HazardMarker.size,
-                            height: HazardMarker.size,
-                            child: Center(
-                              child: GestureDetector(
-                                onTap: () => showHazardDetailsSheet(context, hazard.id),
-                                child: HazardMarker(
-                                  hazard: hazard,
-                                  assessment: assessment,
-                                  animate: animate,
-                                  nightVision: nightVision,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    // Airports a hazard is likely to close, flagged whether or
-                    // not airports are shown.
-                    affectedAirportLayer(
-                      airportImpacts([for (final h in hazards) h.hazard, ?preview], _airports),
-                      animate: animate,
-                      onTap: _focusPoi,
-                    ),
-                    // Last, so your own position is never hidden under a pin.
-                    // While guiding, the arrow replaces the dot.
-                    if (driving)
-                      ValueListenableBuilder(
-                        valueListenable: _puck,
-                        builder: (context, puck, _) => MarkerLayer(
-                          markers: [
-                            if (puck != null)
+                            null => const SizedBox.shrink(),
+                          },
+                        )
+                      else if (_directions.plan case final plan?)
+                        ...routeLayers(plan, scheme),
+                      MarkerLayer(
+                        markers: [
+                          // While driving, the road and what's wrong with it.
+                          if (!driving)
+                            for (final (i, poi) in _visiblePois.indexed)
                               Marker(
-                                point: puck.at,
-                                width: DrivePuck.size,
-                                height: DrivePuck.size,
-                                // Upright on screen; the arrow turns itself.
-                                rotate: true,
-                                child: DrivePuck(
-                                  heading: puck.heading,
-                                  animate: animate,
-                                  lost: _drive.progress?.state == NavState.offRoute,
+                                key: ValueKey(poi.id),
+                                point: LatLng(poi.latitude, poi.longitude),
+                                width: PoiMarker.width,
+                                height: PoiMarker.height,
+                                alignment: Alignment.topCenter,
+                                child: GestureDetector(
+                                  onTap: () => _focusPoi(poi),
+                                  child: PoiMarker(
+                                    poi: poi,
+                                    animate: animate && _dropping,
+                                    highlighted: poi.id == _highlightedPoi,
+                                    dropDelay: Duration(milliseconds: math.min(i, 30) * 18),
+                                    nightVision: nightVision,
+                                    streamed: _streamedPois.contains(poi.id),
+                                  ),
                                 ),
                               ),
-                          ],
-                        ),
-                      )
-                    else
-                      ...locationLayers(_locator.last, scheme),
-                  ],
+                        ],
+                      ),
+                      sampleDotLayer(
+                        samples,
+                        disputed: (s) => hazardsRepo.assessSampleNow(s) == SampleStatus.disputed,
+                        onTap: (s) => showSampleDetailsSheet(context, s.id),
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          // While driving they stand on the road: see below.
+                          if (!driving)
+                            for (final (:hazard, :assessment) in hazards)
+                              Marker(
+                                key: ValueKey(hazard.id),
+                                point: LatLng(hazard.latitude, hazard.longitude),
+                                width: HazardMarker.size,
+                                height: HazardMarker.size,
+                                child: Center(
+                                  child: GestureDetector(
+                                    onTap: () => showHazardDetailsSheet(context, hazard.id),
+                                    child: HazardMarker(
+                                      hazard: hazard,
+                                      assessment: assessment,
+                                      animate: animate,
+                                      nightVision: nightVision,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                        ],
+                      ),
+                      // Airports a hazard is likely to close, flagged whether or
+                      // not airports are shown.
+                      affectedAirportLayer(
+                        airportImpacts([for (final h in hazards) h.hazard, ?preview], _airports),
+                        animate: animate,
+                        onTap: _focusPoi,
+                      ),
+                      // Last, so your own position is never hidden under a pin.
+                      // While guiding, the arrow replaces the dot.
+                      if (!driving) ...locationLayers(_locator.last, scheme),
+                    ],
+                  ),
                 ),
+
+                // Driving: the haze at the horizon, and what stands upright
+                // on the road: hazards, the destination and your arrow.
+                if (driving)
+                  ListenableBuilder(
+                    listenable: Listenable.merge([_cameraMoved, _tilt, _puck]),
+                    builder: (context, _) {
+                      final geometry = _tiltGeometry(MediaQuery.sizeOf(context));
+                      final puck = _puck.value;
+                      return Stack(
+                        children: [
+                          HorizonHaze(geometry: geometry, color: scheme.surfaceContainerHigh),
+                          StandingSigns(
+                            camera: _map.camera,
+                            geometry: geometry,
+                            signs: [
+                              for (final (:hazard, :assessment) in hazards)
+                                StandingSign(
+                                  at: LatLng(hazard.latitude, hazard.longitude),
+                                  size: const Size.square(HazardMarker.size),
+                                  child: GestureDetector(
+                                    onTap: () => showHazardDetailsSheet(context, hazard.id),
+                                    child: HazardMarker(
+                                      hazard: hazard,
+                                      assessment: assessment,
+                                      animate: animate,
+                                      nightVision: nightVision,
+                                    ),
+                                  ),
+                                ),
+                              if (_drive.track?.points.lastOrNull case final end?)
+                                StandingSign(
+                                  at: end,
+                                  size: const Size(44, 44),
+                                  child: Icon(
+                                    Icons.flag_rounded,
+                                    size: 44,
+                                    color: scheme.error,
+                                    shadows: const [Shadow(blurRadius: 6, color: Color(0x66000000))],
+                                  ),
+                                ),
+                              if (puck != null)
+                                StandingSign(
+                                  at: puck.at,
+                                  size: const Size.square(DrivePuck.size),
+                                  onGround: true,
+                                  child: DrivePuck(
+                                    turn: puck.heading + _map.camera.rotation,
+                                    animate: animate,
+                                    lost: _drive.progress?.state == NavState.offRoute,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
 
                 if (_radarRunning)
                   Positioned.fill(
