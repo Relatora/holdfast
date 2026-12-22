@@ -76,11 +76,14 @@ import 'spot_sheet.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.training = false, this.onFocusMode});
+  const HomeScreen({super.key, this.training = false, this.openingZoom, this.onFocusMode});
 
   /// Running inside a training scenario: no welcome cards. Everything else
   /// is the real screen, fed by a sandbox hazard repository.
   final bool training;
+
+  /// How close the map opens on the active region; null for the usual zoom.
+  final double? openingZoom;
 
   /// Told true when the screen turns to one task that needs all of it
   /// (placing an incident, driving) and false when it's done. Training uses
@@ -313,12 +316,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // the zoomed-out world view requests (and cancels) tiles at every zoom on
     // the way, a burst that's all cost and no information.
     if (firstRegion) {
-      _map.move(region.center, region.fitZoom + 1.5);
+      _map.move(region.center, _openingZoom(region));
       _updateVisiblePois();
     } else {
       _flyTo(region.center, region.fitZoom + 1.5);
     }
   }
+
+  double _openingZoom(Region region) => widget.openingZoom ?? region.fitZoom + 1.5;
 
   Future<void> _maybeShowOnboarding() async {
     final settings = context.read<AppSettings>();
@@ -1126,8 +1131,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 FlutterMap(
                   mapController: _map,
                   options: MapOptions(
-                    initialCenter: const LatLng(45.42, -75.69),
-                    initialZoom: 3,
+                    // Already on the active map when it is known, as in
+                    // training; at launch it is still loading, and the
+                    // world shows until [_loadRegion] moves here.
+                    initialCenter: active?.center ?? const LatLng(45.42, -75.69),
+                    initialZoom: active == null ? 3 : _openingZoom(active),
                     minZoom: 2,
                     maxZoom: BasemapLayer.maxMapZoom,
                     backgroundColor: scheme.surface,

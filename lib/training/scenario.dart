@@ -3,6 +3,8 @@
 /// it is scored. Plain Dart, so scenarios are unit-tested.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart' show IconData;
 
 import '../contamination/contaminants.dart';
@@ -153,6 +155,20 @@ class Scenario {
       if (Wind.fromJson(event.details['wind']) case final wind?) return wind;
     }
     return null;
+  }
+
+  /// The zoom a run opens at, so every scripted hazard is on the screen and
+  /// not somewhere past its edge: an eruption 13 km away is no use unseen.
+  /// Never closer than [closest], the map's usual opening zoom.
+  /// [halfScreen] is half the screen's shorter side, in logical pixels.
+  double openingZoom({required double latitude, required double halfScreen, required double closest}) {
+    final farthest = events.whereType<ScriptedReport>().map((e) => e.meters).fold(0.0, math.max);
+    if (farthest == 0) return closest;
+    // Web Mercator: metres per pixel at zoom 0 at this latitude, halved by
+    // each zoom level. A quarter more than the distance leaves a margin.
+    final metersPerPixel = 156543.03 * math.cos(latitude * math.pi / 180);
+    final fits = math.log(metersPerPixel * halfScreen / (farthest * 1.25)) / math.ln2;
+    return math.min(fits, closest);
   }
 
   int get maxPoints => objectives.fold(0, (sum, o) => sum + o.points);

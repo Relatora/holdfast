@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/contamination/contaminants.dart';
 import 'package:holdfast/contamination/interpolation.dart';
@@ -102,6 +104,17 @@ void main() {
       expect(spill.sandbox.sandboxWind?.speedKmh, 12);
       final storm = await run('iceStorm');
       expect(storm.sandbox.sandboxWind, isNull);
+    });
+
+    test('a run opens far enough out to see its hazards, and never closer than usual', () {
+      double zoom(String id) => scenarios
+          .firstWhere((s) => s.id == id)
+          .openingZoom(latitude: 42.98, halfScreen: 205, closest: 12.5);
+      // How far from the middle the edge of a 410-wide screen is.
+      double edgeMeters(double zoom) => 205 * 156543.03 * 0.7316 / (1 << zoom.floor()) / (math.pow(2, zoom - zoom.floor()));
+      expect(edgeMeters(zoom('volcanicEruption')), closeTo(13000 * 1.25, 100));
+      expect(edgeMeters(zoom('tsunamiWarning')), greaterThan(15000));
+      expect(zoom('iceStorm'), 12.5, reason: 'everything is within the usual view');
     });
 
     test('a way out of the hazard you start in counts as a route around it', () {

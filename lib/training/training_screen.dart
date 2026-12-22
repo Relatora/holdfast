@@ -74,7 +74,11 @@ class TrainingScreen extends StatelessWidget {
                 onTap: region == null
                     ? null
                     : () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => TrainingRunScreen(scenario: scenario, center: region.center),
+                          builder: (_) => TrainingRunScreen(
+                            scenario: scenario,
+                            center: region.center,
+                            closestZoom: region.fitZoom + 1.5,
+                          ),
                         )),
               ),
             ),
@@ -106,10 +110,13 @@ class _Stars extends StatelessWidget {
 /// One scenario in progress: the normal map, running on a sandbox, under a
 /// banner that never lets you forget it's practice.
 class TrainingRunScreen extends StatefulWidget {
-  const TrainingRunScreen({super.key, required this.scenario, required this.center});
+  const TrainingRunScreen({super.key, required this.scenario, required this.center, required this.closestZoom});
 
   final Scenario scenario;
   final LatLng center;
+
+  /// The map's usual opening zoom; a scenario may start further out.
+  final double closestZoom;
 
   @override
   State<TrainingRunScreen> createState() => _TrainingRunScreenState();
@@ -187,6 +194,9 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('[Training] $notice'),
       behavior: SnackBarBehavior.floating,
+      // Above the dock and left of the report button: a notice must not
+      // cover "Place here" while the clock is running.
+      margin: EdgeInsets.fromLTRB(12, 0, 84, MediaQuery.paddingOf(context).bottom + 92),
       duration: const Duration(seconds: 5),
     ));
   }
@@ -224,7 +234,11 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     if (!mounted) return;
     if (again == true) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => TrainingRunScreen(scenario: widget.scenario, center: widget.center),
+        builder: (_) => TrainingRunScreen(
+          scenario: widget.scenario,
+          center: widget.center,
+          closestZoom: widget.closestZoom,
+        ),
       ));
     } else {
       Navigator.of(context).pop();
@@ -253,7 +267,15 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
               child: Navigator(
                 observers: [_overlays],
                 onGenerateRoute: (_) => MaterialPageRoute(
-                  builder: (_) => HomeScreen(training: true, onFocusMode: _onFocusMode),
+                  builder: (_) => HomeScreen(
+                    training: true,
+                    openingZoom: widget.scenario.openingZoom(
+                      latitude: widget.center.latitude,
+                      halfScreen: media.size.shortestSide / 2,
+                      closest: widget.closestZoom,
+                    ),
+                    onFocusMode: _onFocusMode,
+                  ),
                 ),
               ),
             ),
