@@ -270,6 +270,23 @@ void main() {
       expect(find.text('Add details'), findsOneWidget);
     });
 
+    testWidgets('a choice can be read whether or not it is chosen', (tester) async {
+      for (final theme in [AppTheme.dark(), AppTheme.light(), AppTheme.nightVision()]) {
+        await show(tester, _spill(), step: PlaceStep.details, theme: theme);
+        final chip = ChipTheme.of(tester.element(find.text('N')));
+        for (final states in [
+          <WidgetState>{},
+          {WidgetState.selected},
+        ]) {
+          final fill = chip.color!.resolve(states)!;
+          final words = (chip.labelStyle!.color! as WidgetStateColor).resolve(states);
+          final light = [fill.computeLuminance(), words.computeLuminance()]..sort();
+          expect((light[1] + 0.05) / (light[0] + 0.05), greaterThan(4.5), reason: '$states');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('Other offers every type, and the buttons stay in reach', (tester) async {
       final draft = ReportDraft(at: _pin);
       await show(tester, draft);

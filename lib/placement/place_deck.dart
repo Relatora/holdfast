@@ -294,8 +294,8 @@ ThemeData deckFormTheme(BuildContext context) {
     iconTheme: IconThemeData(color: ink),
     dividerTheme: DividerThemeData(color: ink.withValues(alpha: 0.22), thickness: 2),
     chipTheme: ChipThemeData(
-      backgroundColor: Colors.transparent,
-      selectedColor: ink,
+      // Opaque: a chip draws its own fill, and a clear one comes out black.
+      color: chosen(ink, field),
       checkmarkColor: scope.onAction,
       side: BorderSide(color: line, width: 1.5),
       labelStyle: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(

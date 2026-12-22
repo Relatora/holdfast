@@ -334,7 +334,10 @@ class _ReportFormState extends State<ReportForm> {
             style: theme.textTheme.bodyMedium,
           ),
         ),
-        Flexible(
+        const SizedBox(width: 8),
+        // As wide as its words, unless they are too large to share the row.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
           child: TextButton(onPressed: _pickTime, child: Text(startsAt == null ? "It's planned…" : 'Change')),
         ),
         if (startsAt != null)
@@ -436,6 +439,9 @@ class _OneOf<T> extends StatelessWidget {
       );
     }
     return SegmentedButton<T>(
+      // The filled segment says which; a tick would push its word onto two
+      // lines on a phone.
+      showSelectedIcon: false,
       segments: [
         for (final MapEntry(key: value, value: (label, icon)) in options.entries)
           ButtonSegment(value: value, label: Text(label), icon: icon == null ? null : Icon(icon)),

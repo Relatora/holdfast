@@ -570,6 +570,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Offset(screen.width / 2, (top + screen.height - _deckHeight.value) / 2);
   }
 
+  /// The height of the map you can see above the panel.
+  double get _mapRoom => MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - _deckHeight.value;
+
   /// How far the wind ring can reach from the pin and stay in view.
   double _ringRoom(bool wide) {
     final screen = MediaQuery.sizeOf(context);
@@ -1876,8 +1879,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     ),
                   )
                 // Lower right, clear of the panel: zoom, and the way back to
-                // where you are once the map has moved off it.
-                else
+                // where you are once the map has moved off it. They go when a
+                // form and the keyboard leave no map to use them on.
+                else if (wide || _mapRoom > 190)
                   Positioned(
                     right: wide ? 16 : 12,
                     bottom: wide ? safe.bottom + 44 : _deckHeight.value + 14,
@@ -1898,7 +1902,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
 
                 // The map's credit, which its licence asks to be on the map.
-                if (hasMap && !driving)
+                if (hasMap && !driving && (wide || _mapRoom > 60))
                   Positioned(
                     left: wide ? null : 8,
                     right: wide ? 16 : null,

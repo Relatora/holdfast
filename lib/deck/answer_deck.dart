@@ -10,6 +10,7 @@ import '../outlook/outlook.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
+import '../training/drill_look.dart';
 
 /// From this width the panel is a card at the lower left, and the map keeps
 /// the rest of the window. Below it the panel spans the screen.
@@ -84,6 +85,7 @@ class AnswerDeck extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (DrillScope.maybeOf(context) case final drill?) DrillTask(drill),
                                 // Scrolls for a form, or when a large text
                                 // size needs it to.
                                 Flexible(

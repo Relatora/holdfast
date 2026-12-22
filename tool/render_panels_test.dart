@@ -33,6 +33,10 @@ import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/theme/holdfast_colors.dart';
+import 'package:holdfast/training/drill_look.dart';
+import 'package:holdfast/training/scenarios.dart';
+import 'package:holdfast/training/training_controller.dart';
+import 'package:holdfast/training/training_screen.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -133,6 +137,18 @@ void main() {
       () => place(HazardType.fire, PlaceStep.details),
       () => place(HazardType.nuclearDetonation, PlaceStep.details),
       () => place(HazardType.fire, PlaceStep.reported),
+      () => DrillScope(
+        task: scenarios.first.objectives[1].text,
+        done: 1,
+        total: scenarios.first.objectives.length,
+        onTap: () {},
+        child: home(0, [dust]),
+      ),
+      () => DrillResult(
+        controller: TrainingController(scenario: scenarios.first, center: _here, playerId: 'me')
+          ..stars = 2
+          ..score = 240,
+      ),
     ];
     final track = RouteTrack(routerFor(town()).plan(sw, ne, TravelMode.walk));
     final progress = NavTracker(track).update(const LatLng(45.0, -74.997));
@@ -172,6 +188,26 @@ void main() {
             ),
           );
         },
+      ),
+      () => SizedBox(
+        height: 420,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: HazardTape()),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: DrillBar(
+                title: scenarios.first.title,
+                elapsed: const Duration(seconds: 74),
+                done: 1,
+                total: 4,
+                listOpen: false,
+                onList: () {},
+                onFinish: () {},
+              ),
+            ),
+          ],
+        ),
       ),
       () => PlacementBanner(
         type: HazardType.fire,
