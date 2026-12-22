@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/theme/app_theme_mode.dart';
-import 'package:holdfast/theme/theme_toggle_button.dart';
+import 'package:holdfast/theme/switch_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {

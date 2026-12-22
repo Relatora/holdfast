@@ -8,7 +8,9 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'air/air_service.dart';
 import 'app.dart';
 import 'config.dart';
 import 'favorites/favorites_store.dart';
@@ -33,6 +35,7 @@ Future<void> main() async {
 
   final settings = await AppSettings.load();
   final favorites = await FavoritesStore.load();
+  final prefs = await SharedPreferences.getInstance();
   startFrameLog(() => settings.tiltedDriving && !settings.batterySaver ? 'tilted' : 'flat');
 
   // Every HTTP client goes through the gate, so offline mode really means
@@ -108,6 +111,9 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: favorites),
         ChangeNotifierProvider.value(value: regions),
         ChangeNotifierProvider.value(value: hazards),
+        ChangeNotifierProvider(
+          create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
+        ),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),
         // The active map's airports, for the hazard sheets.

@@ -334,11 +334,11 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
               ),
             ),
           ),
-          // Objectives float on the left, below the search bar and chips,
+          // Objectives float on the left, below the search bar,
           // and step aside while a sheet is open or an incident is placed.
           if (_objectivesShown)
             Positioned(
-              top: media.padding.top + _bannerHeight + 112,
+              top: media.padding.top + _bannerHeight + 72,
               left: 12,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: math.min(380, media.size.width - 90)),

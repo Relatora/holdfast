@@ -1,0 +1,203 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/location/locator.dart';
+import 'package:holdfast/navigation/drive_answer.dart';
+import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/navigation/drive_deck.dart';
+import 'package:holdfast/navigation/route_track.dart';
+import 'package:holdfast/outlook/outlook.dart';
+import 'package:holdfast/outlook/outlook_text.dart';
+import 'package:holdfast/pois/poi.dart' show formatDistance;
+import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../routing/router_test.dart' show ne, routerFor, sw, town;
+
+final _now = DateTime.utc(2026, 12, 22, 13);
+String _clock(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Smoke from [km] west of the town, blowing across it.
+Hazard _smoke(double km) => Hazard(
+  id: 'fire',
+  type: HazardType.fire,
+  severity: HazardSeverity.high,
+  latitude: sw.latitude,
+  longitude: sw.longitude - km / 78.7,
+  reportedBy: 'a',
+  reportedAt: _now,
+  details: hazardDetails(wind: const Wind(fromDegrees: 270, speedKmh: 10)),
+);
+
+void main() {
+  final plan = routerFor(town()).plan(sw, ne, TravelMode.walk);
+  final track = RouteTrack(plan);
+
+  group('what the panel says on the way', () {
+    Statement describe(List<Hazard> hazards, {double along = 0, DateTime? now, bool arrived = false}) => describeDrive(
+      RoadCheck(track, hazards, now: now ?? _now),
+      along: along,
+      now: now ?? _now,
+      destination: 'NE corner',
+      arrived: arrived,
+      clock: _clock,
+      distance: formatDistance,
+    );
+
+    test('nothing about: when you arrive', () {
+      final says = describe(const []);
+      expect(says.state, OutlookState.clear);
+      expect(says.headline, startsWith('Arrive 13:'));
+      expect(says.detail, contains('to go'));
+    });
+
+    test('ahead of the smoke, and when it gets to this road', () {
+      final says = describe([_smoke(15)]);
+      expect(says.state, OutlookState.soon);
+      expect(says.headline, 'You\'re ahead of the smoke');
+      expect(says.detail, startsWith('It reaches this road at about 1'));
+      expect(says.detail, contains('Arrive 13:'));
+    });
+
+    test('in it, and it says so plainly', () {
+      final says = describe([_smoke(1)], now: _now.add(const Duration(hours: 1)));
+      expect(says.state, OutlookState.now);
+      expect(says.headline, 'You are in the smoke');
+    });
+
+    test('arrived', () {
+      expect(describe(const [], along: track.length, arrived: true).headline, 'You\'ve arrived');
+    });
+
+    test('the rim runs from start to end without gaps', () {
+      final rim = RoadCheck(track, [_smoke(15)], now: _now).rim(_now);
+      expect(rim.first.from, 0);
+      expect(rim.last.to, 1);
+      for (var i = 1; i < rim.length; i++) {
+        expect(rim[i].from, rim[i - 1].to);
+      }
+    });
+  });
+
+  group('the panel', () {
+    late AppSettings settings;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      settings = await AppSettings.load();
+    });
+
+    // About 350 m down the first road: near enough to ask a walker about.
+    final flood = Hazard(
+      id: 'h',
+      type: HazardType.flood,
+      severity: HazardSeverity.high,
+      latitude: sw.latitude,
+      longitude: sw.longitude + 0.0045,
+      reportedBy: 'someone',
+      reportedAt: DateTime.now().subtract(const Duration(minutes: 40)),
+    );
+
+    Future<({List<VoteKind?> votes, List<String> pressed})> show(
+      WidgetTester tester,
+      DriveController drive, {
+      List<Hazard> hazards = const [],
+    }) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final votes = <VoteKind?>[];
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppSettings>.value(
+          value: settings,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: DriveDeck(
+                  drive: drive,
+                  destination: 'NE corner',
+                  hazards: hazards,
+                  onEnd: () => pressed.add('end'),
+                  onAnswer: (alert, kind) {
+                    votes.add(kind);
+                    drive.answered(alert.hazard);
+                  },
+                  onReport: () => pressed.add('report'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return (votes: votes, pressed: pressed);
+    }
+
+    testWidgets('live, a hazard near the road is a question; an answer brings the trip back', (tester) async {
+      final drive = DriveController(locator: _StillLocator())..hazards = () => [flood];
+      drive.start(plan);
+      await tester.pump();
+      final seen = await show(tester, drive, hazards: [flood]);
+      expect(drive.alert, isNotNull);
+      expect(find.text('Flood ahead. Still there?'), findsOneWidget);
+      expect(find.textContaining('Reported 40 min ago'), findsOneWidget);
+      await tester.tap(find.text('Gone'));
+      await tester.pump();
+      expect(seen.votes, [VoteKind.clear]);
+      expect(find.textContaining('Still there?'), findsNothing);
+      expect(find.text('Pause'), findsNothing, reason: 'you cannot pause a real road');
+      await tester.tap(find.text('End'));
+      await tester.tap(find.byTooltip('Report a hazard where you are'));
+      expect(seen.pressed, ['end', 'report']);
+      drive.dispose();
+    });
+
+    testWidgets('in the preview nobody is there to vote', (tester) async {
+      final drive = DriveController(locator: _StillLocator())..hazards = () => [flood];
+      drive.start(plan, source: DriveSource.preview);
+      final seen = await show(tester, drive, hazards: [flood]);
+      expect(find.text('Flood ahead'), findsOneWidget);
+      expect(find.text('Still there'), findsNothing);
+      await tester.tap(find.text('Carry on'));
+      expect(seen.votes, [null]);
+      drive.dispose();
+    });
+
+    testWidgets('steps, pause, and looking ahead with the dial', (tester) async {
+      final drive = DriveController(locator: _StillLocator());
+      drive.start(plan, source: DriveSource.preview);
+      await show(tester, drive);
+      expect(find.textContaining('onto East Ave'), findsNothing);
+      await tester.tap(find.text('Steps'));
+      await tester.pump();
+      expect(find.textContaining('onto East Ave'), findsOneWidget);
+
+      await tester.tap(find.text('Pause'));
+      await tester.pump();
+      expect(drive.paused, isTrue);
+      expect(find.text('Drive on'), findsOneWidget);
+
+      drive.peek(track.length * 0.9);
+      await tester.pump();
+      expect(drive.following, isFalse);
+      expect(find.textContaining('before the end. Let go to come back.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(drive.peekMeters, isNull, reason: 'the camera comes back to you by itself');
+      expect(drive.following, isTrue);
+      drive.dispose();
+    });
+  });
+}
+
+/// A device that stays at the start of the route.
+class _StillLocator extends DeviceLocator {
+  @override
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1)}) =>
+      Stream.value(Fix(at: sw, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now()));
+}

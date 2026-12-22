@@ -1,0 +1,91 @@
+/// What to say about a route before setting off: can it still be driven,
+/// walked or ridden ahead of what is coming, and until when.
+///
+/// Plain Dart, on the same sums as the outlook (lib/outlook/outlook.dart),
+/// so the panel, the cloud on the map and this always agree.
+library;
+
+import '../hazards/hazard.dart';
+import '../navigation/route_track.dart';
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../pois/poi.dart' show formatDistance;
+import 'router.dart';
+
+/// How many places along a route are checked against each hazard. Enough
+/// that no cloud slips between two of them on a trip across a city.
+const _checks = 160;
+
+/// The last moment to set out on [plan]; [LeaveBy.never] when nothing
+/// reaches it within the outlook's horizon.
+LeaveBy leaveByFor(RoutePlan plan, List<Hazard> hazards, {required DateTime now}) {
+  if (hazards.isEmpty) return LeaveBy.never;
+  final track = RouteTrack(plan);
+  final leave = leaveBy(
+    [
+      for (var i = 0; i <= _checks; i++)
+        () {
+          final along = track.length * i / _checks;
+          return (at: track.pointAt(along), after: Duration(seconds: track.secondsAt(along).round()));
+        }(),
+    ],
+    hazards,
+    now: now,
+  );
+  return leave.at?.isAfter(now.add(outlookHorizon)) ?? true ? LeaveBy.never : leave;
+}
+
+String byMode(TravelMode mode) => switch (mode) {
+  TravelMode.walk => 'on foot',
+  TravelMode.bike => 'by bike',
+  TravelMode.car => 'by car',
+  TravelMode.train => 'by train',
+};
+
+/// "< 1 min", "12 min", "1 h 5 min".
+String tripLength(Duration d) {
+  if (d.inMinutes < 1) return '< 1 min';
+  if (d.inMinutes < 60) return '${d.inMinutes} min';
+  return '${d.inHours} h ${d.inMinutes % 60} min';
+}
+
+/// The panel's words for [plan] to [label], setting out at [start] (the
+/// time on the dial).
+Statement describeRoute(
+  RoutePlan plan,
+  String label,
+  LeaveBy leave, {
+  required DateTime now,
+  required DateTime start,
+  required String Function(DateTime) clock,
+}) {
+  final ahead = start.difference(now) >= const Duration(minutes: 1);
+  final by = leave.at;
+  final what = leave.because == null ? '' : driftInSentence(leave.because!.type);
+
+  if (by != null && by.isBefore(start)) {
+    return Statement(
+      ahead ? 'Too late to leave at ${clock(start)}' : 'It is too late for this route',
+      by.isBefore(now)
+          ? 'By the time you got there, $what would be on the road. Try another way to travel, or get indoors.'
+          : 'The last safe start is about ${clock(by)}. After that $what is on the road.',
+      OutlookState.now,
+    );
+  }
+  final facts =
+      '${formatDistance(plan.meters)}, arrive ${clock(start.add(plan.duration))}'
+      '${ahead ? ' if you leave at ${clock(start)}' : ''}.';
+  final headline = '$label, ${tripLength(plan.duration)} ${byMode(plan.mode)}';
+  if (plan.throughHazard) {
+    return Statement(headline, '$facts No route avoids every hazard. Take care on the way.', OutlookState.now);
+  }
+  final avoiding = plan.avoided == 0 ? '' : ' Keeps clear of ${plan.avoided} hazard${plan.avoided == 1 ? '' : 's'}.';
+  if (by != null) {
+    return Statement(
+      headline,
+      '$facts$avoiding Leave by ${clock(by)} and you stay ahead of $what all the way.',
+      OutlookState.soon,
+    );
+  }
+  return Statement(headline, '$facts$avoiding', OutlookState.clear);
+}

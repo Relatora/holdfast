@@ -143,7 +143,9 @@ List<Map<String, Object>> groundLayers(MapPalette p) {
       ],
     ),
     fill('buildings', 'buildings', p.building, from: 14),
-    fill('water', 'water', p.water),
+    // Only what is an area: the layer also holds streams as lines, and
+    // filling a line joins its ends across dry land.
+    fill('water', 'water', p.water, filter: ['==', '\$type', 'Polygon']),
     line('river', 'water', p.water, _width([9, 0, 9.5, 1, 18, 12]), filter: ['in', 'kind', 'river'], from: 9),
     line('stream', 'water', p.water, 1, filter: ['in', 'kind', 'stream'], from: 13),
     // Runways are where an airlift lands: they read as roads.

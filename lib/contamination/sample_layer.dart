@@ -11,19 +11,19 @@ import 'sample.dart';
 /// reports use, darkest for the worst.
 extension ContaminationLevelStyle on ContaminationLevel {
   Color get color => switch (this) {
-        ContaminationLevel.normal => const Color(0xFF43A047),
-        ContaminationLevel.elevated => const Color(0xFFC0CA33),
-        ContaminationLevel.high => const Color(0xFFFFA000),
-        ContaminationLevel.veryHigh => const Color(0xFFE64A19),
-        ContaminationLevel.dangerous => const Color(0xFF8E24AA),
-      };
+    ContaminationLevel.normal => const Color(0xFF43A047),
+    ContaminationLevel.elevated => const Color(0xFFC0CA33),
+    ContaminationLevel.high => const Color(0xFFFFA000),
+    ContaminationLevel.veryHigh => const Color(0xFFE64A19),
+    ContaminationLevel.dangerous => const Color(0xFF8E24AA),
+  };
 }
 
 extension ContaminantStyle on Contaminant {
   IconData get icon => switch (exposure) {
-        Exposure.chronic => Icons.science_rounded,
-        Exposure.radiation => Icons.warning_amber_rounded,
-      };
+    Exposure.chronic => Icons.science_rounded,
+    Exposure.radiation => Icons.warning_amber_rounded,
+  };
 }
 
 /// Estimated zones under the dots: translucent cells shaded by level, and
@@ -106,7 +106,8 @@ Widget sampleDotLayer(
             onTap: () => onTap(sample),
             child: Semantics(
               button: true,
-              label: '${sample.contaminant.label} reading: ${sample.contaminant.format(sample.value)}, '
+              label:
+                  '${sample.contaminant.label} reading: ${sample.contaminant.format(sample.value)}, '
                   '${sample.level.label.toLowerCase()}',
               child: Opacity(
                 opacity: disputed(sample) ? 0.45 : 1,
@@ -144,17 +145,24 @@ class _SampleDot extends StatelessWidget {
   }
 }
 
+/// Readings are avoided as one thing, however many cells of the zone that is.
+const readingsSource = 'readings';
+
 /// Ground a route should keep off: around very high and dangerous samples,
 /// and across the estimated zone's very high and dangerous cells.
 List<Avoid> sampleAvoidAreas(List<Sample> samples, List<EstimatedZone> zones) {
   const distance = Distance();
   return [
     for (final s in samples)
-      if (s.level.avoid) Avoid(LatLng(s.latitude, s.longitude), 150),
+      if (s.level.avoid) Avoid(LatLng(s.latitude, s.longitude), 150, source: readingsSource),
     for (final zone in zones)
       for (final cell in zone.cells)
         if (zone.levelOf(cell).avoid)
           // A circle through the cell's corners covers the whole cell.
-          Avoid(cell.center, distance.as(LengthUnit.Meter, cell.center, LatLng(cell.north, cell.east))),
+          Avoid(
+            cell.center,
+            distance.as(LengthUnit.Meter, cell.center, LatLng(cell.north, cell.east)),
+            source: readingsSource,
+          ),
   ];
 }

@@ -41,6 +41,9 @@ class TiltGeometry {
 
   double get _angle => maxAngle * tilt;
 
+  /// How far the map leans, in radians.
+  double get lean => _angle;
+
   static final double _fullCos = math.cos(maxAngle);
   static final double _fullShrink = math.sin(maxAngle) / depth;
 

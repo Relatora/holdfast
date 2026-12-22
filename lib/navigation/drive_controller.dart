@@ -48,6 +48,9 @@ class DriveController extends ChangeNotifier {
   bool _following = true;
   bool _headingUp = true;
   LocateProblem? _problem;
+  DateTime _startedAt = DateTime.now();
+  double? _peek;
+  Timer? _peekHome;
   int _reroutes = 0;
   bool _rerouteFailed = false;
 
@@ -66,6 +69,21 @@ class DriveController extends ChangeNotifier {
 
   /// How rough the last live position was, in metres.
   double get accuracyMeters => _accuracy;
+
+  /// The time on this trip. The preview runs its own clock: ten minutes down
+  /// the road it is ten minutes later, however fast it is played.
+  DateTime get now {
+    final track = _track;
+    if (!preview || track == null) return DateTime.now();
+    return _startedAt.add(Duration(milliseconds: (track.secondsAt(_progress?.alongMeters ?? 0) * 1000).round()));
+  }
+
+  /// How far along the route the camera is looking, while the dial is being
+  /// used to look ahead.
+  double? get peekMeters => _peek;
+
+  /// The preview is standing still.
+  bool get paused => preview && active && !_clock.isRunning && _progress?.state != NavState.arrived;
 
   /// The camera follows you; false after you move the map yourself.
   bool get following => _following;
@@ -106,6 +124,8 @@ class DriveController extends ChangeNotifier {
     _setTrack(plan);
     _source = source;
     _following = true;
+    _peek = null;
+    _startedAt = DateTime.now();
     _problem = null;
     _reroutes = 0;
     _rerouteFailed = false;
@@ -132,6 +152,7 @@ class DriveController extends ChangeNotifier {
         // Ten positions a second: smooth enough to watch without a
         // separate animation, and still cheap.
         _playback = Timer.periodic(const Duration(milliseconds: 100), (_) {
+          if (!_clock.isRunning) return;
           final frame = sim.at(_clock.elapsed);
           // The planned pace, not the playback's: the bubble shows how
           // fast you'd really be going.
@@ -177,17 +198,46 @@ class DriveController extends ChangeNotifier {
 
   /// You moved the map: stop following until [recenter].
   void lookAround() {
+    _endPeek();
     if (!_following) return;
     _following = false;
     notifyListeners();
   }
 
+  /// Looks at the road [along] metres from the start, and comes back to you
+  /// a few seconds after the last call.
+  void peek(double along) {
+    final track = _track;
+    if (track == null) return;
+    _peek = along.clamp(0.0, track.length);
+    _following = false;
+    _peekHome?.cancel();
+    _peekHome = Timer(const Duration(seconds: 4), recenter);
+    notifyListeners();
+  }
+
+  void _endPeek() {
+    _peekHome?.cancel();
+    _peek = null;
+  }
+
+  /// Holds the preview where it is, or lets it run on.
+  void togglePause() {
+    if (!preview || _playback == null) return;
+    _clock.isRunning ? _clock.stop() : _clock.start();
+    if (!_clock.isRunning) _speedMps = 0;
+    notifyListeners();
+  }
+
   void recenter() {
+    _endPeek();
+    if (!active) return;
     _following = true;
     notifyListeners();
   }
 
   void toggleHeadingUp() {
+    _endPeek();
     _headingUp = !_headingUp;
     _following = true;
     notifyListeners();
@@ -209,6 +259,8 @@ class DriveController extends ChangeNotifier {
   }
 
   void _stopFeeds() {
+    _peekHome?.cancel();
+    _peek = null;
     _follow?.cancel();
     _follow = null;
     _playback?.cancel();
