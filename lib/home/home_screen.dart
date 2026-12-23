@@ -1468,12 +1468,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final all = _allHazards();
     final now = DateTime.now();
     final place = _answerPlace;
-    final outlook = outlookFor(
-      place.at,
-      all,
-      now: now,
-      confirmed: _isConfirmed,
-    );
+    final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
@@ -1881,8 +1876,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
 
                 // While guiding: your speed on the panel's shoulder, which way
-                // up, and the way back after looking around.
-                if (driving)
+                // up, and the way back after looking around. A long list of
+                // steps can leave no room for them under the sign; in a
+                // drill there is a second bar up there as well.
+                if (driving && !wide && _mapRoom < (_hazardRepo.isSandbox ? 370 : 310))
+                  const SizedBox.shrink()
+                else if (driving)
                   Positioned(
                     right: wide ? null : 12,
                     left: wide ? deckWideWidth + 28 : null,

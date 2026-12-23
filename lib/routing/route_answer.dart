@@ -32,7 +32,7 @@ LeaveBy leaveByFor(RoutePlan plan, List<Hazard> hazards, {required DateTime now}
     hazards,
     now: now,
   );
-  return leave.at?.isAfter(now.add(outlookHorizon)) ?? true ? LeaveBy.never : leave;
+  return leave.at?.isAfter(now.add(outlookHorizon)) ?? false ? LeaveBy.never : leave;
 }
 
 String byMode(TravelMode mode) => switch (mode) {
@@ -76,7 +76,18 @@ Statement describeRoute(
       '${formatDistance(plan.meters)}, arrive ${clock(start.add(plan.duration))}'
       '${ahead ? ' if you leave at ${clock(start)}' : ''}.';
   final headline = '$label, ${tripLength(plan.duration)} ${byMode(plan.mode)}';
-  if (plan.throughHazard) {
+  final from = leave.startsIn;
+  if (from != null && !leave.leadsOut) {
+    return Statement(
+      headline,
+      '$facts It stays in ${driftInSentence(from.type)} all the way. Get indoors if you can.',
+      OutlookState.now,
+    );
+  }
+  // Areas with no hazard behind them, such as poisoned ground, have no hour
+  // to be ahead of. A cloud has, and that is said below: being where it will
+  // be in three hours is no reason to stay.
+  if (plan.throughHazard && (plan.through.isEmpty || plan.through.any((s) => s is Avoid))) {
     return Statement(headline, '$facts No route avoids every hazard. Take care on the way.', OutlookState.now);
   }
   final avoiding = plan.avoided == 0 ? '' : ' Keeps clear of ${plan.avoided} hazard${plan.avoided == 1 ? '' : 's'}.';
@@ -86,6 +97,9 @@ Statement describeRoute(
       '$facts$avoiding Leave by ${clock(by)} and you stay ahead of $what all the way.',
       OutlookState.soon,
     );
+  }
+  if (from != null) {
+    return Statement(headline, '$facts It takes you out of ${driftInSentence(from.type)}.$avoiding', OutlookState.soon);
   }
   return Statement(headline, '$facts$avoiding', OutlookState.clear);
 }

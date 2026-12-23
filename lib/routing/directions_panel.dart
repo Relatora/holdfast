@@ -128,7 +128,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               value: widget.dial,
               onChanged: widget.onDial,
               field: field,
-              segments: plan == null ? null : _rim(plan, leave, now),
+              segments: plan == null ? null : _rim(says.state, leave, now),
               label: 'Time to leave',
             ),
       children: [
@@ -192,10 +192,19 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
     );
   }
 
-  static List<DialSegment> _rim(RoutePlan plan, LeaveBy leave, DateTime now) {
-    if (plan.throughHazard) return const [DialSegment(0, 1, DialTone.now)];
+  /// When it is safe to set out, along the rim. With no hour to leave by,
+  /// one time is as good as another: the whole rim is the panel's colour.
+  static List<DialSegment> _rim(OutlookState state, LeaveBy leave, DateTime now) {
     final by = leave.at;
-    if (by == null) return const [DialSegment(0, 1, DialTone.clear)];
+    if (by == null) {
+      return [
+        DialSegment(0, 1, switch (state) {
+          OutlookState.now => DialTone.now,
+          OutlookState.soon => DialTone.soon,
+          OutlookState.clear => DialTone.clear,
+        }),
+      ];
+    }
     final turn = by.isAfter(now) ? dialTurn(by.difference(now)) : 0.0;
     return [DialSegment(turn, 1, DialTone.now), DialSegment(0, turn, DialTone.soon)];
   }

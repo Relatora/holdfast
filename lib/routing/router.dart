@@ -29,9 +29,13 @@ enum LegKind { walk, bike, car, rail }
 
 /// An area the route must keep out of, e.g. a reported flood.
 class Avoid {
-  const Avoid(this.center, this.radiusMeters, {this.source});
+  const Avoid(this.center, this.radiusMeters, {this.source, this.core = false});
   final LatLng center;
   final double radiusMeters;
+
+  /// The thing itself (the fire, the flood) rather than ground its cloud may
+  /// drift over: the last place to go through when nothing avoids it all.
+  final bool core;
 
   /// What the area belongs to, when one hazard takes several: a cloud is
   /// avoided as a row of circles.
@@ -66,7 +70,13 @@ class RouteLeg {
 }
 
 class RoutePlan {
-  const RoutePlan({required this.mode, required this.legs, this.avoided = 0, this.throughHazard = false});
+  const RoutePlan({
+    required this.mode,
+    required this.legs,
+    this.avoided = 0,
+    this.throughHazard = false,
+    this.through = const {},
+  });
   final TravelMode mode;
   final List<RouteLeg> legs;
 
@@ -75,6 +85,10 @@ class RoutePlan {
 
   /// No route avoided every hazard, so this one passes through at least one.
   final bool throughHazard;
+
+  /// What it passes through, by [Avoid.source]. An area with no source, such
+  /// as poisoned ground, stands for itself.
+  final Set<Object> through;
 
   double get meters => legs.fold(0, (sum, leg) => sum + leg.meters);
   Duration get duration => legs.fold(Duration.zero, (sum, leg) => sum + leg.duration);
@@ -111,19 +125,48 @@ class Router {
   bool covers(LatLng point) => _nearestVertex(point, _Profile.walk) != null;
 
   /// Plans a route. Tries to keep out of every [avoid] area; if that leaves
-  /// no route at all, returns the best route anyway, flagged
-  /// [RoutePlan.throughHazard], because a warned route beats none.
+  /// no route at all, returns the one that spends least time in them,
+  /// flagged [RoutePlan.throughHazard], because a warned route beats none.
+  /// Someone already in the path of a cloud always gets this one, so it has
+  /// to be the quickest way out of it, not the shortest way across.
   RoutePlan plan(LatLng from, LatLng to, TravelMode mode, {List<Avoid> avoid = const []}) {
     final blocked = _blockedEdges(avoid);
+    final sources = {for (final a in avoid) a.source ?? a};
     try {
-      final plan = _plan(from, to, mode, blocked);
-      return RoutePlan(mode: mode, legs: plan, avoided: {for (final a in avoid) a.source ?? a}.length);
+      return RoutePlan(mode: mode, legs: _plan(from, to, mode, blocked), avoided: sources.length);
     } on NoRouteException {
       if (avoid.isEmpty) rethrow;
-      final plan = _plan(from, to, mode, null);
-      return RoutePlan(mode: mode, legs: plan, throughHazard: true);
+      _lastResort = true;
+      try {
+        final legs = _plan(from, to, mode, blocked);
+        final through = _crossed(legs, avoid);
+        return RoutePlan(
+          mode: mode,
+          legs: legs,
+          avoided: sources.length - through.length,
+          throughHazard: true,
+          through: through,
+        );
+      } finally {
+        _lastResort = false;
+      }
     }
   }
+
+  /// While set, avoided roads may be used, at a price.
+  bool _lastResort = false;
+
+  /// What a metre of avoided road costs then, against a clear one: a long
+  /// way round is worth it, and a longer one still to miss the thing itself.
+  static const _cloudCost = 10.0, _coreCost = 100.0;
+
+  /// Values of [_blockedEdges].
+  static const _inCloud = 1, _inCore = 2;
+
+  Set<Object> _crossed(List<RouteLeg> legs, List<Avoid> avoid) => {
+    for (final a in avoid)
+      if (legs.any((leg) => leg.points.any((p) => _metres(p, a.center) <= a.radiusMeters))) a.source ?? a,
+  };
 
   List<RouteLeg> _plan(LatLng from, LatLng to, TravelMode mode, Uint8List? blocked) => switch (mode) {
         TravelMode.walk => [_leg(from, to, _Profile.walk, blocked)],
@@ -330,9 +373,11 @@ class Router {
         final edge = half >> 1;
         final backwards = (half & 1) == 1;
         if (!profile.allows(graph, edge, backwards)) continue;
-        if (blocked != null && blocked[edge] == 1) continue;
+        final danger = blocked == null ? 0 : blocked[edge];
+        if (danger != 0 && !_lastResort) continue;
         final next = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];
-        final candidate = cost[v] + graph.lengthMeters(edge) / profile.speed(graph, edge);
+        final price = danger == 0 ? 1 : (danger == _inCore ? _coreCost : _cloudCost);
+        final candidate = cost[v] + price * graph.lengthMeters(edge) / profile.speed(graph, edge);
         if (candidate < cost[next]) {
           cost[next] = candidate;
           via[next] = half;
@@ -403,6 +448,7 @@ class Router {
     if (avoid.isEmpty) return null;
     final blocked = Uint8List(graph.edgeCount);
     for (final area in avoid) {
+      final mark = area.core ? _inCore : _inCloud;
       final dLat = area.radiusMeters / 111000 * 1e6;
       final dLon = dLat / math.max(0.1, math.cos(area.center.latitude * math.pi / 180));
       final cLat = area.center.latitude * 1e6, cLon = area.center.longitude * 1e6;
@@ -411,13 +457,13 @@ class Router {
           (lon - cLon).abs() <= dLon &&
           distanceMeters(lat / 1e6, lon / 1e6, area.center.latitude, area.center.longitude) <= area.radiusMeters;
       for (var e = 0; e < graph.edgeCount; e++) {
-        if (blocked[e] == 1) continue;
+        if (blocked[e] >= mark) continue;
         final a = graph.edgeFrom[e], b = graph.edgeTo[e];
         var hit = inside(graph.vertexLat[a], graph.vertexLon[a]) || inside(graph.vertexLat[b], graph.vertexLon[b]);
         for (var i = graph.shapeStart[e]; !hit && i < graph.shapeStart[e + 1]; i++) {
           hit = inside(graph.shapeLat[i], graph.shapeLon[i]);
         }
-        if (hit) blocked[e] = 1;
+        if (hit) blocked[e] = mark;
       }
     }
     return blocked;

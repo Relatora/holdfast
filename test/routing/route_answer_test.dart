@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/outlook/outlook.dart';
+import 'package:holdfast/outlook/outlook_text.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/route_answer.dart';
 import 'package:holdfast/routing/router.dart';
@@ -56,6 +57,64 @@ void main() {
     final says = describeAt(LeaveBy(_now.subtract(const Duration(minutes: 5)), _smoke(5)), Duration.zero);
     expect(says.headline, 'It is too late for this route');
     expect(says.detail, contains('get indoors'));
+  });
+
+  group('in the path of a cloud, which rules out every road', () {
+    RoutePlan out(List<Hazard> hazards) =>
+        routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: avoidAreas(hazards, now: _now));
+    Statement say(RoutePlan plan, List<Hazard> hazards) => describeRoute(
+      plan,
+      'NE corner',
+      leaveByFor(plan, hazards, now: _now),
+      now: _now,
+      start: _now,
+      clock: _clock,
+    );
+
+    test('it is still to come: go now and you stay ahead of it', () {
+      final hazards = [_smoke(15)];
+      final plan = out(hazards);
+      expect(plan.throughHazard, isTrue);
+      final says = say(plan, hazards);
+      expect(says.state, OutlookState.soon);
+      expect(says.detail, contains('stay ahead of the smoke all the way'));
+      expect(says.detail, isNot(contains('No route avoids')));
+    });
+
+    test('you are in it, and so is the whole way', () {
+      final here = Hazard(
+        id: 'ash',
+        type: HazardType.volcanicEruption,
+        severity: HazardSeverity.high,
+        latitude: sw.latitude,
+        longitude: sw.longitude,
+        reportedBy: 'a',
+        reportedAt: _now.subtract(const Duration(hours: 1)),
+      );
+      final says = say(out([here]), [here]);
+      expect(says.state, OutlookState.now);
+      expect(says.detail, contains('all the way. Get indoors'));
+    });
+
+    test('you are in it, and this gets you out', () {
+      final here = Hazard(
+        id: 'fire',
+        type: HazardType.fire,
+        severity: HazardSeverity.high,
+        latitude: sw.latitude,
+        longitude: sw.longitude,
+        reportedBy: 'a',
+        reportedAt: _now.subtract(const Duration(hours: 1)),
+      );
+      final says = say(out([here]), [here]);
+      expect(says.state, OutlookState.soon);
+      expect(says.detail, contains('It takes you out of the'));
+    });
+
+    test('poisoned ground has no hour to be ahead of', () {
+      final plan = routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: [Avoid(ne, 150)]);
+      expect(say(plan, const []).detail, contains('No route avoids every hazard'));
+    });
   });
 
   test('a cloud counts as one hazard, however many circles it is avoided by', () {

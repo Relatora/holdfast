@@ -145,7 +145,7 @@ class _DriveDeckState extends State<DriveDeck> {
       DeckButton(icon: Icons.add_alert_rounded, tooltip: 'Report a hazard where you are', onPressed: widget.onReport);
 
   static String _detail(String detail, DriveController drive) =>
-      [if (drive.preview) 'Preview.', if (drive.reroutes > 0) 'New route.', detail].join(' ');
+      [if (drive.preview) 'Preview.', if (drive.justRerouted) 'New route.', detail].join(' ');
 
   /// Looking down the road with the dial.
   static Statement _lookingAt(RouteTrack track, double along, OutlookState state, String Function(DateTime) clock) {

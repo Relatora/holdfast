@@ -567,6 +567,8 @@ class _WitnessRow extends StatelessWidget {
       subtitle: Text(switch (known) {
         [] => 'How far away they were isn\'t known.',
         [final only] => '${n == 1 ? 'They were' : 'One was'} ${describeRough(only)}.',
+        [final near, ..., final far] when describeRough(near) == describeRough(far) =>
+          '${known.length == 2 ? 'Both' : 'All'} were ${describeRough(near)}.',
         [final near, ..., final far] => 'The nearest was ${describeRough(near)}, the furthest ${describeRough(far)}.',
       }),
     );

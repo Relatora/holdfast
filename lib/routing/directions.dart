@@ -21,14 +21,15 @@ const _tripHours = 3.0;
 
 /// The ground a route planned at [now] should keep out of. A cloud is
 /// counted from when it started, as the outlook counts it, so one reported
-/// two hours ago is avoided as far as it will be in three more.
-List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now}) {
+/// two hours ago is avoided as far as it will be in [hours] more.
+List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now, double hours = _tripHours}) {
   final at = now ?? DateTime.now();
   return [
     for (final h in hazards) ...[
-      if (dangerZoneMeters(h) > 0) Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h), source: h.id),
+      if (dangerZoneMeters(h) > 0)
+        Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h), source: h.id, core: true),
       // Where smoke, gas, ash or fallout is likely to be by the end.
-      for (final c in plumeCircles(h, hours: _tripHours + math.max(hoursSinceStart(h, at), 0)))
+      for (final c in plumeCircles(h, hours: hours + math.max(hoursSinceStart(h, at), 0)))
         Avoid(c.center, c.radius, source: h.id),
     ],
   ];

@@ -324,6 +324,10 @@ class NavTracker {
   /// Hazards are looked for this far down the road.
   static const lookAheadMeters = 3000.0;
 
+  /// How much further a cloud is taken to have drifted than it has by now:
+  /// about as long as it takes to drive as far as an alert looks.
+  static const alertHours = 0.05;
+
   /// A hazard counts as on the way when the route passes this close to
   /// the edge of its area.
   static const hazardMarginMeters = 150.0;
@@ -336,7 +340,7 @@ class NavTracker {
   double? get alongMeters => _along;
 
   /// Progress at [at], a position whose likely error is [accuracyMeters].
-  NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const []}) {
+  NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const [], DateTime? now}) {
     var snap = track.snap(at, near: _along);
     // Lost the thread (a long gap, or a jump): look along the whole route.
     if (_along != null && snap.offMeters > offRouteMeters) {
@@ -384,7 +388,7 @@ class NavTracker {
       next: next,
       toNextMeters: next == null ? remainingMeters : math.max(0, next.alongMeters - along),
       then: then,
-      hazards: hazardsAhead(track, along, hazards),
+      hazards: hazardsAhead(track, along, hazards, now: now),
     );
   }
 }
@@ -396,11 +400,17 @@ class NavTracker {
 /// The distance ahead is to where the road enters the area, which is what
 /// a driver needs warning of; for a road that only passes close by, it is
 /// to the closest approach. Already inside one, it is zero.
+///
+/// A cloud counts as far as it has drifted by [now], and a little more for
+/// the minutes it takes to drive up to it. Where it will be in three hours
+/// matters to the route; asking "Still there?" about smoke that hasn't come
+/// yet would be asking about nothing.
 List<HazardAhead> hazardsAhead(
   RouteTrack track,
   double along,
   Iterable<Hazard> hazards, {
   double lookAhead = NavTracker.lookAheadMeters,
+  DateTime? now,
 }) {
   if (track.points.length < 2) return const [];
   final end = math.min(track.length, along + lookAhead);
@@ -408,7 +418,7 @@ List<HazardAhead> hazardsAhead(
   double alongOf(int i, double t) => track._along[i] + (track._along[i + 1] - track._along[i]) * t;
   final found = <HazardAhead>[];
   for (final hazard in hazards) {
-    final areas = avoidAreas([hazard]);
+    final areas = avoidAreas([hazard], now: now, hours: NavTracker.alertHours);
     if (areas.isEmpty) continue;
     double? clearance, entered, closest;
     for (var i = first; i <= last; i++) {
