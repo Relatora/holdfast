@@ -22,6 +22,7 @@ import '../contamination/sample_layer.dart';
 import '../contamination/sample_sheet.dart';
 import '../hazards/effects/nuclear_view.dart';
 import '../hazards/aviation_impact.dart';
+import '../hazards/effects/shaking.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
@@ -1613,7 +1614,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               ),
                             ),
                             nuclearRingsLayer([for (final h in hazards) h.hazard, ?preview], settings.nuclearView),
-                            ...zoneLayers([for (final h in hazards) h.hazard, ?preview]),
+                            ...zoneLayers([for (final h in hazards) h.hazard, ?preview], zoom: _zoom),
                           ],
                         ),
                       ),
@@ -1892,7 +1893,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                                 updates: regions.updatable.length,
                                 sync: hazardsRepo.syncStatus,
-                                hazards: hazards.length,
+                                hazards: hazards
+                                    .where((h) => !isDistantQuake(h.hazard, place.at.latitude, place.at.longitude))
+                                    .length,
                                 filtered: shownCategories.isNotEmpty,
                                 onMyMaps: _openMyMaps,
                                 onMaps: _openRegions,

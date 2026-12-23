@@ -126,12 +126,15 @@ double voteWeight(HazardVote vote, HazardPolicy policy) {
 ///    at who said what, not at what arrived first, so a phone that was
 ///    offline ends up with the same map. Someone can still confirm a report
 ///    after it was taken back, and that brings it back: a doubtful hazard on
-///    the map is safer than a real one missing from it.
+///    the map is safer than a real one missing from it. An official feed
+///    that takes back its own earthquake always gets its way.
 /// 3. A hazard expires `type.lifetime` after its last sign of life. Any
 ///    confirmation restarts that clock.
 /// 4. Enough weighted "it's gone" votes, outnumbering confirmations, clear it.
 /// 5. Any "it's gone" vote short of that marks it disputed.
 /// 6. Official hazards, or enough weighted confirmations, verify it.
+/// 7. Nobody but the feed votes on an official earthquake. It happened, and no
+///    number of people who didn't feel it can make it gone.
 ///
 /// [reputation], when given, scales each device's votes by its track record
 /// (see `reputation.dart`): a reliable reporter's "still there" or "it's
@@ -147,7 +150,9 @@ HazardAssessment assessHazard(
 }) {
   // Rule 1 and 2: keep only the most recent vote per independent device.
   final latestByDevice = <String, HazardVote>{};
+  final settled = hazard.official && hazard.type == HazardType.earthquake;
   for (final vote in hazard.votes) {
+    if (settled && vote.deviceId != hazard.reportedBy) continue; // rule 7
     if (vote.at.isAfter(now)) continue; // ignore clock-skewed future votes
     final previous = latestByDevice[vote.deviceId];
     if (previous == null || vote.at.isAfter(previous.at)) {
@@ -156,7 +161,7 @@ HazardAssessment assessHazard(
   }
   final reportersWord = latestByDevice.remove(hazard.reportedBy)?.kind;
   final witnesses = latestByDevice.values.where((v) => v.kind == VoteKind.confirm).length;
-  final withdrawn = reportersWord == VoteKind.clear && witnesses == 0 && !hazard.official;
+  final withdrawn = reportersWord == VoteKind.clear && (settled || witnesses == 0 && !hazard.official);
 
   // A trusted reporter's report starts with part of a confirmation.
   var confirmWeight = reputation == null ? 0.0 : math.max(0.0, (reputation(hazard.reportedBy) - 1) * 0.5);

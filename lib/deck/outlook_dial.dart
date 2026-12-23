@@ -48,7 +48,12 @@ class OutlookDial extends StatelessWidget {
   static List<DialSegment> rimOf(Outlook outlook) {
     final arrives = outlook.first?.arrives;
     if (arrives == null) {
-      return [DialSegment(0, 1, outlook.uncertain == null ? DialTone.clear : DialTone.soon)];
+      if (outlook.uncertain != null) return const [DialSegment(0, 1, DialTone.soon)];
+      // An earthquake is worth a warning for so long, and then it isn't.
+      final until = outlook.quake(outlook.now)?.shaken?.until;
+      if (until == null) return const [DialSegment(0, 1, DialTone.clear)];
+      final turn = dialTurn(until.difference(outlook.now));
+      return [DialSegment(turn, 1, DialTone.clear), DialSegment(0, turn, DialTone.soon)];
     }
     final turn = arrives.isAfter(outlook.now) ? dialTurn(arrives.difference(outlook.now)) : 0.0;
     // The later stretch first: the earlier one's round end lies on top.

@@ -26,8 +26,9 @@ import '../../hazards/hazard_details.dart';
 import '../hazard_marker.dart';
 import 'effects_model.dart';
 
-/// True when [hazard] has anything to animate.
-bool hasEffects(Hazard hazard) =>
+/// True when [hazard] has anything to animate at [now].
+bool hasEffects(Hazard hazard, {DateTime? now}) =>
+    (hazard.quake != null && (now ?? DateTime.now()).difference(hazard.reportedAt) < quakeRipples) ||
     (hazard.type.spreadsWithWind && hazard.wind != null) ||
     hazard.type == HazardType.volcanicEruption ||
     hazard.type == HazardType.radiation ||
@@ -115,13 +116,17 @@ class _EffectsPainter extends CustomPainter {
       final origin = LatLng(hazard.latitude, hazard.longitude);
       final centre = _px(origin);
       final pxPerMeter = (_px(_distance.offset(origin, 1000, 90)) - centre).distance / 1000;
-      // Skip what can't be on screen: everything here stays within 300 km.
-      if (!screen.inflate(300000 * pxPerMeter + 60).contains(centre)) continue;
+      // Skip what can't be on screen: everything here stays within 300 km,
+      // but for the largest earthquakes.
+      final ripples = quakeFronts(hazard, t);
+      final reach = ripples.fold(300000.0, (far, f) => math.max(far, f.radiusMeters));
+      if (!screen.inflate(reach * pxPerMeter + 60).contains(centre)) continue;
 
       final window = _windowFor(hazard, pxPerMeter, size);
       _wind(canvas, hazard, t, window);
       _motes(canvas, hazard, t, pxPerMeter, window);
       _tsunami(canvas, hazard, t, centre, pxPerMeter);
+      _quake(canvas, hazard.type.color, ripples, centre, pxPerMeter);
       if (hazard.type == HazardType.volcanicEruption) _vent(canvas, hazard, t, centre);
       if (hazard.type == HazardType.radiation) _pulse(canvas, hazard, t, centre);
       if (hazard.nuclear case final nuclear?) _shockwave(canvas, nuclear, t, centre, pxPerMeter);
@@ -261,6 +266,29 @@ class _EffectsPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.8
           ..color = _c(const Color(0xFFE1F5FE).withValues(alpha: 0.9 * f.opacity)),
+      );
+    }
+  }
+
+  // ---- Earthquake ------------------------------------------------------------------
+
+  void _quake(
+    Canvas canvas,
+    Color color,
+    List<({double radiusMeters, double opacity})> ripples,
+    Offset centre,
+    double pxPerMeter,
+  ) {
+    for (final r in ripples) {
+      final radius = r.radiusMeters * pxPerMeter;
+      if (radius < 2) continue;
+      canvas.drawCircle(
+        centre,
+        radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = _c(color.withValues(alpha: 0.75 * r.opacity)),
       );
     }
   }

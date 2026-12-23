@@ -54,6 +54,7 @@ String adviceFor(HazardType type) => switch (type) {
   HazardType.leadDust => 'Stay indoors with the windows shut. Wash your hands before you eat.',
   HazardType.volcanicAsh => 'Stay indoors and cover your nose and mouth. Ash stalls engines, so don\'t drive.',
   HazardType.volcanicEruption => 'Leave the area now, and keep out of the valleys.',
+  HazardType.earthquake => 'Expect aftershocks: drop, cover and hold on when one comes. Stay out of damaged buildings.',
   HazardType.lava => 'Leave now, away from the flow and uphill.',
   HazardType.flood => 'Get to higher ground. Don\'t walk or drive through the water.',
   HazardType.tsunami => 'Near the coast, get to high ground now and stay there: later waves can be bigger.',
@@ -74,6 +75,13 @@ String formatAhead(Duration d) {
   final rest = minutes % 60;
   return rest == 0 ? '${minutes ~/ 60} h' : '${minutes ~/ 60} h ${rest.toString().padLeft(2, '0')} min';
 }
+
+/// "just now", "40 min ago", "5 h ago".
+String formatSince(Duration d) => switch (d.inMinutes) {
+  < 1 => 'just now',
+  < 60 => '${d.inMinutes} min ago',
+  _ => '${d.inHours} h ago',
+};
 
 /// What the panel says about [outlook] at [at], its now or a later time
 /// picked on the dial.
@@ -147,6 +155,29 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     return Statement(
       started ? 'At ${clock(at)} it is ${formatDistance(gap)} from $you' : 'Nothing here yet at ${clock(at)}',
       sure(first, '${driftName(type)} gets here at about ${clock(arrives)}.'),
+      state,
+    );
+  }
+
+  if (outlook.quake(at) case final threat?) {
+    final hazard = threat.hazard, quake = hazard.quake;
+    final near = threat.metersAway < 1000;
+    final where = near ? (here ? 'where you are' : 'at this spot') : '${formatDistance(threat.metersAway)} from $you';
+    final size = [if (quake != null) quake.label, formatSince(outlook.now.difference(hazard.reportedAt))].join(', ');
+    return Statement(
+      ahead ? 'Aftershocks still possible at ${clock(at)}' : 'Earthquake $where',
+      sure(
+        threat,
+        [
+          '${sentenceCase(size)}.',
+          // A light shake needs no drill.
+          if (quake != null && !threat.shaken!.strong)
+            'The shaking here was probably light. Be ready for aftershocks.'
+          else
+            adviceFor(hazard.type),
+          if (quake?.mayRaiseTsunami ?? false) 'Near the coast? Get to high ground now.',
+        ].join(' '),
+      ),
       state,
     );
   }

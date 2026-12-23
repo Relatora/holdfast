@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/shaking.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
@@ -41,6 +42,7 @@ class Threat {
     this.arrives,
     this.driftUnknown = false,
     this.confirmed = true,
+    this.shaken,
   });
 
   final Hazard hazard;
@@ -58,6 +60,9 @@ class Threat {
 
   /// Confirmed by people nearby, rather than one person's report.
   final bool confirmed;
+
+  /// How it shook the place, for an earthquake that was felt there.
+  final Shaken? shaken;
 
   bool reachedBy(DateTime at) => arrives != null && !arrives!.isAfter(at);
 }
@@ -78,6 +83,19 @@ class Outlook {
   /// The nearest thing that might get here, for all anyone knows.
   Threat? get uncertain => threats.where((t) => t.driftUnknown && t.arrives == null).firstOrNull;
 
+  /// The earthquake that shook here hardest, while it is worth speaking of
+  /// at [at]: more may follow it.
+  Threat? quake(DateTime at) {
+    Threat? hardest;
+    for (final t in threats) {
+      if (t.shaken case final s? when s.until.isAfter(at)) {
+        final best = hardest?.shaken;
+        if (best == null || (s.intensity ?? 0) > (best.intensity ?? 0)) hardest = t;
+      }
+    }
+    return hardest;
+  }
+
   /// The nearest hazard of any kind.
   Threat? get nearest => threats.isEmpty ? null : threats.reduce((a, b) => b.metersAway < a.metersAway ? b : a);
 
@@ -90,7 +108,7 @@ class Outlook {
   OutlookState stateAt(DateTime at) {
     final arrives = first?.arrives;
     if (arrives != null) return arrives.isAfter(at) ? OutlookState.soon : OutlookState.now;
-    return uncertain != null ? OutlookState.soon : OutlookState.clear;
+    return uncertain != null || quake(at) != null ? OutlookState.soon : OutlookState.clear;
   }
 
   static int _soonestFirst(Threat a, Threat b) {
@@ -158,7 +176,7 @@ Outlook outlookFor(
     now: now,
     threats: [
       for (final hazard in hazards)
-        () {
+        if (!isDistantQuake(hazard, place.latitude, place.longitude)) () {
           final arrives = arrivalAt(hazard, place);
           final meters = metersBetween(hazard, place);
           return Threat(
@@ -167,6 +185,7 @@ Outlook outlookFor(
             arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
             driftUnknown: driftUnknown(hazard) && meters <= _unknownDriftMeters,
             confirmed: confirmed?.call(hazard) ?? true,
+            shaken: shakenBy(hazard, meters),
           );
         }(),
     ],

@@ -121,7 +121,12 @@ Statement describePlacing(
 
   return Statement(
     reached == null || dangerZoneMeters(hazard) < 200 ? '${type.label} here?' : '${type.label} here, close to $reached',
-    [?yours, 'Move the map to put the pin exactly on it.'].join(' '),
+    [
+      ?yours,
+      type == HazardType.earthquake
+          ? 'Put the pin where you felt it.'
+          : 'Move the map to put the pin exactly on it.',
+    ].join(' '),
     state,
   );
 }

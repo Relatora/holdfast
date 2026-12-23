@@ -9,6 +9,7 @@
 library;
 
 import 'hazard.dart';
+import 'hazard_details.dart' show officialRevision;
 
 enum HazardEventKind {
   report,
@@ -128,6 +129,7 @@ class HazardEvent {
 /// * Duplicate event ids are applied once.
 /// * Votes that arrive before their report are kept and attached once the
 ///   report shows up (common on mesh links).
+/// * An official report replaces an earlier version of itself.
 /// * The result is independent of input order.
 Map<String, Hazard> foldHazardEvents(Iterable<HazardEvent> events) {
   final seen = <String>{};
@@ -138,12 +140,9 @@ Map<String, Hazard> foldHazardEvents(Iterable<HazardEvent> events) {
     if (!seen.add(event.id)) continue;
     switch (event.kind) {
       case HazardEventKind.report:
-        // If two reports claim one id, the earliest wins on every device.
         final candidate = Hazard.fromJson({...event.payload, 'votes': const []});
         final existing = reports[event.hazardId];
-        if (existing == null || candidate.reportedAt.isBefore(existing.reportedAt)) {
-          reports[event.hazardId] = candidate;
-        }
+        if (existing == null || _replaces(candidate, existing)) reports[event.hazardId] = candidate;
       case HazardEventKind.vote:
         votes.putIfAbsent(event.hazardId, () => []).add(HazardVote.fromJson(event.payload));
       case HazardEventKind.credential || HazardEventKind.sample:
@@ -156,6 +155,25 @@ Map<String, Hazard> foldHazardEvents(Iterable<HazardEvent> events) {
       entry.key: (votes[entry.key] ?? const <HazardVote>[])
           .fold(entry.value, (hazard, vote) => hazard.withVote(vote)),
   };
+}
+
+/// Which of two reports that claim one id stands, the same on every device:
+/// an official one over any other, then its latest version, then the
+/// earliest.
+bool _replaces(Hazard candidate, Hazard existing) {
+  int version(Hazard h) => officialRevision(h.toJson()) ?? -1;
+  final a = version(candidate), b = version(existing);
+  return a != b ? a > b : candidate.reportedAt.isBefore(existing.reportedAt);
+}
+
+/// Whether [event] is an official report that a later version, the one in
+/// [hazards], has replaced. Nothing needs it any more.
+bool isSuperseded(HazardEvent event, Map<String, Hazard> hazards) {
+  if (event.kind != HazardEventKind.report) return false;
+  final standing = hazards[event.hazardId];
+  return standing != null &&
+      standing.official &&
+      (officialRevision(event.payload) ?? -1) < officialRevision(standing.toJson())!;
 }
 
 /// Devices that published a training credential.

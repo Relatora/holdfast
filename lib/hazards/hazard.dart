@@ -52,6 +52,10 @@ enum HazardType {
   /// pyroclastic flows) and an ash plume downwind. Ash reported away from
   /// the volcano stays [volcanicAsh].
   volcanicEruption('Volcanic eruption', Duration(days: 7), HazardCategory.geological),
+
+  /// An event rather than a place: it never blocks a route, and stays up
+  /// while aftershocks are most likely.
+  earthquake('Earthquake', Duration(days: 3), HazardCategory.geological),
   lava('Lava flow', Duration(days: 14), HazardCategory.geological),
   tsunami('Tsunami', Duration(hours: 24), HazardCategory.water),
   nuclearDetonation('Nuclear detonation', Duration(days: 30), HazardCategory.chemical),

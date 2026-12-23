@@ -1,6 +1,7 @@
 /// Fixed-distance zones around a hazard that aren't carried by the wind:
-/// the danger zone around an erupting volcano, and how far a tsunami's
-/// first wave has travelled after 10, 30, 60 and 120 minutes.
+/// the danger zone around an erupting volcano, how far a tsunami's first
+/// wave has travelled after 10, 30, 60 and 120 minutes, and how far an
+/// earthquake was felt.
 ///
 /// Plain Dart. Like the plumes, these are rough guides and the sheets say
 /// so: real volcanic hazard zones follow valleys, and real tsunamis slow,
@@ -9,6 +10,7 @@ library;
 
 import '../hazard.dart';
 import '../hazard_details.dart';
+import 'shaking.dart';
 
 /// One ring around a hazard.
 class ZoneRing {
@@ -40,6 +42,14 @@ List<ZoneRing> zoneRings(Hazard hazard) {
       return [
         for (final minutes in TsunamiDetails.ringMinutes)
           ZoneRing(radiusMeters: tsunami.reachMeters(minutes), label: '$minutes min'),
+      ];
+    case HazardType.earthquake:
+      final quake = hazard.quake;
+      if (quake == null) return const [];
+      return [
+        for (final (intensity, label) in const [(strongIntensity, 'Strong shaking'), (feltIntensity, 'Felt')])
+          if (shakingRadiusMeters(quake, intensity) case final radius when radius > 0)
+            ZoneRing(radiusMeters: radius, label: label),
       ];
     default:
       return const [];
