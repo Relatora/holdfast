@@ -80,9 +80,9 @@ void main() {
   group('crowds', () {
     test('official hazards that would hide each other are drawn small; one on its own never is', () {
       final crowd = [_fire('a'), _fire('b', km: 20), _fire('far', km: 900), _fire('me', official: false)];
-      expect(crowdedIds(crowd, 5), {'a', 'b'});
+      expect(crowdedIds(crowd, 5).keys, {'a', 'b'});
       expect(crowdedIds(crowd, fullMarkerZoom), isEmpty);
-      expect(crowdedIds(crowd, 2), {'a', 'b', 'far'}, reason: 'from space, 900 km is close');
+      expect(crowdedIds(crowd, 2).keys, {'a', 'b', 'far'}, reason: 'from space, 900 km is close');
     });
 
     test('a larger fire is a larger flame, and all shrink with the map', () {
@@ -91,11 +91,23 @@ void main() {
       expect(crowdSize(_fire('a', hectares: 310000), 3), lessThan(14));
     });
 
+    test('the more of them, the smaller, but never too small to make out', () {
+      final ids = crowdedIds([for (var i = 0; i < 200; i++) _fire('$i', km: i / 2)], 2);
+      expect(ids['0'], 200);
+      expect(crowdSize(_fire('a', hectares: 1000), 2, among: 200), lessThan(8));
+      expect(crowdSize(_fire('a', hectares: 1), 2, among: 200), 6);
+    });
+
     Widget map({required bool animate, void Function(Hazard)? onTap}) => MaterialApp(
       home: FlutterMap(
         options: const MapOptions(initialCenter: _here, initialZoom: 5),
         children: [
-          CrowdLayer(crowd: [_fire('a'), _fire('b', km: 20)], zoom: 5, animate: animate, onTap: onTap ?? (_) {}),
+          CrowdLayer(
+            crowd: [(hazard: _fire('a'), among: 2), (hazard: _fire('b', km: 20), among: 2)],
+            zoom: 5,
+            animate: animate,
+            onTap: onTap ?? (_) {},
+          ),
         ],
       ),
     );

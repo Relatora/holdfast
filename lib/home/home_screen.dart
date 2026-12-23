@@ -1977,7 +1977,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
     final preview = pinned ? _draft?.preview(previewFrom) : null;
     final driving = _drive.active;
-    final crowded = driving ? const <String>{} : crowdedIds([for (final h in hazards) h.hazard], _zoom);
+    final crowded = driving ? const <String, int>{} : crowdedIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
     final now = DateTime.now();
@@ -2167,7 +2167,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       ),
                       if (!driving)
                         CrowdLayer(
-                          crowd: [for (final h in hazards) if (crowded.contains(h.hazard.id)) h.hazard],
+                          crowd: [
+                            for (final (:hazard, assessment: _) in hazards)
+                              if (crowded[hazard.id] case final among?) (hazard: hazard, among: among),
+                          ],
                           zoom: _zoom,
                           animate: animate,
                           night: nightVision,
@@ -2178,7 +2181,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           // While driving they stand on the road: see below.
                           if (!driving)
                             for (final (:hazard, :assessment) in hazards)
-                              if (!crowded.contains(hazard.id)) Marker(
+                              if (!crowded.containsKey(hazard.id)) Marker(
                                 key: ValueKey(hazard.id),
                                 point: LatLng(hazard.latitude, hazard.longitude),
                                 width: HazardMarker.size,

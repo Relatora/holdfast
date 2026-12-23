@@ -211,7 +211,7 @@ class _Scene {
     if (bare) {
       // On the bare map: a dark edge, for pale ground.
       for (final (x, y, w, h) in const [(-0.36, 0.74, 0.27, 0.78), (0.38, 0.74, 0.25, 0.7), (0.0, 0.78, 0.47, 1.42)]) {
-        _flame(x, y + 0.1, w + 0.12, h + 0.26, 0.12 * _swing(1) * (x == 0 ? 1 : 0), const Color(0xFF3B0A00), 0.8);
+        _flame(x, y + 0.05, w + 0.07, h + 0.14, 0.12 * _swing(1) * (x == 0 ? 1 : 0), const Color(0xFF3B0A00), 0.6);
       }
     }
     for (final (x, phase) in const [(-0.34, 0.1), (0.36, 0.55), (0.04, 0.8)]) {

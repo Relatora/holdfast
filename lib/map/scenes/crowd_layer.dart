@@ -29,14 +29,15 @@ const fullMarkerZoom = 8.0;
 /// Markers closer together on the screen than this would hide each other.
 const _crowdedPixels = 60.0;
 
-/// The official hazards among [hazards] to draw small at [zoom], by id: the
-/// ones whose markers would overlap.
+/// The official hazards among [hazards] to draw small at [zoom]: the ones
+/// whose markers would overlap, by id, with how many share their part of the
+/// screen.
 ///
 /// Hundreds of fires burn at once in summer, and full markers would cover a
 /// continent with one orange heap. One on its own keeps its marker, however
 /// far out the map is, and so does what people report, since it is there to
 /// be confirmed.
-Set<String> crowdedIds(Iterable<Hazard> hazards, double zoom) {
+Map<String, int> crowdedIds(Iterable<Hazard> hazards, double zoom) {
   if (zoom >= fullMarkerZoom) return const {};
   // Sorted into squares, so each is only compared with those around it.
   final squares = <(int, int), List<({String id, Offset at})>>{};
@@ -45,13 +46,17 @@ Set<String> crowdedIds(Iterable<Hazard> hazards, double zoom) {
     final at = const Epsg3857().latLngToOffset(LatLng(hazard.latitude, hazard.longitude), zoom);
     squares.putIfAbsent((at.dx ~/ _crowdedPixels, at.dy ~/ _crowdedPixels), () => []).add((id: hazard.id, at: at));
   }
-  bool crowded((int, int) square, ({String id, Offset at}) one) {
+  Iterable<List<({String id, Offset at})>> around((int, int) square) sync* {
     for (var x = square.$1 - 1; x <= square.$1 + 1; x++) {
       for (var y = square.$2 - 1; y <= square.$2 + 1; y++) {
-        for (final other in squares[(x, y)] ?? const <({String id, Offset at})>[]) {
-          if (other.id != one.id && (other.at - one.at).distance < _crowdedPixels) return true;
-        }
+        if (squares[(x, y)] case final members?) yield members;
       }
+    }
+  }
+
+  bool crowded((int, int) square, ({String id, Offset at}) one) {
+    for (final other in around(square).expand((members) => members)) {
+      if (other.id != one.id && (other.at - one.at).distance < _crowdedPixels) return true;
     }
     return false;
   }
@@ -59,22 +64,25 @@ Set<String> crowdedIds(Iterable<Hazard> hazards, double zoom) {
   return {
     for (final MapEntry(key: square, value: members) in squares.entries)
       for (final one in members)
-        if (crowded(square, one)) one.id,
+        if (crowded(square, one)) one.id: around(square).fold(0, (sum, members) => sum + members.length),
   };
 }
 
-/// How large the picture of [hazard] is at [zoom], in logical pixels.
+/// How large the picture of [hazard] is at [zoom], in logical pixels, with
+/// [among] of them in its part of the screen.
 ///
 /// A flame is 13 across for 1 ha, 20 for 1,000 ha and 27 for a million; the
-/// rest go by how severe they are. All shrink the further out the map is: at
-/// the size of a continent they are flickers, so a bad summer still reads as
-/// where the fires are.
-double crowdSize(Hazard hazard, double zoom) {
-  final near = switch (hazard.wildfire) {
-    final fire? => 13 + 7 / 3 * math.log(math.max(1, fire.hectares)) / math.ln10,
-    null => 18.0 + 3 * hazard.severity.index,
+/// rest go by how severe they are. All shrink the further out the map is and
+/// the more of them crowd together, so a bad summer still reads as where the
+/// fires are, not as one heap. None gets too small to make out.
+double crowdSize(Hazard hazard, double zoom, {int among = 1}) {
+  final (near, least) = switch (hazard.wildfire) {
+    final fire? => (13 + 7 / 3 * math.log(math.max(1, fire.hectares)) / math.ln10, 6.0),
+    null => (18.0 + 3 * hazard.severity.index, 15.0),
   };
-  return near * ((zoom - 1) / 6).clamp(0.5, 1.0);
+  final far = ((zoom - 1) / 6).clamp(0.5, 1.0);
+  final room = (1 - 0.09 * math.log(among) / math.ln2).clamp(0.4, 1.0);
+  return math.max(least, near * far * room);
 }
 
 /// Fire stands on the bare map. The other scenes need their disc to be read.
@@ -127,7 +135,8 @@ class CrowdLayer extends StatelessWidget {
     this.night = false,
   });
 
-  final List<Hazard> crowd;
+  /// Each hazard, with how many share its part of the screen.
+  final List<({Hazard hazard, int among})> crowd;
   final double zoom;
   final void Function(Hazard) onTap;
   final bool animate, night;
@@ -135,8 +144,9 @@ class CrowdLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (crowd.isEmpty) return const SizedBox.shrink();
-    final sorted = [for (final h in crowd) (hazard: h, size: crowdSize(h, zoom))]
-      ..sort((a, b) => a.size.compareTo(b.size));
+    final sorted = [
+      for (final (:hazard, :among) in crowd) (hazard: hazard, size: crowdSize(hazard, zoom, among: among)),
+    ]..sort((a, b) => a.size.compareTo(b.size));
     final camera = MapCamera.of(context);
     final moving = animate && TickerMode.valuesOf(context).enabled;
     final types = {for (final one in sorted) one.hazard.type};
