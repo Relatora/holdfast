@@ -633,11 +633,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _dialHome = Timer(const Duration(seconds: 30), () => _dial.value = 0);
   }
 
+  /// The spot in the middle of the map, or of the city before it has moved.
+  LatLng get _mapSpot => _spot ?? _regions.activeRegion?.center ?? const LatLng(45.42, -75.69);
+
   /// Where the panel's answer is about: you, when the device knows where
   /// that is, otherwise the spot in the middle of the map. A drill is set
   /// somewhere you may not be, so there you count only if you are in view.
   ({LatLng at, bool here}) get _answerPlace {
-    final spot = _spot ?? _regions.activeRegion?.center ?? const LatLng(45.42, -75.69);
+    final spot = _mapSpot;
     final fix = _locator.recent(maxAge: const Duration(minutes: 10));
     // A rough fix could be on the wrong side of a cloud's edge.
     if (fix == null || fix.accuracyMeters > 1000) return (at: spot, here: false);
@@ -953,7 +956,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Directions, by car, to the closest place no hazard reaches.
   ///
   /// Closest to you, not to the middle of the map: the route starts at your
-  /// position. Without a position both use the map.
+  /// position. Without one, or when it is off this map, both use the map's
+  /// middle: no road here starts from a position in another city.
   Future<void> _wayOut() async {
     if (_findingWayOut) return;
     _findingWayOut = true;
@@ -971,7 +975,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       waiting?.close();
     }
     if (!mounted) return;
-    final from = here ?? _answerPlace.at;
+    final from = here ?? _mapSpot;
     final poi = wayOutFrom(from, _pois.pois, _allHazards(), now: DateTime.now());
     if (poi == null) {
       messenger.showSnackBar(

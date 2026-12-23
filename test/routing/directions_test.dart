@@ -81,6 +81,17 @@ void main() {
     expect(d.plan, isNotNull);
   });
 
+  test('where you are counts only on this map: way out must not start in another city', () async {
+    Future<LatLng?> whereAt(LatLng? position) => Directions(
+      loadPack: () async => town().build(),
+      mapCenter: () => ne,
+      locate: () async => position,
+    ).whereYouAre('town');
+    expect(await whereAt(sw), sw);
+    expect(await whereAt(const LatLng(37.42, -122.08)), isNull, reason: 'a real position, but off this map');
+    expect(await whereAt(null), isNull);
+  });
+
   test('a map without a routing pack says how to get directions', () async {
     final d = Directions(loadPack: () async => null, mapCenter: () => sw, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'ontario', avoid: const []);
