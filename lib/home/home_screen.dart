@@ -1040,6 +1040,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 6),
+        // A message with a button stays until swiped away unless told not to,
+        // and this one lies over "Way out".
+        persist: false,
         content: Row(
           children: [
             AchievementBadge(
@@ -1305,6 +1308,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         SnackBar(
           content: const Text('Guidance needs your location. Preview plays the trip along the route instead.'),
           duration: const Duration(seconds: 8),
+          persist: false,
           action: SnackBarAction(label: 'Preview', onPressed: () => _startDrive(DriveSource.preview)),
         ),
       );
