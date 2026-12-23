@@ -20,6 +20,7 @@ class MapMenuButton extends StatelessWidget {
     required this.updates,
     required this.sync,
     required this.hazards,
+    this.distantQuakes = 0,
     required this.filtered,
     required this.onMyMaps,
     required this.onMaps,
@@ -37,6 +38,17 @@ class MapMenuButton extends StatelessWidget {
 
   /// How many hazards the map shows, and whether a filter hides others.
   final int hazards;
+
+  /// Earthquakes on the map that are too far off to count among [hazards].
+  final int distantQuakes;
+
+  /// The line under "Hazards". It never says fewer are on the map than are.
+  @visibleForTesting
+  static String hazardCount(int hazards, int distantQuakes) {
+    if (distantQuakes == 0) return hazards == 0 ? 'None on the map' : '$hazards on the map';
+    final quakes = '$distantQuakes distant quake${distantQuakes == 1 ? '' : 's'}';
+    return hazards == 0 ? 'Only $quakes' : '$hazards, plus $quakes';
+  }
   final bool filtered;
 
   final VoidCallback onMyMaps, onMaps, onHazards, onSettings;
@@ -104,7 +116,7 @@ class MapMenuButton extends StatelessWidget {
         item(
           Icons.warning_amber_rounded,
           filtered ? 'Hazards (filtered)' : 'Hazards',
-          hazards == 0 ? 'None on the map' : '$hazards on the map',
+          hazardCount(hazards, distantQuakes),
           onHazards,
         ),
         if (onTraining != null) item(Icons.school_rounded, 'Training', 'Practise with pretend emergencies', onTraining),

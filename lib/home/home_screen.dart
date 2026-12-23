@@ -1506,6 +1506,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final all = _allHazards();
     final now = DateTime.now();
     final place = _answerPlace;
+    final distantQuakes = hazards
+        .where((h) => isDistantQuake(h.hazard, place.at.latitude, place.at.longitude))
+        .length;
     final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
@@ -1893,9 +1896,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                                 updates: regions.updatable.length,
                                 sync: hazardsRepo.syncStatus,
-                                hazards: hazards
-                                    .where((h) => !isDistantQuake(h.hazard, place.at.latitude, place.at.longitude))
-                                    .length,
+                                hazards: hazards.length - distantQuakes,
+                                distantQuakes: distantQuakes,
                                 filtered: shownCategories.isNotEmpty,
                                 onMyMaps: _openMyMaps,
                                 onMaps: _openRegions,
