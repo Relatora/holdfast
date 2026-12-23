@@ -133,12 +133,7 @@ void main() {
   });
 
   test('approximate tries rough sources (towers) before the system network location', () async {
-    final towerFix = Fix(
-      at: const LatLng(45.40, -75.70),
-      accuracyMeters: 1800,
-      source: FixSource.towers,
-      time: now,
-    );
+    final towerFix = Fix(at: const LatLng(45.40, -75.70), accuracyMeters: 1800, source: FixSource.towers, time: now);
     locator
       ..addRoughSource(() async => throw Exception('no cell info'))
       ..addRoughSource(() async => null)
@@ -201,5 +196,54 @@ void main() {
     await locator.gps();
     expect(seen, [true, false]);
     expect(locator.busy, isFalse);
+  });
+
+  group('keeping an eye on where you are', () {
+    late _FakeDevice device;
+    late DateTime now;
+    late DeviceLocator locator;
+    setUp(() {
+      device = _FakeDevice();
+      now = DateTime(2026, 12, 23, 12);
+      locator = DeviceLocator(platform: device, clock: () => now);
+    });
+
+    test('finds you without asking or showing that it looks', () async {
+      final busy = <bool>[];
+      locator.addListener(() => busy.add(locator.busy));
+      await locator.keepFresh();
+      expect(locator.last?.source, FixSource.gps);
+      expect(busy, [false]);
+      await locator.keepFresh();
+      expect(device.asked, hasLength(1), reason: 'it still knows');
+      now = now.add(const Duration(minutes: 6));
+      await locator.keepFresh();
+      expect(device.asked, hasLength(2));
+    });
+
+    test('never asks for permission, and goes ahead once it is there', () async {
+      device.permission = LocationPermission.denied;
+      await locator.keepFresh();
+      expect((device.requests, device.asked.length, locator.last), (0, 0, null));
+      device.permission = LocationPermission.whileInUse;
+      await locator.keepFresh();
+      expect(locator.last, isNotNull);
+    });
+
+    test('takes a rough position over none, and rests after a failure', () async {
+      device.gpsWorks = false;
+      await locator.keepFresh();
+      expect(locator.last?.source, FixSource.network);
+
+      device.networkWorks = false;
+      final lost = DeviceLocator(platform: device, clock: () => now);
+      device.asked.clear();
+      await lost.keepFresh();
+      await lost.keepFresh();
+      expect(device.asked, [true, false]);
+      now = now.add(const Duration(minutes: 3));
+      await lost.keepFresh();
+      expect(device.asked, hasLength(4));
+    });
   });
 }

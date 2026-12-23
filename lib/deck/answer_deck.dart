@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import '../training/drill_look.dart';
+import '../warning/warning_view.dart';
 import 'deck_fold.dart';
 
 /// From this width the panel is a card at the lower left, and the map keeps
@@ -164,7 +165,18 @@ class DeckSentence extends StatelessWidget {
   static String _unbroken(String words) =>
       words.replaceAllMapped(RegExp(r'(\d) (min|h|m|km|AM|PM)\b'), (m) => '${m[1]}\u00a0${m[2]}');
 
-  const DeckSentence(this.headline, {super.key, this.detail, this.small = false, this.onTap, this.tapHint});
+  const DeckSentence(
+    this.headline, {
+    super.key,
+    this.detail,
+    this.small = false,
+    this.onTap,
+    this.tapHint,
+    this.warned = false,
+  });
+
+  /// The warning on the screen is about this (see lib/warning/).
+  final bool warned;
 
   final String headline;
   final String? detail;
@@ -208,11 +220,14 @@ class DeckSentence extends StatelessWidget {
           ),
       ],
     );
-    return Semantics(
-      liveRegion: true,
-      button: onTap != null,
-      hint: onTap == null ? null : tapHint,
-      child: onTap == null ? words : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: words),
+    return WarnedLine(
+      on: warned,
+      child: Semantics(
+        liveRegion: true,
+        button: onTap != null,
+        hint: onTap == null ? null : tapHint,
+        child: onTap == null ? words : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: words),
+      ),
     );
   }
 }

@@ -192,6 +192,10 @@ Outlook outlookFor(
   );
 }
 
+/// How close a hazard that doesn't reach you is still worth knowing about.
+/// Smoke is seen and smelt from much further off than a fallen wire.
+double vicinityMeters(HazardType type) => type.spreadsWithWind ? 10000 : 3000;
+
 /// Drifts with the wind, and the wind is anyone's guess.
 bool driftUnknown(Hazard hazard) => hazard.wind == null && plumeDrifts(hazard);
 

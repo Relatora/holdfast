@@ -262,6 +262,39 @@ class DeviceLocator extends ChangeNotifier {
         }
       });
 
+  DateTime? _looked;
+
+  /// Looks where the device is when [last] is older than [maxAge], without a
+  /// word: nothing is asked, nothing spins, and a failure is no news. For
+  /// warnings about the place you are in, which can't wait for a tap on the
+  /// location button. It needs location to be allowed already.
+  ///
+  /// Call it as often as you like; it looks once every couple of minutes at
+  /// most, since a search under a roof costs battery and finds nothing.
+  Future<void> keepFresh({Duration maxAge = const Duration(minutes: 5)}) async {
+    final looked = _looked;
+    if (_busy || recent(maxAge: maxAge) != null) return;
+    if (looked != null && _clock().difference(looked) < const Duration(minutes: 2)) return;
+    _looked = _clock();
+    if (await _permissionProblem(ask: false) != null) {
+      // Free to ask: once it is allowed there is no need to wait.
+      _looked = null;
+      return;
+    }
+    for (final precise in [true, false]) {
+      try {
+        final p = await _platform.position(precise: precise, timeLimit: gpsTimeLimit);
+        // The button, or guidance, may have found it in the meantime.
+        if (recent(maxAge: maxAge) != null) return;
+        _last = _fixFrom(p, _platform.sourceOf(p, precise: precise));
+        notifyListeners();
+        return;
+      } catch (_) {
+        // Roughly, then: its circle says how roughly.
+      }
+    }
+  }
+
   /// Follows the device for guidance: a [Fix] for each position as it
   /// comes in, each also becoming [last] so the dot on the map moves with
   /// you. Ends with a [LocateException] when location is off, refused or

@@ -18,6 +18,7 @@ import '../outlook/sun.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../weather/weather_alert.dart';
+import '../warning/warning_view.dart';
 import '../weather/weather_view.dart';
 
 /// What the home panel shows.
@@ -122,8 +123,14 @@ class HomeDeck extends StatelessWidget {
     final nearest = hasPlaces
         ? DeckButton(label: 'Nearest', icon: Icons.radar_rounded, onPressed: onNearest)
         : DeckButton(label: 'Get a map', icon: Icons.download_rounded, onPressed: onGetMap);
+    // The warning on the screen, if there is one, points at the line that is
+    // about the same thing.
+    final warning = WarningScope.maybeOf(context)?.warning;
+    final alertWarned = warning?.alert;
+    final headlineWarned = warning != null && (alertWarned == null || (inHeadline && lead?.key == alertWarned.key));
     return AnswerDeck(
       state: says.state,
+      asks: warning?.key,
       dial: (field) => OutlookDial(
         outlook: outlook,
         place: place,
@@ -140,11 +147,13 @@ class HomeDeck extends StatelessWidget {
           detail: detail,
           onTap: inHeadline ? onWeather : onHazards,
           tapHint: inHeadline ? 'Shows the alert' : 'Shows the reports behind this',
+          warned: headlineWarned,
         ),
         if (weather.isNotEmpty)
           WeatherNotes(
             alerts: weather,
             leading: inHeadline ? lead : null,
+            warned: headlineWarned ? null : alertWarned,
             now: outlook.now,
             age: weatherAge,
             onOpen: onWeather ?? () {},

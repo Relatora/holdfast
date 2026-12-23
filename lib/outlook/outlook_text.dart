@@ -205,5 +205,15 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
         'Nearest: ${nearest.hazard.type.label.toLowerCase()}, ${formatDistance(nearest.metersAway)} away'
         '${passes ? ', drifting clear of $you' : ''}.';
   }
-  return Statement(ahead ? 'Still clear at ${clock(at)}' : 'All clear $where', detail, state);
+  // Something close by is not "all clear around you", though it is here.
+  final close = nearest != null && nearest.metersAway <= vicinityMeters(nearest.hazard.type);
+  return Statement(
+    ahead
+        ? 'Still clear at ${clock(at)}'
+        : close
+        ? 'Clear ${here ? 'where you are' : 'at this spot'}'
+        : 'All clear $where',
+    detail,
+    state,
+  );
 }
