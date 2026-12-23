@@ -39,6 +39,16 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
   <img src="docs/screenshots/training.jpg" width="200" alt="A wildfire drill under way">
 </p>
 
+## Download
+
+[**Latest release**](https://github.com/Relatora/holdfast/releases/latest), with checksums and notes:
+
+- **Windows:** unzip and run `holdfast.exe`.
+- **Android emulator:** an APK that looks for the server on the computer running the emulator. For a real phone, build it with your server's address: `flutter build apk --dart-define=HOLDFAST_SERVER=http://<address>:8787`.
+- **Server:** Windows and Linux binaries. Run one from a checkout of this repository; the app downloads its maps from it.
+
+There is no iPhone, macOS or Linux download yet.
+
 ## Architecture
 
 ```
@@ -100,11 +110,19 @@ cd android && ./gradlew :app:testDebugUnitTest   # the car screens, without a ca
 The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map is drawn from the downloaded directions data, so it needs no signal. Holdfast has to be open on the phone.
 
 - **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. It has not been run on a head unit yet. Real cars only show apps like this one when they were installed through Google Play.
-- **Apple CarPlay** is written (`ios/Runner/CarPlay*.swift`) but has never been compiled, and is switched off. It needs a Mac and Apple's navigation entitlement. With both, copy `ios/Flutter/CarPlay.xcconfig.example` to `CarPlay.xcconfig`, and set `UIApplicationSupportsMultipleScenes` to true in `Info.plist`.
+- **Apple CarPlay** is written (`ios/Runner/CarPlay*.swift`) but has never been compiled, and is switched off. Compiling it needs macOS with Xcode, which can be a hosted Mac such as a CI runner. Running it on an iPhone also needs Apple's navigation entitlement. With both, copy `ios/Flutter/CarPlay.xcconfig.example` to `CarPlay.xcconfig`, and set `UIApplicationSupportsMultipleScenes` to true in `Info.plist`.
 
 ## Project status
 
-The MVP milestone covers offline maps, supplies, hazards and sync. Next up (see [issues](https://github.com/Relatora/holdfast/issues)): Meshtastic LoRa sync (#9), phone-to-phone mesh (#10), signed events (#14) and official alert feeds (#16). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
+| Platform | State |
+|---|---|
+| **Android** | Checked by hand on the emulator, release build. |
+| **Windows** | Released. Location is checked by hand; the rest is covered by the shared tests. |
+| **Web** | A preview that streams the map from the server. |
+| **Android Auto** | Tested by replaying a recorded route. Not yet run on a car's screen. |
+| **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |
+
+Next up (see [issues](https://github.com/Relatora/holdfast/issues)): native builds for the remaining platforms (#18), official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 
 ## Data and licences
 
