@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// `flutter build apk --debug -P carEmulator=true` makes a build for the Android
+// Automotive OS emulator, to try the car screens without a phone or a car. It
+// is for testing only: one build can't serve both a phone connected to a car
+// and a car that runs Android itself.
+val carEmulator = providers.gradleProperty("carEmulator").isPresent
+
 android {
     namespace = "dev.holdfast.holdfast"
     // flutter_local_notifications and androidx.core 1.19 compile against
@@ -25,7 +31,8 @@ android {
         applicationId = "dev.holdfast.holdfast"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android runs cars itself from version 10 (API 29) on.
+        minSdk = if (carEmulator) 29 else flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -33,6 +40,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    if (carEmulator) {
+        sourceSets.getByName("debug").manifest.srcFile("src/carEmulator/AndroidManifest.xml")
     }
 
     testOptions {
@@ -63,9 +74,9 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     // Android Auto: `app` is the templates, `app-projected` what connects a
-    // phone to a car.
+    // phone to a car. The in-car emulator has its own way in instead.
     implementation("androidx.car.app:app:1.8.0")
-    implementation("androidx.car.app:app-projected:1.8.0")
+    implementation("androidx.car.app:app-${if (carEmulator) "automotive" else "projected"}:1.8.0")
     testImplementation("androidx.car.app:app-testing:1.8.0")
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("junit:junit:4.13.2")
