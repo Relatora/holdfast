@@ -134,16 +134,21 @@ class _ReportHazardSheetState extends State<_ReportHazardSheet> {
                 },
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: !draft.ready || draft.sending ? null : _submit,
-                  icon: const Icon(Icons.campaign_rounded),
-                  label: Text(switch (draft.type) {
-                    null => 'Choose a hazard type',
-                    final type => 'Report ${type.label.toLowerCase()}',
-                  }),
-                ),
+              Row(
+                children: [
+                  OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: !draft.ready || draft.sending ? null : _submit,
+                      icon: const Icon(Icons.campaign_rounded),
+                      label: Text(switch (draft.type) {
+                        null => 'Choose a hazard type',
+                        final type => 'Report ${type.label.toLowerCase()}',
+                      }),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

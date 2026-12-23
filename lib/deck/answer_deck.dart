@@ -217,7 +217,8 @@ class DeckSentence extends StatelessWidget {
   }
 }
 
-/// The row of buttons at the bottom of the panel.
+/// The row of buttons at the bottom of the panel. Of three with words on
+/// them, the main one gets the most room.
 class DeckActions extends StatelessWidget {
   const DeckActions(this.buttons, {super.key});
   final List<DeckButton> buttons;
@@ -233,7 +234,7 @@ class DeckActions extends StatelessWidget {
         children: [
           for (final (i, b) in buttons.indexed) ...[
             if (i > 0) const SizedBox(width: 8),
-            if (b.label == null) b else Expanded(child: b),
+            if (b.label == null) b else Expanded(flex: b.main && buttons.length > 2 ? 3 : 2, child: b),
           ],
         ],
       ),
