@@ -5,10 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../location/locator.dart';
 import '../map/hazard_marker.dart';
+import '../map/scenes/hazard_scene.dart';
 import '../pois/known_airports.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
+import '../theme/motion.dart';
 import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
 import 'effects/nuclear_view.dart';
@@ -325,11 +327,7 @@ class _HazardDetailsSheet extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: nightSafe(context, hazard.type.color),
-                child: Icon(hazard.type.icon, color: nightSafe(context, Colors.white)),
-              ),
+              HazardScene(hazard.type, size: 52, moving: Motion.enabled(context), night: isNightVision(context)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

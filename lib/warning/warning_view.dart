@@ -13,8 +13,10 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../map/hazard_marker.dart';
+import '../map/scenes/hazard_scene.dart';
 import '../theme/holdfast_colors.dart';
+import '../theme/motion.dart';
+import '../theme/night_filter.dart';
 import '../weather/weather_view.dart' show alertIcon;
 import 'warning.dart';
 
@@ -313,15 +315,14 @@ class _Words extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  switch (warning) {
-                    Warning(:final hazard?) => hazard.type.icon,
-                    Warning(:final alert?) => alertIcon(alert),
-                    _ => Icons.warning_rounded,
-                  },
-                  size: 66,
-                  color: ink,
-                ),
+                if (warning.hazard case final hazard?)
+                  HazardScene(hazard.type, size: 84, moving: Motion.enabled(context), night: isNightVision(context))
+                else
+                  Icon(
+                    warning.alert == null ? Icons.warning_rounded : alertIcon(warning.alert!),
+                    size: 66,
+                    color: ink,
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   warning.headline,

@@ -30,10 +30,13 @@ class NightFilter extends StatelessWidget {
       on ? ColorFiltered(colorFilter: const ColorFilter.matrix(_toRed), child: child) : child;
 }
 
+/// Whether the screen is in night vision's one red.
+bool isNightVision(BuildContext context) => HoldfastColors.of(context).onField == HoldfastColors.night.onField;
+
 /// [color] as it may be shown now: itself, or its shade of red in night
 /// vision. For every colour that isn't from the theme, such as a hazard's.
 Color nightSafe(BuildContext context, Color color) {
-  if (HoldfastColors.of(context).onField != HoldfastColors.night.onField) return color;
+  if (!isNightVision(context)) return color;
   double row(int r) => math.min(1, _toRed[r] * color.r + _toRed[r + 1] * color.g + _toRed[r + 2] * color.b);
   return Color.from(alpha: color.a, red: row(0), green: row(5), blue: row(10));
 }
