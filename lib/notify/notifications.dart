@@ -7,7 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 enum NoticeKind {
   mapUpdates(1, 'map_updates', 'Map updates', 'Newer maps for regions on this device.'),
   thanks(2, 'report_thanks', 'Thanks for reports', 'When someone confirms a hazard you reported.'),
-  weather(3, 'weather_alerts', 'Weather alerts', 'Dangerous official warnings for where you are.');
+  weather(3, 'weather_alerts', 'Weather alerts', 'Dangerous official warnings that come in while Holdfast guides you with the screen off.');
 
   const NoticeKind(this.id, this.channelId, this.channelName, this.channelDescription);
 

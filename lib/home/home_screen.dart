@@ -27,7 +27,6 @@ import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
 import '../hazards/hazard.dart';
-import '../hazards/hazard_details.dart' show sentenceCase;
 import '../hazards/hazard_engine.dart';
 import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_repository.dart';
@@ -91,6 +90,7 @@ import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
 import '../weather/weather_alert.dart';
+import '../weather/weather_notice.dart';
 import '../weather/weather_service.dart';
 import '../weather/weather_view.dart';
 
@@ -298,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _minute = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
       // On the road too, where this screen isn't rebuilt by the clock.
-      _weather?.want(_answerPlace.at);
+      if (_regions.activeRegion != null) _weather?.want(_answerPlace.at);
       _onWeather();
       if (!_drive.active) setState(() {});
     });
@@ -1038,29 +1038,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// The official alerts. A drill has its own weather.
   late final WeatherAlerts? _weather = widget.training ? null : context.read<WeatherAlerts?>();
 
-  /// A dangerous warning came in for where you are. In front, the panel says
-  /// so; otherwise the system does, once for each alert.
+  /// Looks for a dangerous warning nobody has been told about.
   void _onWeather() {
-    final weather = _weather, me = _meOnMap;
-    if (weather == null || me == null || !mounted) return;
-    final news = weather.takeNews(me);
-    final notifications = context.read<Notifications?>();
-    if (news == null || notifications == null) return;
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      // The moment that explains the question, unless there is no time for it.
-      final settings = context.read<AppSettings>();
-      if (news.level != AlertLevel.act && !settings.notificationPermissionAsked) {
+    if (!mounted) return;
+    final weather = _weather, me = _meOnMap, notifications = context.read<Notifications?>();
+    if (weather == null || me == null || notifications == null) return;
+    tellAboutWeather(
+      weather: weather,
+      me: me,
+      notifications: notifications,
+      state: WidgetsBinding.instance.lifecycleState,
+      now: DateTime.now(),
+      clock: (t) => formatClock(context, t),
+      explain: () {
+        final settings = context.read<AppSettings>();
+        if (settings.notificationPermissionAsked) return;
         settings.notificationPermissionAsked = true;
         notifications.requestPermission();
-      }
-      return;
-    }
-    final now = DateTime.now();
-    final advice = firstSentences(news.advice.isNotEmpty ? news.advice : news.text);
-    notifications.show(
-      NoticeKind.weather,
-      title: '${news.name} where you are',
-      body: '${sentenceCase(alertHours(news, now, (t) => formatClock(context, t)))}. $advice'.trim(),
+      },
     );
   }
 
@@ -2097,7 +2092,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           drive: _drive,
                           destination: _directions.destinationLabel,
                           hazards: all,
-                          weather: alerts,
+                          // Without a fix, these are about the middle of the map.
+                          weather: place.here ? alerts : const [],
                           onEnd: _endDrive,
                           onAnswer: _answerAlert,
                           onReport: _reportWhereIAm,

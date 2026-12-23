@@ -100,6 +100,16 @@ void main() {
     );
   });
 
+  test('the bulletin\'s address and sender are left out', () {
+    expect(
+      unwrapped(
+        'FFWMOB\n\nThe National Weather Service in Mobile has extended the\n\n* Flash Flood Warning for...\nBaldwin County',
+      ),
+      '* Flash Flood Warning for... Baldwin County',
+    );
+    expect(unwrapped('Heavy snow.\nStay home.'), 'Heavy snow. Stay home.');
+  });
+
   test('a flood without an end says so', () {
     final flood = jsonDecode(
       jsonEncode((_samples['nws']['features'] as List).firstWhere((f) => f['properties']['event'] == 'Flood Warning')),

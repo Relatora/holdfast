@@ -281,6 +281,14 @@ List<List<LatLng>> _rings(Object? geometry) {
 /// at 69 letters. Paragraphs and lists keep theirs.
 String unwrapped(String raw) => raw
     .replaceAll('\r', '')
+    // The bulletin's own address, "FFWTAE", and who sent it: said elsewhere.
+    .replaceFirst(RegExp(r'^\s*[A-Z]{3}[A-Z0-9]{3}\s*\n'), '')
+    .replaceFirst(
+      RegExp(
+        r'^\s*The National Weather Service in [^*]{1,80}? has (?:issued|extended|continued) (?:an?|the)\s*\n(?=\s*\*)',
+      ),
+      '',
+    )
     .trim()
     .replaceAllMapped(RegExp(r'([^\n:])\n(?![\n*\-•])'), (m) => '${m[1]} ')
     .replaceAll(RegExp(' {2,}'), ' ');

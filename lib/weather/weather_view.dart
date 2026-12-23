@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../deck/answer_deck.dart';
+import '../hazards/hazard_details.dart' show sentenceCase;
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook_text.dart' show formatSince;
 import '../theme/holdfast_colors.dart';
@@ -213,7 +214,7 @@ class _AlertTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = HoldfastColors.of(context);
     final grave = alert.level.turnsPanel;
-    final heading = theme.textTheme.titleSmall;
+    final heading = theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
     return ExpansionTile(
       initiallyExpanded: open,
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +231,7 @@ class _AlertTile extends StatelessWidget {
       title: Text(alert.name, style: theme.textTheme.titleMedium),
       subtitle: Text(
         [
-          alertHours(alert, now, (t) => formatClock(context, t)),
+          sentenceCase(alertHours(alert, now, (t) => formatClock(context, t))),
           if (alert.area.isNotEmpty) _shortArea(alert.area),
         ].join('\n'),
       ),
