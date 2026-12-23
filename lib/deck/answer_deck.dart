@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import '../training/drill_look.dart';
+import 'deck_fold.dart';
 
 /// From this width the panel is a card at the lower left, and the map keeps
 /// the rest of the window. Below it the panel spans the screen.
@@ -22,7 +23,19 @@ bool isWideLayout(BuildContext context) => MediaQuery.sizeOf(context).width >= d
 /// The panel's shell: the colour field, with the horizon dial rising out of
 /// it when there is a [dial].
 class AnswerDeck extends StatelessWidget {
-  const AnswerDeck({super.key, required this.state, required this.children, this.dial, this.footer, this.share = 0.72});
+  const AnswerDeck({
+    super.key,
+    required this.state,
+    required this.children,
+    this.dial,
+    this.footer,
+    this.share = 0.72,
+    this.asks,
+  });
+
+  /// What the panel is asking, if anything. A new question opens a folded
+  /// panel (see [DeckFold]).
+  final Object? asks;
 
   /// Stays in place under [children] when those have to scroll.
   final Widget? footer;
@@ -44,6 +57,9 @@ class AnswerDeck extends StatelessWidget {
     final colors = HoldfastColors.of(context);
     final wide = isWideLayout(context);
     final bottom = wide ? 0.0 : MediaQuery.paddingOf(context).bottom;
+    // Only with a dial: without one the panel is a form or a first step, and
+    // there is nothing to go back to the map for.
+    final fold = dial == null ? null : DeckFold.maybeOf(context);
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: colors.field(state)),
       duration: Motion.enabled(context) ? const Duration(milliseconds: 350) : Duration.zero,
@@ -52,7 +68,7 @@ class AnswerDeck extends StatelessWidget {
         // In the dark the fields are nearly black: a thin line keeps the
         // panel's edge findable without lighting it up.
         final night = colors.onField == HoldfastColors.night.onField;
-        return ConstrainedBox(
+        final panel = ConstrainedBox(
           // Never the whole map, however large the text.
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * share),
           child: DeckScope(
@@ -109,6 +125,17 @@ class AnswerDeck extends StatelessWidget {
               ),
             ),
           ),
+        );
+        if (fold == null) return panel;
+        return FoldingDeck(
+          progress: fold.progress,
+          icon: fold.icon,
+          state: state,
+          field: field,
+          says: children.whereType<DeckSentence>().firstOrNull?.headline ?? '',
+          atRight: !wide,
+          asks: asks,
+          child: panel,
         );
       },
     );

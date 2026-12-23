@@ -100,6 +100,7 @@ class _DriveDeckState extends State<DriveDeck> {
 
       return AnswerDeck(
         state: says.state,
+        asks: alert?.hazard.id ?? (arrived ? 'arrived' : null),
         dial: (field) => TimeDial(
           value: ((looking ?? along) / length).clamp(0.0, 1.0),
           onChanged: arrived ? null : (v) => drive.peek(v * length),

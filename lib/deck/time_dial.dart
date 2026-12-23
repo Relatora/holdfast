@@ -67,6 +67,12 @@ class TimeDial extends StatefulWidget {
   /// Its height for a panel [width] wide.
   static double heightFor(double width) => (_bottom - 1) * width / _width;
 
+  /// The room above the rim that the sun stands out into.
+  static double headroomFor(double width) => _top * width / _width;
+
+  /// The rim's radius, as a share of the panel's width.
+  static const roundness = _radius / _width;
+
   @override
   State<TimeDial> createState() => _TimeDialState();
 }

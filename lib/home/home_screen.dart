@@ -15,6 +15,7 @@ import '../car/car_link.dart';
 import '../car/phone_trip.dart';
 import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
+import '../deck/deck_fold.dart';
 import '../outlook/outlook.dart';
 import '../training/training_screen.dart';
 import '../contamination/sample.dart';
@@ -202,7 +203,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Timer? _dialHome;
 
   /// How tall the panel is, for everything that has to stay clear of it.
+  /// It stays the same while the panel is folded away: what the panel covers
+  /// when it comes back is what the map keeps your position clear of, so
+  /// neither folding nor opening moves the map under your finger.
   final _deckHeight = ValueNotifier<double>(0);
+
+  /// The panel folding into its button. What floats above the panel rides on
+  /// this instead of being laid out again for every frame.
+  final _fold = FoldProgress();
+  bool _wasFolded = false;
 
   /// The place in the middle of what you can see, once the map is up.
   LatLng? _spot;
@@ -297,6 +306,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _weather?.addListener(_onWeather);
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
+    _fold.addListener(_onFold);
     _minute = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
       // On the road too, where this screen isn't rebuilt by the clock.
@@ -337,6 +347,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _minute?.cancel();
     _dial.dispose();
     _deckHeight.dispose();
+    _fold.dispose();
     _flight?.dispose();
     super.dispose();
   }
@@ -614,7 +625,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   /// The height of the map you can see above the panel.
-  double get _mapRoom => MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - _deckHeight.value;
+  double get _mapRoom =>
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.paddingOf(context).top -
+      (_fold.folded ? _foldedHeight : _deckHeight.value);
+
+  /// How much of the screen's bottom the folded panel's button takes.
+  double get _foldedHeight => MediaQuery.paddingOf(context).bottom + 16 + foldedSize;
+
+  /// How far what sits on the panel comes down when it folds.
+  double get _foldDrop => math.max(0, _deckHeight.value - _foldedHeight);
+
+  void _onFold() {
+    if (_fold.folded == _wasFolded) return;
+    _wasFolded = _fold.folded;
+    // Only a tall panel hides the map's buttons, and only then does folding
+    // it change what this screen shows.
+    if (mounted && _deckHeight.value > MediaQuery.sizeOf(context).height * 0.5) setState(() {});
+  }
 
   /// How far the wind ring can reach from the pin and stay in view.
   double _ringRoom(bool wide) {
@@ -1585,9 +1613,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
+  /// Something that sits on the panel, coming down with it when it folds. On
+  /// a wide screen the panel is to one side and nothing sits on it.
+  Widget _riding(Widget child, {double further = 0}) =>
+      FoldRide(progress: _fold, drop: isWideLayout(context) ? 0 : _foldDrop + further, child: child);
+
   /// Puts an answer panel at the bottom of a phone, or the lower left of a
   /// wide window, and measures it.
-  Widget _deck(Widget Function(double dial) build) {
+  ///
+  /// With an [icon] for its button, the panel can be folded away.
+  Widget _deck(Widget Function(double dial) build, {IconData? icon}) {
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
     // Above the keyboard, and never taller than what that leaves.
@@ -1604,7 +1639,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             width: wide ? deckWideWidth : null,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: math.max(160, room)),
-              child: ValueListenableBuilder(valueListenable: _dial, builder: (context, dial, _) => build(dial)),
+              child: switch (ValueListenableBuilder(
+                valueListenable: _dial,
+                builder: (context, dial, _) => build(dial),
+              )) {
+                final panel when icon != null => DeckFold(progress: _fold, icon: icon, child: panel),
+                final panel => panel,
+              },
             ),
           ),
         ),
@@ -2081,33 +2122,35 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     right: wide ? null : 12,
                     left: wide ? deckWideWidth + 28 : null,
                     bottom: wide ? safe.bottom + 16 : _deckHeight.value + 10,
-                    child: ListenableBuilder(
-                      listenable: _drive,
-                      builder: (context, _) {
-                        final speed = _drive.speedMps;
-                        final walking = _drive.track?.plan.mode == TravelMode.walk;
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FloatingActionButton(
-                              heroTag: 'compass',
-                              elevation: 2,
-                              tooltip: _drive.headingUp
-                                  ? 'Heading up: tap for north up'
-                                  : 'North up: tap for heading up',
-                              backgroundColor: colors.chrome,
-                              foregroundColor: colors.onChrome,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                              onPressed: _drive.toggleHeadingUp,
-                              child: Icon(_drive.headingUp ? Icons.navigation_rounded : Icons.explore_rounded),
-                            ),
-                            if (speed != null && !walking) ...[
-                              const SizedBox(height: 12),
-                              SpeedBubble(kmh: speed * 3.6),
+                    child: _riding(
+                      ListenableBuilder(
+                        listenable: _drive,
+                        builder: (context, _) {
+                          final speed = _drive.speedMps;
+                          final walking = _drive.track?.plan.mode == TravelMode.walk;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloatingActionButton(
+                                heroTag: 'compass',
+                                elevation: 2,
+                                tooltip: _drive.headingUp
+                                    ? 'Heading up: tap for north up'
+                                    : 'North up: tap for heading up',
+                                backgroundColor: colors.chrome,
+                                foregroundColor: colors.onChrome,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                onPressed: _drive.toggleHeadingUp,
+                                child: Icon(_drive.headingUp ? Icons.navigation_rounded : Icons.explore_rounded),
+                              ),
+                              if (speed != null && !walking) ...[
+                                const SizedBox(height: 12),
+                                SpeedBubble(kmh: speed * 3.6),
+                              ],
                             ],
-                          ],
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   )
                 // Lower right, clear of the panel: zoom, and the way back to
@@ -2117,19 +2160,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   Positioned(
                     right: wide ? 16 : 12,
                     bottom: wide ? safe.bottom + 44 : _deckHeight.value + 14,
-                    child: Column(
-                      children: [
-                        if (settings.zoomButtons || isDesktop)
-                          ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
-                        if (_awayFromMe) ...[
-                          const SizedBox(height: 12),
-                          MyLocationButton(
-                            busy: _locator.busy,
-                            located: _locator.last != null,
-                            onPressed: _goToMyLocation,
-                          ),
+                    child: _riding(
+                      Column(
+                        children: [
+                          if (settings.zoomButtons || isDesktop)
+                            ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
+                          if (_awayFromMe) ...[
+                            const SizedBox(height: 12),
+                            MyLocationButton(
+                              busy: _locator.busy,
+                              located: _locator.last != null,
+                              onPressed: _goToMyLocation,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
 
@@ -2139,7 +2184,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     left: wide ? null : 8,
                     right: wide ? 16 : null,
                     bottom: wide ? safe.bottom + 12 : _deckHeight.value + 6,
-                    child: const AttributionChip(),
+                    // Beside the button there is nothing under it.
+                    child: _riding(const AttributionChip(), further: 16 + foldedSize),
                   ),
 
                 if (driving)
@@ -2147,20 +2193,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     left: wide ? deckWideWidth : 0,
                     right: 0,
                     bottom: wide ? safe.bottom + 24 : _deckHeight.value + 18,
-                    child: ListenableBuilder(
-                      listenable: _drive,
-                      builder: (context, _) => _drive.following || _drive.peekMeters != null
-                          ? const SizedBox.shrink()
-                          : Center(
-                              child: FloatingActionButton.extended(
-                                heroTag: 'recenter',
-                                backgroundColor: colors.chrome,
-                                foregroundColor: colors.onChrome,
-                                onPressed: _drive.recenter,
-                                icon: const Icon(Icons.navigation_rounded),
-                                label: const Text('Re-centre'),
+                    child: _riding(
+                      ListenableBuilder(
+                        listenable: _drive,
+                        builder: (context, _) => _drive.following || _drive.peekMeters != null
+                            ? const SizedBox.shrink()
+                            : Center(
+                                child: FloatingActionButton.extended(
+                                  heroTag: 'recenter',
+                                  backgroundColor: colors.chrome,
+                                  foregroundColor: colors.onChrome,
+                                  onPressed: _drive.recenter,
+                                  icon: const Icon(Icons.navigation_rounded),
+                                  label: const Text('Re-centre'),
+                                ),
                               ),
-                            ),
+                      ),
+                      further: foldedSize,
                     ),
                   ),
 
@@ -2194,6 +2243,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onAnswer: _answerAlert,
                           onReport: _reportWhereIAm,
                         ),
+                        icon: Icons.navigation_rounded,
                       ),
                       // Placing: who it reaches, and the rest of the report.
                       final draft? => _deck(
@@ -2227,6 +2277,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           dial: dial,
                           onDial: _onDial,
                         ),
+                        icon: Icons.directions_rounded,
                       ),
                       null when _view == HomeView.nearest => _deck(
                         (dial) => NearestDeck(
@@ -2244,6 +2295,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
                         ),
+                        icon: Icons.radar_rounded,
                       ),
                       // Looking around: are you safe here, and for how long.
                       null => _deck(
@@ -2287,6 +2339,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               ),
                           ],
                         ),
+                        icon: Icons.verified_user_rounded,
                       ),
                     },
                   ),
