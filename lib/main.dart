@@ -20,6 +20,7 @@ import 'net/network_gate.dart';
 import 'location/cell_pack.dart';
 import 'location/locator.dart';
 import 'location/tower_locator.dart';
+import 'map/basemap_layer.dart';
 import 'notify/notifications.dart';
 import 'regions/region_files.dart';
 import 'regions/region_store.dart';
@@ -34,6 +35,7 @@ import 'weather/weather_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  freeTilesOffTheMap();
 
   final settings = await AppSettings.load();
   final favorites = await FavoritesStore.load();
