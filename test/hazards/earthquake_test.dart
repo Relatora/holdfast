@@ -12,6 +12,7 @@ import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/hazard_sheets.dart';
 import 'package:holdfast/hazards/hazards_sheet.dart';
 import 'package:holdfast/home/home_deck.dart';
+import 'package:holdfast/home/map_menu.dart';
 import 'package:holdfast/map/effects/effects_layer.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -320,6 +321,13 @@ void main() {
     expect(QuakeDetails.fromJson({'mag': 5, 'depthKm': -1.2})!.depthKm, 0);
     final q = QuakeDetails.fromJson(jsonDecode(jsonEncode(_quake(tsunami: true).details['quake'])))!;
     expect((q.magnitude, q.depthKm, q.place, q.tsunami), (6.8, 10, '29 km SW of Ferndale, CA', true));
+  });
+
+  test('the menu counts them without hiding any', () {
+    expect(MapMenuButton.hazardCount(0, 0), 'None on the map');
+    expect(MapMenuButton.hazardCount(4, 0), '4 on the map');
+    expect(MapMenuButton.hazardCount(4, 34), '4, plus 34 distant quakes');
+    expect(MapMenuButton.hazardCount(0, 1), 'Only 1 distant quake');
   });
 
   group('on screen', () {
