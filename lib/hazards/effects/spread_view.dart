@@ -105,23 +105,3 @@ Marker _label(Hazard hazard, Plume plume, String text, MapPalette map) {
     ),
   );
 }
-
-/// Turns everything drawn through it to shades of red, for night vision:
-/// the colours of hazards and readings are full of the blue and green that
-/// undo the eyes' dark adaptation. Bright stays bright, so a danger area
-/// still stands out from the ground.
-class NightFilter extends StatelessWidget {
-  const NightFilter({super.key, required this.on, required this.child});
-  final bool on;
-  final Widget child;
-
-  static const _toRed = ColorFilter.matrix([
-    0.45, 0.45, 0.25, 0, 0, //
-    0.04, 0.05, 0.02, 0, 0, //
-    0, 0, 0, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
-
-  @override
-  Widget build(BuildContext context) => on ? ColorFiltered(colorFilter: _toRed, child: child) : child;
-}

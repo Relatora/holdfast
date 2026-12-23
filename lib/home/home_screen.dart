@@ -88,6 +88,7 @@ import 'map_overlays.dart';
 import 'mode_switcher.dart';
 import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
+import '../theme/night_filter.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
@@ -114,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// The search bar's controller, so Ctrl+F can open it from anywhere.
   final _search = SearchController();
+  final _menu = MenuController();
   late final RegionStore _regions = context.read<RegionStore>();
 
   /// Supply locations of the active region.
@@ -1430,6 +1432,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Back, or Esc: out of the innermost thing that is open.
   void _stepBack() {
+    if (_menu.isOpen) return _menu.close();
     if (_draft != null) {
       _placeStep == PlaceStep.details ? _onPlaceStep(PlaceStep.pin) : _stopPlacing();
     } else if (_drive.active) {
@@ -1705,10 +1708,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       ),
                       // Airports a hazard is likely to close, flagged whether or
                       // not airports are shown.
-                      affectedAirportLayer(
-                        airportImpacts([for (final h in hazards) h.hazard, ?preview], _airports),
-                        animate: animate,
-                        onTap: _focusPoi,
+                      NightFilter(
+                        on: nightVision,
+                        child: affectedAirportLayer(
+                          airportImpacts([for (final h in hazards) h.hazard, ?preview], _airports),
+                          animate: animate,
+                          onTap: _focusPoi,
+                        ),
                       ),
                       // Last, so your own position is never hidden under a pin.
                       // While guiding, the arrow replaces the dot.
@@ -1887,6 +1893,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               controller: _search,
                               onSelected: _focusPoi,
                               menu: MapMenuButton(
+                                controller: _menu,
                                 mapStatus: regionStatus(
                                   region: active,
                                   offline: regions.files.storesOffline,

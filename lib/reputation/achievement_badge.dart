@@ -1,3 +1,4 @@
+import '../theme/night_filter.dart';
 import 'dart:math' as math;
 
 import 'package:flutter_animate/flutter_animate.dart';
@@ -27,17 +28,18 @@ class AchievementBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = locked ? Theme.of(context).colorScheme.surfaceContainerHighest : color;
+    final fill = locked ? Theme.of(context).colorScheme.surfaceContainerHighest : nightSafe(context, color);
+    final ink = nightSafe(context, Colors.white);
     final badge = SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _HexPainter(fill: fill, rim: locked ? fill : Color.lerp(color, Colors.white, 0.35)!),
+        painter: _HexPainter(fill: fill, rim: locked ? fill : Color.lerp(fill, ink, 0.35)!),
         child: Center(
           child: Icon(
             locked ? Icons.lock_rounded : icon,
             size: size * 0.46,
-            color: locked ? Theme.of(context).colorScheme.outline : Colors.white,
+            color: locked ? Theme.of(context).colorScheme.outline : ink,
           ),
         ),
       ),
@@ -47,7 +49,7 @@ class AchievementBadge extends StatelessWidget {
         .animate()
         .scale(begin: const Offset(0.3, 0.3), end: const Offset(1, 1), duration: 500.ms, curve: Curves.elasticOut)
         .then()
-        .shimmer(duration: 900.ms, color: Colors.white70);
+        .shimmer(duration: 900.ms, color: ink.withValues(alpha: 0.7));
   }
 }
 

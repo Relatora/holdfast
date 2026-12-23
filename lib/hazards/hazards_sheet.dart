@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../map/hazard_marker.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
+import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
 import 'effects/shaking.dart';
 import 'hazard.dart';
@@ -168,8 +169,8 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       clipBehavior: Clip.none,
                       children: [
                         CircleAvatar(
-                          backgroundColor: hazard.type.color,
-                          child: Icon(hazard.type.icon, color: Colors.white, size: 20),
+                          backgroundColor: nightSafe(context, hazard.type.color),
+                          child: Icon(hazard.type.icon, color: nightSafe(context, Colors.white), size: 20),
                         ),
                         Positioned(right: -4, top: -4, child: HazardStatusBadge(repo.assess(hazard).status, size: 20)),
                       ],

@@ -19,6 +19,7 @@ class MapMenuButton extends StatelessWidget {
     required this.mapStatus,
     required this.updates,
     required this.sync,
+    required this.controller,
     required this.hazards,
     this.distantQuakes = 0,
     required this.filtered,
@@ -39,6 +40,9 @@ class MapMenuButton extends StatelessWidget {
   /// How many hazards the map shows, and whether a filter hides others.
   final int hazards;
 
+  /// So that the home screen can close the menu when Back is pressed.
+  final MenuController controller;
+
   /// Earthquakes on the map that are too far off to count among [hazards].
   final int distantQuakes;
 
@@ -49,6 +53,7 @@ class MapMenuButton extends StatelessWidget {
     final quakes = '$distantQuakes distant quake${distantQuakes == 1 ? '' : 's'}';
     return hazards == 0 ? 'Only $quakes' : '$hazards, plus $quakes';
   }
+
   final bool filtered;
 
   final VoidCallback onMyMaps, onMaps, onHazards, onSettings;
@@ -89,6 +94,7 @@ class MapMenuButton extends StatelessWidget {
         );
 
     return MenuAnchor(
+      controller: controller,
       alignmentOffset: const Offset(0, 6),
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(colors.chrome),
@@ -101,13 +107,18 @@ class MapMenuButton extends StatelessWidget {
           ),
         ),
       ),
-      builder: (context, menu, _) => IconButton(
-        tooltip: waiting ? 'Menu, something is waiting' : 'Menu',
-        iconSize: 26,
-        color: colors.onChrome,
-        constraints: const BoxConstraints.tightFor(width: 52, height: 52),
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        icon: Badge(isLabelVisible: waiting, smallSize: 9, child: const Icon(Icons.menu_rounded)),
+      // Back closes the menu instead of leaving the app with it still open.
+      // The home screen decides what Back means, and closes [controller].
+      builder: (context, menu, _) => PopScope(
+        canPop: !menu.isOpen,
+        child: IconButton(
+          tooltip: waiting ? 'Menu, something is waiting' : 'Menu',
+          iconSize: 26,
+          color: colors.onChrome,
+          constraints: const BoxConstraints.tightFor(width: 52, height: 52),
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          icon: Badge(isLabelVisible: waiting, smallSize: 9, child: const Icon(Icons.menu_rounded)),
+        ),
       ),
       menuChildren: [
         const _Looks(),

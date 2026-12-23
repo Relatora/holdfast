@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../favorites/star_button.dart';
 import '../hazards/aviation_impact.dart';
 import '../map/hazard_marker.dart';
+import '../theme/night_filter.dart';
 import 'poi.dart';
 
 /// Details for one supply location. [onDirections], when given, adds a
@@ -40,8 +41,8 @@ Future<void> showPlaceSheet(
               children: [
                 CircleAvatar(
                   radius: 24,
-                  backgroundColor: poi.category.color,
-                  child: Icon(poi.category.icon, color: Colors.white),
+                  backgroundColor: nightSafe(context, poi.category.color),
+                  child: Icon(poi.category.icon, color: nightSafe(context, Colors.white)),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -59,9 +60,9 @@ Future<void> showPlaceSheet(
             for (final impact in impacts)
               Card(
                 margin: const EdgeInsets.only(top: 12),
-                color: impact.hazard.type.color.withValues(alpha: 0.16),
+                color: nightSafe(context, impact.hazard.type.color).withValues(alpha: 0.16),
                 child: ListTile(
-                  leading: Icon(impact.hazard.type.icon, color: impact.hazard.type.color),
+                  leading: Icon(impact.hazard.type.icon, color: nightSafe(context, impact.hazard.type.color)),
                   title: Text(impact.consequence),
                   subtitle: Text('${impact.hazard.type.label} · ${impact.band.label.toLowerCase()}'),
                 ),

@@ -13,18 +13,22 @@ import 'map_palette.dart';
 List<Widget> locationLayers(Fix? fix, MapPalette map) {
   if (fix == null) return const [];
   final color = map.ink;
+  // Neither layer may catch taps. People report where they stand, so markers
+  // lie right under the dot; and a rough fix's circle is kilometres wide.
   return [
-    CircleLayer(
-      circles: [
-        CircleMarker(
-          point: fix.at,
-          radius: fix.accuracyMeters,
-          useRadiusInMeter: true,
-          color: color.withValues(alpha: fix.approximate ? 0.10 : 0.15),
-          borderColor: color.withValues(alpha: 0.7),
-          borderStrokeWidth: fix.approximate ? 2 : 1,
-        ),
-      ],
+    IgnorePointer(
+      child: CircleLayer(
+        circles: [
+          CircleMarker(
+            point: fix.at,
+            radius: fix.accuracyMeters,
+            useRadiusInMeter: true,
+            color: color.withValues(alpha: fix.approximate ? 0.10 : 0.15),
+            borderColor: color.withValues(alpha: 0.7),
+            borderStrokeWidth: fix.approximate ? 2 : 1,
+          ),
+        ],
+      ),
     ),
     MarkerLayer(
       markers: [
@@ -37,7 +41,9 @@ List<Widget> locationLayers(Fix? fix, MapPalette map) {
                 ? 'Your approximate location, from ${fix.source.label.toLowerCase()}, '
                       'within ${formatAccuracy(fix.accuracyMeters)}'
                 : 'Your location, within ${formatAccuracy(fix.accuracyMeters)}',
-            child: _Dot(color: color, edge: map.halo, hollow: fix.approximate),
+            child: IgnorePointer(
+              child: _Dot(color: color, edge: map.halo, hollow: fix.approximate),
+            ),
           ),
         ),
       ],
