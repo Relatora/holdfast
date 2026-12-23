@@ -226,6 +226,16 @@ class DeviceLocator extends ChangeNotifier {
     return fix;
   }
 
+  DateTime? _askedAt;
+
+  /// Whether someone asked where they are in the last ten minutes, by the
+  /// button or by setting off, rather than the app looking by itself
+  /// ([keepFresh]).
+  bool get askedLately {
+    final asked = _askedAt;
+    return asked != null && _clock().difference(asked) <= const Duration(minutes: 10);
+  }
+
   /// Adds a rough source tried by [approximate] before the system's own.
   void addRoughSource(Future<Fix?> Function() source) => _roughSources.add(source);
 
@@ -307,6 +317,7 @@ class DeviceLocator extends ChangeNotifier {
     await for (final p in _platform.positions(interval: interval)) {
       final fix = _fixFrom(p, _platform.sourceOf(p, precise: true));
       _last = fix;
+      _askedAt = _clock();
       notifyListeners();
       yield fix;
     }
@@ -369,7 +380,10 @@ class DeviceLocator extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await run();
-      if (result is Located) _last = result.fix;
+      if (result is Located) {
+        _last = result.fix;
+        _askedAt = _clock();
+      }
       return result;
     } finally {
       _busy = false;

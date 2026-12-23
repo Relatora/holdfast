@@ -221,6 +221,15 @@ void main() {
       expect(device.asked, hasLength(2));
     });
 
+    test('knows whether you asked, or it looked by itself', () async {
+      await locator.keepFresh();
+      expect(locator.askedLately, isFalse);
+      await locator.gps();
+      expect(locator.askedLately, isTrue);
+      now = now.add(const Duration(minutes: 11));
+      expect(locator.askedLately, isFalse);
+    });
+
     test('never asks for permission, and goes ahead once it is there', () async {
       device.permission = LocationPermission.denied;
       await locator.keepFresh();

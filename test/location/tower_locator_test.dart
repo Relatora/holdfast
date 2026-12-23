@@ -49,8 +49,10 @@ void main() {
     });
 
     test('rejects what is not a cell pack', () {
-      expect(() => CellPack.decode(File('test/fixtures/sarnia_sample.cells.bin').readAsBytesSync().sublist(0, 9)),
-          throwsA(isA<CellPackFormatException>()));
+      expect(
+        () => CellPack.decode(File('test/fixtures/sarnia_sample.cells.bin').readAsBytesSync().sublist(0, 9)),
+        throwsA(isA<CellPackFormatException>()),
+      );
     });
   });
 
@@ -71,16 +73,22 @@ void main() {
 
     test('a single short-range cell still claims at least 500 m', () {
       final small = CellPack.of({_serving: const CellSite(LatLng(42.9745, -82.4066), 150)});
-      expect(estimateFromCells([const HeardCell(_serving)], [small], time: time)!.accuracyMeters,
-          minTowerAccuracyMeters);
+      expect(
+        estimateFromCells([const HeardCell(_serving)], [small], time: time)!.accuracyMeters,
+        minTowerAccuracyMeters,
+      );
     });
 
     test('several cells: pulled towards the strongest', () {
-      final fix = estimateFromCells([
-        const HeardCell(_serving, dbm: -70, serving: true),
-        const HeardCell(_neighbour, dbm: -95),
-        const HeardCell(_portHuron, dbm: -105),
-      ], [pack], time: time)!;
+      final fix = estimateFromCells(
+        [
+          const HeardCell(_serving, dbm: -70, serving: true),
+          const HeardCell(_neighbour, dbm: -95),
+          const HeardCell(_portHuron, dbm: -105),
+        ],
+        [pack],
+        time: time,
+      )!;
       final toServing = metresBetween(fix.at, const LatLng(42.9745, -82.4066));
       final toNeighbour = metresBetween(fix.at, const LatLng(42.9800, -82.3900));
       expect(toServing, lessThan(toNeighbour));
@@ -89,10 +97,11 @@ void main() {
     });
 
     test('equal signals: the middle, with the spread as accuracy', () {
-      final fix = estimateFromCells([
-        const HeardCell(_serving, dbm: -80),
-        const HeardCell(_neighbour, dbm: -80),
-      ], [pack], time: time)!;
+      final fix = estimateFromCells(
+        [const HeardCell(_serving, dbm: -80), const HeardCell(_neighbour, dbm: -80)],
+        [pack],
+        time: time,
+      )!;
       final apart = metresBetween(const LatLng(42.9745, -82.4066), const LatLng(42.9800, -82.3900));
       expect(metresBetween(fix.at, const LatLng(42.9745, -82.4066)), closeTo(apart / 2, 20));
       expect(fix.accuracyMeters, closeTo(apart / 2, 20));
@@ -115,7 +124,9 @@ void main() {
     var loads = 0;
     Future<List<CellPack>> load() async {
       loads++;
-      return [CellPack.of({_serving: const CellSite(LatLng(42.9745, -82.4066), 1200)})];
+      return [
+        CellPack.of({_serving: const CellSite(LatLng(42.9745, -82.4066), 1200)}),
+      ];
     }
 
     expect(await TowerLocator(loadPacks: load, scanner: _FakeScanner(const [])).locate(), isNull);
