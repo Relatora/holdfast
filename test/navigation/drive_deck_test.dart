@@ -173,6 +173,30 @@ void main() {
       drive.dispose();
     });
 
+    testWidgets('an official fire is news, not a question', (tester) async {
+      final fire = Hazard(
+        id: 'nifc:1',
+        type: HazardType.fire,
+        severity: HazardSeverity.high,
+        latitude: flood.latitude,
+        longitude: flood.longitude,
+        reportedBy: 'nifc',
+        reportedAt: DateTime.now().subtract(const Duration(hours: 9)),
+        official: true,
+        details: hazardDetails(wildfire: const FireDetails(name: 'Greene Mountain', hectares: 12)),
+      );
+      final drive = DriveController(locator: _StillLocator())..hazards = () => [fire];
+      drive.start(plan);
+      await tester.pump();
+      final seen = await show(tester, drive, hazards: [fire]);
+      expect(find.textContaining(RegExp(r'^Fire (ahead|here)$')), findsOneWidget);
+      expect(find.textContaining('The Greene Mountain fire, about 12 ha.'), findsOneWidget);
+      expect(find.text('Gone'), findsNothing);
+      await tester.tap(find.text('Carry on'));
+      expect(seen.votes, [null]);
+      drive.dispose();
+    });
+
     testWidgets('in the preview nobody is there to vote', (tester) async {
       final drive = DriveController(locator: _StillLocator())..hazards = () => [flood];
       drive.start(plan, source: DriveSource.preview);

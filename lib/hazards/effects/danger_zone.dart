@@ -39,8 +39,12 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
 
 /// A nuclear detonation with a known yield is avoided out to the furthest
 /// of its 5 psi (collapsed buildings, blocked roads), burn and radiation
-/// rings, rather than the type's fixed floor.
+/// rings, rather than the type's fixed floor. A wildfire of a known size is
+/// avoided over as much ground as it has burned.
 double dangerZoneMeters(Hazard hazard) {
+  if (hazard.wildfire case final fire? when hazard.type == HazardType.fire) {
+    return math.max(fire.radiusMeters, avoidRadiusMeters(hazard.type));
+  }
   final nuclear = hazard.nuclear;
   if (nuclear == null) return avoidRadiusMeters(hazard.type);
   final reach = nuclearEffects(nuclear)

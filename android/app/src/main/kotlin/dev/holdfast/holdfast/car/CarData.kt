@@ -30,7 +30,8 @@ data class CarNow(
     /** A turn, and how far to it (or, for the one after, between the two). */
     data class Turn(val kind: String, val text: String, val meters: Double)
 
-    data class Ahead(val id: String, val title: String, val meters: Double)
+    /** [asks]: whether the driver can say if it is still there. */
+    data class Ahead(val id: String, val title: String, val meters: Double, val asks: Boolean = true)
 
     companion object {
         fun of(m: Map<*, *>): CarNow {
@@ -66,7 +67,12 @@ data class CarNow(
                 next = turn("next"),
                 then = turn("then"),
                 alert = (m["alert"] as Map<*, *>?)?.let {
-                    Ahead(it["id"] as String, it["title"] as String, (it["meters"] as Number).toDouble())
+                    Ahead(
+                        it["id"] as String,
+                        it["title"] as String,
+                        (it["meters"] as Number).toDouble(),
+                        asks = it["asks"] != false,
+                    )
                 },
             )
         }

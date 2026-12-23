@@ -185,6 +185,17 @@ class CarScreensTest {
     }
 
     @Test
+    fun `asks about what a driver can tell, not about an official fire`() {
+        fun asks(alert: Map<String, Any>): Boolean {
+            Recording.play("guiding") { method, map -> if (method == "now") map["alert"] = alert }
+            return CarLink.now!!.alert!!.asks
+        }
+        val ahead = mapOf("id" to "h", "title" to "Fire ahead", "meters" to 400.0)
+        assertTrue(asks(ahead))
+        assertTrue(!asks(ahead + ("asks" to false)))
+    }
+
+    @Test
     fun `says why there are no places to list`() {
         Recording.play("looking")
         answer = "Holdfast can't tell where you are."

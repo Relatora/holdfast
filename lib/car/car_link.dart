@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../hazards/effects/distant.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
@@ -137,19 +138,24 @@ class CarLink {
       _track = scene.track;
       _send('route', carRoute(scene.track));
     }
+    // The feeds cover a continent, and the car's map a few kilometres.
+    final center = scene.progress?.at ?? scene.at;
+    final near = [
+      for (final h in scene.hazards)
+        if (!isDistant(h, center.latitude, center.longitude)) h,
+    ];
     // Clouds grow by the minute, not by the metre.
     final hazards = [
-      for (final h in scene.hazards) '${h.id}@${h.latitude},${h.longitude},${h.details},${scene.unconfirmed.contains(h.id)}',
+      for (final h in near) '${h.id}@${h.latitude},${h.longitude},${h.details},${scene.unconfirmed.contains(h.id)}',
       scene.now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
     ].join('|');
     if (hazards != _hazards) {
       _hazards = hazards;
-      _send('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
+      _send('hazards', carHazards(near, now: scene.now, unconfirmed: scene.unconfirmed));
     }
     _send('now', carNow(scene));
-    final at = scene.progress?.at ?? scene.at;
-    unawaited(_pushStreets(at));
-    unawaited(_pushWater(at));
+    unawaited(_pushStreets(center));
+    unawaited(_pushWater(center));
   }
 
   Future<void> _pushStreets(LatLng at) async {

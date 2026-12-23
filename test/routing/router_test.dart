@@ -97,6 +97,12 @@ void main() {
       expect(plan.avoided, 1);
       expect(plan.throughHazard, isFalse);
     });
+    test('a fire on the other side of the country is not something it keeps clear of', () {
+      final plan = routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: const [Avoid(LatLng(60, -120), 30000)]);
+      expect(plan.avoided, 0);
+      expect(plan.throughHazard, isFalse);
+    });
+
 
     test('when nothing avoids it, still routes, but says so', () {
       // Both ways into NE pass through this circle.

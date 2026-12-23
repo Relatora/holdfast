@@ -262,6 +262,81 @@ class QuakeDetails {
   }
 }
 
+/// A wildfire as the agency fighting it describes it. A report from someone
+/// who saw smoke has none of this.
+class FireDetails {
+  const FireDetails({
+    required this.name,
+    required this.hectares,
+    this.place = '',
+    this.contained,
+    this.held = false,
+  });
+
+  /// What the agency calls it: "Greene Mountain", or "Fire 26LA-BOURNE"
+  /// where fires only get a number.
+  final String name;
+
+  /// How much has burned so far, still alight or not. A rounded figure.
+  final double hectares;
+
+  /// Where, as far as the agency says: "Greene, TN", "Saskatchewan".
+  final String place;
+
+  /// How much of its edge is behind a line it isn't expected to cross, in
+  /// percent; null when nobody said.
+  final double? contained;
+
+  /// Not expected to grow, in the agency's judgement.
+  final bool held;
+
+  /// The radius of a circle as large as what has burned. The feeds give the
+  /// spot where a fire began and never its shape, so this is a guess at how
+  /// far it reaches: a real one runs with the wind and up the slopes.
+  double get radiusMeters => math.sqrt(hectares * 10000 / math.pi);
+
+  /// "Greene Mountain fire". Some names say what they are already.
+  String get label => name.isEmpty
+      ? 'Wildfire'
+      : RegExp(r'\b(fire|complex)\b', caseSensitive: false).hasMatch(name)
+      ? name
+      : '$name fire';
+
+  /// "about 12 ha", "about 41,000 ha".
+  String get size {
+    final digits = hectares.round().toString();
+    return 'about ${digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')} ha';
+  }
+
+  /// "20% contained", "being held"; null when there is nothing to say.
+  String? get control => switch (contained) {
+    final share? => '${share.round()}% contained',
+    null => held ? 'being held' : null,
+  };
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'hectares': hectares,
+    if (place.isNotEmpty) 'place': place,
+    if (contained != null) 'contained': contained,
+    if (held) 'held': true,
+  };
+
+  static FireDetails? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final name = raw['name'], hectares = raw['hectares'], place = raw['place'], contained = raw['contained'];
+    // The largest wildfire on record burned some 20 million hectares.
+    if (hectares is! num || hectares < 0 || hectares > 5e7) return null;
+    return FireDetails(
+      name: name is String ? name.trim() : '',
+      hectares: hectares.toDouble(),
+      place: place is String ? place.trim() : '',
+      contained: contained is num && contained >= 0 && contained <= 100 ? contained.toDouble() : null,
+      held: raw['held'] == true,
+    );
+  }
+}
+
 /// Under this key, which version of an official report this is: feeds put
 /// their first numbers right for hours. See `foldHazardEvents`.
 const revisionKey = 'revision';
@@ -322,6 +397,7 @@ extension HazardDetailsX on Hazard {
   ReportSource? get source => ReportSource.fromJson(details['source']);
   QuakeDetails? get quake => QuakeDetails.fromJson(details['quake']);
   TsunamiDetails? get tsunami => TsunamiDetails.fromJson(details['tsunami']);
+  FireDetails? get wildfire => FireDetails.fromJson(details['fire']);
 }
 
 /// Builds the details map for a new report.
@@ -333,6 +409,7 @@ Map<String, Object?> hazardDetails({
   ReportSource? source,
   TsunamiDetails? tsunami,
   QuakeDetails? quake,
+  FireDetails? wildfire,
 }) =>
     {
       if (wind != null) 'wind': wind.toJson(),
@@ -342,6 +419,7 @@ Map<String, Object?> hazardDetails({
       if (source != null) 'source': source.toJson(),
       if (tsunami != null) 'tsunami': tsunami.toJson(),
       if (quake != null) 'quake': quake.toJson(),
+      if (wildfire != null) 'fire': wildfire.toJson(),
     };
 
 /// How far from the hazard its reporter was, in metres: under this key in

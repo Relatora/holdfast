@@ -9,7 +9,7 @@ import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
 import '../weather/weather_service.dart';
 import '../weather/weather_view.dart';
-import 'effects/shaking.dart';
+import 'effects/distant.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
 import 'hazard_engine.dart';
@@ -51,7 +51,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
 
   /// Earthquakes from the other side of the world, which would otherwise
   /// bury the hazards that matter here.
-  bool _withDistantQuakes = false;
+  bool _withDistant = false;
 
   /// Tapping a category while everything is shown starts a shortlist of
   /// just that one; after that, taps add and remove. Emptying the
@@ -75,16 +75,19 @@ class _HazardsSheetState extends State<_HazardsSheet> {
     final theme = Theme.of(context);
     final shown = settings.hazardCategories;
 
-    bool distant(Hazard h) => isDistantQuake(h, widget.from.latitude, widget.from.longitude);
+    bool distant(Hazard h) => isDistant(h, widget.from.latitude, widget.from.longitude);
     final everywhere = [
       for (final h in repo.hazards)
         if (repo.shows(h, showUnverified: settings.showUnverifiedHazards)) h,
     ];
     final active = [
       for (final h in everywhere)
-        if (_withDistantQuakes || !distant(h)) h,
+        if (_withDistant || !distant(h)) h,
     ];
-    final far = everywhere.where((h) => passesFilter(h, shown) && distant(h)).length;
+    final far = [
+      for (final h in everywhere)
+        if (passesFilter(h, shown) && distant(h)) h,
+    ];
     final counts = countByCategory(active);
     final listed = sortHazards(
       active.where((h) => passesFilter(h, shown)),
@@ -168,13 +171,18 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       onTap: alerts.at(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
                     ),
                   ),
-                if (far > 0)
+                if (far.isNotEmpty)
                   SwitchListTile(
                     dense: true,
-                    value: _withDistantQuakes,
-                    onChanged: (on) => setState(() => _withDistantQuakes = on),
-                    title: Text('$far distant earthquake${far == 1 ? '' : 's'}'),
-                    subtitle: const Text('More than 500 km away and not felt here. They are on the map either way.'),
+                    value: _withDistant,
+                    onChanged: (on) => setState(() => _withDistant = on),
+                    title: Text(describeDistant(far)),
+                    subtitle: Text(
+                      '${[
+                        if (far.any((h) => h.type != HazardType.fire)) 'Earthquakes over 500 km away and not felt here',
+                        if (far.any((h) => h.type == HazardType.fire)) 'Wildfires over 200 km away',
+                      ].join('. ')}. They are on the map either way.',
+                    ),
                   ),
                 if (listed.isEmpty)
                   Padding(
@@ -197,13 +205,16 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       ],
                     ),
                     title: Text(
-                      hazard.quake == null
-                          ? hazard.type.label
-                          : '${hazard.type.label}, ${hazard.quake!.label.toLowerCase()}',
+                      [
+                        hazard.wildfire?.label ?? hazard.type.label,
+                        ?hazard.quake?.label.toLowerCase(),
+                      ].join(', '),
                     ),
                     subtitle: Text(
                       [
-                        '${hazard.severity.label} severity',
+                        ?hazard.wildfire?.size,
+                        ?hazard.wildfire?.control,
+                        if (hazard.wildfire == null) '${hazard.severity.label} severity',
                         switch (repo.assess(hazard).status) {
                           HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
                           HazardStatus.disputed => 'disputed',

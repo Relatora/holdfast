@@ -381,6 +381,9 @@ class AttributionChip extends StatelessWidget {
               'OpenStreetMap data.\n\n'
               'Weather and air quality: Open-Meteo (open-meteo.com), CC BY 4.0; air quality from '
               'Copernicus Atmosphere Monitoring Service data.\n\n'
+              'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
+              'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
+              'Geological Survey.\n\n'
               'Hazard reports come from Holdfast users and may be wrong or out of '
               'date. Always follow instructions from local authorities.',
             ),

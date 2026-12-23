@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
+import '../hazards/hazard_engine.dart' show onlyItsFeedDecides;
 import '../routing/directions.dart' show avoidAreas;
 import '../routing/router.dart';
 
@@ -257,6 +258,10 @@ class HazardAhead {
 
   /// "Flood ahead", or "Flood here" once you are in it or beside it.
   String get title => '${hazard.type.label} ${aheadMeters < 15 ? 'here' : 'ahead'}';
+
+  /// Whether to ask "Still there?". Not about an official fire: its agency
+  /// knows, and a driver sees one side of it at most.
+  bool get asks => !onlyItsFeedDecides(hazard);
 
   /// How far outside the hazard's area the route passes at its closest:
   /// zero or less means through it.

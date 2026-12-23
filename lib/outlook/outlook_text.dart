@@ -68,6 +68,13 @@ String adviceFor(HazardType type) => switch (type) {
   HazardType.other => 'Keep clear.',
 };
 
+/// "the Greene Mountain fire, about 12 ha, 20% contained".
+String describeFire(FireDetails fire) => [
+  if (fire.name.isEmpty) 'a wildfire' else fire.name.startsWith('Fire ') ? fire.label : 'the ${fire.label}',
+  fire.size,
+  ?fire.control,
+].join(', ');
+
 /// "12 min", "1 h", "2 h 05 min".
 String formatAhead(Duration d) {
   final minutes = (d.inSeconds / 60).ceil();
@@ -108,6 +115,15 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
       final n => ' There are $n more hazards here.',
     };
     final String headline;
+    // How large a fire is, is known, and where it began. Not where it is.
+    if (threat.hazard.wildfire case final fire? when !drifted && threat.metersAway > avoidRadiusMeters(type)) {
+      return Statement(
+        here ? 'A wildfire may be where you are' : 'A wildfire may be at this spot',
+        sure(threat, '${sentenceCase(describeFire(fire))}. Its edge isn\'t known here: follow local orders, '
+            'and leave if you see it coming.$more'),
+        state,
+      );
+    }
     if (type == HazardType.tsunami && drifted) {
       headline = ahead ? 'By ${clock(at)} the first wave could be here' : 'The first wave could be here by now';
     } else if (ahead) {
@@ -188,7 +204,10 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
       '${driftName(type)} could reach $you',
       sure(
         threat,
-        '${type.label}, ${formatDistance(threat.metersAway)} away, and nobody has said which way the wind blows.',
+        threat.hazard.wildfire == null
+            ? '${type.label}, ${formatDistance(threat.metersAway)} away, and nobody has said which way the wind blows.'
+            : '${sentenceCase(describeFire(threat.hazard.wildfire!))}, began ${formatDistance(threat.metersAway)} away. '
+                  'Which way the wind blows there isn\'t known.',
       ),
       state,
     );
@@ -206,7 +225,7 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
         '${passes ? ', drifting clear of $you' : ''}.';
   }
   // Something close by is not "all clear around you", though it is here.
-  final close = nearest != null && nearest.metersAway <= vicinityMeters(nearest.hazard.type);
+  final close = nearest != null && isNearby(nearest);
   return Statement(
     ahead
         ? 'Still clear at ${clock(at)}'

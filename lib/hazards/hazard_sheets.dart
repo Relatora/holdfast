@@ -76,6 +76,7 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
       ),
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
     if (hazard.type == HazardType.earthquake) ..._quakeRows(hazard.quake),
+    if (hazard.wildfire case final fire?) ..._fireRows(fire),
     if (hazard.tsunami case final tsunami?)
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -127,6 +128,36 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
           (WindSource.manual, _) => 'Reported by hand',
         }),
       ),
+  ];
+}
+
+/// An official wildfire's figures, and what to do near one. The advice is
+/// that of Ready.gov and Canada's Get Prepared.
+List<Widget> _fireRows(FireDetails fire) {
+  Widget row(IconData icon, String title, String body) =>
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(title), subtitle: Text(body));
+  return [
+    row(
+      Icons.local_fire_department_rounded,
+      [sentenceCase(fire.size), ?fire.control].join(', '),
+      fire.place.isEmpty ? 'Place not named' : fire.place,
+    ),
+    row(
+      Icons.radar_rounded,
+      'The circle is a guess at how far it reaches',
+      'It is as large as the ground burned so far, around where the fire began. The fire itself runs with the wind '
+          'and uphill, and can be outside it.',
+    ),
+    row(
+      Icons.directions_car_filled_rounded,
+      'Told to leave? Go at once',
+      'Leave before it is close if you can: smoke hides the road, and everybody goes at the same time.',
+    ),
+    row(
+      Icons.masks_rounded,
+      'Keep the smoke out',
+      'Windows shut, air conditioning on recirculate. Outside, a snug N95 mask helps and a cloth one does not.',
+    ),
   ];
 }
 
@@ -270,8 +301,8 @@ class _HazardDetailsSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final mine = repo.isMine(hazard);
     final myVote = repo.myVote(hazard);
-    // Measured, and over: there is nothing left to confirm or clear.
-    final onRecord = hazard.official && hazard.type == HazardType.earthquake;
+    // Its feed keeps it up to date: nobody here confirms or clears it.
+    final onRecord = onlyItsFeedDecides(hazard);
     final felt = hazard.type == HazardType.earthquake;
 
     final (statusLabel, statusIcon) = switch (assessment.status) {
@@ -304,9 +335,9 @@ class _HazardDetailsSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(hazard.type.label, style: theme.textTheme.titleLarge),
+                    Text(hazard.wildfire?.label ?? hazard.type.label, style: theme.textTheme.titleLarge),
                     Text(
-                      '${hazard.severity.label} severity · reported ${_ago(repo.now.difference(hazard.reportedAt))}',
+                      '${hazard.severity.label} severity · ${hazard.wildfire == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
                     ),
                   ],
                 ),
@@ -315,7 +346,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           ),
           // A feed's words are for apps that can't read its numbers: the rows
           // below say the same, better.
-          if (hazard.description.isNotEmpty && !(hazard.official && hazard.quake != null)) ...[
+          if (hazard.description.isNotEmpty && !(hazard.official && (hazard.quake != null || hazard.wildfire != null))) ...[
             const SizedBox(height: 14),
             Text('"${hazard.description}"', style: theme.textTheme.bodyLarge),
           ],
@@ -330,7 +361,10 @@ class _HazardDetailsSheet extends StatelessWidget {
             title: Text(statusLabel),
             subtitle: Text(
               onRecord
-                  ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
+                  ? hazard.wildfire == null
+                        ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
+                        : 'Leaves the map when it is under control, or in '
+                              '${_left(assessment.remaining(repo.now))} without news of it'
                   : '${describeVotes(assessment)}. Expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
             ),
           ),

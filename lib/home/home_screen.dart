@@ -24,7 +24,7 @@ import '../contamination/sample_layer.dart';
 import '../contamination/sample_sheet.dart';
 import '../hazards/effects/nuclear_view.dart';
 import '../hazards/aviation_impact.dart';
-import '../hazards/effects/shaking.dart';
+import '../hazards/effects/distant.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
@@ -44,6 +44,7 @@ import '../reputation/my_reporting_screen.dart';
 import '../map/airport_impact_layer.dart';
 import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
+import '../map/fire_dots.dart';
 import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
 import '../map/poi_marker.dart';
@@ -1976,11 +1977,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
     final preview = pinned ? _draft?.preview(previewFrom) : null;
     final driving = _drive.active;
+    final dots = driving ? const <String>{} : fireDotIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
     final now = DateTime.now();
     final place = _answerPlace;
-    final distantQuakes = hazards.where((h) => isDistantQuake(h.hazard, place.at.latitude, place.at.longitude)).length;
+    final distant = hazards.where((h) => isDistant(h.hazard, place.at.latitude, place.at.longitude)).length;
     final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
@@ -2163,12 +2165,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onTap: (s) => showSampleDetailsSheet(context, s.id),
                         ),
                       ),
+                      if (!driving)
+                        fireDotLayer(
+                          context,
+                          [for (final h in hazards) if (dots.contains(h.hazard.id)) h.hazard],
+                          nightVision: nightVision,
+                          zoom: _zoom,
+                          onTap: (fire) => showHazardDetailsSheet(context, fire.id),
+                        ),
                       MarkerLayer(
                         markers: [
                           // While driving they stand on the road: see below.
                           if (!driving)
                             for (final (:hazard, :assessment) in hazards)
-                              Marker(
+                              if (!dots.contains(hazard.id)) Marker(
                                 key: ValueKey(hazard.id),
                                 point: LatLng(hazard.latitude, hazard.longitude),
                                 width: HazardMarker.size,
@@ -2220,7 +2230,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             geometry: geometry,
                             signs: [
                               for (final (:hazard, :assessment) in hazards)
-                                StandingSign(
+                                if (!isDistant(hazard, place.at.latitude, place.at.longitude)) StandingSign(
                                   at: LatLng(hazard.latitude, hazard.longitude),
                                   size: const Size.square(HazardMarker.size),
                                   child: GestureDetector(
@@ -2385,8 +2395,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                                 updates: regions.updatable.length,
                                 sync: hazardsRepo.syncStatus,
-                                hazards: hazards.length - distantQuakes,
-                                distantQuakes: distantQuakes,
+                                hazards: hazards.length - distant,
+                                distant: distant,
                                 filtered: shownCategories.isNotEmpty,
                                 onMyMaps: _openMyMaps,
                                 onMaps: _openRegions,

@@ -21,6 +21,10 @@
 //
 // Earthquakes of magnitude 4.5 and up come from the U.S. Geological Survey's
 // public feed every five minutes (see quakes.go). QUAKES=off leaves them out.
+//
+// Wildfires come from Natural Resources Canada and the U.S. National
+// Interagency Fire Center every half hour (see fires.go). FIRES=off leaves
+// them out.
 package main
 
 import (
@@ -62,6 +66,10 @@ func main() {
 	}
 	if os.Getenv("QUAKES") != "off" {
 		go NewQuakeFeed(quakesURL, store).Run(ctx, 5*time.Minute)
+	}
+	if os.Getenv("FIRES") != "off" {
+		go NewCanadianFireFeed(nrcanFiresURL, store).Run(ctx, 30*time.Minute)
+		go NewAmericanFireFeed(nifcFiresURL, store).Run(ctx, 30*time.Minute)
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
 	if catalog, err := LoadCatalog(catalogPath); err != nil {

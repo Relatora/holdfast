@@ -115,6 +115,13 @@ double voteWeight(HazardVote vote, HazardPolicy policy) {
   return distance <= policy.nearbyRadiusMeters ? 1.0 : 0.5;
 }
 
+/// Whether [hazard] is an official report that nobody but the feed it came
+/// from can confirm or clear. An earthquake happened, and no number of people
+/// who didn't feel it can make it gone. A wildfire is watched by the agency
+/// fighting it, and looks out from most sides long before it is.
+bool onlyItsFeedDecides(Hazard hazard) =>
+    hazard.official && (hazard.type == HazardType.earthquake || hazard.type == HazardType.fire);
+
 /// Assesses [hazard] at time [now].
 ///
 /// The rules, in order:
@@ -127,14 +134,14 @@ double voteWeight(HazardVote vote, HazardPolicy policy) {
 ///    offline ends up with the same map. Someone can still confirm a report
 ///    after it was taken back, and that brings it back: a doubtful hazard on
 ///    the map is safer than a real one missing from it. An official feed
-///    that takes back its own earthquake always gets its way.
+///    that takes back an earthquake or a fire of its own always gets its way.
 /// 3. A hazard expires `type.lifetime` after its last sign of life. Any
 ///    confirmation restarts that clock.
 /// 4. Enough weighted "it's gone" votes, outnumbering confirmations, clear it.
 /// 5. Any "it's gone" vote short of that marks it disputed.
 /// 6. Official hazards, or enough weighted confirmations, verify it.
-/// 7. Nobody but the feed votes on an official earthquake. It happened, and no
-///    number of people who didn't feel it can make it gone.
+/// 7. Nobody but the feed votes on what a feed keeps up to date: see
+///    [onlyItsFeedDecides].
 ///
 /// [reputation], when given, scales each device's votes by its track record
 /// (see `reputation.dart`): a reliable reporter's "still there" or "it's
@@ -150,7 +157,7 @@ HazardAssessment assessHazard(
 }) {
   // Rule 1 and 2: keep only the most recent vote per independent device.
   final latestByDevice = <String, HazardVote>{};
-  final settled = hazard.official && hazard.type == HazardType.earthquake;
+  final settled = onlyItsFeedDecides(hazard);
   for (final vote in hazard.votes) {
     if (settled && vote.deviceId != hazard.reportedBy) continue; // rule 7
     if (vote.at.isAfter(now)) continue; // ignore clock-skewed future votes
