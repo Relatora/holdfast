@@ -291,6 +291,25 @@ void main() {
       expect(status(quake), HazardStatus.verified);
     });
 
+    test('and one its feed took back by mistake returns', () {
+      // The server's own words, in the order it says them, and jumbled.
+      HazardEvent word(VoteKind kind, int minutesAgo) => HazardEvent.vote(
+        '$kind$minutesAgo',
+        'usgs:us1',
+        HazardVote(
+          deviceId: 'usgs',
+          kind: kind,
+          at: _now.subtract(Duration(minutes: minutesAgo)),
+        ),
+      );
+      final said = [_event(_quake()), word(VoteKind.clear, 20), word(VoteKind.confirm, 10)];
+      for (final order in [said, said.reversed.toList()]) {
+        expect(status(foldHazardEvents(order)['usgs:us1']!), HazardStatus.verified);
+      }
+      // Deleted a second time.
+      expect(status(foldHazardEvents([...said, word(VoteKind.clear, 1)])['usgs:us1']!), HazardStatus.withdrawn);
+    });
+
     test('but its own feed can take it back', () {
       expect(status(_quake().withVote(_vote('usgs', VoteKind.clear))), HazardStatus.withdrawn);
       expect(

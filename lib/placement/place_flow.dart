@@ -37,6 +37,7 @@ const incidentChoices = <({HazardType type, String short, String hint})>[
   (type: HazardType.nuclearDetonation, short: 'Nuclear', hint: 'Nuclear detonation: blast, burn and fallout rings'),
   (type: HazardType.volcanicEruption, short: 'Eruption', hint: 'Volcanic eruption: danger zone and an ash plume'),
   (type: HazardType.tsunami, short: 'Tsunami', hint: 'Tsunami: where the wave starts, and when it arrives'),
+  (type: HazardType.earthquake, short: 'Quake', hint: 'Earthquake: where you felt it, and how strongly'),
 ];
 
 /// Tsunamis are placed where the wave starts, out at sea, which no street

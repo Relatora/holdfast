@@ -7,6 +7,7 @@ import '../map/hazard_marker.dart';
 import '../net/network_gate.dart';
 import '../settings/app_settings.dart';
 import '../theme/motion.dart';
+import '../theme/night_filter.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
 import 'hazard_repository.dart';
@@ -171,7 +172,7 @@ class _ReportFormState extends State<ReportForm> {
               i,
               ChoiceChip(
                 key: ValueKey(t),
-                avatar: Icon(t.icon, color: t.color, size: 18),
+                avatar: Icon(t.icon, color: nightSafe(context, t.color), size: 18),
                 label: Text(t.label),
                 selected: draft.type == t,
                 onSelected: (_) {
@@ -289,14 +290,14 @@ class _ReportFormState extends State<ReportForm> {
     for (final level in RadiationLevel.values)
       Card(
         margin: const EdgeInsets.only(bottom: 6),
-        color: draft.radiation == level ? level.color.withValues(alpha: 0.2) : null,
+        color: draft.radiation == level ? nightSafe(context, level.color).withValues(alpha: 0.2) : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: draft.radiation == level ? level.color : Colors.transparent, width: 2),
+          side: BorderSide(color: draft.radiation == level ? nightSafe(context, level.color) : Colors.transparent, width: 2),
         ),
         child: ListTile(
           dense: true,
-          leading: CircleAvatar(radius: 10, backgroundColor: level.color),
+          leading: CircleAvatar(radius: 10, backgroundColor: nightSafe(context, level.color)),
           title: Text('${level.label} · ${level.range}'),
           subtitle: Text(level.advice),
           onTap: () => draft.update(() {

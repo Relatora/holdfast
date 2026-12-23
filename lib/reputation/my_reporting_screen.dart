@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../hazards/hazard_repository.dart';
 import '../settings/app_settings.dart';
 import '../theme/motion.dart';
+import '../theme/night_filter.dart';
 import 'achievement_badge.dart';
 import 'achievements.dart';
 
@@ -67,7 +68,7 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tier.label, style: theme.textTheme.headlineSmall?.copyWith(color: tier.color)),
+                        Text(tier.label, style: theme.textTheme.headlineSmall?.copyWith(color: nightSafe(context, tier.color))),
                         const SizedBox(height: 4),
                         Text('Your reports and votes count ${record.multiplier.toStringAsFixed(1)}×',
                             style: theme.textTheme.titleMedium),

@@ -11,6 +11,7 @@ import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
 import '../theme/holdfast_colors.dart';
+import '../theme/night_filter.dart';
 
 /// Search over the active region's supply locations, fully offline.
 ///
@@ -71,7 +72,7 @@ class PlaceSearchBar extends StatelessWidget {
           _SaveSearchTile(query: query),
           for (final poi in matches)
             ListTile(
-              leading: Icon(poi.category.icon, color: poi.category.color),
+              leading: Icon(poi.category.icon, color: nightSafe(context, poi.category.color)),
               title: Text(poi.title),
               subtitle: Text([poi.category.label, ?poi.address].join(' · ')),
               trailing: StarButton(poi: poi),
@@ -204,7 +205,7 @@ class _StarredPlaceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final poi = live ?? saved;
     return ListTile(
-      leading: Icon(poi.category.icon, color: poi.category.color),
+      leading: Icon(poi.category.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
       subtitle: Text([poi.category.label, if (live == null) 'not in this map' else ?poi.address].join(' · ')),
       trailing: StarButton(poi: poi),

@@ -7,6 +7,7 @@ import '../hazards/hazard_repository.dart';
 import '../location/locator.dart';
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
+import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
 import 'contaminants.dart';
 import 'sample.dart';
@@ -234,9 +235,9 @@ class _LevelCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
-      color: level.color.withValues(alpha: 0.18),
+      color: nightSafe(context, level.color).withValues(alpha: 0.18),
       child: ListTile(
-        leading: CircleAvatar(radius: 12, backgroundColor: level.color),
+        leading: CircleAvatar(radius: 12, backgroundColor: nightSafe(context, level.color)),
         title: Text(level.label, style: theme.textTheme.titleMedium),
         subtitle: Text('${contaminant.advice(level)}\nScale: ${contaminant.basis}.'),
         isThreeLine: true,
@@ -296,8 +297,8 @@ class _SampleDetails extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: sample.level.color,
-                child: Icon(sample.contaminant.icon, color: Colors.white),
+                backgroundColor: nightSafe(context, sample.level.color),
+                child: Icon(sample.contaminant.icon, color: nightSafe(context, Colors.white)),
               ),
               const SizedBox(width: 14),
               Expanded(

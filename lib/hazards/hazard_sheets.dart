@@ -11,6 +11,7 @@ import '../pois/known_airports.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
+import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
 import 'effects/nuclear_view.dart';
 import 'aviation_impact.dart';
@@ -153,7 +154,7 @@ class _ReportHazardSheetState extends State<_ReportHazardSheet> {
 }
 
 /// The type-specific facts a report carries, as rows for the details sheet.
-List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
+List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
   final nuclear = hazard.nuclear, radiation = hazard.radiation, wind = hazard.wind;
   final startsAt = hazard.startsAt;
   final planned = hazard.plannedAt(DateTime.now());
@@ -179,9 +180,9 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
     if (radiation != null)
       Card(
         margin: const EdgeInsets.only(top: 10),
-        color: radiation.level.color.withValues(alpha: 0.18),
+        color: nightSafe(context, radiation.level.color).withValues(alpha: 0.18),
         child: ListTile(
-          leading: CircleAvatar(radius: 12, backgroundColor: radiation.level.color),
+          leading: CircleAvatar(radius: 12, backgroundColor: nightSafe(context, radiation.level.color)),
           title: Text(
             '${radiation.level.label} radiation · '
             '${radiation.reading != null ? '${radiation.reading} µSv/h measured' : radiation.level.range}',
@@ -320,7 +321,7 @@ class _LeadGuidance extends StatelessWidget {
     );
     return Card(
       margin: const EdgeInsets.only(top: 10),
-      color: HazardType.leadDust.color.withValues(alpha: 0.12),
+      color: nightSafe(context, HazardType.leadDust.color).withValues(alpha: 0.12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         child: Column(
@@ -425,8 +426,8 @@ class _HazardDetailsSheet extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: hazard.type.color,
-                child: Icon(hazard.type.icon, color: Colors.white),
+                backgroundColor: nightSafe(context, hazard.type.color),
+                child: Icon(hazard.type.icon, color: nightSafe(context, Colors.white)),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -449,7 +450,7 @@ class _HazardDetailsSheet extends StatelessWidget {
             Text('"${hazard.description}"', style: theme.textTheme.bodyLarge),
           ],
           if (hazard.source case final source?) _SourceRow(source: source, official: hazard.official),
-          ..._detailRows(hazard, theme),
+          ..._detailRows(context, hazard, theme),
           if (hazard.nuclear case final nuclear?) NuclearEffectsPanel(hazard: hazard, details: nuclear),
           _AffectedAirports(hazard: hazard),
           const SizedBox(height: 16),
@@ -595,8 +596,8 @@ class _AffectedAirports extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Badge(
-              backgroundColor: hazard.type.color,
-              label: const Icon(Icons.priority_high_rounded, size: 10, color: Colors.white),
+              backgroundColor: nightSafe(context, hazard.type.color),
+              label: Icon(Icons.priority_high_rounded, size: 10, color: nightSafe(context, Colors.white)),
               child: const Icon(Icons.local_airport_rounded),
             ),
             title: Text(impact.airport.title),
