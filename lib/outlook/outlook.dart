@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/distant.dart';
 import '../hazards/effects/shaking.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
@@ -130,8 +131,8 @@ DateTime hazardStart(Hazard hazard) => hazard.startsAt ?? hazard.reportedAt;
 double hoursSinceStart(Hazard hazard, DateTime at) =>
     at.difference(hazardStart(hazard)).inMilliseconds / Duration.millisecondsPerHour;
 
-/// How far a hazard with no known wind is worth a warning: as far as a
-/// moderate breeze would carry it in an hour.
+/// How far from its edge a hazard with no known wind is worth a warning: as
+/// far as a moderate breeze would carry it in an hour.
 const _unknownDriftMeters = 15000.0;
 
 /// When [hazard] reaches [place], or null if it isn't expected to.
@@ -176,14 +177,14 @@ Outlook outlookFor(
     now: now,
     threats: [
       for (final hazard in hazards)
-        if (!isDistantQuake(hazard, place.latitude, place.longitude)) () {
+        if (!isDistant(hazard, place.latitude, place.longitude)) () {
           final arrives = arrivalAt(hazard, place);
           final meters = metersBetween(hazard, place);
           return Threat(
             hazard: hazard,
             metersAway: meters,
             arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
-            driftUnknown: driftUnknown(hazard) && meters <= _unknownDriftMeters,
+            driftUnknown: driftUnknown(hazard) && meters - dangerZoneMeters(hazard) <= _unknownDriftMeters,
             confirmed: confirmed?.call(hazard) ?? true,
             shaken: shakenBy(hazard, meters),
           );
@@ -195,6 +196,11 @@ Outlook outlookFor(
 /// How close a hazard that doesn't reach you is still worth knowing about.
 /// Smoke is seen and smelt from much further off than a fallen wire.
 double vicinityMeters(HazardType type) => type.spreadsWithWind ? 10000 : 3000;
+
+/// Whether [threat] is that close, counted from its edge: a wildfire can be
+/// 10 km across.
+bool isNearby(Threat threat) =>
+    threat.metersAway - (threat.hazard.wildfire?.radiusMeters ?? 0) <= vicinityMeters(threat.hazard.type);
 
 /// Drifts with the wind, and the wind is anyone's guess.
 bool driftUnknown(Hazard hazard) => hazard.wind == null && plumeDrifts(hazard);

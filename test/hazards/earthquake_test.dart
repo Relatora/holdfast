@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_text.dart';
+import 'package:holdfast/hazards/effects/distant.dart';
 import 'package:holdfast/hazards/effects/shaking.dart';
 import 'package:holdfast/hazards/effects/zones.dart';
 import 'package:holdfast/hazards/hazard.dart';
@@ -212,11 +213,11 @@ void main() {
     test('one on the other side of the world is not news here', () {
       final far = _quake(km: 8000);
       expect(_says([far]).detail, 'No hazards reported on your map.');
-      expect(isDistantQuake(far, _here.latitude, _here.longitude), isTrue);
-      expect(isDistantQuake(_quake(km: 300), _here.latitude, _here.longitude), isFalse);
+      expect(isDistant(far, _here.latitude, _here.longitude), isTrue);
+      expect(isDistant(_quake(km: 300), _here.latitude, _here.longitude), isFalse);
       // Far, but so large that it was felt.
       final huge = _quake(mag: 9, depth: 20, km: 700);
-      expect(isDistantQuake(huge, _here.latitude, _here.longitude), isFalse);
+      expect(isDistant(huge, _here.latitude, _here.longitude), isFalse);
       expect(_says([huge]).state, OutlookState.soon);
     });
 
@@ -345,8 +346,8 @@ void main() {
   test('the menu counts them without hiding any', () {
     expect(MapMenuButton.hazardCount(0, 0), 'None on the map');
     expect(MapMenuButton.hazardCount(4, 0), '4 on the map');
-    expect(MapMenuButton.hazardCount(4, 34), '4, plus 34 distant quakes');
-    expect(MapMenuButton.hazardCount(0, 1), 'Only 1 distant quake');
+    expect(MapMenuButton.hazardCount(4, 34), '4, plus 34 far away');
+    expect(MapMenuButton.hazardCount(0, 1), 'Only 1 far away');
   });
 
   group('on screen', () {

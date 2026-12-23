@@ -21,7 +21,7 @@ class MapMenuButton extends StatelessWidget {
     required this.sync,
     required this.controller,
     required this.hazards,
-    this.distantQuakes = 0,
+    this.distant = 0,
     required this.filtered,
     required this.onMyMaps,
     required this.onMaps,
@@ -43,15 +43,15 @@ class MapMenuButton extends StatelessWidget {
   /// So that the home screen can close the menu when Back is pressed.
   final MenuController controller;
 
-  /// Earthquakes on the map that are too far off to count among [hazards].
-  final int distantQuakes;
+  /// Earthquakes and wildfires on the map that are too far off to count among
+  /// [hazards].
+  final int distant;
 
   /// The line under "Hazards". It never says fewer are on the map than are.
   @visibleForTesting
-  static String hazardCount(int hazards, int distantQuakes) {
-    if (distantQuakes == 0) return hazards == 0 ? 'None on the map' : '$hazards on the map';
-    final quakes = '$distantQuakes distant quake${distantQuakes == 1 ? '' : 's'}';
-    return hazards == 0 ? 'Only $quakes' : '$hazards, plus $quakes';
+  static String hazardCount(int hazards, int distant) {
+    if (distant == 0) return hazards == 0 ? 'None on the map' : '$hazards on the map';
+    return hazards == 0 ? 'Only $distant far away' : '$hazards, plus $distant far away';
   }
 
   final bool filtered;
@@ -127,7 +127,7 @@ class MapMenuButton extends StatelessWidget {
         item(
           Icons.warning_amber_rounded,
           filtered ? 'Hazards (filtered)' : 'Hazards',
-          hazardCount(hazards, distantQuakes),
+          hazardCount(hazards, distant),
           onHazards,
         ),
         if (onTraining != null) item(Icons.school_rounded, 'Training', 'Practise with pretend emergencies', onTraining),

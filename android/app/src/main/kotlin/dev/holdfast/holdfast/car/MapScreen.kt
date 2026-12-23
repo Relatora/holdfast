@@ -173,9 +173,16 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
             CarLink.ask("answer", mapOf("id" to ahead.id, "there" to there)) {}
         }
         val alert = Alert.Builder(id, CarText.create(CarFormat.title(ahead)), ASK_MILLIS)
-            .setSubtitle(CarText.create("Is it still there?"))
-            .addAction(Action.Builder().setTitle("Still there").setOnClickListener { answer(true) }.build())
-            .addAction(Action.Builder().setTitle("Gone").setOnClickListener { answer(false) }.build())
+            .apply {
+                if (ahead.asks) {
+                    setSubtitle(CarText.create("Is it still there?"))
+                    addAction(Action.Builder().setTitle("Still there").setOnClickListener { answer(true) }.build())
+                    addAction(Action.Builder().setTitle("Gone").setOnClickListener { answer(false) }.build())
+                } else {
+                    setSubtitle(CarText.create("From an official source."))
+                    addAction(Action.Builder().setTitle("OK").setOnClickListener { answer(null) }.build())
+                }
+            }
             .setCallback(object : AlertCallback {
                 // Not answering is no answer: the phone may still be asked.
                 override fun onCancel(reason: Int) = Unit

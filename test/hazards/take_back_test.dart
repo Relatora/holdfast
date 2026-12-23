@@ -15,9 +15,9 @@ final _later = _t0.add(const Duration(hours: 1));
 HazardVote _vote(String device, VoteKind kind, int minute) =>
     HazardVote(deviceId: device, kind: kind, at: _t0.add(Duration(minutes: minute)), distanceMeters: 100);
 
-Hazard _fire(List<HazardVote> votes, {bool official = false}) => Hazard(
+Hazard _fire(List<HazardVote> votes, {bool official = false, HazardType type = HazardType.fire}) => Hazard(
   id: 'h',
-  type: HazardType.fire,
+  type: type,
   severity: HazardSeverity.high,
   latitude: 42.97,
   longitude: -82.4,
@@ -61,7 +61,9 @@ void main() {
     });
 
     test('an official report is not one device\'s to take back', () {
-      expect(_status([_vote('me', VoteKind.clear, 1)], official: true), HazardStatus.verified);
+      // But for what its feed keeps up to date: see onlyItsFeedDecides.
+      final flood = _fire([_vote('me', VoteKind.clear, 1)], official: true, type: HazardType.flood);
+      expect(assessHazard(flood, _later).status, HazardStatus.verified);
     });
 
     test('every phone agrees, in whatever order the events reach it', () {

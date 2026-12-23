@@ -24,7 +24,7 @@ import '../contamination/sample_layer.dart';
 import '../contamination/sample_sheet.dart';
 import '../hazards/effects/nuclear_view.dart';
 import '../hazards/aviation_impact.dart';
-import '../hazards/effects/shaking.dart';
+import '../hazards/effects/distant.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
@@ -1980,7 +1980,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final all = _allHazards();
     final now = DateTime.now();
     final place = _answerPlace;
-    final distantQuakes = hazards.where((h) => isDistantQuake(h.hazard, place.at.latitude, place.at.longitude)).length;
+    final distant = hazards.where((h) => isDistant(h.hazard, place.at.latitude, place.at.longitude)).length;
     final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
@@ -2385,8 +2385,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                                 updates: regions.updatable.length,
                                 sync: hazardsRepo.syncStatus,
-                                hazards: hazards.length - distantQuakes,
-                                distantQuakes: distantQuakes,
+                                hazards: hazards.length - distant,
+                                distant: distant,
                                 filtered: shownCategories.isNotEmpty,
                                 onMyMaps: _openMyMaps,
                                 onMaps: _openRegions,

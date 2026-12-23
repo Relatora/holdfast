@@ -93,6 +93,8 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
       switch (type) {
         HazardType.tsunami when drifted => 'First wave may be here',
         _ when drifted => 'In the ${_drift(type)}',
+        // Inside a circle as large as it, which is not where it is.
+        _ when threat.hazard.wildfire != null && threat.metersAway > avoidRadiusMeters(type) => 'Wildfire may be here',
         _ => '${type.label} here',
       },
       _fit([carAdviceFor(type), ...unsure(threat), if (inside.length > 1) '${inside.length - 1} more here.']),

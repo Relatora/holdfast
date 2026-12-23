@@ -47,7 +47,11 @@ class Plume {
   return switch (hazard.type) {
     HazardType.gasLeak => (sourceMeters: 50.0, maxMeters: 5000.0),
     HazardType.chemicalSpill => (sourceMeters: 100.0, maxMeters: 10000.0),
-    HazardType.fire => (sourceMeters: 300.0, maxMeters: 30000.0),
+    // Smoke rises from all of a large fire, and is drawn as far past it.
+    HazardType.fire => (
+        sourceMeters: math.max(300.0, hazard.wildfire?.radiusMeters ?? 0),
+        maxMeters: 30000.0 + (hazard.wildfire?.radiusMeters ?? 0),
+      ),
     HazardType.radiation => (sourceMeters: 200.0, maxMeters: 50000.0),
     // An eruption column throws ash hundreds of kilometres: the bands stop
     // at 200 km, as for ash reported on its own.

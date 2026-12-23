@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -29,7 +28,7 @@ const (
 	// usgsDevice reports the feed's earthquakes, and usgsPrefix starts every
 	// id it makes. Both are refused from anybody else: see fromPublic.
 	usgsDevice = "usgs"
-	usgsPrefix = "usgs:"
+	usgsPrefix = usgsDevice + ":"
 
 	// quakeLifetime is how long the app keeps an earthquake on the map
 	// (HazardType.earthquake). Older ones would arrive expired.
@@ -38,8 +37,6 @@ const (
 	// quakeMissesToRetract is how many times in a row an earthquake has to
 	// be missing from the feed before it is taken off the map.
 	quakeMissesToRetract = 3
-
-	maxFeedBytes = 8 << 20
 )
 
 // QuakeFeed copies the feed into the store.
@@ -129,7 +126,7 @@ func (f *QuakeFeed) Refresh(ctx context.Context, now time.Time) (int, error) {
 			continue
 		}
 		if known != nil && known.retracted {
-			events = append(events, quakeVote(hazardID, "confirm", now))
+			events = append(events, feedVote(usgsDevice, hazardID, "confirm", now))
 		}
 		if known == nil || known.facts != facts {
 			events = append(events, event)
@@ -152,7 +149,7 @@ func (f *QuakeFeed) Refresh(ctx context.Context, now time.Time) (int, error) {
 			remember = append(remember, func() { known.misses++ })
 		default:
 			// The feed takes its own report back, as a person would.
-			events = append(events, quakeVote(hazardID, "clear", now))
+			events = append(events, feedVote(usgsDevice, hazardID, "clear", now))
 			remember = append(remember, func() { known.retracted = true })
 		}
 	}
@@ -170,23 +167,10 @@ func (f *QuakeFeed) Refresh(ctx context.Context, now time.Time) (int, error) {
 }
 
 func (f *QuakeFeed) fetch(ctx context.Context) ([]quakeFeature, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "holdfast-server")
-	resp, err := f.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
 	var feed struct {
 		Features []quakeFeature `json:"features"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxFeedBytes)).Decode(&feed); err != nil {
+	if err := fetchFeed(ctx, f.client, f.url, &feed); err != nil {
 		return nil, err
 	}
 	return feed.Features, nil
@@ -321,63 +305,4 @@ func (q quakeFeature) report(hazardID string) (Event, string, error) {
 		Lon:      &lon,
 		Payload:  raw,
 	}, string(facts), nil
-}
-
-// quakeVote is the feed's own word on a report of its own: "clear" takes it
-// back, "confirm" puts it on the map again.
-func quakeVote(hazardID, kind string, now time.Time) Event {
-	at := now.UTC().Truncate(time.Second)
-	raw, _ := json.Marshal(map[string]string{"deviceId": usgsDevice, "kind": kind, "at": at.Format(time.RFC3339)})
-	return Event{
-		ID:       fmt.Sprintf("%s:%s:%d", hazardID, kind, at.Unix()),
-		Kind:     "vote",
-		HazardID: hazardID,
-		DeviceID: usgsDevice,
-		At:       at,
-		Payload:  raw,
-	}
-}
-
-// ---- Keeping "official" official ---------------------------------------------
-
-// fromPublic is what a phone may add to the log. "Official" is this server's
-// word to give, so it is taken off uploaded reports, and events that pass
-// themselves off as a feed's, or vote on its earthquakes, are left out.
-//
-// Left out and not refused: a refused upload is sent again and again, with
-// everything queued behind it, and an app from before earthquakes votes on
-// them in good faith.
-func fromPublic(events []Event) ([]Event, error) {
-	kept := make([]Event, 0, len(events))
-	for _, e := range events {
-		if reserved(e.ID) || reserved(e.HazardID) || reserved(e.DeviceID) {
-			continue
-		}
-		if e.Kind == "report" {
-			var hazard map[string]json.RawMessage
-			if err := json.Unmarshal(e.Payload, &hazard); err != nil || hazard == nil {
-				return nil, fmt.Errorf("%w: a report's payload must be an object", errInvalid)
-			}
-			if reservedJSON(hazard["id"]) || reservedJSON(hazard["reportedBy"]) {
-				continue
-			}
-			if _, claimed := hazard["official"]; claimed {
-				hazard["official"] = json.RawMessage("false")
-				raw, err := json.Marshal(hazard)
-				if err != nil {
-					return nil, err
-				}
-				e.Payload = raw
-			}
-		}
-		kept = append(kept, e)
-	}
-	return kept, nil
-}
-
-func reserved(id string) bool { return id == usgsDevice || strings.HasPrefix(id, usgsPrefix) }
-
-func reservedJSON(raw json.RawMessage) bool {
-	var id string
-	return json.Unmarshal(raw, &id) == nil && reserved(id)
 }

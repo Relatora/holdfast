@@ -220,13 +220,15 @@ func TestNobodyElseCanPublishAsOfficial(t *testing.T) {
 	  {"id":"e3","kind":"report","hazardId":"h3","deviceId":"a",`+at+`,`+place+`,"payload":{"id":"h3","reportedBy":"usgs","type":"fire"}},
 	  {"id":"e4","kind":"vote","hazardId":"usgs:us1","deviceId":"a",`+at+`,"payload":{"kind":"clear"}},
 	  {"id":"e5","kind":"vote","hazardId":"h1","deviceId":"usgs",`+at+`,"payload":{"kind":"clear"}},
+	  {"id":"f1","kind":"report","hazardId":"nrcan:2026_ON_1","deviceId":"a",`+at+`,`+place+`,"payload":{"id":"h4","type":"fire"}},
+	  {"id":"f2","kind":"vote","hazardId":"h1","deviceId":"nifc",`+at+`,"payload":{"kind":"clear"}},
 	  {"id":"usgs:us1:300","kind":"vote","hazardId":"h1","deviceId":"a",`+at+`,"payload":{"kind":"clear"}},
 	  `+good+`]}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("HTTP %d: refusing would block a phone's whole queue", resp.StatusCode)
 	}
-	if got := decode[map[string]int](t, resp); got["received"] != 8 || got["added"] != 2 {
-		t.Fatalf("got %v, want 8 received and 2 added", got)
+	if got := decode[map[string]int](t, resp); got["received"] != 10 || got["added"] != 2 {
+		t.Fatalf("got %v, want 10 received and 2 added", got)
 	}
 	resp, _ = http.Get(ts.URL + "/v1/events?since=0")
 	for _, e := range decode[page](t, resp).Events {

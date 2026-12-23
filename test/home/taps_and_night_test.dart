@@ -75,7 +75,7 @@ void main() {
                   updates: 0,
                   sync: SyncStatus.synced,
                   hazards: 4,
-                  distantQuakes: 34,
+                  distant: 34,
                   filtered: false,
                   onMyMaps: () {},
                   onMaps: () {},
@@ -90,7 +90,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
-    expect(find.text('4, plus 34 distant quakes'), findsOneWidget);
+    expect(find.text('4, plus 34 far away'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(menu.isOpen, isFalse);

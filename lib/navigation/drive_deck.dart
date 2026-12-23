@@ -118,7 +118,7 @@ class _DriveDeckState extends State<DriveDeck> {
             _StepsLeft(track: track, along: along, onTap: (s) => drive.peek(s.alongMeters)),
           if (alert != null)
             DeckActions([
-              if (drive.preview)
+              if (drive.preview || !alert.asks)
                 DeckButton(label: 'Carry on', main: true, onPressed: () => widget.onAnswer(alert, null))
               else ...[
                 DeckButton(label: 'Still there', main: true, onPressed: () => widget.onAnswer(alert, VoteKind.confirm)),
@@ -189,11 +189,16 @@ class _DriveDeckState extends State<DriveDeck> {
         : ' Reported ${ago.inMinutes < 1 ? 'just now' : '${formatAhead(Duration(minutes: ago.inMinutes))} ago'}.';
     return Statement(
       // In the preview you aren't really there, so there is nothing to vote on.
-      preview ? alert.title : '${alert.title}. Still there?',
-      '$where$reported${preview ? ' Drive past for real, and you can say whether it is still there.' : ''}',
+      preview || !alert.asks ? alert.title : '${alert.title}. Still there?',
+      '$where${alert.asks ? reported : _official(alert.hazard)}${preview && alert.asks ? ' Drive past for real, and you can say whether it is still there.' : ''}',
       alert.inside || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
     );
   }
+
+  /// Which fire, for one that isn't asked about: " The Greene Mountain fire,
+  /// about 12 ha."
+  static String _official(Hazard hazard) =>
+      hazard.wildfire == null ? '' : ' ${sentenceCase(describeFire(hazard.wildfire!))}.';
 
   /// The turns, as marks on the dial; a street full of them is thinned out.
   static List<double> _turns(RouteTrack track, double length) {

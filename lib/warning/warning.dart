@@ -106,7 +106,7 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
   // The panel's own words, for this one alone.
   final alone = Outlook(now: now, threats: [threat]);
   final state = alone.stateAt(now);
-  if (state == OutlookState.clear && threat.metersAway > vicinityMeters(hazard.type)) return null;
+  if (state == OutlookState.clear && !isNearby(threat)) return null;
   final String headline, detail;
   if (state == OutlookState.clear) {
     headline = '${hazard.type.label} ${formatDistance(threat.metersAway)} ${direction(threat)} of you';

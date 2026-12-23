@@ -10,7 +10,6 @@ library;
 
 import 'dart:math' as math;
 
-import '../../pois/poi.dart' show distanceMeters;
 import '../hazard.dart';
 import '../hazard_details.dart';
 
@@ -86,17 +85,4 @@ Shaken? shakenBy(Hazard hazard, double meters) {
     until: hazard.reportedAt.add(Duration(hours: intensity >= strongIntensity ? 24 : 3)),
     intensity: intensity,
   );
-}
-
-/// How far away an earthquake is still news. The feed covers the whole
-/// world, and there are a dozen a day: beyond this, unless it was felt here,
-/// one is only a marker on the map.
-const _newsMeters = 500000.0;
-
-/// Whether [hazard] is an earthquake on some other part of the globe, to be
-/// left out of what is said about [latitude], [longitude].
-bool isDistantQuake(Hazard hazard, double latitude, double longitude) {
-  if (hazard.type != HazardType.earthquake) return false;
-  final meters = distanceMeters(latitude, longitude, hazard.latitude, hazard.longitude);
-  return meters > _newsMeters && shakenBy(hazard, meters) == null;
 }
