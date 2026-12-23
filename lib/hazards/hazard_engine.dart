@@ -25,11 +25,17 @@ enum HazardStatus {
   /// Enough devices say it's gone.
   cleared,
 
+  /// Its reporter took it back, and nobody else says it's there.
+  withdrawn,
+
   /// Nobody has confirmed it for longer than its type's lifetime.
   expired;
 
   /// Whether this status belongs on the live map at all.
-  bool get isActive => this != cleared && this != expired;
+  bool get isActive => switch (this) {
+    unverified || verified || disputed => true,
+    cleared || withdrawn || expired => false,
+  };
 }
 
 /// Tunable thresholds. One shared constant today; per-region policies (a
@@ -63,6 +69,7 @@ class HazardAssessment {
     required this.status,
     required this.confirmWeight,
     required this.clearWeight,
+    required this.witnesses,
     required this.lastActivity,
     required this.expiresAt,
     required this.opacity,
@@ -75,6 +82,10 @@ class HazardAssessment {
 
   /// Sum of independent, distance-weighted "it's gone" votes.
   final double clearWeight;
+
+  /// How many people other than the reporter say it's still there, however
+  /// much their votes weigh. One is enough to stop it being taken back.
+  final int witnesses;
 
   /// The report time or the latest confirmation, whichever is later.
   final DateTime lastActivity;
@@ -109,7 +120,13 @@ double voteWeight(HazardVote vote, HazardPolicy policy) {
 /// The rules, in order:
 /// 1. Each device's **latest** vote is the only one that counts, so nobody
 ///    can vote a hazard into existence by tapping "confirm" ten times.
-/// 2. The reporter's own votes are ignored for the same reason.
+/// 2. The reporter's own votes are ignored for the same reason, with one
+///    exception: a reporter whose latest word is "it's gone" has taken the
+///    report back, unless anyone else says it's still there. The rule looks
+///    at who said what, not at what arrived first, so a phone that was
+///    offline ends up with the same map. Someone can still confirm a report
+///    after it was taken back, and that brings it back: a doubtful hazard on
+///    the map is safer than a real one missing from it.
 /// 3. A hazard expires `type.lifetime` after its last sign of life. Any
 ///    confirmation restarts that clock.
 /// 4. Enough weighted "it's gone" votes, outnumbering confirmations, clear it.
@@ -131,13 +148,15 @@ HazardAssessment assessHazard(
   // Rule 1 and 2: keep only the most recent vote per independent device.
   final latestByDevice = <String, HazardVote>{};
   for (final vote in hazard.votes) {
-    if (vote.deviceId == hazard.reportedBy) continue;
     if (vote.at.isAfter(now)) continue; // ignore clock-skewed future votes
     final previous = latestByDevice[vote.deviceId];
     if (previous == null || vote.at.isAfter(previous.at)) {
       latestByDevice[vote.deviceId] = vote;
     }
   }
+  final reportersWord = latestByDevice.remove(hazard.reportedBy)?.kind;
+  final witnesses = latestByDevice.values.where((v) => v.kind == VoteKind.confirm).length;
+  final withdrawn = reportersWord == VoteKind.clear && witnesses == 0 && !hazard.official;
 
   // A trusted reporter's report starts with part of a confirmation.
   var confirmWeight = reputation == null ? 0.0 : math.max(0.0, (reputation(hazard.reportedBy) - 1) * 0.5);
@@ -165,6 +184,8 @@ HazardAssessment assessHazard(
   if (!remaining.isNegative && remaining != Duration.zero) {
     if (clearWeight >= policy.clearsToRemove && clearWeight > confirmWeight) {
       status = HazardStatus.cleared; // rule 4
+    } else if (withdrawn) {
+      status = HazardStatus.withdrawn; // rule 2
     } else if (clearWeight > 0) {
       status = HazardStatus.disputed; // rule 5
     } else if (hazard.official || confirmWeight >= policy.confirmationsToVerify) {
@@ -173,13 +194,14 @@ HazardAssessment assessHazard(
       status = HazardStatus.unverified;
     }
   } else {
-    status = HazardStatus.expired;
+    status = withdrawn ? HazardStatus.withdrawn : HazardStatus.expired;
   }
 
   return HazardAssessment(
     status: status,
     confirmWeight: confirmWeight,
     clearWeight: clearWeight,
+    witnesses: witnesses,
     lastActivity: lastActivity,
     expiresAt: expiresAt,
     opacity: status.isActive ? opacity : 0.0,
@@ -191,7 +213,7 @@ bool isVisible(HazardAssessment assessment, {required bool showUnverified}) {
   return switch (assessment.status) {
     HazardStatus.verified || HazardStatus.disputed => true,
     HazardStatus.unverified => showUnverified,
-    HazardStatus.cleared || HazardStatus.expired => false,
+    HazardStatus.cleared || HazardStatus.withdrawn || HazardStatus.expired => false,
   };
 }
 

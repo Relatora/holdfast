@@ -364,6 +364,7 @@ class _HazardDetailsSheet extends StatelessWidget {
       ),
       HazardStatus.disputed => ('Disputed: someone says it is gone', Icons.help_outline_rounded),
       HazardStatus.cleared => ('Cleared', Icons.check_circle_outline_rounded),
+      HazardStatus.withdrawn => (mine ? 'You took this back' : 'Taken back by its reporter', Icons.undo_rounded),
       HazardStatus.expired => ('Expired', Icons.history_rounded),
     };
 
@@ -423,11 +424,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           _ReporterRow(hazard: hazard, mine: mine),
           _WitnessRow(hazard: hazard),
           if (mine)
-            Text(switch (assessment.status) {
-              HazardStatus.verified => 'You reported this, and people nearby confirmed it.',
-              HazardStatus.disputed => 'You reported this. Someone nearby says it is gone.',
-              _ => 'You reported this. Its marker gets a check mark once people nearby confirm it.',
-            })
+            _MyReport(hazard: hazard, assessment: assessment)
           else
             Row(
               children: [
@@ -458,6 +455,68 @@ class _HazardDetailsSheet extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The foot of your own report's page: where it stands, and a way to take
+/// it back while nobody else has vouched for it.
+class _MyReport extends StatelessWidget {
+  const _MyReport({required this.hazard, required this.assessment});
+  final Hazard hazard;
+  final HazardAssessment assessment;
+
+  void _takeBack(BuildContext context) {
+    HapticFeedback.lightImpact();
+    // Read before the page closes: Undo outlives it.
+    final repo = context.read<HazardRepository>();
+    final messenger = ScaffoldMessenger.of(context);
+    repo.takeBack(hazard.id);
+    Navigator.pop(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${hazard.type.label} report taken back'),
+          persist: false,
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(label: 'Undo', onPressed: () => repo.putBack(hazard.id)),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final witnesses = assessment.witnesses;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(switch (assessment.status) {
+          HazardStatus.verified => 'You reported this, and people nearby confirmed it.',
+          HazardStatus.disputed => 'You reported this. Someone nearby says it is gone.',
+          _ => 'You reported this. Its marker gets a check mark once people nearby confirm it.',
+        }),
+        if (context.read<HazardRepository>().canTakeBack(hazard)) ...[
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () => _takeBack(context),
+            icon: const Icon(Icons.undo_rounded),
+            label: const Text('Take back my report'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            "For a mistake, or when it's over. It leaves everyone's map.",
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ] else if (witnesses > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            "You can't take it back now: ${witnesses == 1 ? 'someone else says' : '$witnesses other people say'} "
+            "it's still there. It goes once others say it's gone, or when it expires.",
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
     );
   }
 }
