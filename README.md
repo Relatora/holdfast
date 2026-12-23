@@ -22,7 +22,7 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
 | **Drive mode** | **Go** starts turn-by-turn guidance on a map that tilts towards the horizon and turns to face your way. The panel says whether you are ahead of the smoke or driving into it. If you leave the route, it plans again; near a hazard, it asks *Still there?*. Guidance goes on with the phone locked. **Preview** plays the trip first, on a phone or a PC. |
 | **In the car** | The same trip on Android Auto: next turn, hazard clouds, nearest places and the way out. CarPlay is written but not yet compiled. See [In the car](#in-the-car). |
 | **Air quality** | The air where you are, now and for the hours ahead, from Open-Meteo. It needs a connection to fetch; a day's forecast stays on the phone. Only a position rounded to about 11 km is sent. |
-| **Weather alerts** | Official alerts for Canada (Environment Canada) and the United States (National Weather Service), checked every five minutes while the app is open. A dangerous warning turns the panel amber, one that says to take shelter turns it red, and the rest get a line underneath. The full text is a tap away, and the last ones stay on the phone when the network goes. The app asks the services itself, with a position rounded to about 1 km. |
+| **Weather alerts** | Official alerts for Canada (Environment Canada) and the United States (National Weather Service), checked every five minutes while the app is open. A dangerous warning turns the panel amber, one that says to take shelter turns it red, and the rest get a line underneath. During guidance with the screen off, a dangerous one comes as a notification. The full text is a tap away, and the last ones stay on the phone when the network goes. The app asks the services itself, with a position rounded to about 1 km. |
 | **Nearest supplies** | The closest place of each kind that you can still reach before a hazard does, with how long it stays clear. |
 | **Community hazards** | Long-press to report a fire, flood, blocked road or gas leak. A report is shown to everyone once people nearby confirm it, and expires when nobody does. Made a mistake? You can take your report back until someone else has seen it too. Its page says who sent it, how reliable they have been, and roughly how far away they were. |
 | **Place an incident anywhere** | Put a detonation, chemical or radioactive leak, eruption, tsunami or any other hazard under a pin, by moving the map or typing a street, crossing or address. The panel says who the cloud reaches by the hour you drag to, and a ring round the pin turns the wind to match what you see. Airports a hazard would likely close are flagged. |
@@ -38,6 +38,7 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
   <img src="docs/screenshots/report.jpg" width="200" alt="A report's page: details, who sent it, how far away they were, and votes">
   <img src="docs/screenshots/nearest.jpg" width="200" alt="The nearest places you can still reach, and until when">
   <img src="docs/screenshots/route.jpg" width="200" alt="A planned way out, with Preview and Go">
+  <img src="docs/screenshots/weather.jpg" width="200" alt="A flash flood warning in Florida turns the panel red and says what to do">
   <img src="docs/screenshots/training.jpg" width="200" alt="A wildfire drill under way">
 </p>
 
