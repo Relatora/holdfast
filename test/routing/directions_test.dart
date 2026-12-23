@@ -43,7 +43,7 @@ void main() {
   });
 
   test('plans from the device location when it has one', () async {
-    final d = Directions(loadPack: () async => town().build(), mapCenter: () => ne, locate: () async => sw);
+    final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => ne, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []);
     expect(d.fromMyLocation, isTrue);
     expect(d.plan, isNotNull);
@@ -51,7 +51,7 @@ void main() {
   });
 
   test('falls back to the map centre without a location', () async {
-    final d = Directions(loadPack: () async => town().build(), mapCenter: () => se, locate: () async => null);
+    final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => se, locate: () async => null);
     await d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []);
     expect(d.fromMyLocation, isFalse);
     expect(d.origin, se);
@@ -59,7 +59,7 @@ void main() {
   });
 
   test('switching mode replans, and explains a mode that cannot work here', () async {
-    final d = Directions(loadPack: () async => town().build(), mapCenter: () => sw, locate: () async => sw);
+    final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []);
     d.setMode(TravelMode.train);
     expect(d.plan, isNull);
@@ -70,7 +70,7 @@ void main() {
 
   test('a location outside the map starts from the map view, and says so', () async {
     final d = Directions(
-      loadPack: () async => town().build(),
+      loadPack: (_) async => town().build(),
       mapCenter: () => sw,
       locate: () async => const LatLng(37.42, -122.08), // the emulator's default: California
     );
@@ -83,7 +83,7 @@ void main() {
 
   test('where you are counts only on this map: way out must not start in another city', () async {
     Future<LatLng?> whereAt(LatLng? position) => Directions(
-      loadPack: () async => town().build(),
+      loadPack: (_) async => town().build(),
       mapCenter: () => ne,
       locate: () async => position,
     ).whereYouAre('town');
@@ -93,7 +93,7 @@ void main() {
   });
 
   test('a map without a routing pack says how to get directions', () async {
-    final d = Directions(loadPack: () async => null, mapCenter: () => sw, locate: () async => sw);
+    final d = Directions(loadPack: (_) async => null, mapCenter: () => sw, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'ontario', avoid: const []);
     expect(d.plan, isNull);
     expect(d.error, contains('city'));

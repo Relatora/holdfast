@@ -100,7 +100,11 @@ class HomeDeck extends StatelessWidget {
 
     final at = outlook.now.add(dialTime(dial));
     String clock(DateTime t) => formatClock(context, t);
-    final reported = withAir(describe(outlook, at, here: here, clock: clock), air?.at(at), here: here);
+    final reported = withAir(
+      describe(outlook, at, here: here, clock: clock),
+      air?.at(at),
+      here: here,
+    );
     final lead = leadingAlert(weather, at);
     final inHeadline = alertLeads(lead, reported, at);
     final says = withWeather(reported, lead, at, now: outlook.now, here: here, clock: clock);
@@ -173,7 +177,15 @@ class NearestDeck extends StatelessWidget {
     required this.onToggle,
     required this.onOpen,
     required this.onBack,
+    this.covered = true,
+    this.looking = false,
+    this.onGetMap,
   });
+
+  /// Some map here has places in it. Without one, [hits] is empty and
+  /// [onGetMap] is the way on, unless they are on their way ([looking]).
+  final bool covered, looking;
+  final VoidCallback? onGetMap;
 
   final Outlook outlook;
   final LatLng place;
@@ -195,63 +207,78 @@ class NearestDeck extends StatelessWidget {
       state: outlook.stateAt(outlook.now.add(dialTime(dial))),
       dial: (field) => OutlookDial(outlook: outlook, place: place, value: dial, onChanged: onDial, field: field),
       children: [
-        DeckSentence(lost > 0 ? 'Nearest you can reach first' : 'Nearest to here', small: true),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 62,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final category in PoiCategory.values)
-                DeckChoice(
-                  icon: category.icon,
-                  label: category.shortLabel,
-                  selected: selected.contains(category),
-                  onTap: () => onToggle(category),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
-          child: ListView(
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            children: [
-              for (final (:hit, :arrives) in reachable)
-                DeckRow(
-                  icon: hit.poi.category.icon,
-                  title: hit.poi.title,
-                  subtitle:
-                      '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
-                      '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
-                      '${hazards.isEmpty
-                          ? ''
-                          : arrives == null
-                          ? ', stays clear'
-                          : ', clear until'}',
-                  figure: hazards.isEmpty
-                      ? null
-                      : arrives == null
-                      ? 'Clear'
-                      : formatClock(context, arrives),
-                  onTap: () => onOpen(hit.poi),
-                ),
-              if (reachable.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    hits.isEmpty
-                        ? 'No places of this kind on your maps near here.'
-                        : 'The nearest ones are in the danger area. Go indoors where you are, or take the way out.',
-                    style: const TextStyle(fontSize: 16),
+        if (!covered)
+          DeckSentence(
+            looking ? 'Looking for places here…' : 'No places saved for this area',
+            detail: looking
+                ? null
+                : 'Your maps are of somewhere else. Download the one for this area to see its shops, water and '
+                      'shelters.',
+            small: true,
+          )
+        else ...[
+          DeckSentence(lost > 0 ? 'Nearest you can reach first' : 'Nearest to here', small: true),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 62,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final category in PoiCategory.values)
+                  DeckChoice(
+                    icon: category.icon,
+                    label: category.shortLabel,
+                    selected: selected.contains(category),
+                    onTap: () => onToggle(category),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-        DeckActions([DeckButton(label: 'Back', icon: Icons.arrow_back_rounded, onPressed: onBack)]),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: [
+                for (final (:hit, :arrives) in reachable)
+                  DeckRow(
+                    icon: hit.poi.category.icon,
+                    title: hit.poi.title,
+                    subtitle:
+                        '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+                        '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
+                        '${hazards.isEmpty
+                            ? ''
+                            : arrives == null
+                            ? ', stays clear'
+                            : ', clear until'}',
+                    figure: hazards.isEmpty
+                        ? null
+                        : arrives == null
+                        ? 'Clear'
+                        : formatClock(context, arrives),
+                    onTap: () => onOpen(hit.poi),
+                  ),
+                if (reachable.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      hits.isEmpty
+                          ? 'No places of this kind on your maps near here.'
+                          : 'The nearest ones are in the danger area. Go indoors where you are, or take the way out.',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        DeckActions([
+          if (!covered && !looking)
+            DeckButton(label: 'Get a map', icon: Icons.download_rounded, main: true, onPressed: onGetMap),
+          DeckButton(label: 'Back', icon: Icons.arrow_back_rounded, onPressed: onBack),
+        ]),
       ],
     );
   }

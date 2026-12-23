@@ -59,8 +59,9 @@ RoutingGraph _decode(Uint8List bytes) => RoutingGraph.decode(bytes);
 class Directions extends ChangeNotifier {
   Directions({required this.loadPack, required this.mapCenter, this.locate = currentLocation});
 
-  /// Loads the active region's routing pack (null when it has none).
-  final Future<Uint8List?> Function() loadPack;
+  /// Loads the routing pack of a region, by the id it was asked for with
+  /// (null when it has none).
+  final Future<Uint8List?> Function(String regionId) loadPack;
 
   /// The middle of the map right now: the fallback start point.
   final LatLng Function() mapCenter;
@@ -161,7 +162,7 @@ class Directions extends ChangeNotifier {
       _reading = () async {
         _router = null;
         _routerRegion = null;
-        final bytes = await loadPack();
+        final bytes = await loadPack(regionId);
         if (bytes == null) return;
         // Decoding a city's 7 MB pack takes a moment: keep it off the UI
         // thread where the platform allows.

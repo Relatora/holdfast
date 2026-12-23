@@ -242,5 +242,35 @@ void main() {
       await tester.tap(find.byType(DeckChoice).first);
       expect(toggled, [PoiCategory.values.first]);
     });
+
+    testWidgets('says when no map covers here, and offers one', (tester) async {
+      var maps = 0;
+      Future<void> at({required bool looking}) => show(
+        tester,
+        (v, on) => NearestDeck(
+          outlook: outlookFor(_here, const [], now: _now),
+          place: _here,
+          hits: const [],
+          hazards: const [],
+          dial: v,
+          onDial: on,
+          selected: const {},
+          onToggle: (_) {},
+          onOpen: (_) {},
+          onBack: () {},
+          covered: false,
+          looking: looking,
+          onGetMap: () => maps++,
+        ),
+      );
+      await at(looking: true);
+      expect(find.text('Looking for places here…'), findsOneWidget);
+      expect(find.text('Get a map'), findsNothing);
+      await at(looking: false);
+      expect(find.text('No places saved for this area'), findsOneWidget);
+      expect(find.byType(DeckChoice), findsNothing, reason: 'nothing to filter');
+      await tester.tap(find.text('Get a map'));
+      expect(maps, 1);
+    });
   });
 }

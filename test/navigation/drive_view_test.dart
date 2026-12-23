@@ -62,7 +62,7 @@ void main() {
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     for (final (here, goEnabled) in [(sw, true), (null, false)]) {
-      final d = Directions(loadPack: () async => town().build(), mapCenter: () => sw, locate: () async => here);
+      final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => here);
       await tester.runAsync(() => d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []));
       var went = false, previewed = false;
       await tester.pumpWidget(

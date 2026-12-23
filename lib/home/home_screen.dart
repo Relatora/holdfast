@@ -62,6 +62,7 @@ import '../placement/place_deck.dart';
 import '../placement/place_flow.dart';
 import '../placement/wind_ring.dart';
 import '../pois/known_airports.dart';
+import '../pois/nearby.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../pois/poi_sheets.dart';
@@ -141,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// into view: downloaded ones from the device, and (online, streaming)
   /// hosted cities from the server, whose pins get a cloud badge.
   final Map<String, ({Region region, PoiIndex index, bool streamed})> _otherPacks = {};
-  final Set<String> _requestedPacks = {};
+  final Set<String> _requestedPacks = {}, _loadingPacks = {};
 
   /// Streamed packs are only fetched this close in: a city's places, not a
   /// continent's worth of requests while flying over it.
@@ -220,8 +221,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Directions: the panel's state and the route on the map.
   late final Directions _directions = Directions(
-    loadPack: () async {
-      final region = _regions.activeRegion;
+    loadPack: (key) async {
+      final region = _regions.regions.where((r) => _regions.dataKey(r) == key).firstOrNull;
       return region == null ? null : _regions.sidePack(region, SidePack.routing);
     },
     mapCenter: () => _mapCentre,
@@ -351,6 +352,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // The other packs may include the new active region, or an old build.
     _otherPacks.clear();
     _requestedPacks.clear();
+    _loadingPacks.clear();
     if (active == null) {
       setState(() {
         _pois = PoiIndex.empty;
@@ -534,26 +536,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Starts loading the place packs of regions in view that aren't loaded:
   /// other downloaded maps from the device and, when streaming and close
-  /// enough in, hosted cities from the server.
-  void _loadPacksInView(LatLngBounds bounds, double zoom) {
+  /// enough in, hosted cities from the server. Also those around [near],
+  /// where somebody is asking for places, however far out the map is.
+  void _loadPacksInView(LatLngBounds bounds, double zoom, {LatLng? near}) {
     final active = _regions.activeRegion?.id;
     final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
     final downloaded = {for (final r in _downloaded) r.id};
     for (final region in _regions.regions) {
-      if (region.id == active || _requestedPacks.contains(region.id) || !_overlaps(region, bounds)) continue;
+      if (region.id == active || _requestedPacks.contains(region.id)) continue;
+      final asked = near != null && metersFrom(region, near) <= nearbyMeters;
+      if (!asked && !_overlaps(region, bounds)) continue;
       final local = downloaded.contains(region.id);
       final stream =
           !local &&
           streaming &&
-          zoom >= _streamPlacesZoom &&
+          (asked || zoom >= _streamPlacesZoom) &&
           region.level == RegionLevel.city &&
           _regions.isHosted(region);
       if (!local && !stream) continue;
       _requestedPacks.add(region.id);
+      _loadingPacks.add(region.id);
       _regions.poisJson(region).then((raw) {
-        if (!mounted || raw == null || !_requestedPacks.contains(region.id)) return;
+        if (!mounted || !_loadingPacks.remove(region.id)) return;
+        if (raw == null) return setState(() {});
         final index = PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
         _otherPacks[region.id] = (region: region, index: index, streamed: !local);
+        if (_view == HomeView.nearest) _findNearest(from: _hitsFrom);
         _updateVisiblePois();
       });
     }
@@ -943,25 +951,68 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     });
   }
 
-  /// Lists what is nearest: to you while you are on the screen, otherwise
-  /// to the spot you moved the map to.
-  void _findNearest() {
-    final fix = _locator.recent(maxAge: const Duration(minutes: 10));
-    final from = fix != null && _map.camera.visibleBounds.contains(fix.at) ? fix.at : _mapCentre;
-    _hitsFrom = from;
-    _hits = _categories.isEmpty
-        ? _pois.nearestPerCategory(from.latitude, from.longitude)
-        : _pois.nearest(from.latitude, from.longitude, categories: _categories);
+  /// The places around [at], from every map that has them: the same ones
+  /// the pins come from.
+  List<PlacePack> _placesAround(LatLng at) {
+    final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
+    return packsNear([
+      if (_regions.activeRegion case final active?) (region: active, index: _pois),
+      for (final pack in _otherPacks.values)
+        if (streaming || !pack.streamed) (region: pack.region, index: pack.index),
+    ], at);
   }
+
+  /// Whether places around [at] are still being read or fetched.
+  bool _lookingAround(LatLng at) =>
+      _regions.regions.any((r) => _loadingPacks.contains(r.id) && metersFrom(r, at) <= nearbyMeters);
+
+  /// Lists what is nearest: to you while you are on the screen, otherwise
+  /// to the spot you moved the map to. [from] keeps the spot it was about.
+  void _findNearest({LatLng? from}) {
+    final fix = _locator.recent(maxAge: const Duration(minutes: 10));
+    final bounds = _map.camera.visibleBounds;
+    final at = _hitsFrom = from ?? (fix != null && bounds.contains(fix.at) ? fix.at : _mapCentre);
+    _loadPacksInView(bounds, _map.camera.zoom, near: at);
+    _hits = nearestIn(_placesAround(at), at, categories: _categories);
+  }
+
+  /// The map on this device to find a way with at [point]: the active one if
+  /// it reaches there, or another downloaded one. Roads run on a little past
+  /// the edge of a map, and so may you.
+  Region? _mapFor(LatLng point) {
+    final active = _regions.activeRegion;
+    if (active != null && active.contains(point.latitude, point.longitude)) return active;
+    return _downloadedRegionAt(point) ?? (active != null && metersFrom(active, point) <= 2000 ? active : null);
+  }
+
+  /// The map the last directions were asked for on.
+  Region? _routeMap;
+
+  /// The map the car works with: the trip's while there is one, because its
+  /// roads are the ones in memory, and otherwise the one you are on.
+  Region? get _carMap {
+    if (_directions.isOpen && _routeMap != null) return _routeMap;
+    final me = _meOnMap;
+    return (me == null ? null : _mapFor(me)) ?? _regions.activeRegion;
+  }
+
+  void _needsMap(String what) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text('$what the map of that area on this device.'),
+      persist: false,
+      duration: const Duration(seconds: 8),
+      action: SnackBarAction(label: 'Get maps', onPressed: _openRegions),
+    ),
+  );
 
   void _closeNearest() => setState(() => _view = HomeView.answer);
 
   /// Where you are, asking for a position if the last one is old. Null when
-  /// there is none, or it is off this map.
-  Future<LatLng?> _whereYouAre() async {
+  /// there is none, or it is off the active map, or off [map].
+  Future<LatLng?> _whereYouAre([Region? map]) async {
     // A drill is about its own spot, wherever you are playing it.
     if (widget.training) return _answerPlace.at;
-    final region = _regions.activeRegion;
+    final region = map ?? _regions.activeRegion;
     return region == null ? null : _directions.whereYouAre(_regions.dataKey(region));
   }
 
@@ -982,15 +1033,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             const SnackBar(content: Text('Finding where you are…'), duration: Duration(seconds: 15)),
           );
     final LatLng? here;
+    final fix = _locator.recent();
     try {
-      here = await _whereYouAre();
+      here = await _whereYouAre(fix == null ? null : _mapFor(fix.at));
     } finally {
       _findingWayOut = false;
       waiting?.close();
     }
     if (!mounted) return;
     final from = here ?? _mapSpot;
-    final poi = wayOutFrom(from, _pois.pois, _allHazards(), now: DateTime.now());
+    final map = _mapFor(from);
+    if (map == null) return _needsMap('A way out needs');
+    final places = await _readPlacesOf(map);
+    if (!mounted) return;
+    final poi = wayOutFrom(from, places.pois, _allHazards(), now: DateTime.now());
     if (poi == null) {
       messenger.showSnackBar(
         const SnackBar(
@@ -1001,6 +1057,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
     HapticFeedback.mediumImpact();
     _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, viewCenter: from, by: TravelMode.car);
+  }
+
+  /// The places of [map], a downloaded one that needn't be in view, or null
+  /// before [_readPlacesOf] it.
+  PoiIndex? _placesOf(Region? map) => map?.id == _regions.activeRegion?.id ? _pois : _otherPacks[map?.id]?.index;
+
+  Future<PoiIndex> _readPlacesOf(Region map) async {
+    if (_placesOf(map) case final places?) return places;
+    final key = _loadedKey, raw = await _regions.poisJson(map);
+    if (raw == null) return PoiIndex.empty;
+    final index = PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
+    // Not if the maps changed meanwhile: this may be one that is gone.
+    if (mounted && key == _loadedKey) {
+      _requestedPacks.add(map.id);
+      _otherPacks[map.id] = (region: map, index: index, streamed: false);
+    }
+    return index;
   }
 
   void _focusPoi(Poi poi) {
@@ -1137,13 +1210,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     hazards: _allHazards,
     weather: (at) => _weather?.at(at) ?? const [],
     isConfirmed: _isConfirmed,
-    pois: () => _pois,
+    pois: () => _placesOf(_carMap) ?? PoiIndex.empty,
     place: () => _answerPlace,
-    locate: _whereYouAre,
+    locate: () async {
+      final map = _carMap;
+      if (map != null) await _readPlacesOf(map);
+      return mounted ? _whereYouAre(map) : null;
+    },
     clock: (t) => formatClock(context, t),
     nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
     loadStreets: () async {
-      final region = _regions.activeRegion;
+      final region = _carMap;
       return region == null ? null : _directions.streets(_regions.dataKey(region));
     },
     openDirections: (poi) {
@@ -1190,10 +1267,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   List<EstimatedZone> _zones = const [];
 
   Future<void> _openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
-    final region = _regions.activeRegion;
-    if (region == null) return;
+    final region = _mapFor(to);
+    if (region == null) return _needsMap('Directions to $label need');
     _view = HomeView.answer;
     _dial.value = 0;
+    _routeMap = region;
     await _directions.open(
       to: to,
       label: label,
@@ -2144,6 +2222,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onToggle: _toggleCategory,
                           onOpen: _focusPoi,
                           onBack: _closeNearest,
+                          covered: _placesAround(_hitsFrom ?? place.at).isNotEmpty,
+                          looking: _lookingAround(_hitsFrom ?? place.at),
+                          onGetMap: _openRegions,
                         ),
                       ),
                       // Looking around: are you safe here, and for how long.
@@ -2162,7 +2243,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           },
                           onWeather: _openWeather,
                           hasMap: hasMap,
-                          hasPlaces: !_pois.isEmpty,
+                          hasPlaces: !_pois.isEmpty || _placesAround(place.at).isNotEmpty,
                           onWayOut: _wayOut,
                           onNearest: _runRadar,
                           onReport: _startPlacing,
