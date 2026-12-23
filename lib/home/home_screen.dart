@@ -63,6 +63,7 @@ import '../onboarding/onboarding_gate.dart';
 import '../placement/address_search.dart';
 import '../placement/place_deck.dart';
 import '../placement/place_flow.dart';
+import '../placement/report_start.dart';
 import '../placement/wind_ring.dart';
 import '../pois/known_airports.dart';
 import '../pois/nearby.dart';
@@ -176,11 +177,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// The report being placed, while the pin is on screen.
   ReportDraft? _draft;
-  PlaceStep _placeStep = PlaceStep.pin;
+  PlaceStep _placeStep = PlaceStep.kind;
+
+  /// Where the draft started, until the pin is moved by hand.
+  ReportStart? _placeStart;
+
+  /// Picking the kind sends the draft. Not once somebody has touched the pin
+  /// or asked to adjust it: then they say when it is right.
+  bool _placeQuick = false;
+
+  /// What the draft became, for "Take it back".
+  Hazard? _placed;
+  bool _filing = false;
+
+  /// Puts the panel back by itself: after a quick report, and on the road
+  /// when nothing is picked.
+  Timer? _placeDone;
 
   /// The kind the map was last framed for.
   HazardType? _placeType;
   bool _fetchingPlaceWind = false;
+  /// The wind being fetched for the draft, while it is.
+  Future<void>? _placeWind;
   Timer? _placeWindTimer;
   String? _placeWindKey;
 
@@ -317,6 +335,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _findYouQuietly();
         setState(() {});
       },
+      // Pocketing the phone means "yes, send it", not "never mind".
+      onHide: () {
+        if (_draft != null && _placeStep == PlaceStep.sending) unawaited(_reportPlaced(atOnce: true));
+      },
     );
     _minute = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
@@ -355,6 +377,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _search.dispose();
     _placeWindTimer?.cancel();
     _draft?.dispose();
+    _placeDone?.cancel();
     _dropTimer?.cancel();
     _viewportDebounce?.cancel();
     _dialHome?.cancel();
@@ -675,6 +698,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _ => null,
   };
 
+  /// The address bar shows while the pin still has to find its place.
+  bool get _placeSearch => _placeStep == PlaceStep.kind || _placeStep == PlaceStep.pin;
+
   /// What you are looking at.
   LatLng get _mapCentre => _map.camera.screenOffsetToLatLng(_eye);
 
@@ -817,29 +843,100 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Placing an incident ---------------------------------------------------
 
-  /// Puts the pin on the map at [at], or where the map is. What it is gets
-  /// chosen on the panel, with the pin already in view.
+  /// The Report button, wherever it is: on the panel, on the road, or R.
+  void _report() => _drive.active ? _reportFromTheRoad() : _startPlacing();
+
+  /// A report from the map: at the spot that was pressed, or where you are,
+  /// or wherever the pin is put.
   void _startPlacing({LatLng? at}) {
-    final point = at ?? _mapCentre;
+    // Asked for again before a position is too old to be where it happened.
+    if (!widget.training) unawaited(_locator.keepFresh(maxAge: const Duration(minutes: 1)));
+    _beginReport(_whereToStart(at));
+    // An hour on: a cloud that has only just started has no shape to see.
+    _dial.value = dialTurn(const Duration(hours: 1));
+    _showStart();
+  }
+
+  ReportStart _whereToStart([LatLng? pressed]) => ReportStart.onMap(
+    centre: _mapCentre,
+    now: DateTime.now(),
+    inView: _inView,
+    pressed: pressed,
+    fix: _locator.last,
+  );
+
+  /// Brings the map to where the report starts, close enough to see the
+  /// street it is in.
+  void _showStart() {
+    final start = _placeStart;
+    if (start == null || start.spot == ReportSpot.pin && start.accuracy == null) return;
+    final zoom = start.quick ? math.max(_map.camera.zoom, 14.0) : _map.camera.zoom;
+    _flyTo(start.at, zoom, duration: const Duration(milliseconds: 600));
+  }
+
+  /// On the road the spot is where you were when you pressed Report: by the
+  /// time you have picked what it was, it is behind you.
+  void _reportFromTheRoad() {
+    final puck = _puck.value;
+    _beginReport(
+      puck == null
+          ? _whereToStart()
+          : ReportStart(puck.at, _drive.preview ? ReportSpot.preview : ReportSpot.you),
+    );
+    // Left alone, the way on comes back: it matters more.
+    _placeDone = Timer(const Duration(seconds: 20), () {
+      if (mounted && _placeStep == PlaceStep.kind) _stopPlacing();
+    });
+  }
+
+  void _beginReport(ReportStart start) {
     if (_draft case final last?) _disposeSoon(last);
+    _placeDone?.cancel();
+    HapticFeedback.selectionClick();
     setState(() {
-      _draft = ReportDraft(at: point)..addListener(_onDraft);
-      _placeStep = PlaceStep.pin;
+      _draft = ReportDraft(at: start.at)..addListener(_onDraft);
+      _placeStep = PlaceStep.kind;
+      _placeStart = start;
+      _placeQuick = start.quick;
+      _placed = null;
       _placeWindKey = null;
       _placeType = null;
     });
     _dialHome?.cancel();
-    // An hour on: a cloud that has only just started has no shape to see.
-    _dial.value = dialTurn(const Duration(hours: 1));
-    if (at != null) _flyTo(point, _map.camera.zoom, duration: const Duration(milliseconds: 600));
+  }
+
+  /// A position came in while the tiles were up and nobody had moved the
+  /// pin: that is where you are after all.
+  void _startWhereYouAre() {
+    final draft = _draft;
+    if (draft == null || _placeStep != PlaceStep.kind || _placeStart?.spot != ReportSpot.pin || _drive.active) return;
+    final start = _whereToStart();
+    if (!start.quick) return;
+    _placeStart = start;
+    _placeQuick = true;
+    draft.update(() => draft.at = start.at);
+    _showStart();
+  }
+
+  /// The pin was moved by hand, by the map or by an address: from here on
+  /// they say when it is right.
+  void _movePin(LatLng to) {
+    final draft = _draft;
+    if (draft == null) return;
+    _placeStart = null;
+    _placeQuick = false;
+    if (_placeStep == PlaceStep.sending) _placeStep = PlaceStep.pin;
+    draft.update(() => draft.at = to);
   }
 
   void _stopPlacing() {
     final draft = _draft;
+    _placeDone?.cancel();
     if (draft == null) return;
     _placeWindTimer?.cancel();
     setState(() {
       _draft = null;
+      _placeStart = null;
       _fetchingPlaceWind = false;
     });
     _dial.value = 0;
@@ -869,17 +966,68 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _schedulePlaceWind();
   }
 
-  void _onPlaceStep(PlaceStep step) => setState(() => _placeStep = step);
+  void _onPlaceStep(PlaceStep step) => setState(() {
+    // Looking at the pin or the form is taking over from the countdown.
+    if (step == PlaceStep.pin || step == PlaceStep.details) _placeQuick = false;
+    _placeStep = step;
+  });
 
-  Future<void> _reportPlaced() async {
+  /// Files the draft: every report goes through here. [atOnce] is for when
+  /// there may be no later: the screen is going away.
+  Future<void> _reportPlaced({bool atOnce = false}) async {
     final draft = _draft;
-    if (draft == null) return;
-    final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
-    if (reported == null) return;
-    HapticFeedback.mediumImpact();
-    // Only now does it count in a drill: the pin can be put away unused.
-    TrainingHooks.report(PlacedIncident(reported.type, draft.at));
-    if (mounted && identical(_draft, draft)) setState(() => _placeStep = PlaceStep.reported);
+    if (draft == null || _filing) return;
+    _filing = true;
+    try {
+      // A cloud without its wind says half as much. It is usually here long
+      // before the ring has run out; past that it isn't worth holding up.
+      if (_placeWind case final wind? when !draft.withWind && !atOnce) {
+        await wind.timeout(const Duration(seconds: 3), onTimeout: () {});
+        if (!mounted || !identical(_draft, draft)) return;
+      }
+      final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
+      if (reported == null) return;
+      HapticFeedback.mediumImpact();
+      // Only now does it count in a drill: the pin can be put away unused.
+      TrainingHooks.report(PlacedIncident(reported.type, draft.at));
+      if (!mounted || !identical(_draft, draft)) return;
+      setState(() {
+        _placed = _placeQuick ? reported : null;
+        _placeStep = PlaceStep.reported;
+      });
+      // It took two taps; it shouldn't take a third to be rid of.
+      if ((_placeQuick || _drive.active) && !MediaQuery.accessibleNavigationOf(context)) {
+        _placeDone?.cancel();
+        _placeDone = Timer(const Duration(seconds: 6), () {
+          if (mounted && identical(_draft, draft)) _stopPlacing();
+        });
+      }
+    } finally {
+      _filing = false;
+    }
+  }
+
+  /// The screen is about to change under a report: what was on its way goes,
+  /// and the rest is put away.
+  void _finishReport() {
+    if (_draft == null) return;
+    if (_placeStep == PlaceStep.sending) unawaited(_reportPlaced(atOnce: true));
+    _stopPlacing();
+  }
+
+  void _takeBackPlaced() {
+    final placed = _placed;
+    if (placed == null) return;
+    _stopPlacing();
+    _hazardRepo.takeBack(placed.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${placed.type.label} report taken back'),
+        persist: false,
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'Undo', onPressed: () => _hazardRepo.putBack(placed.id)),
+      ),
+    );
   }
 
   /// "Add a reading instead": the same spot, with a number.
@@ -910,7 +1058,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         '${(draft.at.latitude * 10).round()},${(draft.at.longitude * 10).round()},'
         '${draft.startsAt?.toUtc().toIso8601String().substring(0, 13)}';
     if (key == _placeWindKey) return;
-    _placeWindTimer = Timer(const Duration(milliseconds: 700), () async {
+    Future<void> fetch() async {
       _placeWindKey = key;
       setState(() => _fetchingPlaceWind = true);
       final wind = await windFor(gate, draft.at, draft.startsAt);
@@ -918,7 +1066,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       setState(() => _fetchingPlaceWind = false);
       // The pin or the time moved on while this was on its way.
       if (key == _placeWindKey && wind != null) draft.offerWind(wind);
-    });
+    }
+
+    void start() {
+      final running = fetch();
+      _placeWind = running;
+      running.whenComplete(() {
+        if (identical(_placeWind, running)) _placeWind = null;
+      });
+    }
+
+    // A report on its way out can't wait for the map to settle.
+    if (_placeQuick) {
+      start();
+    } else {
+      _placeWindTimer = Timer(const Duration(milliseconds: 700), start);
+    }
   }
 
   /// Address search for the pin: streets and crossings from the routing
@@ -949,11 +1112,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         PhotonClient(client: gate == null ? http.Client() : GatedClient(gate)).search(query, near: _map.camera.center);
   }
 
-  void _reportAtCentre() {
-    final c = _mapCentre;
-    showReportHazardSheet(context, latitude: c.latitude, longitude: c.longitude);
-  }
-
   /// Keyboard shortcuts for desktop: the same actions as the buttons.
   /// Letters are ignored while a text field has focus, so typing "l" in a
   /// search never jumps the map.
@@ -969,13 +1127,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       const SingleActivator(LogicalKeyboardKey.minus): unlessTyping(() => _zoomBy(-1)),
       const SingleActivator(LogicalKeyboardKey.numpadSubtract): unlessTyping(() => _zoomBy(-1)),
       const SingleActivator(LogicalKeyboardKey.keyL): unlessTyping(_goToMyLocation),
-      const SingleActivator(LogicalKeyboardKey.keyR): unlessTyping(_reportAtCentre),
+      const SingleActivator(LogicalKeyboardKey.keyR): unlessTyping(() {
+        if (_draft == null) _report();
+      }),
     };
   }
 
   void _onLocatorChanged() {
     if (!mounted) return;
     _openWhereYouAre();
+    _startWhereYouAre();
     setState(() {});
   }
 
@@ -1516,6 +1677,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _startDrive(DriveSource source) {
     final plan = _directions.plan;
     if (plan == null) return;
+    _finishReport();
     HapticFeedback.mediumImpact();
     _lastNavState = null;
     _shownProblem = null;
@@ -1534,6 +1696,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Back to the route overview, north up.
   void _endDrive() {
     if (!_drive.active) return;
+    _finishReport();
     _driveTicker?.stop();
     _drive.stop();
     ScreenAwake.keepOn(false);
@@ -1696,12 +1859,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// The report button while guiding: report where you are now.
-  void _reportWhereIAm() {
-    final at = _puck.value?.at ?? _map.camera.center;
-    showReportHazardSheet(context, latitude: at.latitude, longitude: at.longitude);
-  }
-
   /// Long-press (phone) or right-click (desktop) on the map: plan a route
   /// to the spot, report a hazard or add a reading there.
   Future<void> _openPointMenu(LatLng point) async {
@@ -1712,8 +1869,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       case SpotAction.directions:
         _openDirections(point, 'the marked spot');
       case SpotAction.report:
-        showReportHazardSheet(context, latitude: point.latitude, longitude: point.longitude);
-      case SpotAction.place:
         _startPlacing(at: point);
       case SpotAction.reading:
         showAddSampleSheet(context, latitude: point.latitude, longitude: point.longitude);
@@ -1806,7 +1961,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final zones = _zonesFor(samples);
     // What is under the pin, until it is reported and on the map for real. A
     // planned release is drawn from when it starts.
-    final placing = _draft != null;
+    // On the road the map belongs to the way ahead, and the spot is already
+    // known: only the panel changes.
+    final placing = _draft != null && !_drive.active;
     final pinned = placing && _placeStep != PlaceStep.reported;
     final plannedFor = _draft?.type?.spreadsWithWind == true ? _draft?.startsAt : null;
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
@@ -1892,8 +2049,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         if (hasGesture) _openedOn = null;
                         if (hasGesture && _drive.active) _drive.lookAround();
                         // The preview follows the pin as the map moves.
-                        if (_draft case final draft? when hasGesture && _placeStep != PlaceStep.reported) {
-                          draft.update(() => draft.at = _mapCentre);
+                        if (hasGesture && _draft != null && _placeStep != PlaceStep.reported && !_drive.active) {
+                          _movePin(_mapCentre);
                         }
                         _viewportDebounce?.cancel();
                         _viewportDebounce = Timer(const Duration(milliseconds: 120), _updateVisiblePois);
@@ -2154,7 +2311,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ? MapMode.driving
                           : !placing
                           ? MapMode.browse
-                          : _placeStep == PlaceStep.pin
+                          : _placeSearch
                           ? MapMode.placing
                           : _placeStep,
                       fromTop: true,
@@ -2179,7 +2336,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                         ),
                         // Nothing to search for once the pin is down.
-                        _? when _placeStep != PlaceStep.pin => const SizedBox.shrink(),
+                        _? when !_placeSearch => const SizedBox.shrink(),
                         final draft? => Padding(
                           padding: wide
                               ? const EdgeInsets.fromLTRB(16, 16, 0, 0)
@@ -2192,7 +2349,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               searchOnline: _searchOnline,
                               practice: widget.training,
                               onResult: (r) {
-                                draft.update(() => draft.at = r.point);
+                                _movePin(r.point);
                                 _flyTo(r.point, math.max(_map.camera.zoom, 14));
                               },
                               onCancel: _stopPlacing,
@@ -2351,10 +2508,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   right: 0,
                   bottom: 0,
                   child: ModeSwitcher(
-                    mode: driving
-                        ? MapMode.driving
-                        : placing
+                    mode: _draft != null
                         ? _placeStep
+                        : driving
+                        ? MapMode.driving
                         : _directions.isOpen
                         ? MapMode.directions
                         : _view == HomeView.nearest
@@ -2363,21 +2520,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     fromTop: false,
                     animate: animate,
                     child: switch (_draft) {
-                      // Guiding: whether you stay ahead of it, and the trip.
-                      _ when driving => _deck(
-                        (_) => DriveDeck(
-                          drive: _drive,
-                          destination: _directions.destinationLabel,
-                          hazards: all,
-                          // Without a fix, these are about the middle of the map.
-                          weather: place.here ? alerts : const [],
-                          onEnd: _endDrive,
-                          onAnswer: _answerAlert,
-                          onReport: _reportWhereIAm,
-                        ),
-                        icon: Icons.navigation_rounded,
-                      ),
-                      // Placing: who it reaches, and the rest of the report.
+                      // Reporting: what it is, then who it reaches if that is asked.
                       final draft? => _deck(
                         (dial) => PlaceDeck(
                           draft: draft,
@@ -2387,15 +2530,36 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onDial: _onDial,
                           places: _pois.pois,
                           me: _meOnMap,
+                          spot: _placeStart?.spot ?? ReportSpot.pin,
+                          accuracy: _placeStart?.accuracy,
+                          quick: _placeQuick,
+                          onTakeBack: switch (_placed) {
+                            final placed? when _hazardRepo.canTakeBack(placed) => _takeBackPlaced,
+                            _ => null,
+                          },
                           fetchingWind: _fetchingPlaceWind,
                           practice: widget.training,
                           onStep: _onPlaceStep,
                           onReport: _reportPlaced,
-                          onAnother: _startPlacing,
+                          onAnother: _report,
                           onDone: _stopPlacing,
                           onCancel: _stopPlacing,
                           onAddReading: _readingInstead,
                         ),
+                      ),
+                      // Guiding: whether you stay ahead of it, and the trip.
+                      null when driving => _deck(
+                        (_) => DriveDeck(
+                          drive: _drive,
+                          destination: _directions.destinationLabel,
+                          hazards: all,
+                          // Without a fix, these are about the middle of the map.
+                          weather: place.here ? alerts : const [],
+                          onEnd: _endDrive,
+                          onAnswer: _answerAlert,
+                          onReport: _report,
+                        ),
+                        icon: Icons.navigation_rounded,
                       ),
                       // A route: when to leave, how, and Go.
                       null when _directions.isOpen => _deck(
@@ -2449,11 +2613,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           hasPlaces: !_pois.isEmpty || _placesAround(place.at).isNotEmpty,
                           onWayOut: _wayOut,
                           onNearest: _runRadar,
-                          onReport: _startPlacing,
+                          onReport: _report,
                           onHazards: _openHazards,
                           onGetMap: _openRegions,
                           reportHint:
-                              'Place an incident or report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
+                              'Report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
                           notes: [
                             if (hazards.length < all.length)
                               DeckNote(

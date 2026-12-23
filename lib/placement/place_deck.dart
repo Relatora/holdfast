@@ -14,9 +14,16 @@ import '../pois/poi.dart';
 import '../theme/holdfast_colors.dart';
 import 'place_answer.dart';
 import 'place_flow.dart';
+import 'report_start.dart';
 
-/// Where you are in placing an incident.
+/// Where you are in a report.
 enum PlaceStep {
+  /// Saying what it is, on tiles.
+  kind,
+
+  /// Everything is known: it goes when the ring has run out.
+  sending,
+
   /// Moving the map under the pin and turning the wind.
   pin,
 
@@ -27,9 +34,10 @@ enum PlaceStep {
   reported,
 }
 
-/// The panel while an incident is placed. It says who the cloud reaches as
-/// you move the pin, turn the wind and drag the dial, and holds the rest of
-/// the report one tap away.
+/// The panel while something is reported. It asks what it is, and when it
+/// knows where, that is all it asks. With the pin out it says who the cloud
+/// reaches as you move it, turn the wind and drag the dial, and holds the
+/// rest of the report one tap away.
 class PlaceDeck extends StatefulWidget {
   const PlaceDeck({
     super.key,
@@ -46,6 +54,10 @@ class PlaceDeck extends StatefulWidget {
     required this.onCancel,
     required this.onAddReading,
     this.me,
+    this.spot = ReportSpot.pin,
+    this.accuracy,
+    this.quick = false,
+    this.onTakeBack,
     this.fetchingWind = false,
     this.practice = false,
   });
@@ -59,6 +71,16 @@ class PlaceDeck extends StatefulWidget {
 
   /// Where you are, when the device knows.
   final LatLng? me;
+
+  /// What the report is about, and how far off that may be.
+  final ReportSpot spot;
+  final double? accuracy;
+
+  /// The spot is known, so picking what it is sends it.
+  final bool quick;
+
+  /// Takes back what was just reported, while it can be.
+  final VoidCallback? onTakeBack;
 
   final ValueChanged<PlaceStep> onStep;
   final VoidCallback onReport, onAnother, onDone, onAddReading;
@@ -75,23 +97,31 @@ class PlaceDeck extends StatefulWidget {
 }
 
 class _PlaceDeckState extends State<PlaceDeck> {
-  /// The kinds are folded away once one is chosen, to leave the map room.
-  bool _choosing = false;
+  /// The tiles past the everyday ones are showing.
+  late bool _more = otherKinds.any((k) => k.type == draft.type);
 
   ReportDraft get draft => widget.draft;
 
   void _choose(HazardType type) {
-    setState(() => _choosing = false);
     // Out at sea, where the pin is wanted, is where it starts.
     if (type == HazardType.tsunami) draft.tsunamiOrigin = true;
     draft.chooseType(type);
+    widget.onStep(switch (type) {
+      // Nobody can act on "other" without a word about what.
+      HazardType.other => PlaceStep.details,
+      _ when widget.quick && !needsPin(type) => PlaceStep.sending,
+      _ => PlaceStep.pin,
+    });
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: draft,
     builder: (context, _) => switch (widget.step) {
-      PlaceStep.pin => _pin(context),
+      PlaceStep.kind => _kind(context),
+      PlaceStep.sending when draft.type != null => _sending(context),
+      PlaceStep.sending || PlaceStep.pin when draft.type == null => _kind(context),
+      PlaceStep.sending || PlaceStep.pin => _pin(context),
       PlaceStep.details => _details(context),
       PlaceStep.reported => _reported(),
     },
@@ -106,61 +136,86 @@ class _PlaceDeckState extends State<PlaceDeck> {
     onPressed: draft.ready && !draft.sending ? widget.onReport : null,
   );
 
-  Widget _kinds(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      const gap = 4.0;
-      final width = (box.maxWidth - gap * 4) / 5;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final choice in incidentChoices)
-            Tooltip(
-              message: choice.hint,
-              child: DeckChoice(
-                icon: choice.type.icon,
-                label: choice.short,
-                width: width,
-                selected: draft.type == choice.type,
-                onTap: () => _choose(choice.type),
+  Widget _kind(BuildContext context) {
+    // The first tap says where it will go, before the second sends it.
+    final where = switch (widget.spot) {
+      ReportSpot.you => 'It goes on the map where you are$_giveOrTake.',
+      ReportSpot.pressed => 'It goes on the map at the spot you pressed.',
+      ReportSpot.pin => 'Move the map to put the pin on it, then pick what it is.',
+      ReportSpot.preview => 'It goes where the arrow is. This is a preview: you aren\'t there.',
+    };
+    return AnswerDeck(
+      state: OutlookState.soon,
+      // Room for all twelve of the others at once, on most phones.
+      share: 0.8,
+      footer: DeckActions([
+        _cancel,
+        if (_more) DeckButton(label: 'Back', onPressed: () => setState(() => _more = false)),
+      ]),
+      children: [
+        DeckSentence('What do you see?', detail: where, small: true),
+        const SizedBox(height: 12),
+        _Tiles(
+          kinds: _more ? otherKinds : everydayKinds,
+          chosen: draft.type,
+          onTap: _choose,
+          onMore: _more ? null : () => setState(() => _more = true),
+        ),
+      ],
+    );
+  }
+
+  /// Worth saying when it could be the next street.
+  String get _giveOrTake => switch (widget.accuracy) {
+    final a? when a > 30 => ', give or take ${formatDistance(a)}',
+    _ => '',
+  };
+
+  /// Two taps in, with nothing left to ask. A few seconds to say no, or to
+  /// put it right, and it goes.
+  Widget _sending(BuildContext context) {
+    final type = draft.type!;
+    // Someone who is being read the screen can't race a clock.
+    final waits = MediaQuery.accessibleNavigationOf(context);
+    final where = switch (widget.spot) {
+      ReportSpot.pressed => 'at the spot you pressed',
+      _ => 'where you are$_giveOrTake',
+    };
+    return AnswerDeck(
+      state: OutlookState.soon,
+      footer: DeckActions([
+        _cancel,
+        DeckButton(label: 'Adjust', onPressed: () => widget.onStep(PlaceStep.pin)),
+        DeckButton(label: 'Report now', main: true, onPressed: draft.sending ? null : widget.onReport),
+      ]),
+      children: [
+        Row(
+          children: [
+            SendingRing(icon: type.icon, onDone: waits ? null : widget.onReport),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: DeckSentence(
+                  type.label,
+                  detail:
+                      '${waits ? 'Press Report now to report it $where.' : 'Reporting it $where.'}'
+                      '${widget.fetchingWind && !draft.withWind ? ' Getting the wind…' : ''}',
+                  small: true,
+                ),
               ),
             ),
-          Tooltip(
-            message: 'Every kind of hazard',
-            child: DeckChoice(
-              icon: Icons.more_horiz_rounded,
-              label: 'Other',
-              width: width,
-              selected: draft.type != null && incidentChoices.every((c) => c.type != draft.type),
-              onTap: () => widget.onStep(PlaceStep.details),
-            ),
-          ),
-        ],
-      );
-    },
-  );
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _pin(BuildContext context) {
     // A planned release starts then, and the dial counts from there.
     final planned = draft.type?.spreadsWithWind == true ? draft.startsAt : null;
     final start = planned != null && planned.isAfter(widget.now) ? planned : widget.now;
-    final hazard = draft.preview(start);
-    if (hazard == null) {
-      return AnswerDeck(
-        state: OutlookState.soon,
-        footer: DeckActions([_cancel]),
-        children: [
-          const DeckSentence(
-            'What happened here?',
-            detail: 'Move the map to put the pin on it, then pick what it is.',
-            small: true,
-          ),
-          const SizedBox(height: 12),
-          _kinds(context),
-        ],
-      );
-    }
-
+    final hazard = draft.preview(start)!;
     final at = start.add(dialTime(widget.dial));
     final me = widget.me;
     final says = describePlacing(
@@ -190,15 +245,12 @@ class _PlaceDeckState extends State<PlaceDeck> {
         _report,
       ]),
       children: [
-        if (_choosing)
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: _kinds(context))
-        else
-          DeckNote(
-            icon: hazard.type.icon,
-            text: hazard.type.label,
-            action: 'Change',
-            onAction: () => setState(() => _choosing = true),
-          ),
+        DeckNote(
+          icon: hazard.type.icon,
+          text: hazard.type.label,
+          action: 'Change',
+          onAction: () => widget.onStep(PlaceStep.kind),
+        ),
         DeckSentence(
           says.headline,
           detail: widget.fetchingWind && !draft.withWind ? 'Getting the wind at the pin…' : says.detail,
@@ -208,18 +260,12 @@ class _PlaceDeckState extends State<PlaceDeck> {
     );
   }
 
-  /// The whole report form, on the panel. The kind can be changed here too:
-  /// the list on the panel holds only the incidents people place most.
+  /// The whole report form, on the panel.
   Widget _details(BuildContext context) {
-    final listed = incidentChoices.any((c) => c.type == draft.type);
     return AnswerDeck(
       state: OutlookState.soon,
       share: 0.6,
-      footer: DeckActions([
-        _cancel,
-        DeckButton(label: 'Back', onPressed: () => widget.onStep(PlaceStep.pin)),
-        _report,
-      ]),
+      footer: DeckActions([_cancel, DeckButton(label: 'Back', onPressed: () => widget.onStep(PlaceStep.pin)), _report]),
       children: [
         DeckSentence(
           draft.type == null ? 'What is it?' : 'About the ${draft.type!.label.toLowerCase()}',
@@ -232,7 +278,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
         Builder(
           builder: (context) => Theme(
             data: deckFormTheme(context),
-            child: ReportForm(draft: draft, chooseType: !listed, onAddReading: widget.onAddReading),
+            child: ReportForm(draft: draft, chooseType: draft.type == null, onAddReading: widget.onAddReading),
           ),
         ),
       ],
@@ -242,18 +288,188 @@ class _PlaceDeckState extends State<PlaceDeck> {
   Widget _reported() => AnswerDeck(
     state: OutlookState.clear,
     footer: DeckActions([
-      DeckButton(label: 'Place another', icon: Icons.add_location_alt_rounded, onPressed: widget.onAnother),
+      if (widget.onTakeBack case final takeBack?)
+        DeckButton(label: 'Take it back', onPressed: takeBack)
+      else
+        DeckButton(label: 'Report another', icon: Icons.add_location_alt_rounded, onPressed: widget.onAnother),
       DeckButton(label: 'Done', main: true, onPressed: widget.onDone),
     ]),
     children: [
       DeckSentence(
-        widget.practice ? 'Practice report added' : 'Reported',
+        widget.practice ? 'Practice report added' : '${draft.type?.label ?? 'It'} reported',
         detail: widget.practice
             ? 'It stays in this training run.'
             : 'On your map now, with an hourglass until people nearby confirm it. Shared when there is a connection.',
       ),
     ],
   );
+}
+
+/// The kinds as large tiles, three across: to be hit with a glove on, or in
+/// a glance from the road.
+class _Tiles extends StatelessWidget {
+  const _Tiles({required this.kinds, required this.chosen, required this.onTap, this.onMore});
+
+  final List<ReportKind> kinds;
+  final HazardType? chosen;
+  final ValueChanged<HazardType> onTap;
+
+  /// The last tile, for what isn't here.
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 8.0;
+      final width = ((box.maxWidth - gap * 2) / 3).floorToDouble();
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final kind in kinds)
+            SizedBox(
+              width: width,
+              child: Tooltip(
+                message: kind.hint,
+                child: _Tile(
+                  icon: kind.type.icon,
+                  label: kind.short,
+                  selected: kind.type == chosen,
+                  onTap: () => onTap(kind.type),
+                ),
+              ),
+            ),
+          if (onMore case final onMore?)
+            SizedBox(
+              width: width,
+              child: Tooltip(
+                message: 'Every other kind of hazard',
+                child: _Tile(icon: Icons.more_horiz_rounded, label: 'More', selected: false, onTap: onMore),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = HoldfastColors.of(context).onField;
+    final ink = selected ? DeckScope.of(context).onAction : on;
+    final words = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      style: TextStyle(color: ink, fontSize: 16, height: 1.1, fontWeight: FontWeight.w600),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? on : on.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 86,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 30, color: ink),
+                const SizedBox(height: 4),
+                Flexible(
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    // One word can't wrap, so it shrinks to fit instead.
+                    child: label.contains(' ') ? words : FittedBox(fit: BoxFit.scaleDown, child: words),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The hazard in a ring that runs out. When it has, [onDone]; without one
+/// the ring stays full and waits.
+class SendingRing extends StatefulWidget {
+  const SendingRing({super.key, required this.icon, required this.onDone});
+
+  /// Long enough to read one line and reach for Cancel.
+  static const time = Duration(seconds: 5);
+
+  final IconData icon;
+  final VoidCallback? onDone;
+
+  @override
+  State<SendingRing> createState() => _SendingRingState();
+}
+
+class _SendingRingState extends State<SendingRing> with SingleTickerProviderStateMixin {
+  // A clock, not decoration: reduced motion must not make it run faster.
+  late final _left = AnimationController(
+    vsync: this,
+    duration: SendingRing.time,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _left.addStatusListener((status) {
+      if (status.isCompleted) widget.onDone?.call();
+    });
+    if (widget.onDone != null) _left.forward();
+  }
+
+  @override
+  void dispose() {
+    _left.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = HoldfastColors.of(context).onField;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: 72,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _left,
+                builder: (context, _) => CircularProgressIndicator(
+                  value: 1 - _left.value,
+                  strokeWidth: 6,
+                  strokeAlign: CircularProgressIndicator.strokeAlignInside,
+                  strokeCap: StrokeCap.round,
+                  color: ink,
+                  backgroundColor: ink.withValues(alpha: 0.2),
+                ),
+              ),
+            ),
+            Icon(widget.icon, size: 34, color: ink),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The app's form controls in the panel's two colours: ink for lines and

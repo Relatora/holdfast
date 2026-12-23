@@ -108,7 +108,7 @@ void main() {
     expect(find.text('All clear around you'), findsOneWidget);
     expect(find.text('Way out'), findsNothing);
     expect(find.text('Nearest'), findsOneWidget);
-    expect(find.byTooltip('Report or place an incident'), findsOneWidget);
+    expect(find.byTooltip('Report a hazard'), findsOneWidget);
   });
 
   testWidgets('dragging the sun past the arrival turns the answer', (tester) async {
@@ -147,7 +147,7 @@ void main() {
   testWidgets('without a map it offers one, and can still report', (tester) async {
     await show(tester, (v, on) => home(v, on, hasMap: false));
     expect(find.text('Choose a map'), findsOneWidget);
-    expect(find.byTooltip('Report or place an incident'), findsOneWidget);
+    expect(find.byTooltip('Report a hazard'), findsOneWidget);
     expect(find.byType(TimeDial), findsNothing);
   });
 

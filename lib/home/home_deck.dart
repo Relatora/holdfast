@@ -78,9 +78,10 @@ class HomeDeck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final report = DeckButton(
-      icon: Icons.add_alert_rounded,
-      tooltip: reportHint ?? 'Report or place an incident',
+    DeckButton report({bool icon = true}) => DeckButton(
+      label: 'Report',
+      icon: icon ? Icons.add_alert_rounded : null,
+      tooltip: reportHint ?? 'Report a hazard',
       onPressed: onReport,
     );
     if (!hasMap) {
@@ -93,7 +94,7 @@ class HomeDeck extends StatelessWidget {
           ),
           DeckActions([
             DeckButton(label: 'Choose a map', icon: Icons.download_rounded, main: true, onPressed: onGetMap),
-            report,
+            report(),
           ]),
         ],
       );
@@ -120,8 +121,10 @@ class HomeDeck extends StatelessWidget {
       final sunset = nextSunset(place, outlook.now);
       if (sunset != null) detail += ' It gets dark at ${formatClock(context, sunset)}.';
     }
+    final wayOut = says.state != OutlookState.clear && !badSky && !onlyShaken && hasPlaces;
+    // Three words fit in a row on a phone; three words and three icons don't.
     final nearest = hasPlaces
-        ? DeckButton(label: 'Nearest', icon: Icons.radar_rounded, onPressed: onNearest)
+        ? DeckButton(label: 'Nearest', icon: wayOut ? null : Icons.radar_rounded, onPressed: onNearest)
         : DeckButton(label: 'Get a map', icon: Icons.download_rounded, onPressed: onGetMap);
     // The warning on the screen, if there is one, points at the line that is
     // about the same thing.
@@ -161,10 +164,9 @@ class HomeDeck extends StatelessWidget {
         if (air case final air?) AirNote(forecast: air, at: at),
         ...notes,
         DeckActions([
-          if (says.state != OutlookState.clear && !badSky && !onlyShaken && hasPlaces)
-            DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
+          if (wayOut) DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
           nearest,
-          report,
+          report(icon: !wayOut),
         ]),
       ],
     );

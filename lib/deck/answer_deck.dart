@@ -304,12 +304,17 @@ class DeckButton extends StatelessWidget {
                     Flexible(
                       child: MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.4,
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          style: TextStyle(color: ink, fontSize: 17, height: 1.1, fontWeight: FontWeight.w600),
-                        ),
+                        child: () {
+                          final text = Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            style: TextStyle(color: ink, fontSize: 17, height: 1.1, fontWeight: FontWeight.w600),
+                          );
+                          // One word can't wrap, so in a narrow button it
+                          // shrinks to fit instead of breaking.
+                          return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
+                        }(),
                       ),
                     ),
                 ],

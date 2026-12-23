@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/deck/answer_deck.dart';
@@ -10,6 +13,7 @@ import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/placement/place_answer.dart';
 import 'package:holdfast/placement/place_deck.dart';
 import 'package:holdfast/placement/place_flow.dart';
+import 'package:holdfast/placement/report_start.dart';
 import 'package:holdfast/placement/wind_ring.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -182,6 +186,9 @@ void main() {
       Size size = const Size(360, 780),
       double text = 1,
       ThemeData? theme,
+      bool quick = false,
+      ReportSpot spot = ReportSpot.pin,
+      bool takeBack = false,
     }) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
       tester.view.physicalSize = size;
@@ -212,6 +219,9 @@ void main() {
                     dial: dialTurn(const Duration(hours: 1)),
                     onDial: (_) {},
                     places: const [],
+                    quick: quick,
+                    spot: spot,
+                    onTakeBack: takeBack ? () => said.add('take back') : null,
                     onStep: (s) => rebuild(() => current = s),
                     onReport: () => said.add('report'),
                     onAnother: () => said.add('another'),
@@ -225,31 +235,148 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Settling a countdown is running it out.
+      step == PlaceStep.sending ? await tester.pump() : await tester.pumpAndSettle();
       return said;
     }
 
-    testWidgets('kind, then report, in two taps', (tester) async {
+    testWidgets('where the spot is known: what it is, and it goes', (tester) async {
       final draft = ReportDraft(at: _pin);
-      final said = await show(tester, draft);
-      expect(find.text('What happened here?'), findsOneWidget);
-      expect(find.text('Report it here'), findsNothing);
-      await tester.tap(find.text('Radiation'));
-      await tester.pumpAndSettle();
-      expect(draft.type, HazardType.radiation);
-      await tester.tap(find.text('Report it here'));
+      final said = await show(tester, draft, step: PlaceStep.kind, quick: true, spot: ReportSpot.you);
+      expect(find.text('What do you see?'), findsOneWidget);
+      expect(find.text('It goes on the map where you are.'), findsOneWidget);
+      await tester.tap(find.text('Road blocked'));
+      await tester.pump();
+      expect(draft.type, HazardType.roadBlocked);
+      expect(find.text('Reporting it where you are.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      expect(said, isEmpty, reason: 'there is time to say no');
+      await tester.pump(const Duration(seconds: 2));
       expect(said, ['report']);
     });
 
-    testWidgets('every kind can be placed', (tester) async {
-      for (final choice in incidentChoices) {
+    testWidgets('the countdown can be cancelled, hurried or turned into the pin', (tester) async {
+      Future<List<String>> counting() async {
+        await tester.pumpWidget(const SizedBox());
         final draft = ReportDraft(at: _pin);
-        await show(tester, draft);
-        await tester.tap(find.text(choice.short));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(draft.type, choice.type);
-        expect(find.text('Report it here'), findsOneWidget);
+        final said = await show(tester, draft, step: PlaceStep.kind, quick: true, spot: ReportSpot.pressed);
+        expect(find.text('It goes on the map at the spot you pressed.'), findsOneWidget);
+        await tester.tap(find.text('Fire'));
+        await tester.pump();
+        return said;
+      }
+
+      var said = await counting();
+      await tester.tap(find.text('Report now'));
+      expect(said, ['report']);
+      said = await counting();
+      await tester.tap(find.text('Cancel'));
+      expect(said, ['cancel']);
+      said = await counting();
+      await tester.tap(find.text('Adjust'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('Report it here'), findsOneWidget);
+      expect(said, isEmpty, reason: 'the clock stopped');
+    });
+
+    testWidgets('reduced motion does not shorten the time to say no', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final said = await show(tester, _spill(), step: PlaceStep.sending, quick: true);
+      await tester.pump(const Duration(seconds: 3));
+      expect(said, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+      expect(said, ['report']);
+    });
+
+    testWidgets('with a screen reader nothing goes by itself', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        accessibleNavigation: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final said = await show(tester, _spill(), step: PlaceStep.sending, quick: true);
+      await tester.pump(const Duration(minutes: 1));
+      expect(said, isEmpty);
+      await tester.tap(find.text('Report now'));
+      expect(said, ['report']);
+    });
+
+    testWidgets('every kind has a tile; grave and distant ones are looked at first', (tester) async {
+      expect(
+        {
+          for (final k in [...everydayKinds, ...otherKinds]) k.type,
+        },
+        HazardType.values.toSet(),
+        reason: 'nothing can only be reported some other way',
+      );
+      expect(everydayKinds.where((k) => needsPin(k.type)), isEmpty);
+      for (final quick in [true, false]) {
+        for (final kind in [...everydayKinds, ...otherKinds]) {
+          final draft = ReportDraft(at: _pin);
+          await show(tester, draft, step: PlaceStep.kind, quick: quick);
+          if (otherKinds.contains(kind)) {
+            await tester.tap(find.text('More'));
+            await tester.pump();
+          }
+          await tester.ensureVisible(find.text(kind.short));
+          await tester.tap(find.text(kind.short));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(tester.takeException(), isNull);
+          expect(draft.type, kind.type);
+          final waits = !quick || needsPin(kind.type);
+          expect(find.text('Report it here'), waits ? findsOneWidget : findsNothing, reason: '${kind.short} $quick');
+          expect(find.text('Report now'), waits ? findsNothing : findsOneWidget, reason: '${kind.short} $quick');
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('it can be taken back, while that is possible', (tester) async {
+      final said = await show(tester, _spill(), step: PlaceStep.reported, takeBack: true);
+      expect(find.text('Chemical spill reported'), findsOneWidget);
+      await tester.tap(find.text('Take it back'));
+      await tester.tap(find.text('Done'));
+      expect(said, ['take back', 'done']);
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, _spill(), step: PlaceStep.reported);
+      expect(find.text('Report another'), findsOneWidget);
+    });
+
+    testWidgets('no tile loses a word on the smallest phone with large text', (tester) async {
+      // In the app's own letters: the test font's are all as wide as they are
+      // high, which nothing would fit.
+      await tester.runAsync(() async {
+        final barlow = FontLoader('Barlow');
+        for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+          barlow.addFont(File('assets/fonts/Barlow-$weight.ttf').readAsBytes().then(ByteData.sublistView));
+        }
+        await barlow.load();
+      });
+      for (final kinds in [everydayKinds, otherKinds]) {
+        await show(
+          tester,
+          ReportDraft(at: _pin),
+          step: PlaceStep.kind,
+          size: const Size(320, 640),
+          text: 1.3,
+        );
+        if (kinds == otherKinds) {
+          await tester.tap(find.text('More'));
+          await tester.pump();
+        }
+        for (final kind in kinds) {
+          final words = tester.renderObject<RenderParagraph>(find.text(kind.short));
+          expect(words.didExceedMaxLines, isFalse, reason: kind.short);
+          // Two words may take two lines; one is never broken in half.
+          expect(
+            words.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: kind.short.length)).length,
+            lessThanOrEqualTo(kind.short.split(' ').length),
+            reason: kind.short,
+          );
+        }
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -284,10 +411,12 @@ void main() {
 
     testWidgets('Cancel is on the panel until it is reported, always in the same place', (tester) async {
       final draft = ReportDraft(at: _pin);
-      final said = await show(tester, draft);
+      final said = await show(tester, draft, step: PlaceStep.kind);
       final cancel = find.text('Cancel').hitTestable();
       await tester.tap(cancel);
       expect(said, ['cancel'], reason: 'before anything is chosen');
+      await tester.tap(find.text('More'));
+      await tester.pump();
       await tester.tap(find.text('Radiation'));
       await tester.pumpAndSettle();
       final left = tester.getRect(find.widgetWithText(DeckButton, 'Cancel')).left;
@@ -321,21 +450,6 @@ void main() {
         }
         await tester.pumpWidget(const SizedBox());
       }
-    });
-
-    testWidgets('Other offers every type, and the buttons stay in reach', (tester) async {
-      final draft = ReportDraft(at: _pin);
-      await show(tester, draft);
-      await tester.tap(find.text('Other'));
-      await tester.pumpAndSettle();
-      expect(find.text('Report it here').hitTestable(), findsOneWidget);
-      expect(find.text(HazardCategory.transport.label), findsOneWidget);
-      await tester.tap(find.text(HazardCategory.transport.label));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text(HazardType.roadBlocked.label));
-      await tester.tap(find.text(HazardType.roadBlocked.label));
-      await tester.pumpAndSettle();
-      expect(draft.type, HazardType.roadBlocked);
     });
 
     testWidgets('fits with large text, in every look and step', (tester) async {

@@ -1,16 +1,21 @@
-/// "Place an incident": put a detonation, a leak, an eruption or a tsunami
-/// anywhere on the map, by moving the map under a pin or by typing an
-/// address, and see who it reaches before reporting it.
+/// Reporting a hazard. Usually that is two taps: Report, then what it is,
+/// and it goes on the map where you are. The same panel puts a detonation,
+/// an eruption or a tsunami anywhere on the map, and shows who it reaches
+/// before it is reported.
 ///
 /// It all happens on the map screen, on one draft report:
-/// 1. The pin stands in the middle of the map you can see
+/// 1. "What do you see?": a tile for each kind (place_deck.dart).
+/// 2. When the spot is known (report_start.dart) the report counts down and
+///    goes by itself. Cancel stops it, and Adjust or moving the map turns to
+///    the pin instead.
+/// 3. The pin stands in the middle of the map you can see
 ///    ([PlacementPin]) while the map moves under it. The bar at the top
 ///    searches for an address ([PlacementBanner]; not for tsunamis, which
 ///    start out at sea).
-/// 2. The ring round the pin is the wind (wind_ring.dart). It starts at the
+/// 4. The ring round the pin is the wind (wind_ring.dart). It starts at the
 ///    forecast when there is one, and turns by hand when there isn't.
-/// 3. The panel (place_deck.dart) says who the cloud reaches by the hour on
-///    the dial, and holds the rest of the report under "Details".
+/// 5. The panel says who the cloud reaches by the hour on the dial, and
+///    holds the rest of the report under "Details".
 library;
 
 import 'dart:async';
@@ -22,23 +27,52 @@ import '../map/hazard_marker.dart';
 import '../theme/holdfast_colors.dart';
 import 'address_search.dart';
 
-/// The incidents offered first: the word on the button, and what it means.
-/// "Other", after them, opens the full list of hazard types.
-const incidentChoices = <({HazardType type, String short, String hint})>[
+/// A kind of hazard on the reporting panel: the word on its tile, and what
+/// it means.
+typedef ReportKind = ({HazardType type, String short, String hint});
+
+/// What people run into most, on the first screen of tiles.
+const everydayKinds = <ReportKind>[
+  (type: HazardType.roadBlocked, short: 'Road blocked', hint: 'A tree, a crash, a washout: nobody gets through'),
+  (type: HazardType.fire, short: 'Fire', hint: 'A building or a wildfire: smoke downwind'),
+  (type: HazardType.flood, short: 'Flood', hint: 'Water over the road or rising'),
+  (type: HazardType.powerLines, short: 'Power lines', hint: 'Downed power lines: keep well away'),
+  (type: HazardType.gasLeak, short: 'Gas leak', hint: 'Gas drifting downwind'),
+  (type: HazardType.peopleHurt, short: 'People hurt', hint: 'Someone needs help here'),
+  (type: HazardType.police, short: 'Police', hint: 'Police activity: best avoided'),
   (type: HazardType.chemicalSpill, short: 'Chemical', hint: 'Chemical leak: a toxic plume downwind'),
-  (type: HazardType.gasLeak, short: 'Gas', hint: 'Gas leak: gas drifting downwind'),
-  (type: HazardType.fire, short: 'Wildfire', hint: 'Wildfire: smoke downwind'),
-  (type: HazardType.leadDust, short: 'Lead', hint: 'Explosives or lead detonation: lead dust drifting downwind'),
-  (
-    type: HazardType.radiation,
-    short: 'Radiation',
-    hint: 'Radioactive leak: a damaged plant or source, fallout downwind',
-  ),
-  (type: HazardType.nuclearDetonation, short: 'Nuclear', hint: 'Nuclear detonation: blast, burn and fallout rings'),
-  (type: HazardType.volcanicEruption, short: 'Eruption', hint: 'Volcanic eruption: danger zone and an ash plume'),
-  (type: HazardType.tsunami, short: 'Tsunami', hint: 'Tsunami: where the wave starts, and when it arrives'),
-  (type: HazardType.earthquake, short: 'Quake', hint: 'Earthquake: where you felt it, and how strongly'),
 ];
+
+/// Every other kind, one tap further.
+const otherKinds = <ReportKind>[
+  (type: HazardType.structuralCollapse, short: 'Collapse', hint: 'A building or bridge that fell, or may'),
+  (type: HazardType.contaminatedWater, short: 'Bad water', hint: 'Contaminated water: don\'t drink it'),
+  (type: HazardType.unrest, short: 'Unrest', hint: 'A crowd, looting or fighting'),
+  (type: HazardType.earthquake, short: 'Earthquake', hint: 'Where you felt it, and how strongly'),
+  (type: HazardType.radiation, short: 'Radiation', hint: 'A damaged plant or source, fallout downwind'),
+  (type: HazardType.nuclearDetonation, short: 'Nuclear', hint: 'Nuclear detonation: blast, burn and fallout rings'),
+  (type: HazardType.leadDust, short: 'Lead dust', hint: 'Explosives or lead detonation: lead dust downwind'),
+  (type: HazardType.volcanicEruption, short: 'Eruption', hint: 'Volcanic eruption: danger zone and an ash plume'),
+  (type: HazardType.volcanicAsh, short: 'Ash', hint: 'Volcanic ash falling, away from the volcano'),
+  (type: HazardType.lava, short: 'Lava', hint: 'A lava flow'),
+  (type: HazardType.tsunami, short: 'Tsunami', hint: 'Where the wave starts, and when it arrives'),
+  (type: HazardType.other, short: 'Other', hint: 'Something else: say what in the details'),
+];
+
+/// Kinds that are always checked on the map before they go: they are
+/// somewhere other than where you stand, or so grave that a slip of the
+/// finger must not raise the alarm. The rest can go as soon as they are
+/// picked.
+bool needsPin(HazardType type) => switch (type) {
+  HazardType.nuclearDetonation ||
+  HazardType.radiation ||
+  HazardType.leadDust ||
+  HazardType.volcanicEruption ||
+  HazardType.lava ||
+  HazardType.tsunami ||
+  HazardType.other => true,
+  _ => false,
+};
 
 /// Tsunamis are placed where the wave starts, out at sea, which no street
 /// address describes.

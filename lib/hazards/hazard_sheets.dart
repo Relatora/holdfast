@@ -1,10 +1,8 @@
 import 'package:flutter/services.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../contamination/sample_sheet.dart';
 import '../location/locator.dart';
 import '../map/hazard_marker.dart';
 import '../pois/known_airports.dart';
@@ -22,141 +20,8 @@ import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_repository.dart';
 import 'planned_time.dart';
-import 'report_draft.dart';
-import 'report_form.dart';
 
 export 'planned_time.dart';
-
-/// Bottom sheet for reporting a hazard at a map position.
-///
-/// The flow is category → type → (type-specific details) → severity →
-/// note. Grouping by category keeps 16 hazard types from becoming a wall of
-/// chips, and the details only appear for the types that need them.
-///
-/// [initialType] and [initialWind] fill in what the caller already knows; a
-/// tsunami can be reported at its origin out at sea ([tsunamiAtOrigin]).
-///
-/// Completes with the type that was reported, which can differ from
-/// [initialType], or null when the sheet was closed without reporting.
-Future<HazardType?> showReportHazardSheet(
-  BuildContext context, {
-  required double latitude,
-  required double longitude,
-  HazardType? initialType,
-  Wind? initialWind,
-  bool tsunamiAtOrigin = false,
-}) {
-  final draft = ReportDraft(
-    at: LatLng(latitude, longitude),
-    type: initialType,
-    wind: initialWind,
-    tsunamiAtOrigin: tsunamiAtOrigin,
-  );
-  return showModalBottomSheet<HazardType>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => _ReportHazardSheet(
-      draft: draft,
-      from: context.read<DeviceLocator?>()?.last?.at,
-      // Opened from the caller's context: this sheet is gone by then.
-      onAddReading: () => showAddSampleSheet(context, latitude: latitude, longitude: longitude),
-    ),
-  );
-}
-
-class _ReportHazardSheet extends StatefulWidget {
-  const _ReportHazardSheet({required this.draft, required this.onAddReading, this.from});
-
-  final ReportDraft draft;
-
-  /// Where the reporter is, when the device knows.
-  final LatLng? from;
-
-  /// Switches to the "Add a reading" sheet, for someone with a number
-  /// rather than a sighting.
-  final VoidCallback onAddReading;
-
-  @override
-  State<_ReportHazardSheet> createState() => _ReportHazardSheetState();
-}
-
-class _ReportHazardSheetState extends State<_ReportHazardSheet> {
-  @override
-  void dispose() {
-    widget.draft.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final repo = context.read<HazardRepository>();
-    final reported = await widget.draft.submit(repo, from: repo.isSandbox ? null : widget.from);
-    if (reported == null) return;
-    await HapticFeedback.mediumImpact();
-    if (!mounted) return;
-    Navigator.pop(context, reported.type);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          repo.isSandbox
-              ? 'Practice report added. It stays in this training run.'
-              : 'Reported. It will show for everyone once others nearby confirm it.',
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final draft = widget.draft;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: ListenableBuilder(
-          listenable: draft,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Report a hazard', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'At ${draft.at.latitude.toStringAsFixed(5)}, ${draft.at.longitude.toStringAsFixed(5)}',
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              ReportForm(
-                draft: draft,
-                onAddReading: () {
-                  Navigator.pop(context);
-                  widget.onAddReading();
-                },
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: !draft.ready || draft.sending ? null : _submit,
-                      icon: const Icon(Icons.campaign_rounded),
-                      label: Text(switch (draft.type) {
-                        null => 'Choose a hazard type',
-                        final type => 'Report ${type.label.toLowerCase()}',
-                      }),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// The type-specific facts a report carries, as rows for the details sheet.
 List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
