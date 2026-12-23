@@ -44,6 +44,7 @@ import '../reputation/my_reporting_screen.dart';
 import '../map/airport_impact_layer.dart';
 import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
+import '../map/fire_dots.dart';
 import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
 import '../map/poi_marker.dart';
@@ -2163,12 +2164,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onTap: (s) => showSampleDetailsSheet(context, s.id),
                         ),
                       ),
+                      if (!driving)
+                        fireDotLayer(
+                          context,
+                          [for (final h in hazards) if (isFireDot(h.hazard, _zoom)) h.hazard],
+                          nightVision: nightVision,
+                          zoom: _zoom,
+                          onTap: (fire) => showHazardDetailsSheet(context, fire.id),
+                        ),
                       MarkerLayer(
                         markers: [
                           // While driving they stand on the road: see below.
                           if (!driving)
                             for (final (:hazard, :assessment) in hazards)
-                              Marker(
+                              if (!isFireDot(hazard, _zoom)) Marker(
                                 key: ValueKey(hazard.id),
                                 point: LatLng(hazard.latitude, hazard.longitude),
                                 width: HazardMarker.size,

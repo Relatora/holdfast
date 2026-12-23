@@ -341,7 +341,7 @@ func readCanadianFires(ctx context.Context, f *FireFeed) ([]fire, bool, error) {
 		}
 		fires = append(fires, fire{
 			// Canadian fires go by a number.
-			id: r.ID, name: "Fire " + cut(r.AgencyID, 40), place: provinces[r.Agency],
+			id: r.ID, name: "Fire " + cut(fireNumber(r.AgencyID), 40), place: provinces[r.Agency],
 			lat: *r.Lat, lon: *r.Lon, hectares: *r.Size,
 			held: r.Stage == "being_held",
 			over: r.Stage != "out_of_control" && r.Stage != "being_held",
@@ -413,6 +413,10 @@ func readAmericanFires(ctx context.Context, f *FireFeed) ([]fire, bool, error) {
 	}
 	return fires, !page.More, nil
 }
+
+// fireNumber is a Canadian fire's number as its agency gives it. Ontario's
+// says "THU_FIRE_036" where people say "Thunder Bay 36".
+func fireNumber(id string) string { return strings.ReplaceAll(id, "_FIRE_", " ") }
 
 // incidentName is a fire's name the way people write it: some dispatch
 // centres only have capitals.

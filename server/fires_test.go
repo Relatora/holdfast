@@ -208,3 +208,11 @@ func TestRoughly(t *testing.T) {
 		}
 	}
 }
+
+func TestFireNumber(t *testing.T) {
+	for id, want := range map[string]string{"THU_FIRE_036": "THU 036", "26LA-BOURNE": "26LA-BOURNE"} {
+		if got := fireNumber(id); got != want {
+			t.Errorf("fireNumber(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_text.dart';
 import 'package:holdfast/hazards/effects/danger_zone.dart';
@@ -10,6 +11,7 @@ import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/hazard_sheets.dart';
 import 'package:holdfast/hazards/hazards_sheet.dart';
+import 'package:holdfast/map/fire_dots.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/outlook/outlook_text.dart';
 import 'package:holdfast/routing/directions.dart';
@@ -189,6 +191,35 @@ void main() {
       expect(distant(_fire(km: 900, official: false)), isFalse, reason: 'somebody meant to tell you');
       expect(_outlook([_fire(km: 210)]).threats, isEmpty);
     });
+  });
+
+  test('zoomed out, a fire from the lists is a dot; what people report never is', () {
+    expect(isFireDot(_fire(), 5), isTrue);
+    expect(isFireDot(_fire(), fireMarkerZoom), isFalse);
+    expect(isFireDot(_fire(official: false), 5), isFalse);
+    expect(fireDotSize(0.5, 7), 7);
+    expect(fireDotSize(1000, 7), closeTo(12, 0.01));
+    expect(fireDotSize(310000, 7), lessThan(17));
+    expect(fireDotSize(310000, 3), lessThan(8), reason: 'a speck at the size of a continent');
+  });
+
+  testWidgets('a dot says which fire it is, and opens it', (tester) async {
+    Hazard? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FlutterMap(
+          options: const MapOptions(initialCenter: _here, initialZoom: 5),
+          children: [
+            Builder(builder: (context) => fireDotLayer(context, [_fire()], zoom: 5, onTap: (fire) => opened = fire)),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel(RegExp('Greene Mountain fire, about 12 ha')));
+    // The map waits to see whether a second tap follows.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(opened?.wildfire?.name, 'Greene Mountain');
   });
 
   group('screens', () {
