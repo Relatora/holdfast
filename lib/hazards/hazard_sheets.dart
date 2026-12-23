@@ -353,13 +353,13 @@ class _HazardDetailsSheet extends StatelessWidget {
     if (hazard == null) return const SizedBox(height: 120);
     final assessment = repo.assess(hazard);
     final theme = Theme.of(context);
-    final mine = hazard.reportedBy == repo.deviceId;
+    final mine = repo.isMine(hazard);
     final myVote = repo.myVote(hazard);
 
     final (statusLabel, statusIcon) = switch (assessment.status) {
-      HazardStatus.unverified => ('Unverified: needs confirmation', Icons.hourglass_top_rounded),
+      HazardStatus.unverified => ('Not confirmed yet', Icons.hourglass_top_rounded),
       HazardStatus.verified => (
-        hazard.official ? 'Official source' : 'Verified by people nearby',
+        hazard.official ? 'Official source' : 'Confirmed by people nearby',
         Icons.verified_rounded,
       ),
       HazardStatus.disputed => ('Disputed: someone says it is gone', Icons.help_outline_rounded),
@@ -423,7 +423,11 @@ class _HazardDetailsSheet extends StatelessWidget {
           _ReporterRow(hazard: hazard, mine: mine),
           _WitnessRow(hazard: hazard),
           if (mine)
-            const Text('You reported this. Others nearby need to confirm it.')
+            Text(switch (assessment.status) {
+              HazardStatus.verified => 'You reported this, and people nearby confirmed it.',
+              HazardStatus.disputed => 'You reported this. Someone nearby says it is gone.',
+              _ => 'You reported this. Its marker gets a check mark once people nearby confirm it.',
+            })
           else
             Row(
               children: [

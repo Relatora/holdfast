@@ -146,6 +146,10 @@ class PhoneTrip implements CarHost {
       says: says,
       hazards: all,
       now: now,
+      unconfirmed: {
+        for (final h in all)
+          if (!isConfirmed(h)) h.id,
+      },
       track: track,
       progress: progress,
       speedMps: drive.speedMps,

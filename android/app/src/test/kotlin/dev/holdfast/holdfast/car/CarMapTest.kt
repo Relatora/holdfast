@@ -37,11 +37,14 @@ class CarMapTest {
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         // The car's card takes the left; the map is told to keep clear of it.
         map.draw(Canvas(bitmap), Rect(430, 90, 1180, 720), 1.33f)
+        save(name, bitmap)
+        return bitmap
+    }
+
+    private fun save(name: String, bitmap: Bitmap) =
         File("../../build/car-$name.png").apply { parentFile!!.mkdirs() }.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
-        return bitmap
-    }
 
     private fun colors(bitmap: Bitmap): Set<Int> {
         val pixels = IntArray(bitmap.width * bitmap.height)
@@ -90,6 +93,32 @@ class CarMapTest {
         val beside = looking { lat, lon -> listOf(mapOf("name" to "Albert Street", "lat" to lat + 0.004, "lon" to lon)) }
         assertTrue(without.sameAs(underYou))
         assertTrue("a name beside you is drawn", !without.sameAs(beside))
+    }
+
+    @Test
+    fun `an unconfirmed report looks different from a confirmed one`() {
+        fun looking(confirmed: Boolean): Bitmap {
+            val map = CarMap(RuntimeEnvironment.getApplication())
+            val listener = CarLink.Listener(map::update)
+            CarLink.listen(listener)
+            Recording.play("looking")
+            // The same report, so only the marker can differ.
+            val now = CarLink.now!!
+            val report = mapOf(
+                "id" to "fire", "label" to "Fire", "confirmed" to confirmed, "lat" to now.lat + 0.003, "lon" to now.lon,
+                "radius" to 0.0, "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
+            )
+            CarLink.receive("hazards", listOf(report))
+            CarLink.unlisten(listener)
+            return Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                .also { map.draw(Canvas(it), Rect(430, 90, 1180, 720), 1.33f) }
+        }
+        val confirmed = looking(true)
+        val unconfirmed = looking(false)
+        save("confirmed", confirmed)
+        save("unconfirmed", unconfirmed)
+        assertTrue(confirmed.sameAs(looking(true)))
+        assertTrue(!confirmed.sameAs(unconfirmed))
     }
 
     @Test

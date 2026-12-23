@@ -143,6 +143,13 @@ class HazardRepository extends ChangeNotifier {
   HazardAssessment assess(Hazard hazard) =>
       assessHazard(hazard, now, reputation: (device) => weightOf(_reputation, device));
 
+  bool isMine(Hazard hazard) => hazard.reportedBy == deviceId;
+
+  /// Whether [hazard] belongs on this device's map. Your own reports always
+  /// do, confirmed or not: you saw it, and "all clear" would be wrong.
+  bool shows(Hazard hazard, {required bool showUnverified}) =>
+      isVisible(assess(hazard), showUnverified: showUnverified || isSandbox || isMine(hazard));
+
   /// A device's track record (empty for one never seen).
   ReporterRecord recordFor(String device) => _reputation[device] ?? ReporterRecord();
 

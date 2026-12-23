@@ -149,8 +149,8 @@ class SettingsScreen extends StatelessWidget {
           ),
           SwitchListTile(
             secondary: const Icon(Icons.hourglass_top_rounded),
-            title: const Text('Show unverified reports'),
-            subtitle: const Text('Reports nobody else has confirmed yet, drawn dashed.'),
+            title: const Text('Show unconfirmed reports'),
+            subtitle: const Text('Other people\'s reports that nobody has confirmed yet. Your own always show.'),
             value: settings.showUnverifiedHazards,
             onChanged: (value) => settings.showUnverifiedHazards = value,
           ),

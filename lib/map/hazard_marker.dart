@@ -7,6 +7,7 @@ import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../hazards/hazard_engine.dart';
 import '../theme/app_theme.dart';
+import '../theme/holdfast_colors.dart';
 
 /// Colour and icon for each hazard type on light and dark maps.
 extension HazardTypeStyle on HazardType {
@@ -98,10 +99,12 @@ String hazardMarkerLabel(Hazard hazard, HazardStatus status, {DateTime? now}) =>
 ///
 /// * Severity sets the pulse speed and ring size, so an extreme hazard reads
 ///   as urgent at a glance.
-/// * When a hazard becomes verified it "locks in" with a one-off scale and
-///   glow, so people notice the change of status.
-/// * Unverified hazards are drawn dashed and translucent; disputed ones get a
-///   question badge.
+/// * A ring and a small badge say whether others back it up: a broken ring
+///   and an hourglass until then, a whole ring and a check mark after, a
+///   question mark when someone says it is gone. Every confirmation closes
+///   more of the ring. Neither needs motion or colour to be told apart.
+/// * When a hazard becomes confirmed it "locks in" with a one-off scale and
+///   glow, so people notice the change.
 /// * [HazardAssessment.opacity] fades markers out over their final hour.
 class HazardMarker extends StatefulWidget {
   const HazardMarker({
@@ -165,6 +168,7 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
     final color = widget.nightVision ? scheme.primary : widget.hazard.type.color;
     final unverified = status == HazardStatus.unverified;
     final badgeSize = 34.0 + widget.hazard.severity.index * 3;
+    final ringSize = badgeSize + 14;
 
     final badge = Container(
       width: badgeSize,
@@ -175,59 +179,73 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
         border: Border.all(color: scheme.surface, width: 2.5),
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 10)],
       ),
-      child: Icon(widget.hazard.type.icon, size: badgeSize * 0.56, color: Colors.white),
+      child: Icon(widget.hazard.type.icon, size: badgeSize * 0.56, color: widget.nightVision ? scheme.surface : Colors.white),
     );
 
-    Widget marker = Stack(
-      alignment: Alignment.center,
-      children: [
-        if (widget.animate)
-          AnimatedBuilder(
-            animation: _pulse,
-            builder: (context, _) => CustomPaint(
-              size: const Size.square(HazardMarker.size),
-              painter: _PulsePainter(
-                progress: _pulse.value,
-                color: color,
-                dashed: unverified,
-                maxRadius: HazardMarker.size / 2 * (0.7 + widget.hazard.severity.index * 0.1),
+    // Always the full size: the badges are placed from its edges, and without
+    // the pulse nothing else would hold it open.
+    Widget marker = SizedBox.square(
+      dimension: HazardMarker.size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (widget.animate)
+            AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, _) => CustomPaint(
+                size: const Size.square(HazardMarker.size),
+                painter: _PulsePainter(
+                  progress: _pulse.value,
+                  color: color,
+                  dashed: unverified,
+                  maxRadius: HazardMarker.size / 2 * (0.7 + widget.hazard.severity.index * 0.1),
+                ),
               ),
             ),
-          ),
-        // Status changes swap the badge's key, which replays the lock-in.
-        KeyedSubtree(
-          key: ValueKey(status),
-          child: widget.animate && status == HazardStatus.verified
-              ? badge
-                  .animate()
-                  .scaleXY(begin: 1.6, end: 1, duration: 500.ms, curve: Curves.elasticOut)
-                  .then()
-                  .shimmer(duration: 700.ms, color: Colors.white54)
-              : badge,
-        ),
-        if (status == HazardStatus.disputed)
-          Positioned(
-            right: HazardMarker.size / 2 - badgeSize / 2 - 6,
-            top: HazardMarker.size / 2 - badgeSize / 2 - 6,
-            child: CircleAvatar(
-              radius: 9,
-              backgroundColor: scheme.surface,
-              child: Icon(Icons.question_mark_rounded, size: 13, color: scheme.onSurface),
+          TweenAnimationBuilder(
+            tween: Tween<double>(end: widget.assessment.confirmedShare),
+            duration: widget.animate ? const Duration(milliseconds: 700) : Duration.zero,
+            curve: Curves.easeInOut,
+            builder: (context, share, _) => CustomPaint(
+              size: Size.square(ringSize),
+              painter: _ConfirmedRing(share: share, color: color, casing: scheme.surface),
             ),
           ),
-        // A planned release (a scheduled detonation) that hasn't happened
-        // yet: a clock, so it doesn't read as already in the air.
-        if (widget.hazard.plannedAt(DateTime.now()))
+          // Status changes swap the badge's key, which replays the lock-in.
+          KeyedSubtree(
+            key: ValueKey(status),
+            child: widget.animate && status == HazardStatus.verified
+                ? badge
+                    .animate()
+                    .scaleXY(begin: 1.6, end: 1, duration: 500.ms, curve: Curves.elasticOut)
+                    .then()
+                    .shimmer(duration: 700.ms, color: Colors.white54)
+                : badge,
+          ),
           Positioned(
-            left: HazardMarker.size / 2 - badgeSize / 2 - 6,
-            top: HazardMarker.size / 2 - badgeSize / 2 - 6,
-            child: CircleAvatar(
-              radius: 9,
-              backgroundColor: scheme.surface,
-              child: Icon(Icons.schedule_rounded, size: 13, color: scheme.onSurface),
+            right: HazardMarker.size / 2 - badgeSize / 2 - 9,
+            top: HazardMarker.size / 2 - badgeSize / 2 - 9,
+            child: AnimatedSwitcher(
+              duration: widget.animate ? const Duration(milliseconds: 450) : Duration.zero,
+              switchInCurve: Curves.easeOutBack,
+              transitionBuilder: (child, scale) => ScaleTransition(scale: scale, child: child),
+              child: HazardStatusBadge(status, key: ValueKey(status)),
             ),
           ),
-      ],
+          // A planned release (a scheduled detonation) that hasn't happened
+          // yet: a clock, so it doesn't read as already in the air.
+          if (widget.hazard.plannedAt(DateTime.now()))
+            Positioned(
+              left: HazardMarker.size / 2 - badgeSize / 2 - 9,
+              top: HazardMarker.size / 2 - badgeSize / 2 - 9,
+              child: CircleAvatar(
+                radius: 9,
+                backgroundColor: scheme.surface,
+                child: Icon(Icons.schedule_rounded, size: 13, color: scheme.onSurface),
+              ),
+            ),
+        ],
+      ),
     );
 
     return Semantics(
@@ -237,6 +255,80 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
       child: Opacity(opacity: widget.assessment.opacity, child: marker),
     );
   }
+}
+
+/// The small sign on a report that says whether others back it up. The
+/// check mark is the only filled one: confirmed should stand out.
+class HazardStatusBadge extends StatelessWidget {
+  const HazardStatusBadge(this.status, {super.key, this.size = 22});
+
+  final HazardStatus status;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = HoldfastColors.of(context);
+    final confirmed = status == HazardStatus.verified;
+    // Night vision's "clear" is black, which would vanish into the map.
+    final night = colors.clear == HoldfastColors.night.clear;
+    final (fill, mark) = switch (confirmed) {
+      true => night ? (colors.onField, colors.clear) : (colors.clear, colors.onField),
+      false => (scheme.surface, scheme.onSurface),
+    };
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fill,
+        border: Border.all(color: confirmed ? scheme.surface : scheme.onSurface, width: 1.5),
+      ),
+      child: Icon(
+        switch (status) {
+          HazardStatus.verified => Icons.check_rounded,
+          HazardStatus.disputed => Icons.question_mark_rounded,
+          _ => Icons.hourglass_top_rounded,
+        },
+        size: size * 0.64,
+        color: mark,
+      ),
+    );
+  }
+}
+
+/// The ring round a report: broken, and whole once it is confirmed.
+class _ConfirmedRing extends CustomPainter {
+  const _ConfirmedRing({required this.share, required this.color, required this.casing});
+
+  final double share;
+  final Color color, casing;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dashes = 10, turn = 2 * math.pi, top = -math.pi / 2;
+    final ring = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - 3);
+    final line = Paint()..style = PaintingStyle.stroke;
+    void arcs() {
+      canvas.drawArc(ring, top, turn * share, false, line);
+      for (var i = 0; i < dashes; i++) {
+        if (i / dashes >= share) canvas.drawArc(ring, top + turn * i / dashes, turn / dashes * 0.55, false, line);
+      }
+    }
+
+    // The casing keeps it readable over a cloud of its own colour.
+    line
+      ..color = casing
+      ..strokeWidth = 6;
+    arcs();
+    line
+      ..color = color
+      ..strokeWidth = 3;
+    arcs();
+  }
+
+  @override
+  bool shouldRepaint(_ConfirmedRing old) => old.share != share || old.color != color || old.casing != casing;
 }
 
 /// Two staggered rings that expand and fade, like a sonar ping.
@@ -264,7 +356,7 @@ class _PulsePainter extends CustomPainter {
         ..strokeWidth = 2.5 * (1 - t) + 0.5
         ..color = color.withValues(alpha: (1 - t) * 0.8);
       if (dashed) {
-        // Unverified: a broken ring reads as "not confirmed yet".
+        // Unverified: broken, like the ring round the badge.
         const segments = 12;
         for (var i = 0; i < segments; i += 2) {
           canvas.drawArc(

@@ -234,6 +234,21 @@ void main() {
     expect(carHazards([_fire(sw)], now: now).single['cloud'], isEmpty);
   });
 
+  test('the car is told which reports nobody has confirmed', () {
+    final now = DateTime.now();
+    final shapes = carHazards([_fire(sw), _fire(ne, id: 'other')], now: now, unconfirmed: {'fire'});
+    expect([for (final s in shapes) (s['label'], s['confirmed'])], [('Fire, not confirmed', false), ('Fire', true)]);
+  });
+
+  test('your own report is not asked about, as your vote on it would not count', () {
+    final plan = routerFor(town()).plan(sw, ne, TravelMode.car);
+    hazards = [_fire(plan.legs.first.points[plan.legs.first.points.length ~/ 2])];
+    drive.asksAbout = (hazard) => hazard.reportedBy != 'a';
+    drive.start(plan, source: DriveSource.preview);
+    expect(drive.progress!.hazards, isNotEmpty, reason: 'it still counts as a hazard on the road');
+    expect(drive.alert, isNull);
+  });
+
   test('streets come as lines that end where they say', () async {
     final graph = (await directions.streets('town'))!;
     final streets = carStreets(graph, sw);

@@ -12,7 +12,7 @@ import 'hazard.dart';
 /// Where a hazard is in its life.
 enum HazardStatus {
   /// Reported, but not enough independent confirmations yet. Hidden unless
-  /// the user opts in to unverified reports.
+  /// it is your own report, or you opt in to unconfirmed ones.
   unverified,
 
   /// Confirmed by enough independent devices, or from an official feed.
@@ -85,6 +85,11 @@ class HazardAssessment {
   /// 1.0 normally; falls towards 0.0 during the policy's fade-out window so
   /// stale hazards visibly age instead of vanishing abruptly.
   final double opacity;
+
+  /// How far along a report is to being confirmed, from 0 to 1.
+  double get confirmedShare => status == HazardStatus.verified
+      ? 1
+      : math.min(1, confirmWeight / HazardPolicy.standard.confirmationsToVerify);
 
   Duration remaining(DateTime now) {
     final left = expiresAt.difference(now);
@@ -197,6 +202,8 @@ String describeVotes(HazardAssessment assessment) {
   final HazardAssessment(confirmWeight: yes, clearWeight: gone) = assessment;
   return switch ((yes > 0, gone > 0)) {
     (false, false) => 'No confirmations yet',
+    (true, false) when assessment.status == HazardStatus.unverified =>
+      'Confirmations worth ${worth(yes)} of the ${worth(HazardPolicy.standard.confirmationsToVerify)} needed',
     (true, false) => 'Confirmations worth ${worth(yes)}',
     (false, true) => '"It\'s gone" votes worth ${worth(gone)}',
     (true, true) => 'Confirmations worth ${worth(yes)}, "it\'s gone" votes worth ${worth(gone)}',

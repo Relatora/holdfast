@@ -106,8 +106,8 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Unverified reports are hidden by default to limit panic and abuse;
-  /// people who want the raw feed can opt in.
+  /// Other people's unconfirmed reports are hidden by default to limit panic
+  /// and abuse; people who want the raw feed can opt in.
   bool get showUnverifiedHazards => _prefs.getBool(_kShowUnverified) ?? false;
   set showUnverifiedHazards(bool value) {
     _prefs.setBool(_kShowUnverified, value);

@@ -32,6 +32,7 @@ class CarScene {
     required this.says,
     required this.hazards,
     required this.now,
+    this.unconfirmed = const {},
     this.track,
     this.progress,
     this.speedMps,
@@ -47,6 +48,9 @@ class CarScene {
   final Statement says;
   final List<Hazard> hazards;
   final DateTime now;
+
+  /// The ids of those [hazards] that others have not confirmed, or dispute.
+  final Set<String> unconfirmed;
 
   /// The trip under way.
   final RouteTrack? track;
@@ -111,11 +115,16 @@ Map<String, Object?>? carRoute(RouteTrack? track) => track == null ? null : {'li
 
 /// The hazards as shapes: the ground each one holds now, and the edge of
 /// where it will be in an hour. The same sums as the phone's map.
-List<Map<String, Object?>> carHazards(Iterable<Hazard> hazards, {required DateTime now}) => [
+List<Map<String, Object?>> carHazards(
+  Iterable<Hazard> hazards, {
+  required DateTime now,
+  Set<String> unconfirmed = const {},
+}) => [
   for (final h in hazards)
     {
       'id': h.id,
-      'label': h.type.label,
+      'label': unconfirmed.contains(h.id) ? '${h.type.label}, not confirmed' : h.type.label,
+      'confirmed': !unconfirmed.contains(h.id),
       'lat': h.latitude,
       'lon': h.longitude,
       'radius': dangerZoneMeters(h),
