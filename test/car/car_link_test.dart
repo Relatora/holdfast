@@ -89,7 +89,7 @@ void main() {
     pois = [_poi('Clinic', PoiCategory.medical, ne)];
     hazardChanges = ValueNotifier(0);
     drive = DriveController(locator: DeviceLocator())..hazards = (() => hazards);
-    directions = Directions(loadPack: () async => town().build(), mapCenter: () => sw, locate: () async => here);
+    directions = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => here);
     trip = PhoneTrip(
       drive: drive,
       directions: directions,
