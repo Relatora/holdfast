@@ -75,13 +75,18 @@ enum ReportOutcome {
 ReportOutcome? outcomeOf(Hazard hazard, DateTime now, {HazardPolicy policy = HazardPolicy.standard}) {
   final assessment = assessHazard(hazard, now, policy: policy);
   if (assessment.status.isActive) return null;
+  // Owning up to a mistake costs nothing, or nobody would. Doing it after
+  // others had already voted the report away doesn't undo that.
+  if (assessment.status == HazardStatus.withdrawn) {
+    return assessment.clearWeight >= policy.clearsToRemove ? ReportOutcome.falseAlarm : ReportOutcome.unknown;
+  }
   final confirmed = hazard.official || assessment.confirmWeight >= policy.confirmationsToVerify;
   if (assessment.status == HazardStatus.cleared) {
     // A real hazard that was later cleared ("it's gone") is fine; one
     // cleared within a quarter of its lifetime, never confirmed, was a
     // false alarm.
     final clearedAt = hazard.votes
-        .where((v) => v.kind == VoteKind.clear)
+        .where((v) => v.kind == VoteKind.clear && v.deviceId != hazard.reportedBy)
         .fold<DateTime?>(null, (latest, v) => latest == null || v.at.isAfter(latest) ? v.at : latest);
     final early = clearedAt != null && clearedAt.difference(hazard.reportedAt) < hazard.type.lifetime * 0.25;
     if (!confirmed && early) return ReportOutcome.falseAlarm;

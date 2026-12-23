@@ -132,7 +132,8 @@ class TrainingController extends ChangeNotifier {
         _onAction(ReportedHazard(HazardType.parse(event.payload['type']! as String)));
       case HazardEventKind.vote:
         final hazard = sandbox.byId(event.hazardId);
-        if (hazard != null) {
+        // Taking your own practice report back isn't the vote a drill asks for.
+        if (hazard != null && !sandbox.isMine(hazard)) {
           _onAction(VotedOnHazard(hazard.type, VoteKind.values.byName(event.payload['kind']! as String)));
         }
       case HazardEventKind.sample:

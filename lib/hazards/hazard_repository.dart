@@ -150,6 +150,13 @@ class HazardRepository extends ChangeNotifier {
   bool shows(Hazard hazard, {required bool showUnverified}) =>
       isVisible(assess(hazard), showUnverified: showUnverified || isSandbox || isMine(hazard));
 
+  /// Whether this device can take [hazard] back: its own live report, which
+  /// nobody else has said is still there.
+  bool canTakeBack(Hazard hazard) {
+    final assessment = assess(hazard);
+    return isMine(hazard) && !hazard.official && assessment.status.isActive && assessment.witnesses == 0;
+  }
+
   /// A device's track record (empty for one never seen).
   ReporterRecord recordFor(String device) => _reputation[device] ?? ReporterRecord();
 
@@ -282,6 +289,16 @@ class HazardRepository extends ChangeNotifier {
           HazardVote(deviceId: deviceId, kind: kind, at: now.toUtc(), distanceMeters: distanceMeters == null ? null : roughDistance(distanceMeters)),
         ),
       );
+
+  /// Takes back a report made here, on every device (see `assessHazard`).
+  ///
+  /// It is sent as the reporter's own "it's gone" vote rather than as a new
+  /// kind of event: servers up to 0.9.2 refuse the whole batch an unknown
+  /// kind arrives in, which would hold up this phone's other reports.
+  Future<void> takeBack(String hazardId) => vote(hazardId, VoteKind.clear);
+
+  /// Undoes [takeBack].
+  Future<void> putBack(String hazardId) => vote(hazardId, VoteKind.confirm);
 
   /// The latest vote this device cast on a hazard, if any.
   VoteKind? myVote(Hazard hazard) {
