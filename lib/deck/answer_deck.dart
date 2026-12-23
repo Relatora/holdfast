@@ -379,7 +379,9 @@ class DeckRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      // Large text gets a second line rather than losing the
+                      // name of the street.
+                      maxLines: MediaQuery.textScalerOf(context).scale(16) > 19 ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: on, fontSize: 16, height: 1.2, fontWeight: FontWeight.w600),
                     ),

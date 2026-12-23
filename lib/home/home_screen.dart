@@ -1219,7 +1219,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ? Offset((screen.width + deckWideWidth) / 2, screen.height * 0.76)
         : Offset(
             screen.width / 2,
-            (screen.height - _drivePanel - 64).clamp(screen.height * 0.42, screen.height * 0.72),
+            (screen.height - _drivePanel - 64).clamp(screen.height * 0.32, screen.height * 0.72),
           ),
     tilt: Curves.easeInOutCubic.transform(_tilt.value),
   );

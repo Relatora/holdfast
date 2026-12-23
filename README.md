@@ -5,35 +5,38 @@
 Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and web), a small **Go** sync server, and **PostGIS**. Map data comes from **OpenStreetMap**, packaged as **PMTiles** regions.
 
 <p align="center">
-  <img src="docs/screenshots/map-light.jpg" width="200" alt="Light theme map with hazard markers">
-  <img src="docs/screenshots/supplies-dark.jpg" width="200" alt="Dark theme with big-box store pins">
-  <img src="docs/screenshots/night-vision.jpg" width="200" alt="Night-vision theme, all red">
-  <img src="docs/screenshots/radar.jpg" width="200" alt="Nearest-supplies radar sweep">
+  <img src="docs/screenshots/home.jpg" width="200" alt="Home: the panel says in one sentence whether you are safe, under a dial of the next six hours">
+  <img src="docs/screenshots/driving.jpg" width="200" alt="Driving: the map tilts towards the horizon, with the next turn above">
+  <img src="docs/screenshots/placing.jpg" width="200" alt="Placing an incident: the pin, its cloud and the wind ring">
+  <img src="docs/screenshots/night-vision.jpg" width="200" alt="Night vision: the same screen in pure red">
 </p>
 
 ## What it does
 
 | | |
 |---|---|
+| **One answer first** | A panel at the bottom says in one sentence whether you are safe where you are. Its colour is the answer: mint when nothing reaches you, amber when something will, red when it has. Drag the sun along the dial above it to see the next six hours, and the clouds on the map move with it. **Way out** plans a drive to a place that stays clear. |
 | **Offline maps, any size** | Download a city (Ottawa is 21 MB), any of 65 provinces and states, a country, a continent or the entire planet. Search the list; sizes are measured, not guessed. A region the server doesn't host yet is built on request. Downloads resume after interruption. |
 | **Supplies by category** | Big-box stores, groceries, hardware, outdoor, medical, drinking water, fuel, shelters and airports: 3,508 places for Ottawa alone, all searchable offline. Star places and save searches. |
 | **Offline directions** | Walk, bike, drive or take the train, computed on the device from the downloaded road and rail network, with step-by-step street names. Routes keep clear of reported hazards. |
-| **Drive mode** | **Go** starts turn-by-turn guidance with a heads-up view. The next turn shows as a road sign, the map turns to face your way, and arrival time and distance sit at the bottom. If you leave the route, it plans again. When a hazard is near the road ahead, it asks *Still there?*. **Preview** plays the trip back first, on a phone or a PC. |
-| **Nearest supplies** | A radar sweep finds the closest place of each kind. |
-| **Community hazards** | Long-press to report a fire, flood, blocked road or gas leak. A report is shown to everyone once people nearby confirm it, and expires when nobody does. |
+| **Drive mode** | **Go** starts turn-by-turn guidance on a map that tilts towards the horizon and turns to face your way. The panel says whether you are ahead of the smoke or driving into it. If you leave the route, it plans again; near a hazard, it asks *Still there?*. Guidance goes on with the phone locked. **Preview** plays the trip first, on a phone or a PC. |
+| **In the car** | The same trip on Android Auto: next turn, hazard clouds, nearest places and the way out. CarPlay is written but not yet compiled. See [In the car](#in-the-car). |
+| **Air quality** | The air where you are, now and for the hours ahead, from Open-Meteo. It needs a connection to fetch; a day's forecast stays on the phone. Only a position rounded to about 11 km is sent. |
+| **Nearest supplies** | The closest place of each kind that you can still reach before a hazard does, with how long it stays clear. |
+| **Community hazards** | Long-press to report a fire, flood, blocked road or gas leak. A report is shown to everyone once people nearby confirm it, and expires when nobody does. Its page says who sent it, how reliable they have been, and roughly how far away they were. |
 | **Place an incident anywhere** | Put a detonation, chemical or radioactive leak, eruption, tsunami or any other hazard under a pin, by moving the map or typing a street, crossing or address. The panel says who the cloud reaches by the hour you drag to, and a ring round the pin turns the wind to match what you see. Airports a hazard would likely close are flagged. |
 | **Hazards that move** | Wind streaks, drifting chemical puffs, radioactive sparks, lead dust, ash and smoke, tsunami fronts and an erupting vent animate over the plumes. |
 | **Readings and real events** | Soil and radiation readings graded against EPA and Chernobyl-zone levels, with an estimated contamination zone. Real events, like the 2026 Iowa lead azide detonation, carry a link to their official source. |
 | **Phone and PC alike** | The Windows app has everything the phone app has: Windows location, right-click for long-press, and keyboard shortcuts (Ctrl+F, +/−, L, R). |
-| **Three palettes + system** | Light for sunlight, dark for dusk, and **night vision**: pure red on black, which preserves dark-adapted eyes. Switching plays a circular reveal. |
+| **Training** | Ten drills, from an ice storm to an eruption, played on your own map with the real controls. Seven ask you to place the incident yourself. Each is scored out of three stars. |
+| **Three looks + system** | Day for sunlight, dusk for the evening, and **night vision**: pure red on black, which preserves dark-adapted eyes. |
 | **Battery saver** | One switch turns off every decorative animation. The OS "reduce motion" setting is honoured too. |
 
 <p align="center">
-  <img src="docs/screenshots/welcome-cards.jpg" width="200" alt="Welcome flashcards">
-  <img src="docs/screenshots/map-picker.jpg" width="200" alt="Map picker by continent">
-  <img src="docs/screenshots/hazard-details.jpg" width="200" alt="Hazard details with votes">
-  <img src="docs/screenshots/route-panel.png" width="200" alt="A route with Preview and Go">
-  <img src="docs/screenshots/drive-mode.png" width="200" alt="Drive mode: the next turn as a road sign, a hazard alert, the arrival bar">
+  <img src="docs/screenshots/report.jpg" width="200" alt="A report's page: details, who sent it, how far away they were, and votes">
+  <img src="docs/screenshots/nearest.jpg" width="200" alt="The nearest places you can still reach, and until when">
+  <img src="docs/screenshots/route.jpg" width="200" alt="A planned way out, with Preview and Go">
+  <img src="docs/screenshots/training.jpg" width="200" alt="A wildfire drill under way">
 </p>
 
 ## Architecture
@@ -85,18 +88,23 @@ For a production-like backend with PostgreSQL + PostGIS: `docker compose -f serv
 ```sh
 flutter analyze && flutter test   # rules, sync fold, search, routing, styles, onboarding
 go -C server vet ./... && go -C server test ./...
+cd android && ./gradlew :app:testDebugUnitTest   # the car screens, without a car
 ```
 
 ## In the car
 
+<p align="center">
+  <img src="docs/screenshots/car.png" width="640" alt="The map Holdfast draws for a car's screen: the route, a hazard on it and the answer in one sentence">
+</p>
+
 The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map is drawn from the downloaded directions data, so it needs no signal. Holdfast has to be open on the phone.
 
-- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest`. It has not been run on a head unit yet. Real cars only show apps like this one when they were installed through Google Play.
+- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. It has not been run on a head unit yet. Real cars only show apps like this one when they were installed through Google Play.
 - **Apple CarPlay** is written (`ios/Runner/CarPlay*.swift`) but has never been compiled, and is switched off. It needs a Mac and Apple's navigation entitlement. With both, copy `ios/Flutter/CarPlay.xcconfig.example` to `CarPlay.xcconfig`, and set `UIApplicationSupportsMultipleScenes` to true in `Info.plist`.
 
 ## Project status
 
-The MVP milestone covers offline maps, supplies, hazards and sync. Next up (see [issues](https://github.com/Relatora/holdfast/issues)): GPS-based "nearest" (#11), Meshtastic LoRa sync (#9), phone-to-phone mesh (#10), signed events (#14) and official alert feeds (#16). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
+The MVP milestone covers offline maps, supplies, hazards and sync. Next up (see [issues](https://github.com/Relatora/holdfast/issues)): Meshtastic LoRa sync (#9), phone-to-phone mesh (#10), signed events (#14) and official alert feeds (#16). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 
 ## Data and licences
 
