@@ -252,6 +252,12 @@ class HazardAhead {
   /// How far along the route until the closest approach.
   final double aheadMeters;
 
+  /// Whether you are in it now, rather than coming up to it or passing it.
+  bool get inside => aheadMeters < 15 && clearanceMeters <= 0;
+
+  /// "Flood ahead", or "Flood here" once you are in it or beside it.
+  String get title => '${hazard.type.label} ${aheadMeters < 15 ? 'here' : 'ahead'}';
+
   /// How far outside the hazard's area the route passes at its closest:
   /// zero or less means through it.
   final double clearanceMeters;
@@ -324,6 +330,10 @@ class NavTracker {
   /// Hazards are looked for this far down the road.
   static const lookAheadMeters = 3000.0;
 
+  /// How much further a cloud is taken to have drifted than it has by now:
+  /// about as long as it takes to drive as far as an alert looks.
+  static const alertHours = 0.05;
+
   /// A hazard counts as on the way when the route passes this close to
   /// the edge of its area.
   static const hazardMarginMeters = 150.0;
@@ -336,7 +346,7 @@ class NavTracker {
   double? get alongMeters => _along;
 
   /// Progress at [at], a position whose likely error is [accuracyMeters].
-  NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const []}) {
+  NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const [], DateTime? now}) {
     var snap = track.snap(at, near: _along);
     // Lost the thread (a long gap, or a jump): look along the whole route.
     if (_along != null && snap.offMeters > offRouteMeters) {
@@ -384,7 +394,7 @@ class NavTracker {
       next: next,
       toNextMeters: next == null ? remainingMeters : math.max(0, next.alongMeters - along),
       then: then,
-      hazards: hazardsAhead(track, along, hazards),
+      hazards: hazardsAhead(track, along, hazards, now: now),
     );
   }
 }
@@ -396,11 +406,17 @@ class NavTracker {
 /// The distance ahead is to where the road enters the area, which is what
 /// a driver needs warning of; for a road that only passes close by, it is
 /// to the closest approach. Already inside one, it is zero.
+///
+/// A cloud counts as far as it has drifted by [now], and a little more for
+/// the minutes it takes to drive up to it. Where it will be in three hours
+/// matters to the route; asking "Still there?" about smoke that hasn't come
+/// yet would be asking about nothing.
 List<HazardAhead> hazardsAhead(
   RouteTrack track,
   double along,
   Iterable<Hazard> hazards, {
   double lookAhead = NavTracker.lookAheadMeters,
+  DateTime? now,
 }) {
   if (track.points.length < 2) return const [];
   final end = math.min(track.length, along + lookAhead);
@@ -408,15 +424,19 @@ List<HazardAhead> hazardsAhead(
   double alongOf(int i, double t) => track._along[i] + (track._along[i + 1] - track._along[i]) * t;
   final found = <HazardAhead>[];
   for (final hazard in hazards) {
-    final areas = avoidAreas([hazard]);
+    final areas = avoidAreas([hazard], now: now, hours: NavTracker.alertHours);
     if (areas.isEmpty) continue;
-    double? clearance, entered, closest;
+    double edge(double meters) =>
+        areas.map((a) => const Distance().distance(a.center, track.pointAt(meters)) - a.radiusMeters).reduce(math.min);
+    // The closest you come from here on, starting with where you are.
+    var clearance = edge(along), closest = along;
+    double? entered;
     for (var i = first; i <= last; i++) {
       final a = track.points[i], b = track.points[i + 1];
       for (final area in areas) {
         final (t, d) = _project(area.center, a, b);
         final at = alongOf(i, t);
-        if (at >= along && at <= end && (clearance == null || d - area.radiusMeters < clearance)) {
+        if (at >= along && at <= end && d - area.radiusMeters < clearance) {
           clearance = d - area.radiusMeters;
           closest = at;
         }
@@ -430,18 +450,23 @@ List<HazardAhead> hazardsAhead(
         }
       }
     }
-    if (clearance == null || clearance > NavTracker.hazardMarginMeters) {
+    if (clearance > NavTracker.hazardMarginMeters) {
       // Not close at its closest; but you may be inside an area whose
       // centre is behind you.
       if (entered == null) continue;
     }
+    // Driving away from one, the closest you will be is where you are now.
+    // It stays for a moment, for whoever just saw it to answer, and goes.
+    if (entered == null && closest == along && edge(math.max(0, along - NavTracker.hazardMarginMeters)) <= clearance) {
+      continue;
+    }
     found.add(
       HazardAhead(
         hazard: hazard,
-        aheadMeters: (entered ?? closest!) - along,
+        aheadMeters: (entered ?? closest) - along,
         // A road that enters the area passes through it: never a positive
         // clearance, even when its closest point is already behind you.
-        clearanceMeters: entered != null ? math.min(clearance ?? -1, 0) : clearance!,
+        clearanceMeters: entered != null ? math.min(clearance, 0) : clearance,
       ),
     );
   }

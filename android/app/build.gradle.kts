@@ -35,6 +35,11 @@ android {
         versionName = flutter.versionName
     }
 
+    testOptions {
+        // The car screens are tested on this machine, without a phone.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -56,4 +61,12 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+
+    // Android Auto: `app` is the templates, `app-projected` what connects a
+    // phone to a car.
+    implementation("androidx.car.app:app:1.8.0")
+    implementation("androidx.car.app:app-projected:1.8.0")
+    testImplementation("androidx.car.app:app-testing:1.8.0")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("junit:junit:4.13.2")
 }

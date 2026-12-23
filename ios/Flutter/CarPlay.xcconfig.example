@@ -1,0 +1,5 @@
+// Turns the CarPlay screens on. Apple has to grant the app its navigation
+// entitlement first (https://developer.apple.com/contact/carplay); without
+// it, signing fails. Then copy this file to CarPlay.xcconfig next to it.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) HOLDFAST_CARPLAY
+CODE_SIGN_ENTITLEMENTS = Runner/CarPlay.entitlements

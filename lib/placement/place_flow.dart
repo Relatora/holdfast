@@ -66,7 +66,11 @@ class PlacementPin extends StatelessWidget {
     final colors = HoldfastColors.of(context);
     final night = colors.onField == HoldfastColors.night.onField;
     final head = night ? Colors.black : type?.color ?? colors.chrome;
-    final mark = night ? colors.onField : Colors.white;
+    final mark = night
+        ? colors.onField
+        : type == null
+        ? colors.onChrome
+        : Colors.white;
     return IgnorePointer(
       child: Semantics(
         label: '${type?.label ?? 'Incident'} pin, at the middle of the map',

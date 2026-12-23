@@ -187,8 +187,8 @@ bool driftUnknown(Hazard hazard) => hazard.wind == null && plumeDrifts(hazard);
 /// [LeaveBy.never] when nothing comes near the route.
 LeaveBy leaveBy(Iterable<({LatLng at, Duration after})> route, Iterable<Hazard> hazards, {required DateTime now}) {
   DateTime? latest;
-  Hazard? because;
-  var leftDanger = false;
+  Hazard? because, startsIn;
+  var leftDanger = false, first = true;
   for (final point in route) {
     DateTime? arrives;
     Hazard? by;
@@ -200,6 +200,8 @@ LeaveBy leaveBy(Iterable<({LatLng at, Duration after})> route, Iterable<Hazard> 
       }
     }
     if (arrives == null || arrives.isAfter(now)) leftDanger = true;
+    if (first && !leftDanger) startsIn = by;
+    first = false;
     if (arrives == null || !leftDanger) continue;
     final leave = arrives.subtract(point.after);
     if (latest == null || leave.isBefore(latest)) {
@@ -207,11 +209,11 @@ LeaveBy leaveBy(Iterable<({LatLng at, Duration after})> route, Iterable<Hazard> 
       because = by;
     }
   }
-  return LeaveBy(latest, because);
+  return LeaveBy(latest, because, startsIn: startsIn, leadsOut: leftDanger);
 }
 
 class LeaveBy {
-  const LeaveBy(this.at, this.because);
+  const LeaveBy(this.at, this.because, {this.startsIn, this.leadsOut = true});
   static const never = LeaveBy(null, null);
 
   /// Null when the route stays clear however late you leave.
@@ -219,6 +221,11 @@ class LeaveBy {
 
   /// The hazard that sets the time.
   final Hazard? because;
+
+  /// The hazard you are standing in as you set out, if any, and whether the
+  /// route ever gets out of it.
+  final Hazard? startsIn;
+  final bool leadsOut;
 
   bool tooLate(DateTime now) => at != null && at!.isBefore(now);
 }

@@ -72,7 +72,7 @@ void main() {
         body: DrillScope(task: 'Find a clinic', done: 1, total: 4, onTap: () => taps++, child: deck()),
       ),
     );
-    expect(find.text('Lead dust reaches you in 22 min'), findsOneWidget);
+    expect(find.text('Lead dust reaches you in 22\u00a0min'), findsOneWidget);
     await tester.tap(find.text('Find a clinic'));
     expect(taps, 1);
   });

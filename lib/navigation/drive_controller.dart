@@ -94,8 +94,9 @@ class DriveController extends ChangeNotifier {
   /// Why live guidance can't follow the device, when it can't.
   LocateProblem? get problem => _problem;
 
-  /// Times guidance has planned again this trip, so the view can say so.
-  int get reroutes => _reroutes;
+  /// Guidance has just planned again, so the view can say so: for the first
+  /// stretch of the new route, not for the rest of the trip.
+  bool get justRerouted => _reroutes > 0 && (_progress?.alongMeters ?? 0) < 250;
 
   /// Off the route and nothing found from here.
   bool get rerouteFailed => _rerouteFailed;
@@ -177,14 +178,14 @@ class DriveController extends ChangeNotifier {
   void _update(LatLng at) {
     final tracker = _tracker;
     if (tracker == null) return;
-    var progress = tracker.update(at, accuracyMeters: _accuracy, hazards: hazards());
+    var progress = tracker.update(at, accuracyMeters: _accuracy, hazards: hazards(), now: now);
     if (progress.state == NavState.offRoute && !preview) {
       final plan = reroute?.call(at);
       if (plan != null) {
         _setTrack(plan);
         _reroutes++;
         _rerouteFailed = false;
-        progress = _tracker!.update(at, accuracyMeters: _accuracy, hazards: hazards());
+        progress = _tracker!.update(at, accuracyMeters: _accuracy, hazards: hazards(), now: now);
       } else {
         _rerouteFailed = true;
       }
@@ -261,7 +262,7 @@ class DriveController extends ChangeNotifier {
   void _stopFeeds() {
     _peekHome?.cancel();
     _peek = null;
-    _follow?.cancel();
+    _follow?.cancel().ignore();
     _follow = null;
     _playback?.cancel();
     _playback = null;

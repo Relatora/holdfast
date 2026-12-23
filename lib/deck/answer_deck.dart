@@ -133,6 +133,10 @@ class DeckScope extends InheritedWidget {
 /// The sentence, and the line under it. Screen readers are told when it
 /// changes.
 class DeckSentence extends StatelessWidget {
+  /// "in 12 min" breaks before the number or not at all.
+  static String _unbroken(String words) =>
+      words.replaceAllMapped(RegExp(r'(\d) (min|h|m|km|AM|PM)\b'), (m) => '${m[1]}\u00a0${m[2]}');
+
   const DeckSentence(this.headline, {super.key, this.detail, this.small = false, this.onTap, this.tapHint});
 
   final String headline;
@@ -157,7 +161,8 @@ class DeckSentence extends StatelessWidget {
         MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
           child: Text(
-            headline,
+            _unbroken(headline),
+            semanticsLabel: headline,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: (small ? text.headlineMedium : text.headlineLarge)?.copyWith(color: color),
@@ -374,7 +379,9 @@ class DeckRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      // Large text gets a second line rather than losing the
+                      // name of the street.
+                      maxLines: MediaQuery.textScalerOf(context).scale(16) > 19 ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: on, fontSize: 16, height: 1.2, fontWeight: FontWeight.w600),
                     ),
@@ -431,11 +438,11 @@ class DeckNote extends StatelessWidget {
                 Icon(icon, size: 20, color: on),
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 3,
                   child: Text(text, style: TextStyle(color: on, fontSize: 15, height: 1.25)),
                 ),
                 if (action case final action?)
-                  Expanded(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
                     child: Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: Text(

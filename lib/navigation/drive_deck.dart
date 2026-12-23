@@ -145,7 +145,7 @@ class _DriveDeckState extends State<DriveDeck> {
       DeckButton(icon: Icons.add_alert_rounded, tooltip: 'Report a hazard where you are', onPressed: widget.onReport);
 
   static String _detail(String detail, DriveController drive) =>
-      [if (drive.preview) 'Preview.', if (drive.reroutes > 0) 'New route.', detail].join(' ');
+      [if (drive.preview) 'Preview.', if (drive.justRerouted) 'New route.', detail].join(' ');
 
   /// Looking down the road with the dial.
   static Statement _lookingAt(RouteTrack track, double along, OutlookState state, String Function(DateTime) clock) {
@@ -161,8 +161,10 @@ class _DriveDeckState extends State<DriveDeck> {
   }
 
   static Statement _asking(HazardAhead alert, Statement drive, {required bool preview}) {
-    final where = alert.aheadMeters < 15
+    final where = alert.inside
         ? 'You are in it.'
+        : alert.aheadMeters < 15
+        ? 'You are passing it.'
         : alert.clearanceMeters <= 0
         ? 'On the route in ${formatTurnDistance(alert.aheadMeters)}.'
         : 'Beside the route in ${formatTurnDistance(alert.aheadMeters)}.';
@@ -172,9 +174,9 @@ class _DriveDeckState extends State<DriveDeck> {
         : ' Reported ${ago.inMinutes < 1 ? 'just now' : '${formatAhead(Duration(minutes: ago.inMinutes))} ago'}.';
     return Statement(
       // In the preview you aren't really there, so there is nothing to vote on.
-      preview ? '${alert.hazard.type.label} ahead' : '${alert.hazard.type.label} ahead. Still there?',
+      preview ? alert.title : '${alert.title}. Still there?',
       '$where$reported${preview ? ' Drive past for real, and you can say whether it is still there.' : ''}',
-      alert.aheadMeters < 15 || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
+      alert.inside || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
     );
   }
 

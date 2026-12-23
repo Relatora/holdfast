@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
@@ -134,6 +135,34 @@ void main() {
     expect(hazardsAhead(track, 550, hazards, lookAhead: 150), isEmpty, reason: 'beyond the look-ahead');
     // Inside the flood already, it is zero metres ahead.
     expect(hazardsAhead(track, 1000, hazards).first.aheadMeters, 0);
+  });
+
+  test('a hazard beside the road goes once you have passed it', () {
+    final track = RouteTrack(_walk());
+    // 120 m south of South St, half way along it: twice the lines' reach.
+    final beside = _hazard('beside', HazardType.powerLines, LatLng(sw.latitude - 120 / 111320, -74.993));
+    HazardAhead? at(double along) => hazardsAhead(track, along, [beside]).firstOrNull;
+    expect(at(200)!.title, endsWith('ahead'));
+    expect(at(560)!.inside, isFalse, reason: 'beside it is not in it');
+    expect(at(560)!.title, endsWith('here'), reason: 'just seen: still time to answer');
+    expect(at(760), isNull, reason: 'behind you');
+  });
+
+  test('smoke is an alert once it is there, not while it is on its way', () {
+    final track = RouteTrack(_walk());
+    final reported = DateTime.utc(2026, 12, 22, 13);
+    final smoke = Hazard(
+      id: 'smoke',
+      type: HazardType.fire,
+      severity: HazardSeverity.high,
+      latitude: 45,
+      longitude: -75 - 5 / 78.7,
+      reportedBy: 'a',
+      reportedAt: reported,
+      details: hazardDetails(wind: const Wind(fromDegrees: 270, speedKmh: 10)),
+    );
+    expect(hazardsAhead(track, 100, [smoke], now: reported.add(const Duration(minutes: 5))), isEmpty);
+    expect(hazardsAhead(track, 100, [smoke], now: reported.add(const Duration(hours: 1))), hasLength(1));
   });
 
   test('turn distances are rounded the way a driver reads them', () {

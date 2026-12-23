@@ -104,6 +104,29 @@ void main() {
       expect(plan.throughHazard, isTrue);
       expect(plan.meters, greaterThan(2000));
     });
+
+    test('starting inside one, it leaves by the way with least of it', () {
+      // The start is in the cloud whichever way it goes, and the cloud lies
+      // along South St, the way it would go with nothing about.
+      final cloud = [
+        for (var i = 0; i <= 4; i++)
+          Avoid(LatLng(sw.latitude, sw.longitude + (se.longitude - sw.longitude) * i / 4), 200, source: 'smoke'),
+      ];
+      final plan = routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: [...cloud, const Avoid(LatLng(45.02, -75), 50)]);
+      expect(plan.throughHazard, isTrue);
+      expect(plan.steps.first.instruction, 'Head north on West Ave');
+      expect(plan.through, {'smoke'});
+      expect(plan.avoided, 1, reason: 'the other one is kept clear of');
+    });
+
+    test('and rather a long way through the smoke than past the fire', () {
+      final plan = routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: [
+        Avoid(sw, 5000, source: 'smoke'),
+        Avoid(se, 150, source: 'fire', core: true),
+      ]);
+      expect(plan.steps.first.instruction, 'Head north on West Ave');
+      expect(plan.through, {'smoke'});
+    });
   });
 
   group('train', () {

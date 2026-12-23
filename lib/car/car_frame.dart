@@ -1,0 +1,196 @@
+/// What the car's screen is told, as plain values for the platform channel.
+///
+/// The car draws its own map (see CarMap.kt), so it needs shapes rather
+/// than pictures: the road you are on, the streets around it, the clouds,
+/// and a few words. Lists of points travel as flat number lists, which the
+/// channel copies in one piece.
+library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:latlong2/latlong.dart';
+
+import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/spread.dart';
+import '../hazards/hazard.dart';
+import '../navigation/route_track.dart';
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../pois/poi.dart' show distanceMeters;
+import '../routing/routing_graph.dart';
+
+/// What you are doing, as far as the car is concerned.
+enum CarMode { looking, guiding, offRoute, arrived }
+
+/// Everything the car's screen shows at one moment, read from the phone's
+/// own trip: the two screens can't disagree, because there is one trip.
+class CarScene {
+  const CarScene({
+    required this.at,
+    required this.known,
+    required this.says,
+    required this.hazards,
+    required this.now,
+    this.track,
+    this.progress,
+    this.speedMps,
+    this.alert,
+    this.destination = '',
+    this.preview = false,
+    this.nightVision = false,
+  });
+
+  /// Where the map is centred, and whether that is where you are.
+  final LatLng at;
+  final bool known;
+  final Statement says;
+  final List<Hazard> hazards;
+  final DateTime now;
+
+  /// The trip under way.
+  final RouteTrack? track;
+  final NavProgress? progress;
+  final double? speedMps;
+  final HazardAhead? alert;
+  final String destination;
+  final bool preview;
+  final bool nightVision;
+
+  CarMode get mode => switch ((track, progress?.state)) {
+    (null, _) => CarMode.looking,
+    (_, NavState.offRoute) => CarMode.offRoute,
+    (_, NavState.arrived) => CarMode.arrived,
+    _ => CarMode.guiding,
+  };
+}
+
+/// A place the car can start a trip to.
+typedef CarPlace = ({String id, String title, String detail});
+
+/// [points] as latitude, longitude, latitude, longitude…
+Float64List flat(Iterable<LatLng> points) => Float64List.fromList([
+  for (final p in points) ...[p.latitude, p.longitude],
+]);
+
+/// The part that changes as you move: sent with every position.
+Map<String, Object?> carNow(CarScene s) {
+  final progress = s.progress;
+  Map<String, Object?>? step(TrackStep? t, double meters) =>
+      t == null ? null : {'turn': t.step.turn.name, 'text': t.step.instruction, 'meters': meters};
+  return {
+    'mode': s.mode.name,
+    'lat': (progress?.at ?? s.at).latitude,
+    'lon': (progress?.at ?? s.at).longitude,
+    'known': s.known || progress != null,
+    'heading': progress?.heading ?? 0.0,
+    'kmh': s.speedMps == null ? null : (s.speedMps! * 3.6).round(),
+    'state': s.says.state.name,
+    'headline': s.says.headline,
+    'detail': s.says.detail,
+    'destination': s.destination,
+    'preview': s.preview,
+    'nightVision': s.nightVision,
+    if (progress != null) ...{
+      'along': progress.alongMeters,
+      'leftMeters': progress.remainingMeters,
+      'leftSeconds': progress.remaining.inSeconds,
+      'arrives': s.now.add(progress.remaining).millisecondsSinceEpoch,
+      'next': step(progress.next, progress.toNextMeters),
+      'then': step(
+        progress.then,
+        progress.next == null || progress.then == null ? 0 : progress.then!.alongMeters - progress.next!.alongMeters,
+      ),
+    },
+    if (s.alert case final alert?) 'alert': {'id': alert.hazard.id, 'title': alert.title, 'meters': alert.aheadMeters},
+  };
+}
+
+/// The road of the trip, sent once for each plan.
+Map<String, Object?>? carRoute(RouteTrack? track) => track == null ? null : {'line': flat(track.points)};
+
+/// The hazards as shapes: the ground each one holds now, and the edge of
+/// where it will be in an hour. The same sums as the phone's map.
+List<Map<String, Object?>> carHazards(Iterable<Hazard> hazards, {required DateTime now}) => [
+  for (final h in hazards)
+    {
+      'id': h.id,
+      'label': h.type.label,
+      'lat': h.latitude,
+      'lon': h.longitude,
+      'radius': dangerZoneMeters(h),
+      'cloud': flat(plumeAfter(h, math.max(0, hoursSinceStart(h, now)))?.outline ?? const []),
+      'soon': flat(plumeAfter(h, math.max(0, hoursSinceStart(h, now)) + 1)?.outline ?? const []),
+    },
+];
+
+/// How far around you the car's map has every street, and the main roads.
+const carStreetMeters = 2500.0, carRoadMeters = 9000.0;
+
+/// How far you can go before it needs new ones.
+const carStreetsEvery = 900.0;
+
+/// The streets around [center] from the downloaded directions data, main
+/// roads further out than side streets, as lines and where each one ends.
+Map<String, Object?> carStreets(RoutingGraph graph, LatLng center) {
+  final lines = {for (final level in _Level.values) level: (points: <double>[], ends: <int>[])};
+  final names = <String, ({LatLng at, double meters})>{};
+  final perLon = math.cos(center.latitudeInRad);
+  final lat = (center.latitude * 1e6).round(), lon = (center.longitude * 1e6).round();
+  bool near(int vertex, double meters) {
+    final reach = meters / 111320 * 1e6;
+    return (graph.vertexLat[vertex] - lat).abs() < reach && (graph.vertexLon[vertex] - lon).abs() * perLon < reach;
+  }
+
+  for (var e = 0; e < graph.edgeCount; e++) {
+    final level = _Level.of(graph.classOf(e));
+    if (level == null) continue;
+    final reach = level == _Level.street ? carStreetMeters : carRoadMeters;
+    if (!near(graph.edgeFrom[e], reach) && !near(graph.edgeTo[e], reach)) continue;
+    final shape = graph.shape(e);
+    final (:points, :ends) = lines[level]!;
+    for (final p in shape) {
+      points
+        ..add(p.latitude)
+        ..add(p.longitude);
+    }
+    ends.add(points.length ~/ 2);
+    // One name a road, on the stretch nearest to you that has room for it.
+    final name = graph.nameOf(e);
+    if (name != null && level != _Level.street && graph.lengthMeters(e) > 60) {
+      final middle = shape[shape.length ~/ 2 - 1], next = shape[shape.length ~/ 2];
+      final at = LatLng((middle.latitude + next.latitude) / 2, (middle.longitude + next.longitude) / 2);
+      final meters = distanceMeters(center.latitude, center.longitude, at.latitude, at.longitude);
+      if (meters < (names[name]?.meters ?? double.infinity)) names[name] = (at: at, meters: meters);
+    }
+  }
+  final nearest = names.entries.toList()..sort((a, b) => a.value.meters.compareTo(b.value.meters));
+  return {
+    for (final MapEntry(key: level, value: (:points, :ends)) in lines.entries)
+      level.name: {'points': Float64List.fromList(points), 'ends': Int32List.fromList(ends)},
+    'names': [
+      for (final MapEntry(:key, :value) in nearest.take(60))
+        {'name': key, 'lat': value.at.latitude, 'lon': value.at.longitude},
+    ],
+  };
+}
+
+/// How a road is drawn in the car.
+enum _Level {
+  street,
+  road,
+  highway;
+
+  /// Null for what a car can't use: it would only clutter the map.
+  static _Level? of(RoadClass road) => switch (road) {
+    RoadClass.motorway || RoadClass.trunk || RoadClass.motorwayLink || RoadClass.trunkLink => highway,
+    RoadClass.primary ||
+    RoadClass.secondary ||
+    RoadClass.tertiary ||
+    RoadClass.primaryLink ||
+    RoadClass.secondaryLink ||
+    RoadClass.tertiaryLink => _Level.road,
+    RoadClass.unclassified || RoadClass.residential || RoadClass.livingStreet || RoadClass.road => street,
+    _ => null,
+  };
+}
