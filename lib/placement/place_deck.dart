@@ -43,6 +43,7 @@ class PlaceDeck extends StatefulWidget {
     required this.onReport,
     required this.onAnother,
     required this.onDone,
+    required this.onCancel,
     required this.onAddReading,
     this.me,
     this.fetchingWind = false,
@@ -61,6 +62,9 @@ class PlaceDeck extends StatefulWidget {
 
   final ValueChanged<PlaceStep> onStep;
   final VoidCallback onReport, onAnother, onDone, onAddReading;
+
+  /// Puts the pin away with nothing reported.
+  final VoidCallback onCancel;
   final bool fetchingWind;
 
   /// In a drill: the report goes nowhere.
@@ -91,6 +95,15 @@ class _PlaceDeckState extends State<PlaceDeck> {
       PlaceStep.details => _details(context),
       PlaceStep.reported => _reported(),
     },
+  );
+
+  /// First in the row on every step, so it is always in the same place.
+  DeckButton get _cancel => DeckButton(label: 'Cancel', onPressed: widget.onCancel);
+
+  DeckButton get _report => DeckButton(
+    label: 'Report it here',
+    main: true,
+    onPressed: draft.ready && !draft.sending ? widget.onReport : null,
   );
 
   Widget _kinds(BuildContext context) => LayoutBuilder(
@@ -135,6 +148,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
     if (hazard == null) {
       return AnswerDeck(
         state: OutlookState.soon,
+        footer: DeckActions([_cancel]),
         children: [
           const DeckSentence(
             'What happened here?',
@@ -171,17 +185,9 @@ class _PlaceDeckState extends State<PlaceDeck> {
         segments: me == null ? const [DialSegment(0, 1, DialTone.soon)] : null,
       ),
       footer: DeckActions([
-        DeckButton(
-          label: 'Add details',
-          icon: Icons.edit_note_rounded,
-          onPressed: () => widget.onStep(PlaceStep.details),
-        ),
-        DeckButton(
-          label: 'Report it here',
-          icon: Icons.check_rounded,
-          main: true,
-          onPressed: draft.ready && !draft.sending ? widget.onReport : null,
-        ),
+        _cancel,
+        DeckButton(label: 'Details', onPressed: () => widget.onStep(PlaceStep.details)),
+        _report,
       ]),
       children: [
         if (_choosing)
@@ -210,13 +216,9 @@ class _PlaceDeckState extends State<PlaceDeck> {
       state: OutlookState.soon,
       share: 0.6,
       footer: DeckActions([
-        DeckButton(label: 'Back', icon: Icons.arrow_back_rounded, onPressed: () => widget.onStep(PlaceStep.pin)),
-        DeckButton(
-          label: 'Report it here',
-          icon: Icons.check_rounded,
-          main: true,
-          onPressed: draft.ready && !draft.sending ? widget.onReport : null,
-        ),
+        _cancel,
+        DeckButton(label: 'Back', onPressed: () => widget.onStep(PlaceStep.pin)),
+        _report,
       ]),
       children: [
         DeckSentence(

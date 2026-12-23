@@ -2261,6 +2261,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onReport: _reportPlaced,
                           onAnother: _startPlacing,
                           onDone: _stopPlacing,
+                          onCancel: _stopPlacing,
                           onAddReading: _readingInstead,
                         ),
                       ),

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/hazards/hazard_engine.dart';
@@ -215,6 +216,7 @@ void main() {
                     onReport: () => said.add('report'),
                     onAnother: () => said.add('another'),
                     onDone: () => said.add('done'),
+                    onCancel: () => said.add('cancel'),
                     onAddReading: () => said.add('reading'),
                   ),
                 ),
@@ -252,10 +254,10 @@ void main() {
       }
     });
 
-    testWidgets('Add details holds everything the report form asks', (tester) async {
+    testWidgets('Details holds everything the report form asks', (tester) async {
       final draft = _spill();
       final said = await show(tester, draft, size: const Size(360, 2600));
-      await tester.tap(find.text('Add details'));
+      await tester.tap(find.text('Details'));
       await tester.pumpAndSettle();
       for (final asked in [
         'Happening now',
@@ -277,7 +279,31 @@ void main() {
       expect(said, ['reading']);
       await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('Add details'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
+    });
+
+    testWidgets('Cancel is on the panel until it is reported, always in the same place', (tester) async {
+      final draft = ReportDraft(at: _pin);
+      final said = await show(tester, draft);
+      final cancel = find.text('Cancel').hitTestable();
+      await tester.tap(cancel);
+      expect(said, ['cancel'], reason: 'before anything is chosen');
+      await tester.tap(find.text('Radiation'));
+      await tester.pumpAndSettle();
+      final left = tester.getRect(find.widgetWithText(DeckButton, 'Cancel')).left;
+      await tester.tap(cancel);
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.widgetWithText(DeckButton, 'Cancel')).left, left);
+      await tester.tap(cancel);
+      expect(said, ['cancel', 'cancel', 'cancel']);
+      // One line each on a phone, so the row stays low.
+      for (final label in ['Cancel', 'Back', 'Report it here']) {
+        expect(tester.getSize(find.widgetWithText(DeckButton, label)).height, 54, reason: label);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, draft, step: PlaceStep.reported);
+      expect(cancel, findsNothing);
     });
 
     testWidgets('a choice can be read whether or not it is chosen', (tester) async {

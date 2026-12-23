@@ -111,6 +111,7 @@ void main() {
       onReport: () {},
       onAnother: () {},
       onDone: () {},
+      onCancel: () {},
       onAddReading: () {},
     );
     final panels = <Widget Function()>[

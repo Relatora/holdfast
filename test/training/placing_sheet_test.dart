@@ -74,9 +74,9 @@ void main() {
     expect(repo.hazards.single.wind?.fromCompass, 'N');
   });
 
-  testWidgets('closing the sheet returns nothing', (tester) async {
+  testWidgets('cancelling returns nothing', (tester) async {
     await openSheet(tester);
-    Navigator.of(tester.element(find.text('Report a hazard'))).pop();
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(closed, isTrue);
     expect(result, isNull);

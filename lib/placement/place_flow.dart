@@ -10,7 +10,7 @@
 /// 2. The ring round the pin is the wind (wind_ring.dart). It starts at the
 ///    forecast when there is one, and turns by hand when there isn't.
 /// 3. The panel (place_deck.dart) says who the cloud reaches by the hour on
-///    the dial, and holds the rest of the report under "Add details".
+///    the dial, and holds the rest of the report under "Details".
 library;
 
 import 'dart:async';

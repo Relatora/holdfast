@@ -113,7 +113,7 @@ Statement describePlacing(
       reached == null ? 'No shops or clinics in the danger area' : 'The danger area covers $reached',
       [
         ?yours,
-        '${nuclear.yieldLabel}, ${nuclear.burst.label.toLowerCase()}. Change its size in Add details.',
+        '${nuclear.yieldLabel}, ${nuclear.burst.label.toLowerCase()}. Change its size under Details.',
       ].join(' '),
       state,
     );
