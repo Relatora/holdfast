@@ -252,6 +252,12 @@ class HazardAhead {
   /// How far along the route until the closest approach.
   final double aheadMeters;
 
+  /// Whether you are in it now, rather than coming up to it or passing it.
+  bool get inside => aheadMeters < 15 && clearanceMeters <= 0;
+
+  /// "Flood ahead", or "Flood here" once you are in it or beside it.
+  String get title => '${hazard.type.label} ${aheadMeters < 15 ? 'here' : 'ahead'}';
+
   /// How far outside the hazard's area the route passes at its closest:
   /// zero or less means through it.
   final double clearanceMeters;
@@ -420,13 +426,17 @@ List<HazardAhead> hazardsAhead(
   for (final hazard in hazards) {
     final areas = avoidAreas([hazard], now: now, hours: NavTracker.alertHours);
     if (areas.isEmpty) continue;
-    double? clearance, entered, closest;
+    double edge(double meters) =>
+        areas.map((a) => const Distance().distance(a.center, track.pointAt(meters)) - a.radiusMeters).reduce(math.min);
+    // The closest you come from here on, starting with where you are.
+    var clearance = edge(along), closest = along;
+    double? entered;
     for (var i = first; i <= last; i++) {
       final a = track.points[i], b = track.points[i + 1];
       for (final area in areas) {
         final (t, d) = _project(area.center, a, b);
         final at = alongOf(i, t);
-        if (at >= along && at <= end && (clearance == null || d - area.radiusMeters < clearance)) {
+        if (at >= along && at <= end && d - area.radiusMeters < clearance) {
           clearance = d - area.radiusMeters;
           closest = at;
         }
@@ -440,18 +450,23 @@ List<HazardAhead> hazardsAhead(
         }
       }
     }
-    if (clearance == null || clearance > NavTracker.hazardMarginMeters) {
+    if (clearance > NavTracker.hazardMarginMeters) {
       // Not close at its closest; but you may be inside an area whose
       // centre is behind you.
       if (entered == null) continue;
     }
+    // Driving away from one, the closest you will be is where you are now.
+    // It stays for a moment, for whoever just saw it to answer, and goes.
+    if (entered == null && closest == along && edge(math.max(0, along - NavTracker.hazardMarginMeters)) <= clearance) {
+      continue;
+    }
     found.add(
       HazardAhead(
         hazard: hazard,
-        aheadMeters: (entered ?? closest!) - along,
+        aheadMeters: (entered ?? closest) - along,
         // A road that enters the area passes through it: never a positive
         // clearance, even when its closest point is already behind you.
-        clearanceMeters: entered != null ? math.min(clearance ?? -1, 0) : clearance!,
+        clearanceMeters: entered != null ? math.min(clearance, 0) : clearance,
       ),
     );
   }

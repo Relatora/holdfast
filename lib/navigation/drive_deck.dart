@@ -161,8 +161,10 @@ class _DriveDeckState extends State<DriveDeck> {
   }
 
   static Statement _asking(HazardAhead alert, Statement drive, {required bool preview}) {
-    final where = alert.aheadMeters < 15
+    final where = alert.inside
         ? 'You are in it.'
+        : alert.aheadMeters < 15
+        ? 'You are passing it.'
         : alert.clearanceMeters <= 0
         ? 'On the route in ${formatTurnDistance(alert.aheadMeters)}.'
         : 'Beside the route in ${formatTurnDistance(alert.aheadMeters)}.';
@@ -172,9 +174,9 @@ class _DriveDeckState extends State<DriveDeck> {
         : ' Reported ${ago.inMinutes < 1 ? 'just now' : '${formatAhead(Duration(minutes: ago.inMinutes))} ago'}.';
     return Statement(
       // In the preview you aren't really there, so there is nothing to vote on.
-      preview ? '${alert.hazard.type.label} ahead' : '${alert.hazard.type.label} ahead. Still there?',
+      preview ? alert.title : '${alert.title}. Still there?',
       '$where$reported${preview ? ' Drive past for real, and you can say whether it is still there.' : ''}',
-      alert.aheadMeters < 15 || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
+      alert.inside || drive.state == OutlookState.now ? OutlookState.now : OutlookState.soon,
     );
   }
 

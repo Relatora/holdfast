@@ -102,8 +102,7 @@ Map<String, Object?> carNow(CarScene s) {
         progress.next == null || progress.then == null ? 0 : progress.then!.alongMeters - progress.next!.alongMeters,
       ),
     },
-    if (s.alert case final alert?)
-      'alert': {'id': alert.hazard.id, 'title': '${alert.hazard.type.label} ahead', 'meters': alert.aheadMeters},
+    if (s.alert case final alert?) 'alert': {'id': alert.hazard.id, 'title': alert.title, 'meters': alert.aheadMeters},
   };
 }
 
