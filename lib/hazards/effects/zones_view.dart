@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,9 +8,16 @@ import '../../map/hazard_marker.dart';
 import '../hazard.dart';
 import 'zones.dart';
 
+/// About as wide as the marker in the middle of it.
+const _smallestRingPixels = 32;
+
 /// Map layers with every hazard's [zoneRings]: dashed rings with a label at
 /// the top of each, solid and filled for a danger zone.
-List<Widget> zoneLayers(Iterable<Hazard> hazards) {
+///
+/// At [zoom], a ring too small to read is left out with its label: seen from
+/// far enough away to show a continent, a week of earthquakes would be
+/// nothing but labels.
+List<Widget> zoneLayers(Iterable<Hazard> hazards, {required double zoom}) {
   final circles = <CircleMarker>[];
   final labels = <Marker>[];
   const distance = Distance();
@@ -17,7 +26,9 @@ List<Widget> zoneLayers(Iterable<Hazard> hazards) {
     if (rings.isEmpty) continue;
     final centre = LatLng(hazard.latitude, hazard.longitude);
     final color = hazard.type.color;
+    final metersPerPixel = 156543 * math.cos(hazard.latitude * math.pi / 180) / math.pow(2, zoom);
     for (final ring in rings.reversed) {
+      if (ring.radiusMeters < _smallestRingPixels * metersPerPixel) continue;
       circles.add(CircleMarker(
         point: centre,
         radius: ring.radiusMeters,

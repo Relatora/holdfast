@@ -441,13 +441,19 @@ class HazardRepository extends ChangeNotifier {
     // Drop events for hazards that ended more than 60 days ago, so the local
     // log can't grow forever. Settled hazards are kept that long because
     // reporters' reputations are built from them. The server keeps the
-    // full history.
+    // full history. A feed's reports build nobody's reputation and arrive by
+    // the hundred, so they go as soon as they expire, and earlier versions of
+    // one go at once.
     final cutoff = now.subtract(const Duration(days: 60));
     final stale = {
-      for (final hazard in _hazards.values)
-        if (!assess(hazard).status.isActive && assess(hazard).expiresAt.isBefore(cutoff)) hazard.id,
+      for (final MapEntry(key: id, value: hazard) in _hazards.entries)
+        if (assess(hazard) case final a when !a.status.isActive && a.expiresAt.isBefore(hazard.official ? now : cutoff))
+          id,
     };
-    final keep = [for (final e in _log) if (!stale.contains(e.hazardId)) e.toJson()];
+    final keep = [
+      for (final e in _log)
+        if (!stale.contains(e.hazardId) && !isSuperseded(e, _hazards)) e.toJson(),
+    ];
     await prefs.setString(_kLog, jsonEncode(keep));
     await prefs.setStringList(_kOutbox, _outbox.toList());
     await prefs.setInt(_kCursor, _cursor);

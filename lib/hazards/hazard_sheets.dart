@@ -8,12 +8,13 @@ import '../contamination/sample_sheet.dart';
 import '../location/locator.dart';
 import '../map/hazard_marker.dart';
 import '../pois/known_airports.dart';
-import '../pois/poi.dart' show distanceMeters;
+import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
 import '../training/training_hooks.dart';
 import 'effects/nuclear_view.dart';
 import 'aviation_impact.dart';
+import 'effects/shaking.dart';
 import 'effects/spread.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
@@ -203,6 +204,7 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
         ),
       ),
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
+    if (hazard.type == HazardType.earthquake) ..._quakeRows(hazard.quake),
     if (hazard.tsunami case final tsunami?)
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -254,6 +256,48 @@ List<Widget> _detailRows(Hazard hazard, ThemeData theme) {
           (WindSource.manual, _) => 'Reported by hand',
         }),
       ),
+  ];
+}
+
+/// An earthquake's numbers, when a service measured it, and what to do now.
+/// The advice is that of the USGS and Ready.gov.
+List<Widget> _quakeRows(QuakeDetails? quake) {
+  Widget row(IconData icon, String title, String body) =>
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(title), subtitle: Text(body));
+  String reach(double intensity) => formatDistance(shakingRadiusMeters(quake!, intensity));
+  return [
+    if (quake != null) ...[
+      row(
+        Icons.sensors_rounded,
+        '${quake.label}, ${quake.depthKm.round()} km deep',
+        quake.place.isEmpty ? 'Place not named' : quake.place,
+      ),
+      if (shakingRadiusMeters(quake, feltIntensity) > 0)
+        row(
+          Icons.radar_rounded,
+          shakingRadiusMeters(quake, strongIntensity) > 0
+              ? 'Strong shaking out to about ${reach(strongIntensity)}'
+              : 'Felt out to about ${reach(feltIntensity)}',
+          '${shakingRadiusMeters(quake, strongIntensity) > 0 ? 'Felt out to about ${reach(feltIntensity)}. ' : ''}'
+          'A rough estimate from its size and depth: soft ground shakes harder.',
+        ),
+      if (quake.mayRaiseTsunami)
+        row(
+          Icons.tsunami_rounded,
+          'A tsunami is possible',
+          'It was large and under or near the sea. On the coast, get to high ground and wait for the all-clear.',
+        ),
+    ],
+    row(
+      Icons.table_restaurant_rounded,
+      'Aftershocks: drop, cover, hold on',
+      'Get under a sturdy table and hold on to it. Outside, keep away from walls and wires.',
+    ),
+    row(
+      Icons.home_work_rounded,
+      'Check before you stay',
+      'Leave a building with cracks or leaning walls. Smell gas? Get out, and shut it off outside if you can.',
+    ),
   ];
 }
 
@@ -355,6 +399,9 @@ class _HazardDetailsSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final mine = repo.isMine(hazard);
     final myVote = repo.myVote(hazard);
+    // Measured, and over: there is nothing left to confirm or clear.
+    final onRecord = hazard.official && hazard.type == HazardType.earthquake;
+    final felt = hazard.type == HazardType.earthquake;
 
     final (statusLabel, statusIcon) = switch (assessment.status) {
       HazardStatus.unverified => ('Not confirmed yet', Icons.hourglass_top_rounded),
@@ -395,11 +442,13 @@ class _HazardDetailsSheet extends StatelessWidget {
               ),
             ],
           ),
-          if (hazard.description.isNotEmpty) ...[
+          // A feed's words are for apps that can't read its numbers: the rows
+          // below say the same, better.
+          if (hazard.description.isNotEmpty && !(hazard.official && hazard.quake != null)) ...[
             const SizedBox(height: 14),
             Text('"${hazard.description}"', style: theme.textTheme.bodyLarge),
           ],
-          if (hazard.source case final source?) _SourceRow(source: source),
+          if (hazard.source case final source?) _SourceRow(source: source, official: hazard.official),
           ..._detailRows(hazard, theme),
           if (hazard.nuclear case final nuclear?) NuclearEffectsPanel(hazard: hazard, details: nuclear),
           _AffectedAirports(hazard: hazard),
@@ -409,7 +458,9 @@ class _HazardDetailsSheet extends StatelessWidget {
             leading: Icon(statusIcon),
             title: Text(statusLabel),
             subtitle: Text(
-              '${describeVotes(assessment)}. Expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
+              onRecord
+                  ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
+                  : '${describeVotes(assessment)}. Expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
             ),
           ),
           // Linear timer showing how much of the lifetime is left.
@@ -425,7 +476,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           _WitnessRow(hazard: hazard),
           if (mine)
             _MyReport(hazard: hazard, assessment: assessment)
-          else
+          else if (!onRecord)
             Row(
               children: [
                 Expanded(
@@ -435,7 +486,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                       repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
                     },
                     icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
-                    label: const Text('Still there'),
+                    label: Text(felt ? 'I felt it too' : 'Still there'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -448,7 +499,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                     icon: Icon(
                       myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
                     ),
-                    label: const Text("It's gone"),
+                    label: Text(felt ? 'I felt nothing' : "It's gone"),
                   ),
                 ),
               ],
@@ -570,8 +621,11 @@ class _AffectedAirports extends StatelessWidget {
 /// in the system browser: the report itself stays readable offline, the
 /// link needs a connection.
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.source});
+  const _SourceRow({required this.source, required this.official});
   final ReportSource source;
+
+  /// Straight from the source's own feed, rather than somebody citing it.
+  final bool official;
 
   Future<void> _open(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -586,7 +640,11 @@ class _SourceRow extends StatelessWidget {
     contentPadding: EdgeInsets.zero,
     leading: const Icon(Icons.article_outlined),
     title: Text('Source: ${source.name} (${source.site})'),
-    subtitle: const Text('A citation, not a confirmation: people nearby still confirm or clear it.'),
+    subtitle: Text(
+      official
+          ? 'Straight from its own feed. Early numbers are often revised.'
+          : 'A citation, not a confirmation: people nearby still confirm or clear it.',
+    ),
     trailing: TextButton(onPressed: () => _open(context), child: const Text('Open source')),
   );
 }

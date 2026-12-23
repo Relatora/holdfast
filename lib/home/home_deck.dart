@@ -95,6 +95,8 @@ class HomeDeck extends StatelessWidget {
     );
     // Clear of hazards, but not of the air: there is nowhere to run to.
     final badAir = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
+    // Nor from an earthquake: it is over, and aftershocks come everywhere.
+    final onlyShaken = outlook.first == null && outlook.uncertain == null && outlook.quake(at) != null;
     var detail = says.detail;
     if (says.state == OutlookState.clear && !isDark(place, at)) {
       // How much daylight is left is half of any plan without power.
@@ -122,7 +124,7 @@ class HomeDeck extends StatelessWidget {
         if (air case final air?) AirNote(forecast: air, at: at),
         ...notes,
         DeckActions([
-          if (says.state != OutlookState.clear && !badAir && hasPlaces)
+          if (says.state != OutlookState.clear && !badAir && !onlyShaken && hasPlaces)
             DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
           nearest,
           report,

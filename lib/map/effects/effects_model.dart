@@ -15,6 +15,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../../hazards/effects/shaking.dart';
 import '../../hazards/effects/spread.dart';
 import '../../hazards/effects/zones.dart';
 import '../../hazards/hazard.dart';
@@ -193,6 +194,26 @@ List<({double radiusMeters, double opacity})> tsunamiFronts(Hazard hazard, doubl
   if (hazard.type != HazardType.tsunami || tsunami == null) return const [];
   final reach = tsunami.reachMeters(TsunamiDetails.ringMinutes.last);
   const period = 9.0; // seconds for a front to cross to the last ring
+  return [
+    for (var k = 0; k < fronts; k++)
+      () {
+        final phase = (seconds / period + k / fronts) % 1.0;
+        return (radiusMeters: phase * reach, opacity: math.pow(1 - phase, 1.4).toDouble());
+      }(),
+  ];
+}
+
+/// How long after an earthquake its ripples show on the map.
+const quakeRipples = Duration(hours: 24);
+
+/// The radii of an earthquake's ripples at [seconds], out to where it was
+/// felt. Slower to fade in than a wave, and gone at the edge.
+List<({double radiusMeters, double opacity})> quakeFronts(Hazard hazard, double seconds, {int fronts = 2}) {
+  final quake = hazard.quake;
+  if (hazard.type != HazardType.earthquake || quake == null) return const [];
+  final reach = shakingRadiusMeters(quake, feltIntensity);
+  if (reach == 0) return const [];
+  const period = 4.0; // quick: it is the one hazard that was
   return [
     for (var k = 0; k < fronts; k++)
       () {

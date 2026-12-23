@@ -61,6 +61,7 @@ String carAdviceFor(HazardType type) => switch (type) {
   HazardType.leadDust => 'Stay indoors, windows shut.',
   HazardType.volcanicAsh => 'Get indoors. Ash stalls engines.',
   HazardType.volcanicEruption => 'Leave now. Keep out of valleys.',
+  HazardType.earthquake => 'Stop clear of bridges.',
   HazardType.lava => 'Leave now, uphill and away.',
   HazardType.flood => 'Go higher. Don\'t drive into water.',
   HazardType.tsunami => 'Get to high ground and stay there.',
@@ -120,6 +121,19 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
         ? Statement(title, _fit(['Planned for $at. Leave now.', ...unsure(first)]), state)
         // Too long a name for beside the time, so it goes underneath.
         : Statement('Danger in $left', _fit(['${type.label}. Leave now.', ...unsure(first)]), state);
+  }
+
+  if (outlook.quake(now) case final threat?) {
+    final near = threat.metersAway < 1000;
+    return Statement(
+      near ? 'Earthquake here' : 'Earthquake ${formatDistance(threat.metersAway)} away',
+      _fit([
+        if (threat.hazard.quake?.mayRaiseTsunami ?? false) 'By the coast? Go high.' else carAdviceFor(threat.hazard.type),
+        ...unsure(threat),
+        'Expect aftershocks.',
+      ]),
+      state,
+    );
   }
 
   if (outlook.uncertain case final threat?) {

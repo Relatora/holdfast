@@ -111,7 +111,7 @@ class _ReportFormState extends State<ReportForm> {
           ],
           if (type != null && type != HazardType.nuclearDetonation && type != HazardType.radiation) ...[
             const SizedBox(height: 20),
-            Text('How serious?', style: theme.textTheme.titleSmall),
+            Text(type == HazardType.earthquake ? 'How strong was the shaking?' : 'How serious?', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             _OneOf(
               options: {for (final s in HazardSeverity.values) s: (s.label, null)},

@@ -47,6 +47,7 @@ bool placedByAddress(HazardType? type) => type != HazardType.tsunami;
 String placementHint(HazardType? type) => switch (type) {
   HazardType.tsunami => 'Move the map to where the wave starts, out at sea',
   HazardType.volcanicEruption => 'Move the map to the vent, or type its name',
+  HazardType.earthquake => 'Move the map to where you felt it, or type a place',
   _ => 'Move the map, or type a place',
 };
 

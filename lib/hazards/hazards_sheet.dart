@@ -6,7 +6,9 @@ import '../map/hazard_marker.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
 import '../training/training_hooks.dart';
+import 'effects/shaking.dart';
 import 'hazard.dart';
+import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_filter.dart';
 import 'hazard_repository.dart';
@@ -36,6 +38,10 @@ class _HazardsSheet extends StatefulWidget {
 class _HazardsSheetState extends State<_HazardsSheet> {
   HazardSort _sort = HazardSort.nearest;
 
+  /// Earthquakes from the other side of the world, which would otherwise
+  /// bury the hazards that matter here.
+  bool _withDistantQuakes = false;
+
   /// Tapping a category while everything is shown starts a shortlist of
   /// just that one; after that, taps add and remove. Emptying the
   /// shortlist means "show all" again.
@@ -58,10 +64,16 @@ class _HazardsSheetState extends State<_HazardsSheet> {
     final theme = Theme.of(context);
     final shown = settings.hazardCategories;
 
-    final active = [
+    bool distant(Hazard h) => isDistantQuake(h, widget.from.latitude, widget.from.longitude);
+    final everywhere = [
       for (final h in repo.hazards)
         if (repo.shows(h, showUnverified: settings.showUnverifiedHazards)) h,
     ];
+    final active = [
+      for (final h in everywhere)
+        if (_withDistantQuakes || !distant(h)) h,
+    ];
+    final far = everywhere.where((h) => passesFilter(h, shown) && distant(h)).length;
     final counts = countByCategory(active);
     final listed = sortHazards(
       active.where((h) => passesFilter(h, shown)),
@@ -130,54 +142,63 @@ class _HazardsSheetState extends State<_HazardsSheet> {
             ),
           ),
           Flexible(
-            child: listed.isEmpty
-                ? Padding(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                if (far > 0)
+                  SwitchListTile(
+                    dense: true,
+                    value: _withDistantQuakes,
+                    onChanged: (on) => setState(() => _withDistantQuakes = on),
+                    title: Text('$far distant earthquake${far == 1 ? '' : 's'}'),
+                    subtitle: const Text('More than 500 km away and not felt here. They are on the map either way.'),
+                  ),
+                if (listed.isEmpty)
+                  Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       active.isEmpty ? 'No active hazards reported.' : 'No hazards in the chosen categories.',
                       textAlign: TextAlign.center,
                     ),
-                  )
-                : ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 16),
-                    children: [
-                      for (final hazard in listed)
-                        ListTile(
-                          leading: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: hazard.type.color,
-                                child: Icon(hazard.type.icon, color: Colors.white, size: 20),
-                              ),
-                              Positioned(
-                                right: -4,
-                                top: -4,
-                                child: HazardStatusBadge(repo.assess(hazard).status, size: 20),
-                              ),
-                            ],
-                          ),
-                          title: Text(hazard.type.label),
-                          subtitle: Text([
-                            '${hazard.severity.label} severity',
-                            switch (repo.assess(hazard).status) {
-                              HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
-                              HazardStatus.disputed => 'disputed',
-                              _ => 'not confirmed yet',
-                            },
-                            if (repo.isMine(hazard)) 'your report',
-                          ].join(' · ')),
-                          trailing: Text(formatDistance(distanceMeters(
-                            widget.from.latitude,
-                            widget.from.longitude,
-                            hazard.latitude,
-                            hazard.longitude,
-                          ))),
-                          onTap: () => Navigator.pop(context, hazard),
-                        ),
-                    ],
                   ),
+                for (final hazard in listed)
+                  ListTile(
+                    leading: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: hazard.type.color,
+                          child: Icon(hazard.type.icon, color: Colors.white, size: 20),
+                        ),
+                        Positioned(right: -4, top: -4, child: HazardStatusBadge(repo.assess(hazard).status, size: 20)),
+                      ],
+                    ),
+                    title: Text(
+                      hazard.quake == null
+                          ? hazard.type.label
+                          : '${hazard.type.label}, ${hazard.quake!.label.toLowerCase()}',
+                    ),
+                    subtitle: Text(
+                      [
+                        '${hazard.severity.label} severity',
+                        switch (repo.assess(hazard).status) {
+                          HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
+                          HazardStatus.disputed => 'disputed',
+                          _ => 'not confirmed yet',
+                        },
+                        if (repo.isMine(hazard)) 'your report',
+                      ].join(' · '),
+                    ),
+                    trailing: Text(
+                      formatDistance(
+                        distanceMeters(widget.from.latitude, widget.from.longitude, hazard.latitude, hazard.longitude),
+                      ),
+                    ),
+                    onTap: () => Navigator.pop(context, hazard),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

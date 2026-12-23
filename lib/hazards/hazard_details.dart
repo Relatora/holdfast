@@ -214,6 +214,67 @@ class TsunamiDetails {
   }
 }
 
+/// An earthquake as a seismological service measured it. A report from
+/// someone who felt one has none of this.
+class QuakeDetails {
+  const QuakeDetails({required this.magnitude, required this.depthKm, this.place = '', this.tsunami = false});
+
+  final double magnitude;
+
+  /// How far under the ground it started. The deeper, the weaker the
+  /// shaking above it.
+  final double depthKm;
+
+  /// Where, in the service's words: "29 km SW of Ferndale, CA".
+  final String place;
+
+  /// The service's own flag for an earthquake its tsunami centres look at.
+  /// It is set for many that are far too small or too deep to raise a wave:
+  /// ask [mayRaiseTsunami].
+  final bool tsunami;
+
+  /// Whether to send people on the coast to high ground. Below about
+  /// magnitude 6.5, or deeper than 100 km, an earthquake hardly ever moves
+  /// the sea floor enough, and a false alarm costs the next true one.
+  bool get mayRaiseTsunami => tsunami && magnitude >= 6.5 && depthKm <= 100;
+
+  /// "Magnitude 6.1".
+  String get label => 'Magnitude ${magnitude.toStringAsFixed(1)}';
+
+  Map<String, Object?> toJson() => {
+    'mag': magnitude,
+    'depthKm': depthKm,
+    if (place.isNotEmpty) 'place': place,
+    if (tsunami) 'tsunami': true,
+  };
+
+  static QuakeDetails? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final mag = raw['mag'], depth = raw['depthKm'], place = raw['place'];
+    if (mag is! num || mag < 0 || mag > 10 || depth is! num) return null;
+    return QuakeDetails(
+      magnitude: mag.toDouble(),
+      // Above sea level, in a volcano, it can be negative.
+      depthKm: math.max(0, depth.toDouble()),
+      place: place is String ? place.trim() : '',
+      tsunami: raw['tsunami'] == true,
+    );
+  }
+}
+
+/// Under this key, which version of an official report this is: feeds put
+/// their first numbers right for hours. See `foldHazardEvents`.
+const revisionKey = 'revision';
+
+/// The version of the official report [payload] (a hazard's JSON), or null
+/// for one that isn't official and so is never revised.
+int? officialRevision(Map<String, Object?> payload) {
+  if (payload['official'] != true) return null;
+  final details = payload['details'];
+  final revision = details is Map ? details[revisionKey] : null;
+  return revision is int ? revision : 0;
+}
+
 /// Where a report's facts come from when it isn't a first-hand sighting:
 /// an official advisory, a news report. Shown with a link so people can
 /// read the original. A source is a citation, not a verification: sourced
@@ -259,6 +320,7 @@ extension HazardDetailsX on Hazard {
   RadiationDetails? get radiation => RadiationDetails.fromJson(details['radiation']);
   NuclearDetails? get nuclear => NuclearDetails.fromJson(details['nuclear']);
   ReportSource? get source => ReportSource.fromJson(details['source']);
+  QuakeDetails? get quake => QuakeDetails.fromJson(details['quake']);
   TsunamiDetails? get tsunami => TsunamiDetails.fromJson(details['tsunami']);
 }
 
@@ -270,6 +332,7 @@ Map<String, Object?> hazardDetails({
   DateTime? startsAt,
   ReportSource? source,
   TsunamiDetails? tsunami,
+  QuakeDetails? quake,
 }) =>
     {
       if (wind != null) 'wind': wind.toJson(),
@@ -278,6 +341,7 @@ Map<String, Object?> hazardDetails({
       if (nuclear != null) 'nuclear': nuclear.toJson(),
       if (source != null) 'source': source.toJson(),
       if (tsunami != null) 'tsunami': tsunami.toJson(),
+      if (quake != null) 'quake': quake.toJson(),
     };
 
 /// How far from the hazard its reporter was, in metres: under this key in

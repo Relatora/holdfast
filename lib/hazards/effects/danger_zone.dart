@@ -13,7 +13,8 @@ import 'nuclear_effects.dart';
 
 /// How far around a hazard a route should stay, by type. Floods, fires and
 /// chemical spills cover an area; a downed line or a collapse blocks a
-/// street. Contaminated water doesn't affect travel at all.
+/// street. Contaminated water and an earthquake that is over don't affect
+/// travel at all.
 ///
 /// The nuclear and radiation figures are a floor: once effect rings and
 /// wind plumes exist for a report, those shapes are avoided as well.
@@ -32,7 +33,8 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
   HazardType.police || HazardType.other => 100,
   HazardType.powerLines || HazardType.structuralCollapse => 60,
   HazardType.roadBlocked || HazardType.peopleHurt => 40,
-  HazardType.contaminatedWater => 0,
+  // The shaking is over, and it was everywhere: see shaking.dart.
+  HazardType.contaminatedWater || HazardType.earthquake => 0,
 };
 
 /// A nuclear detonation with a known yield is avoided out to the furthest
