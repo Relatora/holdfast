@@ -148,6 +148,17 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (value) => settings.fetchAir = value,
           ),
           SwitchListTile(
+            secondary: const Icon(Icons.thunderstorm_rounded),
+            title: const Text('Weather alerts'),
+            subtitle: const Text(
+              'Official alerts for Canada and the United States, checked every five minutes while Holdfast is open. '
+              'When online, asks Environment Canada or the US National Weather Service about where you are, or '
+              'where you are looking, rounded to about 1 km.',
+            ),
+            value: settings.weatherAlerts,
+            onChanged: (value) => settings.weatherAlerts = value,
+          ),
+          SwitchListTile(
             secondary: const Icon(Icons.hourglass_top_rounded),
             title: const Text('Show unconfirmed reports'),
             subtitle: const Text('Other people\'s reports that nobody has confirmed yet. Your own always show.'),

@@ -17,6 +17,8 @@ import '../outlook/outlook_text.dart';
 import '../outlook/sun.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
+import '../weather/weather_alert.dart';
+import '../weather/weather_view.dart';
 
 /// What the home panel shows.
 enum HomeView { answer, nearest }
@@ -40,10 +42,19 @@ class HomeDeck extends StatelessWidget {
     this.reportHint,
     this.notes = const [],
     this.air,
+    this.weather = const [],
+    this.weatherAge,
+    this.onWeather,
   });
 
   /// The air here for the next day, when it is known.
   final AirForecast? air;
+
+  /// The official weather alerts here, gravest first, and how long ago they
+  /// were checked when that is long. [onWeather] opens them.
+  final List<WeatherAlert> weather;
+  final Duration? weatherAge;
+  final VoidCallback? onWeather;
 
   final Outlook outlook;
   final LatLng place;
@@ -88,13 +99,14 @@ class HomeDeck extends StatelessWidget {
     }
 
     final at = outlook.now.add(dialTime(dial));
-    final says = withAir(
-      describe(outlook, at, here: here, clock: (t) => formatClock(context, t)),
-      air?.at(at),
-      here: here,
-    );
-    // Clear of hazards, but not of the air: there is nowhere to run to.
-    final badAir = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
+    String clock(DateTime t) => formatClock(context, t);
+    final reported = withAir(describe(outlook, at, here: here, clock: clock), air?.at(at), here: here);
+    final lead = leadingAlert(weather, at);
+    final inHeadline = alertLeads(lead, reported, at);
+    final says = withWeather(reported, lead, at, now: outlook.now, here: here, clock: clock);
+    // Clear of hazards, but not of the air or the weather: there is nowhere
+    // to run to.
+    final badSky = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
     // Nor from an earthquake: it is over, and aftershocks come everywhere.
     final onlyShaken = outlook.first == null && outlook.uncertain == null && outlook.quake(at) != null;
     var detail = says.detail;
@@ -114,17 +126,29 @@ class HomeDeck extends StatelessWidget {
         value: dial,
         onChanged: onDial,
         field: field,
-        segments: switch (air) {
-          final air? when outlook.stateAt(outlook.now) == OutlookState.clear => airRim(air, outlook.now),
-          _ => null,
-        },
+        segments: outlook.stateAt(outlook.now) == OutlookState.clear && (air != null || weather.isNotEmpty)
+            ? skyRim(air, outlook.now, alerts: weather)
+            : null,
       ),
       children: [
-        DeckSentence(says.headline, detail: detail, onTap: onHazards, tapHint: 'Shows the reports behind this'),
+        DeckSentence(
+          says.headline,
+          detail: detail,
+          onTap: inHeadline ? onWeather : onHazards,
+          tapHint: inHeadline ? 'Shows the alert' : 'Shows the reports behind this',
+        ),
+        if (weather.isNotEmpty)
+          WeatherNotes(
+            alerts: weather,
+            leading: inHeadline ? lead : null,
+            now: outlook.now,
+            age: weatherAge,
+            onOpen: onWeather ?? () {},
+          ),
         if (air case final air?) AirNote(forecast: air, at: at),
         ...notes,
         DeckActions([
-          if (says.state != OutlookState.clear && !badAir && !onlyShaken && hasPlaces)
+          if (says.state != OutlookState.clear && !badSky && !onlyShaken && hasPlaces)
             DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
           nearest,
           report,
@@ -257,17 +281,26 @@ List<({PoiHit hit, DateTime? arrives})> reachableFirst(
   return result;
 }
 
-/// The dial's rim where only the air is the matter: amber through the hours
-/// that harm everybody, red through the hazardous ones.
-List<DialSegment> airRim(AirForecast air, DateTime now) {
+/// The dial's rim where only the air or the weather is the matter: amber
+/// through air that harms everybody and through a dangerous warning, red
+/// through hazardous air and the hours to be in shelter.
+List<DialSegment> skyRim(AirForecast? air, DateTime now, {List<WeatherAlert> alerts = const []}) {
   const pieces = 48;
   final segments = <DialSegment>[];
   for (var i = 0; i < pieces; i++) {
-    final tone = switch (air.at(now.add(dialTime((i + 0.5) / pieces)))?.level) {
+    final at = now.add(dialTime((i + 0.5) / pieces));
+    final ofAir = switch (air?.at(at)?.level) {
       AirLevel.hazardous => DialTone.now,
       final level? when level.harmsEveryone => DialTone.soon,
       _ => DialTone.clear,
     };
+    // Only while it lasts: the hours before are the time to get ready in.
+    final ofWeather = switch (alerts.where((a) => a.level.turnsPanel && a.activeAt(at))) {
+      final now when now.any((a) => a.level == AlertLevel.act) => DialTone.now,
+      final now when now.isNotEmpty => DialTone.soon,
+      _ => DialTone.clear,
+    };
+    final tone = ofAir.index > ofWeather.index ? ofAir : ofWeather;
     final to = (i + 1) / pieces;
     if (segments.isNotEmpty && segments.last.tone == tone) {
       segments.last = DialSegment(segments.last.from, to, tone);

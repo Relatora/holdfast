@@ -39,6 +39,7 @@ class AppSettings extends ChangeNotifier {
   static const _kNuclearView = 'nuclearView';
   static const _kFetchWind = 'fetchWind';
   static const _kFetchAir = 'fetchAir';
+  static const _kWeatherAlerts = 'weatherAlertsOn';
   static const _kOfflineMode = 'offlineMode';
   static const _kStreamWorld = 'streamWorld';
   static const _kUpdateNotices = 'updateNotices';
@@ -186,6 +187,14 @@ class AppSettings extends ChangeNotifier {
   bool get fetchAir => _prefs.getBool(_kFetchAir) ?? true;
   set fetchAir(bool value) {
     _prefs.setBool(_kFetchAir, value);
+    notifyListeners();
+  }
+
+  /// Whether to ask the weather services about official alerts. The place
+  /// asked about is rounded to about a kilometre first.
+  bool get weatherAlerts => _prefs.getBool(_kWeatherAlerts) ?? true;
+  set weatherAlerts(bool value) {
+    _prefs.setBool(_kWeatherAlerts, value);
     notifyListeners();
   }
 

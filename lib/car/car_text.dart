@@ -15,6 +15,7 @@ import '../hazards/hazard_details.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
+import '../weather/weather_alert.dart';
 
 /// Letters that fit across the card, measured on Google's in-car emulator
 /// with a little to spare.
@@ -151,6 +152,41 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
     'All clear around you',
     '${nearest.hazard.type.label} ${formatDistance(nearest.metersAway)} away${passes ? ', drifting clear' : ''}.',
     state,
+  );
+}
+
+/// What to do about [alert] behind the wheel. Its own advice runs to
+/// paragraphs, most of it for people at home.
+String _carAdviceForWeather(WeatherAlert alert) {
+  final name = alert.name.toLowerCase();
+  bool about(List<String> words) => words.any(name.contains);
+  return switch (null) {
+    _ when about(['tsunami', 'surge']) => 'Get to high ground.',
+    _ when about(['evacuation']) => 'Leave the area now.',
+    _ when about(['flood']) => 'Don\'t drive into water.',
+    _ when about(['tornado', 'extreme wind', 'thunderstorm']) => 'Get into a solid building.',
+    _ when about(['snow', 'winter', 'blizzard', 'ice', 'freezing', 'squall']) => 'Get off the road if you can.',
+    _ when about(['wind', 'hurricane', 'tropical']) => 'Slow down. Watch for debris.',
+    _ => 'Take care on the road.',
+  };
+}
+
+/// [withWeather], for the car.
+Statement withWeatherForCar(
+  Statement says,
+  WeatherAlert? lead, {
+  required DateTime now,
+  required String Function(DateTime) clock,
+}) {
+  if (lead == null || !alertLeads(lead, says, now)) return says;
+  final hours = _capital(alertHours(lead, now, clock)), advice = _carAdviceForWeather(lead);
+  if (lead.name.length <= carLineLength) return Statement(lead.name, _fit(['$hours.', advice]), alertState(lead, now));
+  // "Severe thunderstorm", and the rest underneath.
+  final short = lead.name.replaceFirst(RegExp(r' (warning|emergency)$'), '');
+  return Statement(
+    short.length <= carLineLength ? short : 'Weather warning',
+    _fit(['Warning ${alertHours(lead, now, clock)}.', advice]),
+    alertState(lead, now),
   );
 }
 

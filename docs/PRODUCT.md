@@ -41,7 +41,7 @@ An app that only helps in an apocalypse never gets opened, so it is not installe
 - **Verification score**, recomputed as reports come in:
   - independent confirmations from different users and devices close to the hazard (weighted by GPS proximity)
   - the reporter's reputation, built from past reports that turned out accurate
-  - matches against official feeds, which verify automatically: USGS earthquakes (built), and later NWS/NOAA alerts, Environment Canada, NASA FIRMS fire hotspots, GDACS, provincial and state 511 road closures
+  - matches against official feeds, which verify automatically: USGS earthquakes (built), and later NASA FIRMS fire hotspots, GDACS, provincial and state 511 road closures
   - photo with intact metadata
   - Statuses: *Unverified* (marked with an hourglass; shown to its reporter, and to others who opt in) → *Verified* (marked with a check, shown to everyone) → *Disputed* → *Cleared*. A reporter can also take back their own report until someone else has seen it too (*Withdrawn*).
 - **Expiry**: each hazard type has a default lifetime (roadblock 12 h, flood 72 h, wildfire 7 d, chemical spill 48 h). Any "still there" confirmation resets the clock. Several "it's gone" votes clear the hazard early. Expired hazards move to a history layer, which later becomes valuable data.
@@ -109,7 +109,7 @@ Social features:
 | Backend | **Go** API with a pluggable event store (in-memory for dev, **PostgreSQL + PostGIS** in production) | Spatial queries, feed ingestion. Hazard *scoring* runs on clients so mesh peers reach the same answer offline. |
 | Sync model | Append-only signed event log (each device has an Ed25519 key) with idempotent merge | The same records travel over internet, satellite, BLE mesh or LoRa. |
 | Mesh | BLE / Wi-Fi Direct store-and-forward, plus the **Meshtastic BLE protocol** (protobuf) | Communication with no infrastructure. |
-| Official feeds | Scheduled ingest jobs: USGS, NWS CAP, Environment Canada, NASA FIRMS, GDACS | Automatic verification and immediate value at launch. |
+| Official feeds | Scheduled ingest jobs: USGS, NASA FIRMS, GDACS. Weather alerts (NWS, Environment Canada) are asked for by the app itself, for one place at a time: they change by the minute, cover whole counties and don't fit an event log | Automatic verification and immediate value at launch. |
 
 Not Google Maps: its terms forbid caching its data for offline use.
 
