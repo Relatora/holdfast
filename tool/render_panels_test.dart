@@ -26,6 +26,7 @@ import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/navigation/tilt.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/placement/place_deck.dart';
+import 'package:holdfast/placement/report_start.dart';
 import 'package:holdfast/placement/place_flow.dart';
 import 'package:holdfast/placement/wind_ring.dart';
 import 'package:holdfast/routing/router.dart';
@@ -100,7 +101,7 @@ void main() {
       poi('Canadian Tire', PoiCategory.hardware, 42.99, -82.32),
       poi('Food Basics', PoiCategory.grocery, 42.96, -82.31),
     ];
-    Widget place(HazardType? type, PlaceStep step) => PlaceDeck(
+    Widget place(HazardType? type, PlaceStep step, {bool quick = false}) => PlaceDeck(
       draft: ReportDraft(at: const LatLng(42.97, -82.40), type: type, wind: const Wind(fromDegrees: 270, speedKmh: 12)),
       step: step,
       now: now,
@@ -113,6 +114,10 @@ void main() {
       onDone: () {},
       onCancel: () {},
       onAddReading: () {},
+      quick: quick,
+      spot: quick ? ReportSpot.you : ReportSpot.pin,
+      accuracy: 12,
+      onTakeBack: quick ? () {} : null,
     );
     final panels = <Widget Function()>[
       () => home(0, const []),
@@ -133,7 +138,10 @@ void main() {
         onOpen: (_) {},
         onBack: () {},
       ),
-      () => place(null, PlaceStep.pin),
+      () => place(null, PlaceStep.kind, quick: true),
+      () => place(HazardType.radiation, PlaceStep.kind),
+      () => place(HazardType.roadBlocked, PlaceStep.sending, quick: true),
+      () => place(HazardType.roadBlocked, PlaceStep.reported, quick: true),
       () => place(HazardType.fire, PlaceStep.pin),
       () => place(HazardType.fire, PlaceStep.details),
       () => place(HazardType.nuclearDetonation, PlaceStep.details),

@@ -151,8 +151,13 @@ class _DriveDeckState extends State<DriveDeck> {
     },
   );
 
-  DeckButton _report() =>
-      DeckButton(icon: Icons.add_alert_rounded, tooltip: 'Report a hazard where you are', onPressed: widget.onReport);
+  /// In words on a real trip. A preview needs the room for its Pause.
+  DeckButton _report() => DeckButton(
+    label: widget.drive.preview ? null : 'Report',
+    icon: widget.drive.preview ? Icons.add_alert_rounded : null,
+    tooltip: 'Report a hazard where you are',
+    onPressed: widget.onReport,
+  );
 
   static String _detail(String detail, DriveController drive) =>
       [if (drive.preview) 'Preview.', if (drive.justRerouted) 'New route.', detail].join(' ');

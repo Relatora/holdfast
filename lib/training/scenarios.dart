@@ -93,7 +93,7 @@ final scenarios = <Scenario>[
     objectives: [
       filterTo(HazardCategory.fire, 'Too much on the map? Filter the hazards list to Fire & explosion.'),
       findA(PoiCategory.water, 'Find drinking water to take with you.'),
-      placeA(HazardType.fire, 'Embers have started a second fire. Place a wildfire with the report button and watch where its smoke goes.'),
+      placeA(HazardType.fire, 'Embers have started a second fire. Report a fire with the Report button, and press Adjust to see where its smoke goes.'),
       routeAround('Plan a route out of the smoke.'),
     ],
   ),
@@ -120,7 +120,7 @@ final scenarios = <Scenario>[
     objectives: [
       open(HazardType.chemicalSpill, 'Open the spill report: how far is it likely to spread?'),
       routeAround('Plan a route that avoids the spill, or gets you out of its plume.'),
-      placeA(HazardType.gasLeak, 'You smell gas too. Place a gas leak where it comes from, with the report button.'),
+      placeA(HazardType.gasLeak, 'You smell gas too. Report a gas leak with the Report button.'),
     ],
   ),
   Scenario(
@@ -295,7 +295,7 @@ final scenarios = <Scenario>[
     objectives: [
       open(HazardType.leadDust, 'Open the release and see where the dust will drift.'),
       findMe('Find your own location on the map.'),
-      placeA(HazardType.leadDust, 'A second detonation is announced. Place it with the report button and see where its dust would go.'),
+      placeA(HazardType.leadDust, 'A second detonation is announced. Press Report, More, Lead dust, and see where its dust would go.'),
       openReading("Open a neighbour's soil reading and read what it means."),
       addReading(Contaminant.lead, 'Test your own yard: add a lead reading where you are.'),
     ],

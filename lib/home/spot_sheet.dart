@@ -19,8 +19,7 @@ import '../theme/motion.dart';
 /// What to do at the spot.
 enum SpotAction {
   directions(Icons.directions_rounded, 'Directions', 'A route here, around hazards'),
-  report(Icons.add_alert_rounded, 'Report a hazard', 'Fire, flood, blocked road…'),
-  place(Icons.volcano_rounded, 'Place an incident', 'Detonation, leak, eruption or tsunami, with its spread'),
+  report(Icons.add_alert_rounded, 'Report a hazard', 'Blocked road, fire, leak, eruption…'),
   reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation');
 
   const SpotAction(this.icon, this.title, this.subtitle);
@@ -98,8 +97,8 @@ class _SpotSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            // Two columns of tiles; directions, the most common, leads and
-            // is the one filled with the accent.
+            // Directions, the most common, lead across both columns and are
+            // filled with the accent; the rest share the row below.
             LayoutBuilder(
               builder: (context, constraints) {
                 final width = (constraints.maxWidth - 10) / 2;
@@ -109,7 +108,7 @@ class _SpotSheet extends StatelessWidget {
                   children: [
                     for (final (i, action) in SpotAction.values.indexed)
                       SizedBox(
-                        width: width,
+                        width: i == 0 ? constraints.maxWidth : width,
                         child: switch (_ActionTile(action: action, primary: i == 0)) {
                           final tile when animate => tile
                               .animate(delay: (40 * i).ms)
