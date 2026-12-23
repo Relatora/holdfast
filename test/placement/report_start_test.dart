@@ -11,8 +11,8 @@ final _now = DateTime(2026, 12, 23, 15);
 Fix _fix({double accuracy = 12, Duration age = const Duration(seconds: 30)}) =>
     Fix(at: _you, accuracyMeters: accuracy, source: FixSource.gps, time: _now.subtract(age));
 
-ReportStart _start({Fix? fix, LatLng? pressed, bool inView = true}) =>
-    ReportStart.onMap(centre: _middle, now: _now, inView: (_) => inView, pressed: pressed, fix: fix);
+ReportStart _start({Fix? fix, LatLng? pressed, bool inView = true, double zoom = 16}) =>
+    ReportStart.onMap(centre: _middle, zoom: zoom, now: _now, inView: (_) => inView, pressed: pressed, fix: fix);
 
 void main() {
   test('where you are, when that is known and on screen', () {
@@ -27,6 +27,13 @@ void main() {
     expect(start.at, _pressed);
     expect(start.spot, ReportSpot.pressed);
     expect(start.quick, isTrue);
+  });
+
+  test('a press on a map of the whole region still has to be put in place', () {
+    final start = _start(fix: _fix(), pressed: _pressed, zoom: 9);
+    expect(start.at, _pressed);
+    expect(start.quick, isFalse);
+    expect(start.chosen, isTrue, reason: 'a later position must not move it');
   });
 
   test('looking at another city, a report is about what you are looking at', () {

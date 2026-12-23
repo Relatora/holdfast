@@ -859,6 +859,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   ReportStart _whereToStart([LatLng? pressed]) => ReportStart.onMap(
     centre: _mapCentre,
+    zoom: _map.camera.zoom,
     now: DateTime.now(),
     inView: _inView,
     pressed: pressed,
@@ -869,8 +870,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// street it is in.
   void _showStart() {
     final start = _placeStart;
-    if (start == null || start.spot == ReportSpot.pin && start.accuracy == null) return;
-    final zoom = start.quick ? math.max(_map.camera.zoom, 14.0) : _map.camera.zoom;
+    // Already there: it is the middle of the map.
+    if (start == null || (start.spot == ReportSpot.pin && start.accuracy == null && !start.chosen)) return;
+    final zoom = start.quick ? math.max(_map.camera.zoom, ReportStart.streetZoom) : _map.camera.zoom;
     _flyTo(start.at, zoom, duration: const Duration(milliseconds: 600));
   }
 
@@ -909,7 +911,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// pin: that is where you are after all.
   void _startWhereYouAre() {
     final draft = _draft;
-    if (draft == null || _placeStep != PlaceStep.kind || _placeStart?.spot != ReportSpot.pin || _drive.active) return;
+    final from = _placeStart;
+    if (draft == null || from == null || _placeStep != PlaceStep.kind || _drive.active) return;
+    if (from.chosen || from.spot != ReportSpot.pin) return;
     final start = _whereToStart();
     if (!start.quick) return;
     _placeStart = start;
@@ -976,14 +980,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// there may be no later: the screen is going away.
   Future<void> _reportPlaced({bool atOnce = false}) async {
     final draft = _draft;
-    if (draft == null || _filing) return;
+    // One at a time, except that leaving doesn't wait for the wind.
+    if (draft == null || (_filing && !(atOnce && !draft.sending))) return;
+    final step = _placeStep;
     _filing = true;
     try {
       // A cloud without its wind says half as much. It is usually here long
       // before the ring has run out; past that it isn't worth holding up.
       if (_placeWind case final wind? when !draft.withWind && !atOnce) {
         await wind.timeout(const Duration(seconds: 3), onTimeout: () {});
-        if (!mounted || !identical(_draft, draft)) return;
+        // Cancelled, adjusted or already gone in the meantime.
+        if (!mounted || !identical(_draft, draft) || _placeStep != step || draft.sending) return;
       }
       final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
       if (reported == null) return;
