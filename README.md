@@ -16,6 +16,7 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
 | | |
 |---|---|
 | **One answer first** | A panel at the bottom says in one sentence whether you are safe where you are. Its colour is the answer: mint when nothing reaches you, amber when something will, red when it has. Drag the sun along the dial above it to see the next six hours, and the clouds on the map move with it. **Way out** plans a drive to a place that stays clear. |
+| **More map when you want it** | Tap the arrow under the dial, or pull the panel down, and it gathers itself into a round button in the corner. The button keeps the colour of the answer, and the panel comes back by itself when things get worse or it has something to ask. |
 | **Offline maps, any size** | Download a city (Ottawa is 21 MB), any of 65 provinces and states, a country, a continent or the entire planet. Search the list; sizes are measured, not guessed. A region the server doesn't host yet is built on request. Downloads resume after interruption. |
 | **Supplies by category** | Big-box stores, groceries, hardware, outdoor, medical, drinking water, fuel, shelters and airports: 3,508 places for Ottawa alone, all searchable offline. Star places and save searches. |
 | **Offline directions** | Walk, bike, drive or take the train, computed on the device from the downloaded road and rail network, with step-by-step street names. Routes keep clear of reported hazards. |
