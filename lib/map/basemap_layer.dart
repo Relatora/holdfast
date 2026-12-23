@@ -7,6 +7,17 @@ import '../theme/app_theme_mode.dart';
 import 'basemap_style.dart';
 import 'resilient_tile_provider.dart';
 
+/// Lets go of a tile's picture as soon as the tile layer does.
+///
+/// A drawn tile is a picture of 1 MB in graphics memory. Flutter keeps the
+/// last 100 MB of pictures after they leave the screen, to show them again
+/// without loading. The vector tile package gives every tile a new identity,
+/// even one seen a second ago, so none of them is ever found again: they
+/// only fill memory, and Android closes big apps in the background first.
+/// The tile layer still holds the tiles around the screen, so moving back a
+/// little is as quick as before. The app shows no other pictures this way.
+void freeTilesOffTheMap() => PaintingBinding.instance.imageCache.maximumSizeBytes = 0;
+
 /// The vector basemap, styled to match the app theme: every downloaded map
 /// ([local], the one on screen first) and, online, the streamed planet build
 /// ([remote]) for everywhere they don't cover. See [LayeredTileArchive].
