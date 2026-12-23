@@ -118,7 +118,7 @@ Not Google Maps: its terms forbid caching its data for offline use.
 - **Theme switch animation**: a circular reveal that spreads out from the toggle button (a captured screenshot overlay with a clip animation), so the switch feels instant and polished.
 - **Matching map styles**: Protomaps basemap flavours (light, dark, and a custom red style for night vision) swap together with the app theme. Map fades between styles instead of flashing.
 - **Map animations**:
-  - Hazard markers pulse with expanding rings; colour and speed follow severity.
+  - Every kind of hazard has its own moving scene in its marker, with rings pulsing out of it; colour and speed follow severity. Crowded official hazards are drawn small, all from one picture.
   - Verified hazards "lock in" with a short scale-and-glow when they cross the verification threshold.
   - Expiring hazards fade out over their last hour.
   - "Nearest supplies" shows a radar-sweep from the user's location, then markers drop in one after another.

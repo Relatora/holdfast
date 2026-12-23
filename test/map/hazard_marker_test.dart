@@ -3,6 +3,7 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/hazards/hazard_engine.dart';
 import 'package:holdfast/map/hazard_marker.dart';
+import 'package:holdfast/map/scenes/hazard_scene.dart';
 import 'package:material_ui/material_ui.dart';
 
 final _now = DateTime.utc(2026, 12, 22, 12);
@@ -81,10 +82,10 @@ void main() {
           ),
         ),
       );
-      final icon = tester.getRect(find.byIcon(HazardType.fire.icon));
+      final icon = tester.getRect(find.byType(HazardScene));
       final badge = tester.getRect(find.byType(HazardStatusBadge));
-      expect(badge.center.dx, greaterThan(icon.right), reason: 'animate: $animate');
-      expect(badge.center.dy, lessThan(icon.top), reason: 'animate: $animate');
+      expect(badge.left, greaterThan(icon.center.dx), reason: 'animate: $animate');
+      expect(badge.bottom, lessThan(icon.center.dy), reason: 'animate: $animate');
     }
     await tester.pumpWidget(const SizedBox());
   });

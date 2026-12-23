@@ -5,6 +5,7 @@ import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/hazard_sheets.dart';
 import 'package:holdfast/hazards/reputation.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,9 +97,11 @@ void main() {
   group('on your own report\'s page', () {
     late DateTime now;
     late HazardRepository repo;
+    late AppSettings settings;
 
-    setUp(() {
-      SharedPreferences.setMockInitialValues({});
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({'batterySaver': true});
+      settings = await AppSettings.load();
       now = _t0;
       repo = HazardRepository(deviceId: 'me', clock: () => now = now.add(const Duration(seconds: 1)));
     });
@@ -114,8 +117,11 @@ void main() {
       repo.receive([for (final (i, v) in votes.indexed) HazardEvent.vote('v$i', mine.id, v)]);
       now = _later;
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: repo,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: repo),
+            ChangeNotifierProvider.value(value: settings),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: Builder(

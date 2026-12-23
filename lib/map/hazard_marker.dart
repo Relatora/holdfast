@@ -8,6 +8,8 @@ import '../hazards/hazard_details.dart';
 import '../hazards/hazard_engine.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
+import 'scenes/hazard_scene.dart';
+import 'scenes/scene_clock.dart';
 
 /// Colour and icon for each hazard type on light and dark maps.
 extension HazardTypeStyle on HazardType {
@@ -97,7 +99,8 @@ String hazardMarkerLabel(Hazard hazard, HazardStatus status, {DateTime? now}) =>
   },
 ].join(', ');
 
-/// A hazard on the map: an icon badge with rings pulsing out of it.
+/// A hazard on the map: its moving scene in a badge, with rings pulsing out
+/// of it.
 ///
 /// * Severity sets the pulse speed and ring size, so an extreme hazard reads
 ///   as urgent at a glance.
@@ -131,12 +134,7 @@ class HazardMarker extends StatefulWidget {
   State<HazardMarker> createState() => _HazardMarkerState();
 }
 
-class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: _periodFor(widget.hazard.severity),
-  );
-
+class _HazardMarkerState extends State<HazardMarker> {
   static Duration _periodFor(HazardSeverity severity) => switch (severity) {
         HazardSeverity.low => const Duration(milliseconds: 2800),
         HazardSeverity.moderate => const Duration(milliseconds: 2200),
@@ -145,31 +143,13 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
       };
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _pulse.repeat();
-  }
-
-  @override
-  void didUpdateWidget(HazardMarker old) {
-    super.didUpdateWidget(old);
-    if (widget.animate && !_pulse.isAnimating) _pulse.repeat();
-    if (!widget.animate && _pulse.isAnimating) _pulse.stop();
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final status = widget.assessment.status;
     final scheme = Theme.of(context).colorScheme;
     final color = widget.nightVision ? scheme.primary : widget.hazard.type.color;
     final unverified = status == HazardStatus.unverified;
-    final badgeSize = 34.0 + widget.hazard.severity.index * 3;
+    final badgeSize = 40.0 + widget.hazard.severity.index * 3;
+    final phase = phaseOf(widget.hazard.id);
     final ringSize = badgeSize + 14;
 
     final badge = Container(
@@ -177,11 +157,17 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
       height: badgeSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: unverified ? color.withValues(alpha: 0.55) : color,
-        border: Border.all(color: scheme.surface, width: 2.5),
+        color: scheme.surface,
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 10)],
       ),
-      child: Icon(widget.hazard.type.icon, size: badgeSize * 0.56, color: widget.nightVision ? scheme.surface : Colors.white),
+      padding: const EdgeInsets.all(2),
+      child: HazardScene(
+        widget.hazard.type,
+        size: badgeSize - 4,
+        moving: widget.animate,
+        phase: phase,
+        night: widget.nightVision,
+      ),
     );
 
     // Always the full size: the badges are placed from its edges, and without
@@ -192,16 +178,15 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
         alignment: Alignment.center,
         children: [
           if (widget.animate)
-            AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, _) => CustomPaint(
-                size: const Size.square(HazardMarker.size),
-                painter: _PulsePainter(
-                  progress: _pulse.value,
-                  color: color,
-                  dashed: unverified,
-                  maxRadius: HazardMarker.size / 2 * (0.7 + widget.hazard.severity.index * 0.1),
-                ),
+            CustomPaint(
+              size: const Size.square(HazardMarker.size),
+              painter: _PulsePainter(
+                moving: TickerMode.valuesOf(context).enabled,
+                period: _periodFor(widget.hazard.severity),
+                phase: phase,
+                color: color,
+                dashed: unverified,
+                maxRadius: HazardMarker.size / 2 * (0.7 + widget.hazard.severity.index * 0.1),
               ),
             ),
           TweenAnimationBuilder(
@@ -336,13 +321,17 @@ class _ConfirmedRing extends CustomPainter {
 /// Two staggered rings that expand and fade, like a sonar ping.
 class _PulsePainter extends CustomPainter {
   _PulsePainter({
-    required this.progress,
+    required this.moving,
+    required this.period,
+    required this.phase,
     required this.color,
     required this.dashed,
     required this.maxRadius,
-  });
+  }) : super(repaint: moving ? SceneClock.instance : null);
 
-  final double progress;
+  final bool moving;
+  final Duration period;
+  final double phase;
   final Color color;
   final bool dashed;
   final double maxRadius;
@@ -350,8 +339,9 @@ class _PulsePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    for (final phase in [0.0, 0.5]) {
-      final t = (progress + phase) % 1.0;
+    final progress = SceneClock.instance.turn(period, phase);
+    for (final half in [0.0, 0.5]) {
+      final t = (progress + half) % 1.0;
       final radius = 14 + (maxRadius - 14) * Curves.easeOut.transform(t);
       final paint = Paint()
         ..style = PaintingStyle.stroke
@@ -377,5 +367,6 @@ class _PulsePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PulsePainter old) => old.progress != progress || old.color != color;
+  bool shouldRepaint(_PulsePainter old) =>
+      old.moving != moving || old.period != period || old.color != color || old.dashed != dashed;
 }

@@ -8,10 +8,13 @@ import '../hazards/hazard.dart';
 import '../hazards/report_draft.dart';
 import '../hazards/report_form.dart';
 import '../map/hazard_marker.dart';
+import '../map/scenes/hazard_scene.dart';
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook.dart';
 import '../pois/poi.dart';
 import '../theme/holdfast_colors.dart';
+import '../theme/motion.dart';
+import '../theme/night_filter.dart';
 import 'place_answer.dart';
 import 'place_flow.dart';
 import 'report_start.dart';
@@ -193,7 +196,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
       children: [
         Row(
           children: [
-            SendingRing(icon: type.icon, onDone: waits ? null : widget.onReport),
+            SendingRing(type: type, onDone: waits ? null : widget.onReport),
             const SizedBox(width: 16),
             Expanded(
               child: Semantics(
@@ -334,7 +337,7 @@ class _Tiles extends StatelessWidget {
               child: Tooltip(
                 message: kind.hint,
                 child: _Tile(
-                  icon: kind.type.icon,
+                  picture: HazardScene(kind.type, size: 36, night: isNightVision(context)),
                   label: kind.short,
                   selected: kind.type == chosen,
                   onTap: () => onTap(kind.type),
@@ -356,9 +359,11 @@ class _Tiles extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _Tile({this.picture, this.icon, required this.label, required this.selected, required this.onTap});
 
-  final IconData icon;
+  /// What it shows: its own picture, or an [icon] in the tile's colour.
+  final Widget? picture;
+  final IconData? icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -388,7 +393,7 @@ class _Tile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 30, color: ink),
+                picture ?? Icon(icon, size: 30, color: ink),
                 const SizedBox(height: 4),
                 Flexible(
                   child: MediaQuery.withClampedTextScaling(
@@ -409,12 +414,12 @@ class _Tile extends StatelessWidget {
 /// The hazard in a ring that runs out. When it has, [onDone]; without one
 /// the ring stays full and waits.
 class SendingRing extends StatefulWidget {
-  const SendingRing({super.key, required this.icon, required this.onDone});
+  const SendingRing({super.key, required this.type, required this.onDone});
 
   /// Long enough to read one line and reach for Cancel.
   static const time = Duration(seconds: 5);
 
-  final IconData icon;
+  final HazardType type;
   final VoidCallback? onDone;
 
   @override
@@ -466,7 +471,7 @@ class _SendingRingState extends State<SendingRing> with SingleTickerProviderStat
                 ),
               ),
             ),
-            Icon(widget.icon, size: 34, color: ink),
+            HazardScene(widget.type, size: 50, moving: Motion.enabled(context), night: isNightVision(context)),
           ],
         ),
       ),

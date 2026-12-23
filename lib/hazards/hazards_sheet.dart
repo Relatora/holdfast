@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../map/hazard_marker.dart';
+import '../map/scenes/hazard_scene.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
 import '../theme/night_filter.dart';
@@ -197,10 +198,8 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     leading: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        CircleAvatar(
-                          backgroundColor: nightSafe(context, hazard.type.color),
-                          child: Icon(hazard.type.icon, color: nightSafe(context, Colors.white), size: 20),
-                        ),
+                        // Still: a list is read, and there may be hundreds.
+                        HazardScene(hazard.type, size: 40, night: isNightVision(context)),
                         Positioned(right: -4, top: -4, child: HazardStatusBadge(repo.assess(hazard).status, size: 20)),
                       ],
                     ),

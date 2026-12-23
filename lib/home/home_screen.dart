@@ -44,7 +44,6 @@ import '../reputation/my_reporting_screen.dart';
 import '../map/airport_impact_layer.dart';
 import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
-import '../map/fire_dots.dart';
 import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
 import '../map/poi_marker.dart';
@@ -52,6 +51,7 @@ import '../map/radar_sweep.dart';
 import '../map/resilient_tile_provider.dart' show LayeredTileArchive, TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
+import '../map/scenes/crowd_layer.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/drive_deck.dart';
 import '../navigation/drive_view.dart';
@@ -1977,7 +1977,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
     final preview = pinned ? _draft?.preview(previewFrom) : null;
     final driving = _drive.active;
-    final dots = driving ? const <String>{} : fireDotIds([for (final h in hazards) h.hazard], _zoom);
+    final crowded = driving ? const <String, int>{} : crowdedIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
     final now = DateTime.now();
@@ -2166,19 +2166,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         ),
                       ),
                       if (!driving)
-                        fireDotLayer(
-                          context,
-                          [for (final h in hazards) if (dots.contains(h.hazard.id)) h.hazard],
-                          nightVision: nightVision,
+                        CrowdLayer(
+                          crowd: [
+                            for (final (:hazard, assessment: _) in hazards)
+                              if (crowded[hazard.id] case final among?) (hazard: hazard, among: among),
+                          ],
                           zoom: _zoom,
-                          onTap: (fire) => showHazardDetailsSheet(context, fire.id),
+                          animate: animate,
+                          night: nightVision,
+                          onTap: (hazard) => showHazardDetailsSheet(context, hazard.id),
                         ),
                       MarkerLayer(
                         markers: [
                           // While driving they stand on the road: see below.
                           if (!driving)
                             for (final (:hazard, :assessment) in hazards)
-                              if (!dots.contains(hazard.id)) Marker(
+                              if (!crowded.containsKey(hazard.id)) Marker(
                                 key: ValueKey(hazard.id),
                                 point: LatLng(hazard.latitude, hazard.longitude),
                                 width: HazardMarker.size,
