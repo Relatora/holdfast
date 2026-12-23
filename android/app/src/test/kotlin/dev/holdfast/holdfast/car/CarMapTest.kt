@@ -73,6 +73,26 @@ class CarMapTest {
     }
 
     @Test
+    fun `writes no street name under you`() {
+        fun looking(streets: (Double, Double) -> List<Map<String, Any>>): Bitmap {
+            val map = CarMap(RuntimeEnvironment.getApplication())
+            val listener = CarLink.Listener(map::update)
+            CarLink.listen(listener)
+            Recording.play("looking") { method, sent ->
+                if (method == "streets") sent["names"] = CarLink.now!!.let { streets(it.lat, it.lon) }
+            }
+            CarLink.unlisten(listener)
+            return Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                .also { map.draw(Canvas(it), Rect(430, 90, 1180, 720), 1.33f) }
+        }
+        val without = looking { _, _ -> emptyList() }
+        val underYou = looking { lat, lon -> listOf(mapOf("name" to "Albert Street", "lat" to lat, "lon" to lon)) }
+        val beside = looking { lat, lon -> listOf(mapOf("name" to "Albert Street", "lat" to lat + 0.004, "lon" to lon)) }
+        assertTrue(without.sameAs(underYou))
+        assertTrue("a name beside you is drawn", !without.sameAs(beside))
+    }
+
+    @Test
     fun `draws nothing but land before the phone has spoken`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
         val bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)

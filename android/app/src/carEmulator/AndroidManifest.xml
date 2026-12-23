@@ -1,0 +1,35 @@
+<!-- Only for the Android Automotive OS emulator (see carEmulator in
+     build.gradle.kts). Takes the place of the debug manifest, so nothing here
+     reaches the app people install. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-feature android:name="android.hardware.type.automotive" android:required="true"/>
+    <uses-feature android:name="android.software.car.templates_host" android:required="true"/>
+    <application>
+        <!-- The car library's own activity: it asks the car's template host
+             to draw HoldfastCarService. -->
+        <activity
+            android:name="androidx.car.app.activity.CarAppActivity"
+            android:exported="true"
+            android:label="Holdfast in the car"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.APP_MAPS"/>
+            </intent-filter>
+            <meta-data
+                android:name="distractionOptimized"
+                android:value="true"/>
+        </activity>
+        <meta-data
+            android:name="com.android.automotive"
+            android:resource="@xml/automotive_app_desc"/>
+        <!-- That one is for a phone connected to a car. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            tools:node="remove"/>
+    </application>
+</manifest>

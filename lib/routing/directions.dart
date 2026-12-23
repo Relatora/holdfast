@@ -189,6 +189,20 @@ class Directions extends ChangeNotifier {
     return _router?.graph;
   }
 
+  /// Where you are, or null when that is unknown or off the map of
+  /// [regionId]. A route asked for now would start here, so whoever picks a
+  /// destination by how near it is has to measure from the same place.
+  Future<LatLng?> whereYouAre(String regionId) async {
+    final here = await locate();
+    if (here == null) return null;
+    try {
+      await _ready(regionId);
+    } on RoutingFormatException {
+      return here; // Said in the panel when the route is asked for.
+    }
+    return _router?.covers(here) == false ? null : here;
+  }
+
   void setMode(TravelMode value) {
     if (mode == value) return;
     mode = value;

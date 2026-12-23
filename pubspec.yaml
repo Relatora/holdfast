@@ -2,10 +2,13 @@ name: holdfast
 description: "Offline survival map: supplies, hazards and off-grid networking."
 publish_to: 'none'
 
-version: 0.9.0+12
+version: 0.9.1+13
 
 environment:
   sdk: ^3.14.0
+  # Older ones can crash on Android phones drawing with OpenGL ES, when the
+  # app goes to the background while map tiles are being drawn (flutter#197137).
+  flutter: ">=3.50.3"
 
 dependencies:
   flutter:

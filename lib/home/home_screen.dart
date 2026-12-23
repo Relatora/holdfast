@@ -633,11 +633,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _dialHome = Timer(const Duration(seconds: 30), () => _dial.value = 0);
   }
 
+  /// The spot in the middle of the map, or of the city before it has moved.
+  LatLng get _mapSpot => _spot ?? _regions.activeRegion?.center ?? const LatLng(45.42, -75.69);
+
   /// Where the panel's answer is about: you, when the device knows where
   /// that is, otherwise the spot in the middle of the map. A drill is set
   /// somewhere you may not be, so there you count only if you are in view.
   ({LatLng at, bool here}) get _answerPlace {
-    final spot = _spot ?? _regions.activeRegion?.center ?? const LatLng(45.42, -75.69);
+    final spot = _mapSpot;
     final fix = _locator.recent(maxAge: const Duration(minutes: 10));
     // A rough fix could be on the wrong side of a cloud's edge.
     if (fix == null || fix.accuracyMeters > 1000) return (at: spot, here: false);
@@ -939,12 +942,43 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _closeNearest() => setState(() => _view = HomeView.answer);
 
+  /// Where you are, asking for a position if the last one is old. Null when
+  /// there is none, or it is off this map.
+  Future<LatLng?> _whereYouAre() async {
+    // A drill is about its own spot, wherever you are playing it.
+    if (widget.training) return _answerPlace.at;
+    final region = _regions.activeRegion;
+    return region == null ? null : _directions.whereYouAre(_regions.dataKey(region));
+  }
+
+  bool _findingWayOut = false;
+
   /// Directions, by car, to the closest place no hazard reaches.
-  void _wayOut() {
-    final from = _answerPlace.at;
+  ///
+  /// Closest to you, not to the middle of the map: the route starts at your
+  /// position. Without one, or when it is off this map, both use the map's
+  /// middle: no road here starts from a position in another city.
+  Future<void> _wayOut() async {
+    if (_findingWayOut) return;
+    _findingWayOut = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final waiting = widget.training || _locator.recent() != null
+        ? null
+        : messenger.showSnackBar(
+            const SnackBar(content: Text('Finding where you are…'), duration: Duration(seconds: 15)),
+          );
+    final LatLng? here;
+    try {
+      here = await _whereYouAre();
+    } finally {
+      _findingWayOut = false;
+      waiting?.close();
+    }
+    if (!mounted) return;
+    final from = here ?? _mapSpot;
     final poi = wayOutFrom(from, _pois.pois, _allHazards(), now: DateTime.now());
     if (poi == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Nowhere on this map stays clear for the next six hours. Get indoors, or head for its edge.'),
         ),
@@ -1055,6 +1089,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     isConfirmed: _isConfirmed,
     pois: () => _pois,
     place: () => _answerPlace,
+    locate: _whereYouAre,
     clock: (t) => formatClock(context, t),
     nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
     loadStreets: () async {

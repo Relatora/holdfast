@@ -72,7 +72,7 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
         return listOf(
             busy, now.mode, now.state, now.headline, now.detail, now.nightVision,
             now.next?.kind, now.next?.text, now.next?.let { CarFormat.rounded(it.meters) }, now.then?.text,
-            CarFormat.rounded(now.leftMeters), now.leftSeconds / 60, now.arrives / 60_000,
+            CarFormat.rounded(now.leftMeters), CarFormat.minutes(now.leftSeconds), now.arrives / 60_000,
         )
     }
 
@@ -172,7 +172,7 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
             asking = null
             CarLink.ask("answer", mapOf("id" to ahead.id, "there" to there)) {}
         }
-        val alert = Alert.Builder(id, CarText.create("${ahead.title}, ${CarFormat.spoken(ahead.meters)}"), ASK_MILLIS)
+        val alert = Alert.Builder(id, CarText.create(CarFormat.title(ahead)), ASK_MILLIS)
             .setSubtitle(CarText.create("Is it still there?"))
             .addAction(Action.Builder().setTitle("Still there").setOnClickListener { answer(true) }.build())
             .addAction(Action.Builder().setTitle("Gone").setOnClickListener { answer(false) }.build())
@@ -213,8 +213,19 @@ internal object CarFormat {
         return if (m < 1000) "$m m" else "${m / 1000}.${m % 1000 / 100} km"
     }
 
+    /** "Flood ahead, 400 m", or only "Flood here" once you are at it. */
+    fun title(ahead: CarNow.Ahead): String =
+        if (ahead.meters < HERE_METERS) ahead.title else "${ahead.title}, ${spoken(ahead.meters)}"
+
+    /** Rounded up, as on the phone: the last minute of a trip isn't "0 min". */
+    fun minutes(seconds: Long): Long = (maxOf(0, seconds) + 59) / 60
+
     fun estimate(now: CarNow): TravelEstimate =
         TravelEstimate.Builder(distance(now.leftMeters), DateTimeWithZone.create(now.arrives, TimeZone.getDefault()))
-            .setRemainingTimeSeconds(maxOf(0, now.leftSeconds))
+            // The car drops the seconds; the time of arrival keeps them.
+            .setRemainingTimeSeconds(minutes(now.leftSeconds) * 60)
             .build()
+
+    /** Where the phone's title changes from "ahead" to "here" (HazardAhead.title). */
+    private const val HERE_METERS = 15.0
 }

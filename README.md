@@ -71,7 +71,7 @@ Design decisions worth reading:
 
 ## Run it locally
 
-Requirements: Flutter 3.50+, Go 1.26+, Python 3.10+.
+Requirements: Flutter 3.50.3+, Go 1.26+, Python 3.10+.
 
 ```sh
 # 1. Fetch a region: basemap (~21 MB), supply locations and routing network
@@ -104,12 +104,20 @@ cd android && ./gradlew :app:testDebugUnitTest   # the car screens, without a ca
 ## In the car
 
 <p align="center">
-  <img src="docs/screenshots/car.png" width="640" alt="The map Holdfast draws for a car's screen: the route, a hazard on it and the answer in one sentence">
+  <img src="docs/screenshots/car.png" width="640" alt="Holdfast on Google's in-car emulator: the next turn, the way out of a practice chemical cloud, and the answer in one sentence">
 </p>
 
 The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map is drawn from the downloaded directions data, so it needs no signal. Holdfast has to be open on the phone.
 
-- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. It has not been run on a head unit yet. Real cars only show apps like this one when they were installed through Google Play.
+- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. The screens have also been checked on Google's in-car emulator (see below), but not yet in the Android Auto app or a real car. Real cars only show apps like this one when they were installed through Google Play.
+- **To see the car screens yourself**, start an Android Automotive emulator (API 35) and install a build made for it. The switch changes nothing in the normal app.
+
+  ```sh
+  flutter build apk --debug --target-platform android-x64 -P carEmulator=true \
+    --dart-define=HOLDFAST_SERVER=http://10.0.2.2:8787
+  adb install -r build/app/outputs/flutter-apk/app-debug.apk
+  adb shell am start --user current -n dev.holdfast.holdfast/androidx.car.app.activity.CarAppActivity
+  ```
 - **Apple CarPlay** is written (`ios/Runner/CarPlay*.swift`) but has never been compiled, and is switched off. Compiling it needs macOS with Xcode, which can be a hosted Mac such as a CI runner. Running it on an iPhone also needs Apple's navigation entitlement. With both, copy `ios/Flutter/CarPlay.xcconfig.example` to `CarPlay.xcconfig`, and set `UIApplicationSupportsMultipleScenes` to true in `Info.plist`.
 
 ## Project status
@@ -119,7 +127,7 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 | **Android** | Checked by hand on the emulator, release build. |
 | **Windows** | Released. Location is checked by hand; the rest is covered by the shared tests. |
 | **Web** | A preview that streams the map from the server. |
-| **Android Auto** | Tested by replaying a recorded route. Not yet run on a car's screen. |
+| **Android Auto** | Checked by hand on Google's in-car emulator, and by replaying a recorded route. Not yet run in the Android Auto app or a real car. |
 | **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |
 
 Next up (see [issues](https://github.com/Relatora/holdfast/issues)): native builds for the remaining platforms (#18), official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
