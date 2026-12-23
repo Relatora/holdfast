@@ -18,6 +18,9 @@
 //
 // The newest Protomaps planet build is looked up twice a day and listed in
 // index.json (see planet.go). PLANET_BUILDS=off leaves it out.
+//
+// Earthquakes of magnitude 4.5 and up come from the U.S. Geological Survey's
+// public feed every five minutes (see quakes.go). QUAKES=off leaves them out.
 package main
 
 import (
@@ -56,6 +59,9 @@ func main() {
 	server := &Server{store: store, regionsDir: regionsDir}
 	if os.Getenv("PLANET_BUILDS") != "off" {
 		server.planet = NewPlanetSource(ctx, planetBuildsURL, 12*time.Hour)
+	}
+	if os.Getenv("QUAKES") != "off" {
+		go NewQuakeFeed(quakesURL, store).Run(ctx, 5*time.Minute)
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
 	if catalog, err := LoadCatalog(catalogPath); err != nil {

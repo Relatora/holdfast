@@ -88,7 +88,12 @@ func (s *Server) postEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	added, err := s.store.Append(r.Context(), body.Events)
+	events, err := fromPublic(body.Events)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, "%v", err)
+		return
+	}
+	added, err := s.store.Append(r.Context(), events)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "store: %v", err)
 		return
