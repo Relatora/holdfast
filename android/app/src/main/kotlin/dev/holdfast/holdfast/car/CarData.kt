@@ -98,20 +98,30 @@ class CarHazard(
     }
 }
 
-/** The streets around you: lines of three widths, and the main roads' names. */
-class CarStreets(val street: Lines, val road: Lines, val highway: Lines, val names: List<Name>) {
-    /** Many lines in one list; [ends] holds the index after each one's last point. */
-    class Lines(val points: DoubleArray, val ends: IntArray)
+/** Many lines in one list; [ends] holds the index after each one's last point. */
+class CarLines(val points: DoubleArray, val ends: IntArray) {
+    companion object {
+        fun of(m: Any?) = (m as Map<*, *>).let { CarLines(it["points"] as DoubleArray, it["ends"] as IntArray) }
+    }
+}
 
+/** The rivers and lakes around you: shores to fill, and rivers drawn as a line. */
+class CarWater(val areas: CarLines, val lines: CarLines) {
+    companion object {
+        fun of(m: Map<*, *>) = CarWater(CarLines.of(m["areas"]), CarLines.of(m["lines"]))
+    }
+}
+
+/** The streets around you: lines of three widths, and the main roads' names. */
+class CarStreets(val street: CarLines, val road: CarLines, val highway: CarLines, val names: List<Name>) {
     class Name(val text: String, val lat: Double, val lon: Double)
 
     companion object {
         fun of(m: Map<*, *>): CarStreets {
-            fun lines(key: String) = (m[key] as Map<*, *>).let { Lines(it["points"] as DoubleArray, it["ends"] as IntArray) }
             return CarStreets(
-                lines("street"),
-                lines("road"),
-                lines("highway"),
+                CarLines.of(m["street"]),
+                CarLines.of(m["road"]),
+                CarLines.of(m["highway"]),
                 (m["names"] as List<*>).map {
                     val name = it as Map<*, *>
                     Name(name["name"] as String, name["lat"] as Double, name["lon"] as Double)

@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
 import '../location/locator.dart';
+import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../home/home_deck.dart' show compassTo, reachableFirst, wayOutFrom;
 import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
@@ -39,6 +40,7 @@ class PhoneTrip implements CarHost {
     required this.clock,
     required this.nightVision,
     required this.loadStreets,
+    required this.loadBasemap,
     required this.openDirections,
     required this.startDrive,
     required this.endDrive,
@@ -65,6 +67,7 @@ class PhoneTrip implements CarHost {
   final String Function(DateTime) clock;
   final bool Function() nightVision;
   final Future<RoutingGraph?> Function() loadStreets;
+  final Future<TileArchive?> Function() loadBasemap;
   final Future<void> Function(Poi) openDirections;
   final void Function(DriveSource) startDrive;
   final void Function() endDrive;
@@ -178,6 +181,9 @@ class PhoneTrip implements CarHost {
 
   @override
   Future<RoutingGraph?> streets() => loadStreets();
+
+  @override
+  Future<TileArchive?> basemap() => loadBasemap();
 
   /// How many places a car's list has room for while driving.
   static const _most = 6;

@@ -3,7 +3,7 @@
 ///     flutter test tool/record_car_test.dart
 ///
 /// The messages are the real ones, made by the real code from the real
-/// streets of Sarnia, and written the way the platform channel writes them.
+/// streets and water of Sarnia, and written the way the platform channel writes them.
 /// So the two halves are tested against each other, and the pictures of the
 /// car's map (see CarMapTest.kt) are of a real place.
 library;
@@ -15,8 +15,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_text.dart';
+import 'package:holdfast/car/car_water.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/map/resilient_tile_provider.dart';
 import 'package:holdfast/navigation/drive_answer.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -27,10 +29,11 @@ import 'package:holdfast/routing/routing_graph.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
-  test('records', () {
-    final pack = File('regions/sarnia.routing.bin');
-    if (!pack.existsSync()) return markTestSkipped('needs a map of Sarnia in regions/');
+  test('records', () async {
+    final pack = File('regions/sarnia.routing.bin'), basemap = File('regions/sarnia.pmtiles');
+    if (!pack.existsSync() || !basemap.existsSync()) return markTestSkipped('needs a map of Sarnia in regions/');
     final graph = RoutingGraph.decode(pack.readAsBytesSync());
+    final tiles = await PmTilesTileArchive.open(basemap.path);
     // Any day will do, as long as it is the same one each time.
     final now = DateTime.utc(2026, 6, 1, 18);
     String clock(DateTime t) => '${t.hour % 12}:${t.minute.toString().padLeft(2, '0')} PM';
@@ -55,7 +58,7 @@ void main() {
       reportedAt: now,
     );
 
-    void record(String name, CarScene scene) {
+    Future<void> record(String name, CarScene scene) async {
       final out = BytesBuilder();
       void add(String method, Object? arguments) {
         final message = const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments));
@@ -68,13 +71,15 @@ void main() {
       add('route', carRoute(scene.track));
       add('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
       add('now', carNow(scene));
-      add('streets', carStreets(graph, scene.progress?.at ?? scene.at));
+      final at = scene.progress?.at ?? scene.at;
+      add('streets', carStreets(graph, at));
+      add('water', await carWater(tiles, waterTilesAround(at)));
       File('android/app/src/test/resources/car/$name.bin')
         ..parent.createSync(recursive: true)
         ..writeAsBytesSync(out.takeBytes());
     }
 
-    record(
+    await record(
       'looking',
       CarScene(
         at: home,
@@ -101,7 +106,7 @@ void main() {
       ),
     ];
     final progress = NavTracker(track).update(track.pointAt(1100), hazards: hazards);
-    record(
+    await record(
       'guiding',
       CarScene(
         at: progress.at,

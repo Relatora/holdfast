@@ -2,7 +2,7 @@ name: holdfast
 description: "Offline survival map: supplies, hazards and off-grid networking."
 publish_to: 'none'
 
-version: 0.11.1+19
+version: 0.11.2+20
 
 environment:
   sdk: ^3.14.0
@@ -22,6 +22,8 @@ dependencies:
   vector_map_tiles: ^9.0.0-beta.9
   pmtiles: ^1.3.0
   vector_tile_renderer: ^6.1.0
+  # Reads the water out of the basemap for the car's screen.
+  vector_tile: ^2.0.1
 
   # App plumbing.
   flutter_animate: ^4.5.2

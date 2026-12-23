@@ -13,10 +13,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
 import 'car_frame.dart';
+import 'car_water.dart';
 
 /// What the car asks of the phone's trip. Requests return null once done,
 /// or in a few words why not: the car shows them, as nobody is looking at
@@ -28,6 +30,9 @@ abstract interface class CarHost {
 
   /// The streets of the map in use, once they are read.
   Future<RoutingGraph?> streets();
+
+  /// The downloaded basemaps, for the water in them; null when there are none.
+  Future<TileArchive?> basemap();
 
   /// The nearest places worth driving to, best first, or why there is no
   /// telling.
@@ -72,6 +77,9 @@ class CarLink {
   LatLng? _streetsAt;
   RoutingGraph? _streetsOf;
   bool _readingStreets = false;
+  WaterTiles? _waterAt;
+  TileArchive? _waterOf;
+  bool _readingWater = false;
 
   bool get connected => _connected;
 
@@ -106,6 +114,8 @@ class CarLink {
     _hazards = null;
     _streetsAt = null;
     _streetsOf = null;
+    _waterAt = null;
+    _waterOf = null;
     _push(first: true);
     // "In 12 min" counts down while you stand still.
     _minute = Timer.periodic(const Duration(seconds: 20), (_) => _changed());
@@ -137,7 +147,9 @@ class CarLink {
       _send('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
     }
     _send('now', carNow(scene));
-    unawaited(_pushStreets(scene.progress?.at ?? scene.at));
+    final at = scene.progress?.at ?? scene.at;
+    unawaited(_pushStreets(at));
+    unawaited(_pushWater(at));
   }
 
   Future<void> _pushStreets(LatLng at) async {
@@ -157,6 +169,28 @@ class CarLink {
       await _send('streets', carStreets(graph, at));
     } finally {
       _readingStreets = false;
+    }
+  }
+
+  /// Apart from the streets: a basemap that can't be read leaves a map
+  /// without water, not one without streets.
+  Future<void> _pushWater(LatLng at) async {
+    if (_readingWater) return;
+    _readingWater = true;
+    try {
+      final basemap = await _host?.basemap();
+      if (basemap == null || !_connected) return;
+      final area = waterTilesAround(at);
+      if (identical(basemap, _waterOf) && area == _waterAt) return;
+      // Before reading: a damaged map is not read again at every position.
+      _waterOf = basemap;
+      _waterAt = area;
+      final water = await carWater(basemap, area);
+      if (_connected) await _send('water', water);
+    } catch (e) {
+      debugPrint('Car: no water: $e');
+    } finally {
+      _readingWater = false;
     }
   }
 
