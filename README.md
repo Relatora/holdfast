@@ -134,7 +134,7 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 | **Android Auto** | Checked by hand on Google's in-car emulator, and by replaying a recorded route. Not yet run in the Android Auto app or a real car. |
 | **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |
 
-Next up (see [issues](https://github.com/Relatora/holdfast/issues)): native builds for the remaining platforms (#18), official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
+Next up (see [issues](https://github.com/Relatora/holdfast/issues)): official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). Android comes first; iPhone, Mac and Linux builds (#18) are on hold. The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 
 ## Data and licences
 
