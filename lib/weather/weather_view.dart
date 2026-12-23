@@ -8,6 +8,7 @@ import '../hazards/hazard_details.dart' show sentenceCase;
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook_text.dart' show formatSince;
 import '../theme/holdfast_colors.dart';
+import '../warning/warning_view.dart';
 import 'weather_alert.dart';
 import 'weather_service.dart';
 
@@ -37,7 +38,11 @@ class WeatherNotes extends StatelessWidget {
     required this.onOpen,
     this.leading,
     this.age,
+    this.warned,
   });
+
+  /// The one the warning on the screen is about, if it is about one of these.
+  final WeatherAlert? warned;
 
   final List<WeatherAlert> alerts;
   final WeatherAlert? leading;
@@ -57,18 +62,24 @@ class WeatherNotes extends StatelessWidget {
     return Column(
       children: [
         for (final a in listed)
-          DeckNote(
-            icon: alertIcon(a),
-            text: '${a.name} ${alertHours(a, now, (t) => formatClock(context, t))}',
-            action: 'More',
-            onAction: onOpen,
+          WarnedLine(
+            on: a.key == warned?.key,
+            child: DeckNote(
+              icon: alertIcon(a),
+              text: '${a.name} ${alertHours(a, now, (t) => formatClock(context, t))}',
+              action: 'More',
+              onAction: onOpen,
+            ),
           ),
         if (rest.length > listed.length)
-          DeckNote(
-            icon: Icons.campaign_rounded,
-            text: '${rest.length - listed.length} more weather alerts',
-            action: 'See all',
-            onAction: onOpen,
+          WarnedLine(
+            on: warned != null && listed.every((a) => a.key != warned?.key),
+            child: DeckNote(
+              icon: Icons.campaign_rounded,
+              text: '${rest.length - listed.length} more weather alerts',
+              action: 'See all',
+              onAction: onOpen,
+            ),
           ),
         if (age case final age? when alerts.isNotEmpty)
           DeckNote(icon: Icons.history_rounded, text: 'Weather alerts last checked ${formatSince(age)}'),

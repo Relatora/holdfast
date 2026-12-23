@@ -102,13 +102,17 @@ void main() {
   });
 
   test('positions keep their time in UTC', () async {
-    final p = await WindowsLocationPlatform(channel: channel).position(precise: false, timeLimit: const Duration(seconds: 15));
+    final p = await WindowsLocationPlatform(channel: channel)
+        .position(precise: false, timeLimit: const Duration(seconds: 15));
     expect(p, isA<WindowsPosition>());
     expect(p.timestamp, DateTime.utc(2026, 11, 25, 18));
     expect(p.timestamp.isUtc, isTrue);
     expect(WindowsLocationPlatform(channel: channel).sourceOf(p, precise: true), FixSource.network);
-    expect(const GeolocatorPlatformAdapter().sourceOf(p, precise: true), FixSource.gps,
-        reason: 'on a phone, a precise request is answered by GPS');
+    expect(
+      const GeolocatorPlatformAdapter().sourceOf(p, precise: true),
+      FixSource.gps,
+      reason: 'on a phone, a precise request is answered by GPS',
+    );
     expect(LocationPermission.values, contains(LocationPermission.deniedForever));
   });
 }

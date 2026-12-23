@@ -64,8 +64,21 @@ class IntroOverlay extends StatefulWidget {
   /// on the next start: this time, the intro stays until it is dismissed.
   final ValueChanged<bool>? onDontShowAgain;
 
+  /// Whether the intro is over the app at the moment. Who asks is rebuilt
+  /// when it leaves.
+  static bool covers(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_IntroScope>()?.showing ?? false;
+
   @override
   State<IntroOverlay> createState() => _IntroOverlayState();
+}
+
+class _IntroScope extends InheritedWidget {
+  const _IntroScope({required this.showing, required super.child});
+  final bool showing;
+
+  @override
+  bool updateShouldNotify(_IntroScope old) => old.showing != showing;
 }
 
 class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMixin {
@@ -140,7 +153,8 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    if (!_showing) return widget.child;
+    final app = _IntroScope(showing: _showing, child: widget.child);
+    if (!_showing) return app;
     Widget intro = AnimatedBuilder(
       animation: Listenable.merge([_play, _exit]),
       builder: (context, _) => Opacity(
@@ -168,7 +182,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     return Stack(
       textDirection: TextDirection.ltr,
       children: [
-        widget.child,
+        app,
         // The map underneath is out of reach until this is gone, for a
         // screen reader too.
         Positioned.fill(child: BlockSemantics(child: intro)),

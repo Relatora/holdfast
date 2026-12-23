@@ -30,6 +30,7 @@ class AppSettings extends ChangeNotifier {
   static const _kLaunchedBefore = 'launchedBefore';
   static const _kThemeMode = 'themeMode';
   static const _kBatterySaver = 'batterySaver';
+  static const _kWarningsGiven = 'warningsGiven';
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
   static const _kZoomButtons = 'zoomButtons';
@@ -219,6 +220,24 @@ class AppSettings extends ChangeNotifier {
   Set<String> get celebratedAchievements => (_prefs.getStringList(_kCelebrated) ?? const []).toSet();
   void markCelebrated(Iterable<String> ids) =>
       _prefs.setStringList(_kCelebrated, {...celebratedAchievements, ...ids}.toList());
+
+  /// The warnings that filled the screen already, and how long to remember
+  /// each (see lib/warning/).
+  Map<String, DateTime> get warningsGiven {
+    try {
+      return {
+        for (final MapEntry(:key, :value) in (jsonDecode(_prefs.getString(_kWarningsGiven) ?? '{}') as Map).entries)
+          key as String: DateTime.fromMillisecondsSinceEpoch(value as int),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  set warningsGiven(Map<String, DateTime> value) => _prefs.setString(
+    _kWarningsGiven,
+    jsonEncode({for (final e in value.entries) e.key: e.value.millisecondsSinceEpoch}),
+  );
 
   /// Which effect rings nuclear detonation reports draw on the map.
   NuclearView get nuclearView => NuclearView.values.asNameMap()[_prefs.getString(_kNuclearView)] ?? NuclearView.human;

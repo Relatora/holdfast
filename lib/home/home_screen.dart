@@ -16,6 +16,7 @@ import '../car/phone_trip.dart';
 import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
+import '../brand/intro_overlay.dart';
 import '../outlook/outlook.dart';
 import '../training/training_screen.dart';
 import '../contamination/sample.dart';
@@ -92,6 +93,8 @@ import 'mode_switcher.dart';
 import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
+import '../warning/warning.dart';
+import '../warning/warning_view.dart';
 import '../weather/weather_alert.dart';
 import '../weather/weather_notice.dart';
 import '../weather/weather_service.dart';
@@ -307,18 +310,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
     _fold.addListener(_onFold);
+    _warningShow.addListener(_onWarningShow);
+    // What came in while the app was away is looked for on coming back.
+    _comeBack = AppLifecycleListener(
+      onResume: () {
+        _findYouQuietly();
+        setState(() {});
+      },
+    );
     _minute = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
+      _findYouQuietly();
+      _openWhereYouAre();
       // On the road too, where this screen isn't rebuilt by the clock.
       if (_regions.activeRegion != null) _weather?.want(_answerPlace.at);
       _onWeather();
-      if (!_drive.active) setState(() {});
+      setState(() {});
     });
     // The store may have finished loading before this screen subscribed, in
     // which case no notification is coming; check its current state once.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onRegionsChanged();
       if (!widget.training) _maybeShowOnboarding();
+      _findYouQuietly();
       _car?.attach(_phoneTrip);
     });
   }
@@ -348,6 +362,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _dial.dispose();
     _deckHeight.dispose();
     _fold.dispose();
+    _comeBack.dispose();
+    _warningShow.dispose();
     _flight?.dispose();
     super.dispose();
   }
@@ -711,11 +727,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final fix = _locator.recent(maxAge: const Duration(minutes: 10));
     // A rough fix could be on the wrong side of a cloud's edge.
     if (fix == null || fix.accuracyMeters > 1000) return (at: spot, here: false);
-    if (widget.training && (_spot == null || !_map.camera.visibleBounds.contains(fix.at))) {
-      return (at: spot, here: false);
-    }
+    // Looking at another city, you want to know about that one. Unless you
+    // just asked where you are.
+    if ((widget.training || !_locator.askedLately) && !_inView(fix.at)) return (at: spot, here: false);
     return (at: fix.at, here: true);
   }
+
+  bool _inView(LatLng at) => _spot != null && _map.camera.visibleBounds.contains(at);
 
   /// The map no longer shows you in the middle, or doesn't know where you
   /// are: time to offer the location button.
@@ -956,7 +974,27 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _onLocatorChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _openWhereYouAre();
+    setState(() {});
+  }
+
+  /// The map opens where it was left. When you turn out to be somewhere else
+  /// and haven't touched it yet, it comes to you, if there is a map of there.
+  void _openWhereYouAre() {
+    final fix = _locator.recent();
+    if (fix == null || _openedOn == null || _spot == null || widget.training || _locator.askedLately) return;
+    if (_drive.active || _draft != null || _directions.isOpen || fix.accuracyMeters > 1000 || _inView(fix.at)) return;
+    final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
+    if (streaming || _mapFor(fix.at) != null) _flyTo(fix.at, 14);
+  }
+
+  /// Warnings are about where you are, so the app has to know that without
+  /// being asked. Only in front, and only once location is allowed.
+  void _findYouQuietly() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (widget.training || (state != null && state != AppLifecycleState.resumed)) return;
+    unawaited(_locator.keepFresh());
   }
 
   /// The location button: find the device (asking for whatever is needed
@@ -1169,12 +1207,99 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       now: DateTime.now(),
       clock: (t) => formatClock(context, t),
       explain: () {
-        final settings = context.read<AppSettings>();
-        if (settings.notificationPermissionAsked) return;
-        settings.notificationPermissionAsked = true;
-        notifications.requestPermission();
+        // Not on top of the warning about the same thing: after it.
+        _askToNotify = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _onWarningShow());
       },
     );
+  }
+
+  bool _askToNotify = false;
+  late final AppLifecycleListener _comeBack;
+
+  // ---- The warning that fills the screen ---------------------------------------
+
+  /// Shows it, and sends it to its line on the panel.
+  late final _warningShow = WarningShow(this);
+
+  /// What has been warned about. A drill forgets it at the end, and never
+  /// writes it down among the real ones.
+  late final _warningLog = widget.training
+      ? WarningLog()
+      : WarningLog(context.read<AppSettings>().warningsGiven, (given) {
+          if (mounted) context.read<AppSettings>().warningsGiven = given;
+        });
+
+  /// Warns about what is new where you are, if this is a moment for it. When
+  /// it isn't, it stays new, and the next look finds it again.
+  ///
+  /// [outlook] and [alerts] are about [you]. With the map on another place
+  /// ([away]) it comes along, and only for what does reach you. Called while
+  /// building: the showing starts after the frame.
+  void _lookForWarning(LatLng you, Outlook outlook, List<WeatherAlert> alerts, {bool away = false}) {
+    final current = warningsFor(
+      outlook,
+      alerts,
+      isMine: _hazardRepo.isMine,
+      direction: (t) => compassTo(you, LatLng(t.hazard.latitude, t.hazard.longitude)),
+      clock: (t) => formatClock(context, t),
+    );
+    _warningLog.stillOn(current);
+    final warning = _warningLog.next(current);
+    if (warning == null || _warningShow.playing) return;
+    // Under the intro it would be spent on nobody, over a form or a page in
+    // the way, and with the menu open its line is covered.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (IntroOverlay.covers(context) ||
+        !(ModalRoute.isCurrentOf(context) ?? true) ||
+        (state != null && state != AppLifecycleState.resumed) ||
+        _draft != null ||
+        _radarRunning ||
+        _menu.isOpen) {
+      return;
+    }
+    // What you only need to know waits until you are looking around again.
+    final busy = away || _drive.active || _directions.isOpen || _view != HomeView.answer;
+    if (busy && warning.level == WarningLevel.notice) return;
+    _warningLog.give(current, outlook.now);
+    _warningDue = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _warningDue = false;
+      if (!mounted) return;
+      // The panel says what is so now, as the warning does.
+      if (_draft == null) _dial.value = 0;
+      if (away) _flyTo(you, math.max(_map.camera.zoom, 14));
+      _warningShow.start(warning, animate: Motion.enabledNow(context), driving: _drive.active);
+    });
+  }
+
+  /// One starts as soon as this frame is done.
+  bool _warningDue = false;
+
+  void _onWarningShow() {
+    if (!mounted || _warningDue || _warningShow.playing || !_askToNotify) return;
+    _askToNotify = false;
+    final settings = context.read<AppSettings>();
+    if (settings.notificationPermissionAsked) return;
+    settings.notificationPermissionAsked = true;
+    context.read<Notifications?>()?.requestPermission();
+  }
+
+  /// Where the map shows, between the bar at the top and the panel.
+  Rect _warningRoom() {
+    final screen = MediaQuery.sizeOf(context), safe = MediaQuery.paddingOf(context);
+    // The next turn stays in sight.
+    final banner = _drive.active ? 116.0 : 0.0;
+    return isWideLayout(context)
+        ? Rect.fromLTRB(deckWideWidth + 32, safe.top + 12 + banner, screen.width - 16, screen.height - 16)
+        : Rect.fromLTRB(0, safe.top + 8 + banner, screen.width, screen.height - _deckHeight.value + 24);
+  }
+
+  /// The middle of the panel's top, for a panel without a line about it.
+  Offset _warningFallback() {
+    final screen = MediaQuery.sizeOf(context);
+    final middle = isWideLayout(context) ? 16 + deckWideWidth / 2 : screen.width / 2;
+    return Offset(middle, screen.height - math.max(40, _deckHeight.value - 96));
   }
 
   void _openWeather() {
@@ -1639,9 +1764,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             width: wide ? deckWideWidth : null,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: math.max(160, room)),
-              child: switch (ValueListenableBuilder(
-                valueListenable: _dial,
-                builder: (context, dial, _) => build(dial),
+              child: switch (WarningScope(
+                show: _warningShow,
+                child: ValueListenableBuilder(valueListenable: _dial, builder: (context, dial, _) => build(dial)),
               )) {
                 final panel when icon != null => DeckFold(progress: _fold, icon: icon, child: panel),
                 final panel => panel,
@@ -1691,9 +1816,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final all = _allHazards();
     final now = DateTime.now();
     final place = _answerPlace;
-    final distantQuakes = hazards
-        .where((h) => isDistantQuake(h.hazard, place.at.latitude, place.at.longitude))
-        .length;
+    final distantQuakes = hazards.where((h) => isDistantQuake(h.hazard, place.at.latitude, place.at.longitude)).length;
     final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
@@ -1702,6 +1825,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (hasMap) weather?.want(place.at);
     final alerts = weather?.at(place.at) ?? const <WeatherAlert>[];
     final alertsFrom = weather?.checkedAt(place.at);
+    if (place.here && hasMap) {
+      _lookForWarning(place.at, outlook, alerts);
+    } else if (_locator.recent(maxAge: const Duration(minutes: 10)) case final fix?
+        when hasMap && !widget.training && _spot != null && fix.accuracyMeters <= 1000) {
+      final around = outlookFor(fix.at, all, now: now, confirmed: _isConfirmed);
+      _lookForWarning(fix.at, around, const [], away: true);
+    }
     final browsing = !driving && !placing;
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
@@ -2213,6 +2343,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     ),
                   ),
 
+                Positioned.fill(child: RepaintBoundary(child: WarningShade(_warningShow))),
+
                 // Bottom edge: one panel that changes with the mode.
                 Positioned(
                   left: 0,
@@ -2343,6 +2475,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         icon: Icons.verified_user_rounded,
                       ),
                     },
+                  ),
+                ),
+
+                // Something new to know about, larger than anything else for
+                // as long as it takes to read. On a layer of its own: the map isn't
+                // drawn again for each of its frames.
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: WarningDisc(_warningShow, room: _warningRoom, fallback: _warningFallback),
                   ),
                 ),
               ],
