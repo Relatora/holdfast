@@ -76,7 +76,12 @@ dependencies {
     // Android Auto: `app` is the templates, `app-projected` what connects a
     // phone to a car. The in-car emulator has its own way in instead.
     implementation("androidx.car.app:app:1.8.0")
-    implementation("androidx.car.app:app-${if (carEmulator) "automotive" else "projected"}:1.8.0")
+    // Whole names, because the release build's lint check reads this file as text.
+    if (carEmulator) {
+        implementation("androidx.car.app:app-automotive:1.8.0")
+    } else {
+        implementation("androidx.car.app:app-projected:1.8.0")
+    }
     testImplementation("androidx.car.app:app-testing:1.8.0")
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("junit:junit:4.13.2")
