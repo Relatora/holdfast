@@ -56,7 +56,15 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private var originLon = 0.0
     private var perLon = 1.0
 
-    private class HazardShape(val x: Float, val y: Float, val radius: Float, val label: String, val cloud: Path, val soon: Path)
+    private class HazardShape(
+        val x: Float,
+        val y: Float,
+        val radius: Float,
+        val label: String,
+        val confirmed: Boolean,
+        val cloud: Path,
+        val soon: Path,
+    )
 
     private class NameAt(val text: String, val x: Float, val y: Float)
 
@@ -142,7 +150,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private fun loadHazards() {
         fun closed(points: DoubleArray) = path(points).apply { if (points.isNotEmpty()) close() }
         hazards = CarLink.hazards.map {
-            HazardShape(east(it.lon), south(it.lat), it.radius.toFloat(), it.label, closed(it.cloud), closed(it.soon))
+            HazardShape(east(it.lon), south(it.lat), it.radius.toFloat(), it.label, it.confirmed, closed(it.cloud), closed(it.soon))
         }
     }
 
@@ -321,7 +329,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
             at[0] = h.x
             at[1] = h.y
             toScreen.mapPoints(at)
-            mark(canvas, h.label, at[0], at[1], dp, area, taken)
+            mark(canvas, h.label, h.confirmed, at[0], at[1], dp, area, taken)
         }
         var shown = 0
         for (name in names) {
@@ -346,7 +354,17 @@ class CarMap(private val context: Context) : SurfaceCallback {
     /** Night vision's fields are nearly black: there the ink marks the spot. */
     private fun Int.orInk() = if (colors === CarColors.night) colors.ink else this
 
-    private fun mark(canvas: Canvas, name: String, x: Float, y: Float, dp: Float, area: Rect, taken: MutableList<RectF>) {
+    /** A warning triangle: solid once the report is confirmed, hollow and broken until then. */
+    private fun mark(
+        canvas: Canvas,
+        name: String,
+        confirmed: Boolean,
+        x: Float,
+        y: Float,
+        dp: Float,
+        area: Rect,
+        taken: MutableList<RectF>,
+    ) {
         val r = 11 * dp
         if (x < area.left - r || x > area.right + r || y < area.top - r || y > area.bottom + r) return
         val warning = Path().apply {
@@ -358,9 +376,17 @@ class CarMap(private val context: Context) : SurfaceCallback {
         line.color = colors.halo
         line.strokeWidth = 5 * dp
         canvas.drawPath(warning, line)
-        fill.color = colors.now.orInk()
+        val color = colors.now.orInk()
+        fill.color = if (confirmed) color else colors.halo
         canvas.drawPath(warning, fill)
-        fill.color = colors.halo
+        if (!confirmed) {
+            line.color = color
+            line.strokeWidth = 2 * dp
+            line.pathEffect = DashPathEffect(floatArrayOf(4 * dp, 4 * dp), 0f)
+            canvas.drawPath(warning, line)
+            line.pathEffect = null
+        }
+        fill.color = if (confirmed) colors.halo else color
         canvas.drawRoundRect(x - 1.2f * dp, y - r * 0.35f, x + 1.2f * dp, y + r * 0.2f, dp, dp, fill)
         canvas.drawCircle(x, y + r * 0.5f, 1.4f * dp, fill)
         taken += RectF(x - r, y - r, x + r, y + r)

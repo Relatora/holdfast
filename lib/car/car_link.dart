@@ -129,12 +129,12 @@ class CarLink {
     }
     // Clouds grow by the minute, not by the metre.
     final hazards = [
-      for (final h in scene.hazards) '${h.id}@${h.latitude},${h.longitude},${h.details}',
+      for (final h in scene.hazards) '${h.id}@${h.latitude},${h.longitude},${h.details},${scene.unconfirmed.contains(h.id)}',
       scene.now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
     ].join('|');
     if (hazards != _hazards) {
       _hazards = hazards;
-      _send('hazards', carHazards(scene.hazards, now: scene.now));
+      _send('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
     }
     _send('now', carNow(scene));
     unawaited(_pushStreets(scene.progress?.at ?? scene.at));

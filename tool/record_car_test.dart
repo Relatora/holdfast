@@ -66,7 +66,7 @@ void main() {
 
       add('attached', null);
       add('route', carRoute(scene.track));
-      add('hazards', carHazards(scene.hazards, now: scene.now));
+      add('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
       add('now', carNow(scene));
       add('streets', carStreets(graph, scene.progress?.at ?? scene.at));
       File('android/app/src/test/resources/car/$name.bin')
@@ -117,6 +117,8 @@ void main() {
         ),
         hazards: hazards,
         now: now,
+        // One of each: the wires are confirmed, the spill is not.
+        unconfirmed: {spill.id},
         track: track,
         progress: progress,
         speedMps: 13.4,

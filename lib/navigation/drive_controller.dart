@@ -109,12 +109,16 @@ class DriveController extends ChangeNotifier {
     _ => 400,
   };
 
-  /// The hazard to warn about now: the nearest one ahead within
+  /// Whether to ask "still there?" about a hazard. Not about your own
+  /// reports: that vote doesn't count. The panel warns of them all the same.
+  bool Function(Hazard hazard) asksAbout = (_) => true;
+
+  /// The hazard to ask about now: the nearest one ahead within
   /// [alertMeters] that hasn't been answered.
   HazardAhead? get alert {
     for (final h in _progress?.hazards ?? const <HazardAhead>[]) {
       if (h.aheadMeters > alertMeters) break;
-      if (!_answered.contains(h.hazard.id)) return h;
+      if (!_answered.contains(h.hazard.id) && asksAbout(h.hazard)) return h;
     }
     return null;
   }

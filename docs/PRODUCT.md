@@ -43,7 +43,7 @@ An app that only helps in an apocalypse never gets opened, so it is not installe
   - the reporter's reputation, built from past reports that turned out accurate
   - matches against official feeds, which verify automatically: USGS earthquakes, NWS/NOAA alerts, Environment Canada, NASA FIRMS fire hotspots, GDACS, provincial and state 511 road closures
   - photo with intact metadata
-  - Statuses: *Unverified* (faint, opt-in layer) → *Verified* (shown to everyone) → *Disputed* → *Cleared*.
+  - Statuses: *Unverified* (marked with an hourglass; shown to its reporter, and to others who opt in) → *Verified* (marked with a check, shown to everyone) → *Disputed* → *Cleared*.
 - **Expiry**: each hazard type has a default lifetime (roadblock 12 h, flood 72 h, wildfire 7 d, chemical spill 48 h). Any "still there" confirmation resets the clock. Several "it's gone" votes clear the hazard early. Expired hazards move to a history layer, which later becomes valuable data.
 - **Geofenced alerts**: "a verified hazard appeared within 5 km of you or of a saved place."
 

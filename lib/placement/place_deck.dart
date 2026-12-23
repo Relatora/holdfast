@@ -248,7 +248,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
         widget.practice ? 'Practice report added' : 'Reported',
         detail: widget.practice
             ? 'It stays in this training run.'
-            : 'Kept on this device, and shared when there is a connection. People nearby confirm it or clear it.',
+            : 'On your map now, with an hourglass until people nearby confirm it. Shared when there is a connection.',
       ),
     ],
   );

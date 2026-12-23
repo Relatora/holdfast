@@ -60,7 +60,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
 
     final active = [
       for (final h in repo.hazards)
-        if (isVisible(repo.assess(h), showUnverified: settings.showUnverifiedHazards || repo.isSandbox)) h,
+        if (repo.shows(h, showUnverified: settings.showUnverifiedHazards)) h,
     ];
     final counts = countByCategory(active);
     final listed = sortHazards(
@@ -144,18 +144,29 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     children: [
                       for (final hazard in listed)
                         ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: hazard.type.color,
-                            child: Icon(hazard.type.icon, color: Colors.white, size: 20),
+                          leading: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: hazard.type.color,
+                                child: Icon(hazard.type.icon, color: Colors.white, size: 20),
+                              ),
+                              Positioned(
+                                right: -4,
+                                top: -4,
+                                child: HazardStatusBadge(repo.assess(hazard).status, size: 20),
+                              ),
+                            ],
                           ),
                           title: Text(hazard.type.label),
                           subtitle: Text([
                             '${hazard.severity.label} severity',
                             switch (repo.assess(hazard).status) {
-                              HazardStatus.verified => hazard.official ? 'official' : 'verified',
+                              HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
                               HazardStatus.disputed => 'disputed',
-                              _ => 'unverified',
+                              _ => 'not confirmed yet',
                             },
+                            if (repo.isMine(hazard)) 'your report',
                           ].join(' · ')),
                           trailing: Text(formatDistance(distanceMeters(
                             widget.from.latitude,

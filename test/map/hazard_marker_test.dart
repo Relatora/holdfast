@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 final _now = DateTime.utc(2026, 12, 22, 12);
 
-Hazard _fire({DateTime? planned}) => Hazard(
+HazardVote _vote(String device, [VoteKind kind = VoteKind.confirm]) =>
+    HazardVote(deviceId: device, kind: kind, at: _now, distanceMeters: 200);
+
+Hazard _fire({DateTime? planned, List<HazardVote> votes = const []}) => Hazard(
   id: 'h',
   type: HazardType.fire,
   severity: HazardSeverity.extreme,
@@ -16,6 +19,7 @@ Hazard _fire({DateTime? planned}) => Hazard(
   reportedBy: 'a',
   reportedAt: _now,
   details: hazardDetails(startsAt: planned),
+  votes: votes,
 );
 
 void main() {
@@ -48,7 +52,54 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a marker shows an hourglass until it is confirmed, then a check mark', (tester) async {
+    Future<void> show(Hazard hazard) => tester.pumpWidget(
+      MaterialApp(
+        home: Center(child: HazardMarker(hazard: hazard, assessment: assessHazard(hazard, _now), animate: false)),
+      ),
+    );
+    final hourglass = find.byIcon(Icons.hourglass_top_rounded), check = find.byIcon(Icons.check_rounded);
+
+    await show(_fire());
+    expect((hourglass.evaluate().length, check.evaluate().length), (1, 0));
+    await show(_fire(votes: [_vote('b')]));
+    expect((hourglass.evaluate().length, check.evaluate().length), (1, 0), reason: 'one of the two it needs');
+    await show(_fire(votes: [_vote('b'), _vote('c')]));
+    await tester.pump();
+    expect((hourglass.evaluate().length, check.evaluate().length), (0, 1));
+    await show(_fire(votes: [_vote('b'), _vote('c'), _vote('d', VoteKind.clear)]));
+    await tester.pump();
+    expect(find.byIcon(Icons.question_mark_rounded), findsOneWidget);
+  });
+
+  testWidgets('the badge sits beside the icon, moving or still', (tester) async {
+    for (final animate in [true, false]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: HazardMarker(hazard: _fire(), assessment: assessHazard(_fire(), _now), animate: animate),
+          ),
+        ),
+      );
+      final icon = tester.getRect(find.byIcon(HazardType.fire.icon));
+      final badge = tester.getRect(find.byType(HazardStatusBadge));
+      expect(badge.center.dx, greaterThan(icon.right), reason: 'animate: $animate');
+      expect(badge.center.dy, lessThan(icon.top), reason: 'animate: $animate');
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('each confirmation closes more of the ring', () {
+    double share(List<HazardVote> votes) => assessHazard(_fire(votes: votes), _now).confirmedShare;
+    expect(share([]), 0);
+    expect(share([_vote('b')]), 0.5);
+    expect(share([_vote('b'), _vote('c')]), 1);
+    expect(share([_vote('a'), _vote('a')]), 0, reason: 'the reporter cannot confirm their own report');
+  });
+
   test('votes read as a sentence', () {
     expect(describeVotes(assessHazard(_fire(), _now)), 'No confirmations yet');
+    expect(describeVotes(assessHazard(_fire(votes: [_vote('b')]), _now)), 'Confirmations worth 1 of the 2 needed');
+    expect(describeVotes(assessHazard(_fire(votes: [_vote('b'), _vote('c')]), _now)), 'Confirmations worth 2');
   });
 }

@@ -77,6 +77,7 @@ data class CarNow(
 class CarHazard(
     val id: String,
     val label: String,
+    val confirmed: Boolean,
     val lat: Double,
     val lon: Double,
     val radius: Double,
@@ -87,6 +88,7 @@ class CarHazard(
         fun of(m: Map<*, *>) = CarHazard(
             id = m["id"] as String,
             label = m["label"] as String,
+            confirmed = m["confirmed"] as Boolean,
             lat = (m["lat"] as Number).toDouble(),
             lon = (m["lon"] as Number).toDouble(),
             radius = (m["radius"] as Number).toDouble(),

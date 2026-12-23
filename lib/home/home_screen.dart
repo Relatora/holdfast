@@ -242,6 +242,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// The guided trip, when one runs.
   late final DriveController _drive = DriveController(locator: _locator)
     ..hazards = _shownHazards
+    ..asksAbout = ((hazard) => !_hazardRepo.isMine(hazard))
     ..reroute = _directions.rerouteFrom
     ..addListener(_onDriveChanged);
 
@@ -724,7 +725,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final repo = context.read<HazardRepository>();
     return [
       for (final hazard in repo.hazards)
-        if (isVisible(repo.assess(hazard), showUnverified: settings.showUnverifiedHazards || repo.isSandbox) &&
+        if (repo.shows(hazard, showUnverified: settings.showUnverifiedHazards) &&
             passesFilter(hazard, settings.hazardCategories))
           hazard,
     ];
@@ -1074,8 +1075,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Directions ------------------------------------------------------------
 
-  /// Every live hazard, whatever categories the map is filtered to: a filter
-  /// tidies the map, and must never make the panel say "all clear".
   bool _isConfirmed(Hazard h) => h.official || _hazardRepo.assess(h).status == HazardStatus.verified;
 
   /// The same trip on the car's screen (see lib/car/). Not in a drill: a
@@ -1105,11 +1104,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     vote: _answerAlert,
   );
 
+  /// Every live hazard, whatever categories the map is filtered to: a filter
+  /// tidies the map, and must never make the panel say "all clear".
   List<Hazard> _allHazards() {
-    final showUnverified = context.read<AppSettings>().showUnverifiedHazards || _hazardRepo.isSandbox;
+    final showUnverified = context.read<AppSettings>().showUnverifiedHazards;
     return [
       for (final h in _hazardRepo.hazards)
-        if (isVisible(_hazardRepo.assess(h), showUnverified: showUnverified)) h,
+        if (_hazardRepo.shows(h, showUnverified: showUnverified)) h,
     ];
   }
 
@@ -1479,10 +1480,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final shownCategories = settings.hazardCategories;
     final hazards = [
       for (final hazard in hazardsRepo.hazards)
-        if (isVisible(
-              hazardsRepo.assess(hazard),
-              showUnverified: settings.showUnverifiedHazards || hazardsRepo.isSandbox,
-            ) &&
+        if (hazardsRepo.shows(hazard, showUnverified: settings.showUnverifiedHazards) &&
             passesFilter(hazard, shownCategories))
           (hazard: hazard, assessment: hazardsRepo.assess(hazard)),
     ];

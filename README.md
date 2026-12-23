@@ -64,6 +64,10 @@ There is no iPhone, macOS or Linux download yet.
 Design decisions worth reading:
 
 - **Hazards sync as facts, not state.** Every report and vote is an immutable event with a UUID. Folding the log is order-independent and idempotent, so events can arrive late, twice or out of order, over the internet today and over mesh radio later. See [`hazard_events.dart`](lib/hazards/hazard_events.dart).
+- **You can see how sure a report is.** Your own reports show on your map at once, and everyone's carry a mark: an hourglass and a broken ring until people nearby confirm them, a check mark and a whole ring after. Neither relies on colour or motion, so they read in night vision and with battery saver on. See [`hazard_marker.dart`](lib/map/hazard_marker.dart).
+
+  <img src="docs/screenshots/markers.png" width="480" alt="Hazard markers by day, at dusk and in night vision: not confirmed yet, one confirmation of two, confirmed, and disputed">
+
 - **The verification rules run on the client.** The server is a relay; it never decides what is "verified". Two phones with no server in reach still reach the same answer from the same facts. See [`hazard_engine.dart`](lib/hazards/hazard_engine.dart) and the discussion in #2.
 - **One rendering path for every platform.** `maplibre_gl` has no desktop support, so the map is pure Dart (`flutter_map`) reading PMTiles from a local file or over HTTP range requests (#5).
 - **Directions run on the device.** `tool/build_routing.py` compiles a city's roads, paths and rail lines into a varint-packed graph (Ottawa: 400,000 edges in 7.4 MB), with per-mode access, one-way rules and speeds. The app runs A* over it with hazard areas blocked; a train trip is walk → rail → walk, with estimated times because no timetables exist offline. See [`router.dart`](lib/routing/router.dart).
