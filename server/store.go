@@ -47,13 +47,22 @@ type Store interface {
 // the reference implementation the HTTP tests run against.
 type MemoryStore struct {
 	mu        sync.RWMutex
-	events    []Event               // index i holds sequence i+1
+	first     int64                 // the sequence before the first event's
+	events    []Event               // index i holds sequence first+i+1
 	ids       map[string]bool       // for idempotent appends
 	locations map[string][2]float64 // hazardId -> lat, lon of its report
 }
 
+// NewMemoryStore starts an empty log. It is numbered from the time it
+// started, so it always comes after the log of an earlier run: a phone that
+// asks with its cursor from before a restart gets all of the new log, where
+// numbering from 1 would have hidden everything up to that cursor.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{ids: map[string]bool{}, locations: map[string][2]float64{}}
+	return newMemoryStoreAt(time.Now())
+}
+
+func newMemoryStoreAt(start time.Time) *MemoryStore {
+	return &MemoryStore{first: start.UnixMilli(), ids: map[string]bool{}, locations: map[string][2]float64{}}
 }
 
 func (m *MemoryStore) Append(_ context.Context, events []Event) (int, error) {
@@ -79,8 +88,8 @@ func (m *MemoryStore) Since(_ context.Context, cursor int64, bbox *BBox, limit i
 	defer m.mu.RUnlock()
 	out := []Event{}
 	next := cursor
-	for seq := cursor + 1; seq <= int64(len(m.events)) && len(out) < limit; seq++ {
-		e := m.events[seq-1]
+	for seq := max(cursor, m.first) + 1; seq <= m.first+int64(len(m.events)) && len(out) < limit; seq++ {
+		e := m.events[seq-m.first-1]
 		next = seq
 		if bbox != nil {
 			loc, ok := m.locations[e.HazardID]
