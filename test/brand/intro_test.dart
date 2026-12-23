@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/brand/holdfast_mark.dart';
 import 'package:holdfast/brand/intro_overlay.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _app({required bool enabled, required bool animate, Duration reading = const Duration(seconds: 7)}) =>
+Widget _app({required bool enabled, required bool animate, ValueChanged<bool>? onDontShowAgain}) =>
     MaterialApp(
-      builder: (context, child) => IntroOverlay(enabled: enabled, animate: animate, readingTime: reading, child: child!),
+      builder: (context, child) => IntroOverlay(enabled: enabled, animate: animate, onDontShowAgain: onDontShowAgain, child: child!),
       home: const Scaffold(body: Text('the map')),
     );
 
@@ -46,12 +48,79 @@ void main() {
     expect(find.text('HOLDFAST'), findsNothing);
   });
 
-  testWidgets('reduced motion: the finished frame at once, and it moves on by itself', (tester) async {
-    await tester.pumpWidget(_app(enabled: true, animate: false, reading: const Duration(seconds: 3)));
-    expect(_opacityOf(tester, IntroText.message), 1);
-    await tester.pump(const Duration(seconds: 3));
+  for (final animate in [true, false]) {
+    testWidgets('it never leaves by itself (${animate ? 'animated' : 'reduced motion'})', (tester) async {
+      await tester.pumpWidget(_app(enabled: true, animate: animate));
+      if (!animate) expect(_opacityOf(tester, IntroText.message), 1, reason: 'the finished frame at once');
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 10));
+      expect(find.text('HOLDFAST'), findsOneWidget);
+      await tester.tap(find.text(IntroText.continueLabel));
+      await tester.pumpAndSettle();
+      expect(find.text('HOLDFAST'), findsNothing);
+    });
+  }
+
+  testWidgets('ticking the box says so and leaves the intro up', (tester) async {
+    final said = <bool>[];
+    await tester.pumpWidget(_app(enabled: true, animate: false, onDontShowAgain: said.add));
+    // Anywhere on the row: a near miss must not close the intro.
+    await tester.tap(find.text(IntroText.dontShow));
     await tester.pump();
+    expect(said, [true]);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    expect(find.text('HOLDFAST'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox));
+    expect(said, [true, false]);
+  });
+
+  testWidgets('from the keyboard: space ticks the box, Shift does nothing, Enter continues', (tester) async {
+    final said = <bool>[];
+    await tester.pumpWidget(_app(enabled: true, animate: false, onDontShowAgain: said.add));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(said, [true]);
+    expect(find.text('HOLDFAST'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     expect(find.text('HOLDFAST'), findsNothing);
+  });
+
+  testWidgets('a screen reader finds the box and the button, not the map behind', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app(enabled: true, animate: false));
+    expect(find.bySemanticsLabel(RegExp(IntroText.dontShow)), findsOneWidget);
+    expect(find.bySemanticsLabel(IntroText.continueLabel), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Carrington')), findsOneWidget);
+    expect(find.bySemanticsLabel('the map'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('the box and the button fit a small phone on its side, with large text', (tester) async {
+    tester.view
+      ..physicalSize = const Size(568, 320)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(_app(enabled: true, animate: false));
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(find.byType(FilledButton)).bottom, lessThanOrEqualTo(320));
+  });
+
+  testWidgets('the box and the Settings switch are one choice', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load();
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      _app(enabled: true, animate: false, onDontShowAgain: (dontShow) => settings.showIntro = !dontShow),
+    );
+    await tester.tap(find.byType(Checkbox));
+    expect((await AppSettings.load()).showIntro, isFalse, reason: 'remembered for the next start');
+    settings.showIntro = true; // the switch in Settings
+    expect((await AppSettings.load()).showIntro, isTrue);
   });
 
   test('the mark paints every layer without throwing', () {

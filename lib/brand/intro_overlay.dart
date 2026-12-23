@@ -12,13 +12,13 @@
 /// The system's static splash (flutter_native_splash) shows the same slate
 /// background and mark before Flutter starts, so the hand-over is seamless.
 ///
-/// Tap, click or press any key to continue; it also moves on by itself
-/// once the message has had time to be read. With reduced motion (or
-/// battery saver) the finished frame shows at once. Night vision turns it
-/// red, like the rest of the app. A Settings switch turns it off.
+/// It stays until the person moves on: Continue, a tap anywhere, or any
+/// ordinary key, even before the story has finished. A box on it (or the
+/// space bar) stops it showing on the next start, and a Settings switch
+/// brings it back. With reduced motion (or battery saver) the finished
+/// frame shows at once. Night vision turns it red, like the rest of the app.
 library;
 
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -30,11 +30,14 @@ import 'holdfast_mark.dart';
 /// The intro's words. Kept here, plain, so they read the same in the
 /// widget and its tests.
 abstract final class IntroText {
-  static const message = 'Until the next Carrington event, a solar storm big enough to take down power grids '
+  static const message =
+      'Until the next Carrington event, a solar storm big enough to take down power grids '
       'and satellites, Holdfast fills the gap: maps, hazards and directions that work with no signal.';
-  static const ps = 'P.S. Keep a spare phone or radio in a Faraday cage, a sealed metal box, and it comes '
+  static const ps =
+      'P.S. Keep a spare phone or radio in a Faraday cage, a sealed metal box, and it comes '
       'through untouched.';
-  static const hint = 'Tap or press any key to continue';
+  static const dontShow = "Don't show this again";
+  static const continueLabel = 'Continue';
 }
 
 class IntroOverlay extends StatefulWidget {
@@ -44,7 +47,7 @@ class IntroOverlay extends StatefulWidget {
     required this.enabled,
     required this.animate,
     this.nightVision = false,
-    this.readingTime = const Duration(seconds: 7),
+    this.onDontShowAgain,
   });
 
   /// The app, which builds and loads underneath while the intro plays.
@@ -57,8 +60,9 @@ class IntroOverlay extends StatefulWidget {
   final bool animate;
   final bool nightVision;
 
-  /// How long the finished intro stays up before moving on by itself.
-  final Duration readingTime;
+  /// The box was ticked (true) or cleared again (false). It takes effect
+  /// on the next start: this time, the intro stays until it is dismissed.
+  final ValueChanged<bool>? onDontShowAgain;
 
   @override
   State<IntroOverlay> createState() => _IntroOverlayState();
@@ -69,7 +73,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
 
   late final AnimationController _play = AnimationController(vsync: this, duration: _story);
   late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
-  Timer? _autoDismiss;
+  bool _dontShowAgain = false;
   late bool _showing = widget.enabled;
 
   @override
@@ -79,38 +83,56 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     HardwareKeyboard.instance.addHandler(_onKey);
     if (!widget.animate) {
       _play.value = 1;
-      _autoDismiss = Timer(widget.readingTime, _dismiss);
       return;
     }
     // Start once the first frame is on screen: the app is busy building
     // the map underneath until then, and the opening of the story would
     // be lost to that first, slow frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_showing) return;
-      _play.forward();
-      _autoDismiss = Timer(_story + widget.readingTime, _dismiss);
+      if (mounted && _showing) _play.forward();
     });
   }
 
   @override
   void dispose() {
-    _autoDismiss?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _play.dispose();
     _exit.dispose();
     super.dispose();
   }
 
-  /// Any key continues, and is swallowed so it doesn't also reach the map.
+  /// Keys that adjust the device rather than answer the intro.
+  static final _volume = {
+    LogicalKeyboardKey.audioVolumeUp,
+    LogicalKeyboardKey.audioVolumeDown,
+    LogicalKeyboardKey.audioVolumeMute,
+  };
+
+  /// Space ticks the box; Enter, Escape or any letter continues. Everything
+  /// else (Shift, Alt on the way to Alt+Tab) leaves the intro up. No key
+  /// gets past it to the map underneath.
   bool _onKey(KeyEvent event) {
-    if (!_showing) return false;
-    if (event is KeyDownEvent) _dismiss();
+    if (!_showing || _volume.contains(event.logicalKey)) return false;
+    if (event is! KeyDownEvent) return true;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.space) {
+      _setDontShowAgain(!_dontShowAgain);
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.escape ||
+        (event.character?.trim().isNotEmpty ?? false)) {
+      _dismiss();
+    }
     return true;
+  }
+
+  void _setDontShowAgain(bool value) {
+    setState(() => _dontShowAgain = value);
+    widget.onDontShowAgain?.call(value);
   }
 
   Future<void> _dismiss() async {
     if (!_showing || _exit.isAnimating) return;
-    _autoDismiss?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (widget.animate) await _exit.forward();
     if (mounted) setState(() => _showing = false);
@@ -123,7 +145,12 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
       animation: Listenable.merge([_play, _exit]),
       builder: (context, _) => Opacity(
         opacity: 1 - _exit.value,
-        child: _IntroFrame(t: _play.value * _story.inMilliseconds / 1000, onContinue: _dismiss),
+        child: _IntroFrame(
+          t: _play.value * _story.inMilliseconds / 1000,
+          onContinue: _dismiss,
+          dontShowAgain: _dontShowAgain,
+          onDontShowAgain: _setDontShowAgain,
+        ),
       ),
     );
     if (widget.nightVision) {
@@ -140,7 +167,12 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     }
     return Stack(
       textDirection: TextDirection.ltr,
-      children: [widget.child, Positioned.fill(child: intro)],
+      children: [
+        widget.child,
+        // The map underneath is out of reach until this is gone, for a
+        // screen reader too.
+        Positioned.fill(child: BlockSemantics(child: intro)),
+      ],
     );
   }
 }
@@ -151,10 +183,17 @@ double _beat(double t, double start, double end, [Curve curve = Curves.easeOutCu
 
 /// One frame of the intro at [t] seconds.
 class _IntroFrame extends StatelessWidget {
-  const _IntroFrame({required this.t, required this.onContinue});
+  const _IntroFrame({
+    required this.t,
+    required this.onContinue,
+    required this.dontShowAgain,
+    required this.onDontShowAgain,
+  });
 
   final double t;
   final VoidCallback onContinue;
+  final bool dontShowAgain;
+  final ValueChanged<bool> onDontShowAgain;
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +216,7 @@ class _IntroFrame extends StatelessWidget {
     final word = _beat(t, 2.5, 3.1);
     final message = _beat(t, 2.9, 3.6);
     final ps = _beat(t, 3.4, 4.1);
-    final hint = _beat(t, 3.9, 4.2);
+    final controls = _beat(t, 3.4, 4.1);
 
     final bodyStyle = TextStyle(
       fontFamily: 'Barlow',
@@ -188,81 +227,151 @@ class _IntroFrame extends StatelessWidget {
       decoration: TextDecoration.none,
     );
 
-    return Semantics(
-      button: true,
+    final story = Semantics(
       label: 'Holdfast. ${IntroText.message} ${IntroText.ps}',
       excludeSemantics: true,
-      onTap: onContinue,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onContinue,
-        child: ColoredBox(
-          color: MarkColors.slate,
-          child: Stack(
-            children: [
-              Positioned.fill(child: CustomPaint(painter: _StormPainter(t: t, wave: wave))),
-              SafeArea(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          HoldfastMark(size: markSize, progress: progress, layers: MarkLayers.splash),
-                          const SizedBox(height: 18),
-                          // The name sets in from wide letter spacing, like
-                          // a stencil being lowered into place.
-                          Opacity(
-                            opacity: word,
-                            child: Text(
-                              'HOLDFAST',
-                              style: TextStyle(
-                                fontFamily: 'Barlow Condensed',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 40,
-                                letterSpacing: 4 + 14 * (1 - word),
-                                color: MarkColors.cage,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          _Reveal(
-                            value: message,
-                            child: Text(IntroText.message, textAlign: TextAlign.center, style: bodyStyle),
-                          ),
-                          const SizedBox(height: 14),
-                          _Reveal(
-                            value: ps,
-                            child: Text(
-                              IntroText.ps,
-                              textAlign: TextAlign.center,
-                              style: bodyStyle.copyWith(
-                                fontSize: 14,
-                                fontStyle: FontStyle.italic,
-                                color: MarkColors.beacon.withValues(alpha: 0.9),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                          Opacity(
-                            opacity: hint * 0.6,
-                            child: Text(IntroText.hint, style: bodyStyle.copyWith(fontSize: 13)),
-                          ),
-                        ],
-                      ),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HoldfastMark(size: markSize, progress: progress, layers: MarkLayers.splash),
+                const SizedBox(height: 18),
+                // The name sets in from wide letter spacing, like
+                // a stencil being lowered into place.
+                Opacity(
+                  opacity: word,
+                  child: Text(
+                    'HOLDFAST',
+                    style: TextStyle(
+                      fontFamily: 'Barlow Condensed',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 40,
+                      letterSpacing: 4 + 14 * (1 - word),
+                      color: MarkColors.cage,
+                      decoration: TextDecoration.none,
                     ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 18),
+                _Reveal(
+                  value: message,
+                  child: Text(IntroText.message, textAlign: TextAlign.center, style: bodyStyle),
+                ),
+                const SizedBox(height: 14),
+                _Reveal(
+                  value: ps,
+                  child: Text(
+                    IntroText.ps,
+                    textAlign: TextAlign.center,
+                    style: bodyStyle.copyWith(
+                      fontSize: 14,
+                      fontStyle: FontStyle.italic,
+                      color: MarkColors.beacon.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+
+    // Material: the box and the button draw their ink on it.
+    return Material(
+      color: MarkColors.slate,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true, // Continue says the same, by name
+        onTap: onContinue,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _StormPainter(t: t, wave: wave),
+              ),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  Expanded(child: story),
+                  // Outside the scrolling story, so they are on screen
+                  // however small the screen or large the text.
+                  _Reveal(
+                    value: controls,
+                    // Until they can be seen, a tap there continues like
+                    // a tap anywhere else.
+                    child: IgnorePointer(
+                      ignoring: controls < 0.5,
+                      child: _IntroControls(
+                        dontShowAgain: dontShowAgain,
+                        onDontShowAgain: onDontShowAgain,
+                        onContinue: onContinue,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+}
+
+/// The box that stops the intro showing again, and the way on.
+class _IntroControls extends StatelessWidget {
+  const _IntroControls({required this.dontShowAgain, required this.onDontShowAgain, required this.onContinue});
+
+  final bool dontShowAgain;
+  final ValueChanged<bool> onDontShowAgain;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(28, 4, 28, 20),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The whole row ticks the box, so a near miss doesn't land on
+          // the screen behind it and close the intro.
+          CheckboxListTile(
+            value: dontShowAgain,
+            onChanged: (value) => onDontShowAgain(value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            activeColor: MarkColors.beacon,
+            checkColor: MarkColors.slate,
+            side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.8), width: 2),
+            title: const Text(IntroText.dontShow, style: TextStyle(fontSize: 16, color: MarkColors.cage)),
+            subtitle: Text(
+              'You can turn it back on in Settings.',
+              style: TextStyle(fontSize: 14, color: MarkColors.cage.withValues(alpha: 0.8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: onContinue,
+            style: FilledButton.styleFrom(
+              backgroundColor: MarkColors.beacon,
+              foregroundColor: MarkColors.slate,
+              minimumSize: const Size.fromHeight(52),
+              textStyle: const TextStyle(fontFamily: 'Barlow', fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            child: const Text(IntroText.continueLabel),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Fades a paragraph in while it rises a few pixels.
@@ -273,9 +382,9 @@ class _Reveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Opacity(
-        opacity: value,
-        child: Transform.translate(offset: Offset(0, 10 * (1 - value)), child: child),
-      );
+    opacity: value,
+    child: Transform.translate(offset: Offset(0, 10 * (1 - value)), child: child),
+  );
 }
 
 /// The sun above the top edge and the shockwave it throws.
@@ -301,11 +410,16 @@ class _StormPainter extends CustomPainter {
         sun,
         radius,
         Paint()
-          ..shader = ui.Gradient.radial(sun, radius, [
-            const Color(0xFFFFE6A8).withValues(alpha: 0.55 * flare),
-            MarkColors.beacon.withValues(alpha: 0.22 * flare),
-            MarkColors.beacon.withValues(alpha: 0),
-          ], [0, 0.35, 1]),
+          ..shader = ui.Gradient.radial(
+            sun,
+            radius,
+            [
+              const Color(0xFFFFE6A8).withValues(alpha: 0.55 * flare),
+              MarkColors.beacon.withValues(alpha: 0.22 * flare),
+              MarkColors.beacon.withValues(alpha: 0),
+            ],
+            [0, 0.35, 1],
+          ),
       );
     }
 
