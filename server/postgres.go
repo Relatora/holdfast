@@ -68,6 +68,16 @@ func (p *PostgresStore) Append(ctx context.Context, events []Event) (int, error)
 }
 
 func (p *PostgresStore) Since(ctx context.Context, cursor int64, bbox *BBox, limit int) ([]Event, int64, error) {
+	// A cursor past the end came from another log (an in-memory server, or a
+	// database since replaced), so it says nothing about this one: start over.
+	// Apps ignore events they already have.
+	var last int64
+	if err := p.pool.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM events").Scan(&last); err != nil {
+		return nil, cursor, err
+	}
+	if cursor > last {
+		cursor = 0
+	}
 	query := `
 		SELECT seq, id, kind, hazard_id, device_id, at,
 		       ST_Y(location::geometry), ST_X(location::geometry), payload

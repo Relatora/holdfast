@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, string) {
@@ -65,13 +67,34 @@ func TestEventsRoundTripAndIdempotency(t *testing.T) {
 
 	resp, _ := http.Get(ts.URL + "/v1/events?since=0")
 	got := decode[page](t, resp)
-	if len(got.Events) != 2 || got.Cursor != 2 {
-		t.Fatalf("got %d events, cursor %d; want 2, 2", len(got.Events), got.Cursor)
+	if len(got.Events) != 2 || got.Cursor == 0 {
+		t.Fatalf("got %d events, cursor %d; want 2 and somewhere to resume from", len(got.Events), got.Cursor)
 	}
 
-	resp, _ = http.Get(ts.URL + "/v1/events?since=2")
-	if after := decode[page](t, resp); len(after.Events) != 0 || after.Cursor != 2 {
+	resp, _ = http.Get(fmt.Sprintf("%s/v1/events?since=%d", ts.URL, got.Cursor))
+	if after := decode[page](t, resp); len(after.Events) != 0 || after.Cursor != got.Cursor {
 		t.Fatalf("after cursor: %d events, cursor %d", len(after.Events), after.Cursor)
+	}
+	resp, _ = http.Get(fmt.Sprintf("%s/v1/events?since=%d", ts.URL, got.Cursor-1))
+	if last := decode[page](t, resp); len(last.Events) != 1 || last.Events[0].ID != "e2" {
+		t.Fatalf("from one before the end: %v, want only the vote", last.Events)
+	}
+}
+
+// The log is lost with the process, but the phones keep their place in it.
+func TestPhonesMissNothingWhenTheServerRestarts(t *testing.T) {
+	ctx, start := context.Background(), time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	before := newMemoryStoreAt(start)
+	before.Append(ctx, []Event{{ID: "1"}, {ID: "2"}, {ID: "3"}})
+	_, cursor, _ := before.Since(ctx, 0, nil, 10)
+
+	after := newMemoryStoreAt(start.Add(time.Minute))
+	after.Append(ctx, []Event{{ID: "4"}, {ID: "5"}})
+	// The second is the small number phones have from before this numbering.
+	for _, old := range []int64{cursor, 7} {
+		if events, _, _ := after.Since(ctx, old, nil, 10); len(events) != 2 {
+			t.Errorf("since %d: %d events, want both", old, len(events))
+		}
 	}
 }
 
