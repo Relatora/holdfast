@@ -6,7 +6,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 /// up, and has its own Android channel the user can silence separately.
 enum NoticeKind {
   mapUpdates(1, 'map_updates', 'Map updates', 'Newer maps for regions on this device.'),
-  thanks(2, 'report_thanks', 'Thanks for reports', 'When someone confirms a hazard you reported.');
+  thanks(2, 'report_thanks', 'Thanks for reports', 'When someone confirms a hazard you reported.'),
+  weather(3, 'weather_alerts', 'Weather alerts', 'Dangerous official warnings for where you are.');
 
   const NoticeKind(this.id, this.channelId, this.channelName, this.channelDescription);
 
@@ -107,10 +108,14 @@ class SystemNotifications implements Notifications {
             kind.channelName,
             channelDescription: kind.channelDescription,
             styleInformation: BigTextStyleInformation(body),
+            // A warning drops down over whatever is on the screen.
+            importance: kind == NoticeKind.weather ? Importance.high : Importance.defaultImportance,
+            priority: kind == NoticeKind.weather ? Priority.high : Priority.defaultPriority,
           ),
-          // Desktop notices are silent (#76). Nothing Holdfast posts is
-          // urgent: a newer map can wait until morning, and the default
-          // chime woke someone at night. The toast still lands in the
+          // Desktop notices are silent (#76): a newer map can wait until
+          // morning, and the default chime woke someone at night. Weather
+          // warnings too: it is the phone that wakes people, with alerts of
+          // its own. The toast still lands in the
           // notification centre. Android keeps its per-channel sound, which
           // people can change in the system settings for each kind.
           macOS: const DarwinNotificationDetails(presentSound: false),

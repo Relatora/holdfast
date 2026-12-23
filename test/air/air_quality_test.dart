@@ -184,11 +184,11 @@ void main() {
     });
 
     test('the rim shows the bad hours', () {
-      final rim = airRim(_forecast([40, 40, 180, 180, 180, 180, 180]), _now);
+      final rim = skyRim(_forecast([40, 40, 180, 180, 180, 180, 180]), _now);
       expect(rim.first.tone, DialTone.clear);
       expect(rim.last.tone, DialTone.soon);
       expect(rim.last.to, 1);
-      expect(airRim(_forecast(List.filled(7, 40)), _now), hasLength(1));
+      expect(skyRim(_forecast(List.filled(7, 40)), _now), hasLength(1));
     });
   });
 

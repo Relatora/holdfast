@@ -30,6 +30,7 @@ import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
 import 'platform/frame_log.dart';
 import 'pois/known_airports.dart';
+import 'weather/weather_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,11 +65,14 @@ Future<void> main() async {
       WidgetsBinding.instance.addPostFrameCallback((_) => open(kind));
       return;
     }
+    // The panel on the map is what a weather warning is about.
+    if (kind == NoticeKind.weather) return state.popUntil((route) => route.isFirst);
     state.push(
       MaterialPageRoute<void>(
         builder: (_) => switch (kind) {
           NoticeKind.mapUpdates => const RegionsScreen(),
           NoticeKind.thanks => const MyReportingScreen(),
+          NoticeKind.weather => throw StateError('handled above'),
         },
       ),
     );
@@ -114,6 +118,9 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: hazards),
         ChangeNotifierProvider(
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => WeatherAlerts(prefs: prefs, settings: settings, gate: network),
         ),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),

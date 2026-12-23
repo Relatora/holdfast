@@ -9,6 +9,7 @@ import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart' show Turn;
+import '../weather/weather_alert.dart';
 import 'drive_answer.dart';
 import 'drive_controller.dart';
 import 'drive_view.dart' show formatClock;
@@ -28,9 +29,14 @@ class DriveDeck extends StatefulWidget {
     required this.onEnd,
     required this.onAnswer,
     required this.onReport,
+    this.weather = const [],
   });
 
   final DriveController drive;
+
+  /// The weather alerts where you are. Only one that says to take shelter
+  /// is worth taking the road's place for.
+  final List<WeatherAlert> weather;
   final String destination;
   final List<Hazard> hazards;
   final VoidCallback onEnd;
@@ -84,6 +90,9 @@ class _DriveDeckState extends State<DriveDeck> {
         clock: clock,
         distance: formatDistance,
       );
+      if (!arrived && !drive.preview) {
+        says = withWeather(says, shelterNow(widget.weather, now), now, now: now, here: true, clock: clock);
+      }
       if (looking != null) says = _lookingAt(track, looking, says.state, clock);
       if (alert != null) says = _asking(alert, says, preview: drive.preview);
       final arrival = now.add(Duration(milliseconds: ((track.totalSeconds - track.secondsAt(along)) * 1000).round()));

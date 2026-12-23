@@ -1,0 +1,1485 @@
+{
+ "names": {
+  "nws": [
+   "Beach Hazards Statement",
+   "Blizzard Warning",
+   "Brisk Wind Advisory",
+   "Coastal Flood Advisory",
+   "Coastal Flood Statement",
+   "Coastal Flood Warning",
+   "Coastal Flood Watch",
+   "Cold Weather Advisory",
+   "Dense Fog Advisory",
+   "Extreme Cold Warning",
+   "Flash Flood Warning",
+   "Flood Advisory",
+   "Flood Warning",
+   "Flood Watch",
+   "Freeze Warning",
+   "Freeze Watch",
+   "Freezing Fog Advisory",
+   "Gale Warning",
+   "Gale Watch",
+   "Heavy Freezing Spray Warning",
+   "High Surf Advisory",
+   "High Surf Warning",
+   "High Wind Warning",
+   "High Wind Watch",
+   "Lake Effect Snow Warning",
+   "Lake Wind Advisory",
+   "Lakeshore Flood Advisory",
+   "Low Water Advisory",
+   "Red Flag Warning",
+   "Rip Current Statement",
+   "Severe Thunderstorm Warning",
+   "Small Craft Advisory",
+   "Special Marine Warning",
+   "Special Weather Statement",
+   "Storm Warning",
+   "Storm Watch",
+   "Tornado Watch",
+   "Wind Advisory",
+   "Winter Storm Warning",
+   "Winter Storm Watch",
+   "Winter Weather Advisory"
+  ],
+  "canada": [
+   "blizzard warning",
+   "fog advisory",
+   "freezing rain warning",
+   "rainfall warning",
+   "snow squall watch",
+   "snowfall warning",
+   "special weather statement",
+   "wind warning",
+   "winter storm warning",
+   "winter storm watch"
+  ]
+ },
+ "nws": {
+  "features": [
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -85.44,
+        30.57
+       ],
+       [
+        -85.49,
+        30.57
+       ],
+       [
+        -85.49,
+        30.49
+       ],
+       [
+        -85.86,
+        30.49
+       ],
+       [
+        -85.88,
+        30.53
+       ],
+       [
+        -85.88,
+        30.56
+       ],
+       [
+        -85.89,
+        30.56
+       ],
+       [
+        -85.89,
+        30.58
+       ],
+       [
+        -85.9,
+        30.59
+       ],
+       [
+        -85.91,
+        30.62
+       ],
+       [
+        -85.91,
+        30.63
+       ],
+       [
+        -85.92,
+        30.64
+       ],
+       [
+        -85.91,
+        30.64
+       ],
+       [
+        -85.87,
+        30.66
+       ],
+       [
+        -85.86,
+        30.69
+       ],
+       [
+        -85.85,
+        30.7
+       ],
+       [
+        -85.43,
+        30.7
+       ],
+       [
+        -85.44,
+        30.57
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "event": "Flash Flood Warning",
+     "areaDesc": "Washington, FL",
+     "onset": "2026-12-23T09:16:00-05:00",
+     "effective": "2026-12-23T09:16:00-05:00",
+     "ends": "2026-12-23T12:15:00-05:00",
+     "expires": "2026-12-23T12:15:00-05:00",
+     "severity": "Severe",
+     "urgency": "Immediate",
+     "certainty": "Likely",
+     "response": "Avoid",
+     "messageType": "Alert",
+     "instruction": "Turn around, don't drown when encountering flooded roads. Most flood\ndeaths occur in vehicles.\n\nBe aware of your surroundings and do not drive on flooded roads.",
+     "description": "FFWTAE\n\nThe National Weather Service in Tallahassee has issued a\n\n* Flash Flood Warning for...\nCentral Washington County in the panhandle of Florida...\n\n* Until 1115 AM CST.\n\n* At 816 AM CST, Doppler radar indicated thunderstorms producing\nheavy rain across the warned area. Between 4 and 6 inches of rain\nhave fallen. Additional rainfall amounts of 2 to 3 inches are\npossible in the warned area. Fla",
+     "parameters": {
+      "flashFloodDamageThreat": [
+       "CONSIDERABLE"
+      ],
+      "VTEC": [
+       "/O.NEW.KTAE.FF.W.0062.261223T1416Z-261223T1715Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -91.31,
+        30.56
+       ],
+       [
+        -90.52,
+        30.96
+       ],
+       [
+        -90.47,
+        31.35
+       ],
+       [
+        -90.11,
+        31.35
+       ],
+       [
+        -90.08,
+        31.33
+       ],
+       [
+        -90.04,
+        31.34
+       ],
+       [
+        -90.03,
+        31.18
+       ],
+       [
+        -90.01,
+        31.18
+       ],
+       [
+        -90.01,
+        31.13
+       ],
+       [
+        -89.94,
+        31.13
+       ],
+       [
+        -89.92,
+        31.07
+       ],
+       [
+        -89.87,
+        31.07
+       ],
+       [
+        -89.86,
+        30.86
+       ],
+       [
+        -90,
+        30.75
+       ],
+       [
+        -90.5,
+        30.41
+       ],
+       [
+        -91.31,
+        30.56
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "event": "Special Weather Statement",
+     "areaDesc": "East Feliciana; St. Helena; Washington; West Baton Rouge; East Baton Rouge; Northern Tangipahoa; Northern St. Tammany; Central Tangipahoa; Lower Tangipahoa; Nor",
+     "onset": "2026-12-23T08:11:00-06:00",
+     "effective": "2026-12-23T08:11:00-06:00",
+     "ends": null,
+     "expires": "2026-12-23T09:00:00-06:00",
+     "severity": "Moderate",
+     "urgency": "Expected",
+     "certainty": "Observed",
+     "response": "Execute",
+     "messageType": "Alert",
+     "instruction": "Monitor the weather situation closely and be alert for threatening\nweather conditions.\n\nThis storm may intensify, so be certain to monitor local radio\nstations and available television stations for additional information\nand possible warnings from the National Weather Service.",
+     "description": "At 811 AM CST, Doppler radar was tracking a line of strong\nthunderstorms extending from 6 miles northeast of Magnolia to near\nCentral, or extending from 6 miles southeast of Mccomb to 6 miles\neast of Baker, moving east at 35 mph.\n\nHAZARD...Wind gusts up to 40 mph.\n\nSOURCE...Radar indicated.\n\nIMPACT...Gusty winds could knock down tree limbs and blow around\nunsecured objects.\n\nLocations impacted inc",
+     "parameters": {}
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -82.57,
+        35.38
+       ],
+       [
+        -82.5,
+        35.37
+       ],
+       [
+        -82.54,
+        35.29
+       ],
+       [
+        -82.67,
+        35.21
+       ],
+       [
+        -82.74,
+        35.26
+       ],
+       [
+        -82.61,
+        35.34
+       ],
+       [
+        -82.57,
+        35.38
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "event": "Flood Warning",
+     "areaDesc": "Henderson, NC; Transylvania, NC",
+     "onset": "2026-12-24T01:27:00-05:00",
+     "effective": "2026-12-23T09:03:00-05:00",
+     "ends": "2026-12-26T11:40:00-05:00",
+     "expires": "2026-12-23T23:00:00-05:00",
+     "severity": "Severe",
+     "urgency": "Immediate",
+     "certainty": "Observed",
+     "response": "Avoid",
+     "messageType": "Update",
+     "instruction": "Motorists should not attempt to drive around barricades or drive cars\nthrough flooded areas.\n\nFor detailed information including observed and forecast stages,\nflood impacts, flood history, FEMA Flood Hazard Layers, and more,\nplease visit: https://water.noaa.gov/wfo/GSP\n\nThe next statement should be issued this evening before 1100 PM EST.",
+     "description": "...The Flood Warning continues for the following rivers in North\nCarolina...\n\nFrench Broad River At at Grove Bridge Rd in Blantyre affecting\nHenderson and Transylvania Counties.\n\n* WHAT...Minor flooding is forecast.\n\n* WHERE...French Broad River at at Grove Bridge Rd in Blantyre.\n\n* WHEN...From late tonight to Saturday morning.\n\n* IMPACTS...At 15.0 feet, Action Stage.  Most farm fields are\nfloodin",
+     "parameters": {
+      "VTEC": [
+       "/O.EXT.KGSP.FL.W.0008.261224T0627Z-261226T1640Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -85.15,
+        30.51
+       ],
+       [
+        -85.21,
+        30.58
+       ],
+       [
+        -85.19,
+        30.69
+       ],
+       [
+        -84.67,
+        30.92
+       ],
+       [
+        -84.46,
+        30.66
+       ],
+       [
+        -85.15,
+        30.51
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "event": "Severe Thunderstorm Warning",
+     "areaDesc": "Calhoun, FL; Gadsden, FL; Jackson, FL; Liberty, FL; Decatur, GA; Seminole, GA",
+     "onset": "2026-12-23T08:52:00-05:00",
+     "effective": "2026-12-23T08:52:00-05:00",
+     "ends": "2026-12-23T09:45:00-05:00",
+     "expires": "2026-12-23T09:45:00-05:00",
+     "severity": "Severe",
+     "urgency": "Immediate",
+     "certainty": "Observed",
+     "response": "Shelter",
+     "messageType": "Alert",
+     "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.\n\nA Tornado Watch remains in effect until 100 PM EST /1200 PM CST/\nWednesday for portions of Florida and southwest Georgia.",
+     "description": "SVRTAE\n\nThe National Weather Service in Tallahassee has issued a\n\n* Severe Thunderstorm Warning for...\nNorthwestern Gadsden County in Big Bend Florida...\nNorthern Liberty County in Big Bend Florida...\nNortheastern Calhoun County in the panhandle of Florida...\nJackson County in the panhandle of Florida...\nSouthwestern Decatur County in southwestern Georgia...\nSoutheastern Seminole County in southwe",
+     "parameters": {
+      "VTEC": [
+       "/O.NEW.KTAE.SV.W.0388.261223T1352Z-261223T1445Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Wind Advisory",
+     "areaDesc": "Eastern Passaic; Hudson; Western Bergen; Eastern Bergen; Western Essex; Eastern Essex; Western Union; Eastern Union; Southern Westchester; New York (Manhattan);",
+     "onset": "2026-12-24T01:00:00-05:00",
+     "effective": "2026-12-23T08:51:00-05:00",
+     "ends": "2026-12-24T17:00:00-05:00",
+     "expires": "2026-12-23T19:00:00-05:00",
+     "severity": "Moderate",
+     "urgency": "Expected",
+     "certainty": "Likely",
+     "response": "Execute",
+     "messageType": "Update",
+     "instruction": "Winds this strong can make driving difficult, especially for high\nprofile vehicles. Use extra caution.\n\nSecure outdoor objects.",
+     "description": "* WHAT...South winds 20 to 30 mph with gusts up to 55 mph expected.\n\n* WHERE...Portions of northeast New Jersey and southeast New York.\n\n* WHEN...From 1 AM to 5 PM EST Thursday.\n\n* IMPACTS...Gusty winds will blow around unsecured objects. Tree\nlimbs could be blown down and a few power outages may result.",
+     "parameters": {
+      "VTEC": [
+       "/O.CON.KOKX.WI.Y.0007.261224T0600Z-261224T2200Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "High Wind Warning",
+     "areaDesc": "Northern New London; Southern New London; Northwest Suffolk; Northeast Suffolk; Southwest Suffolk; Southeast Suffolk",
+     "onset": "2026-12-24T04:00:00-05:00",
+     "effective": "2026-12-23T08:51:00-05:00",
+     "ends": "2026-12-24T21:00:00-05:00",
+     "expires": "2026-12-23T19:00:00-05:00",
+     "severity": "Severe",
+     "urgency": "Expected",
+     "certainty": "Likely",
+     "response": "Prepare",
+     "messageType": "Alert",
+     "instruction": "People are urged to secure loose objects that could be blown around\nor damaged by the wind.",
+     "description": "* WHAT...South winds 20 to 30 mph with gusts up to 60 mph possible.\n\n* WHERE...In Connecticut, Northern New London and Southern New London\nCounties. In New York, Northeast Suffolk, Northwest Suffolk,\nSoutheast Suffolk, and Southwest Suffolk Counties.\n\n* WHEN...From 4 AM to 9 PM EST Thursday.\n\n* IMPACTS...Damaging winds will blow down trees and power lines.\nWidespread power outages are expected. Tr",
+     "parameters": {
+      "VTEC": [
+       "/O.NEW.KOKX.HW.W.0003.261224T0900Z-261225T0200Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Winter Storm Warning",
+     "areaDesc": "Southern Sangre de Cristo Mountains",
+     "onset": "2026-12-23T06:11:00-07:00",
+     "effective": "2026-12-23T06:11:00-07:00",
+     "ends": "2026-12-23T17:00:00-07:00",
+     "expires": "2026-12-23T17:00:00-07:00",
+     "severity": "Severe",
+     "urgency": "Expected",
+     "certainty": "Likely",
+     "response": "Prepare",
+     "messageType": "Update",
+     "instruction": "If you must travel, keep an extra flashlight, food, and water in your\nvehicle in case of an emergency. For the latest road conditions, dial\n511 or 1.800.432.4269, or visit http://nmroads.com.",
+     "description": "* WHAT...Heavy snow. Additional snow accumulations up to 2 inches,\ntotaling 12 to 14 inches atop the highest peaks.\n\n* WHERE...Southern Sangre de Cristo Mountains.\n\n* WHEN...Until 5 PM MST this afternoon.\n\n* IMPACTS...Plan on snow packed or icy road conditions.",
+     "parameters": {
+      "VTEC": [
+       "/O.CON.KABQ.WS.W.0008.000000T0000Z-261224T0000Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Tornado Watch",
+     "areaDesc": "George, MS; Greene, MS; Perry, MS; Stone, MS; Wayne, MS",
+     "onset": "2026-12-23T06:36:00-06:00",
+     "effective": "2026-12-23T06:36:00-06:00",
+     "ends": "2026-12-23T13:00:00-06:00",
+     "expires": "2026-12-23T13:00:00-06:00",
+     "severity": "Extreme",
+     "urgency": "Future",
+     "certainty": "Possible",
+     "response": "Monitor",
+     "messageType": "Alert",
+     "instruction": null,
+     "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 739 IN\nEFFECT UNTIL 1 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN MISSISSIPPI THIS WATCH INCLUDES 5 COUNTIES\n\nIN SOUTHEAST MISSISSIPPI\n\nGEORGE                GREENE                PERRY\nSTONE                 WAYNE\n\nTHIS INCLUDES THE CITIES OF BEAUMONT, CLARA, LEAKESVILLE,\nLUCEDALE, MCHENRY, MCLAIN, NEW AUGUSTA, PERKINSTON, RICHTON,\nWAYNES",
+     "parameters": {
+      "VTEC": [
+       "/O.NEW.KMOB.TO.A.0739.261223T1236Z-261223T1900Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Blizzard Warning",
+     "areaDesc": "Le Sueur; Rice; Blue Earth; Waseca; Steele; Faribault; Freeborn",
+     "onset": "2026-12-23T08:00:00-06:00",
+     "effective": "2026-12-23T05:56:00-06:00",
+     "ends": "2026-12-24T06:00:00-06:00",
+     "expires": "2026-12-23T18:00:00-06:00",
+     "severity": "Extreme",
+     "urgency": "Expected",
+     "certainty": "Likely",
+     "response": "Prepare",
+     "messageType": "Update",
+     "instruction": "Travel should be restricted to emergencies only. If you must travel,\nhave a winter survival kit with you. If you get stranded, stay with\nyour vehicle. Call 5 1 1 or visit 511mn.org for road conditions.",
+     "description": "...HEAVY SNOW AND STRONG WINDS WILL SIGNIFICANTLY IMPACT TRAVEL TODAY\nTHROUGH EARLY THURSDAY MORNING...\n...BLIZZARD CONDITIONS DEVELOPING ACROSS SOUTHERN MINNESOTA TODAY...\n\n.A winter storm will impact a large portion of the Upper Midwest\nthrough Thursday morning. A Blizzard Warning is in effect across\nparts of south central Minnesota. A Winter Storm Warning is in effect\neast of a line from Fairmo",
+     "parameters": {
+      "VTEC": [
+       "/O.CON.KMPX.BZ.W.0005.261223T1400Z-261224T1200Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Flood Watch",
+     "areaDesc": "Northern Hancock; Northern Harrison; Northern Jackson; Southern Hancock; Southern Harrison; Southern Jackson",
+     "onset": "2026-12-23T05:09:00-06:00",
+     "effective": "2026-12-23T05:09:00-06:00",
+     "ends": "2026-12-23T15:00:00-06:00",
+     "expires": "2026-12-23T15:00:00-06:00",
+     "severity": "Severe",
+     "urgency": "Future",
+     "certainty": "Possible",
+     "response": "Prepare",
+     "messageType": "Update",
+     "instruction": "You should monitor later forecasts and be alert for possible Flood\nWarnings. Those living in areas prone to flooding should be prepared\nto take action should flooding develop.",
+     "description": "* WHAT...Flooding caused by excessive rainfall continues to be\npossible.\n\n* WHERE...A portion of southern Mississippi, including the following\nareas, Northern Hancock, Northern Harrison, Northern Jackson,\nSouthern Hancock, Southern Harrison and Southern Jackson.\n\n* WHEN...Until 3 PM CST this afternoon.\n\n* IMPACTS...Excessive runoff may result in flooding of rivers,\ncreeks, streams, and other low-l",
+     "parameters": {
+      "VTEC": [
+       "/O.CON.KLIX.FA.A.0007.000000T0000Z-261223T2100Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Freeze Warning",
+     "areaDesc": "Western Pima County Including Ajo/Organ Pipe Cactus National Monument; Tohono O'odham Nation including Sells; Tucson Metro Area including Tucson/Green Valley/Ma",
+     "onset": "2026-12-23T02:41:00-07:00",
+     "effective": "2026-12-23T02:41:00-07:00",
+     "ends": "2026-12-25T09:00:00-07:00",
+     "expires": "2026-12-23T17:00:00-07:00",
+     "severity": "Severe",
+     "urgency": "Expected",
+     "certainty": "Likely",
+     "response": "Execute",
+     "messageType": "Update",
+     "instruction": "Begin to take steps to protect tender plants from the cold. To\nPrevent freezing and possible bursting outdoor water pipes they\nshould be wrapped, drained, or allowed to drip slowly. Those that\nhave in-ground sprinkler systems should drain them and cover\nabove-ground pipes to protect them from freezing.",
+     "description": "* WHAT...Hard freeze conditions with morning low temperatures as low\nas 20 to 28 degrees. Upper teens possible along washes and usual\ncold spots Thursday morning.\n\n* WHERE...South Central Pinal County, Southeast Pinal County, Tohono\nO'odham Nation, Tucson Metro Area, and Western Pima County.\n\n* WHEN...Until 9 AM MST Friday.\n\n* IMPACTS...Frost and freeze conditions could kill crops, other\nsensitive",
+     "parameters": {
+      "VTEC": [
+       "/O.CON.KTWC.FZ.W.0005.000000T0000Z-261225T1600Z/"
+      ]
+     }
+    }
+   },
+   {
+    "geometry": null,
+    "properties": {
+     "event": "Winter Weather Advisory",
+     "areaDesc": "Cimarron; Dallam; Hartley; Moore; Hutchinson; Roberts; Hemphill; Oldham; Potter; Carson; Gray; Deaf Smith",
+     "onset": "2026-12-23T05:43:00-06:00",
+     "effective": "2026-12-23T05:43:00-06:00",
+     "ends": "2026-12-23T09:00:00-06:00",
+     "expires": "2026-12-23T05:58:39-06:00",
+     "severity": "Minor",
+     "urgency": "Past",
+     "certainty": "Observed",
+     "response": "AllClear",
+     "messageType": "Alert",
+     "instruction": null,
+     "description": "",
+     "parameters": {}
+    }
+   }
+  ]
+ },
+ "canada": {
+  "features": [
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -90.50825885,
+        53.54304682
+       ],
+       [
+        -91.52464845,
+        52.24052231
+       ],
+       [
+        -87.99049436,
+        52.24531348
+       ],
+       [
+        -87.99589236,
+        53.21729719
+       ],
+       [
+        -90.50825885,
+        53.54304682
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "WSW",
+     "alert_type": "warning",
+     "alert_name_en": "winter storm warning",
+     "publication_datetime": "2026-12-23T10:31:25.767Z",
+     "expiration_datetime": "2026-12-24T02:31:25.767Z",
+     "validity_datetime": "2026-12-23T15:00:00.000Z",
+     "event_end_datetime": "2026-12-25T05:00:00.000Z",
+     "risk_colour_en": "orange",
+     "feature_name_en": "Summer Beaver - Wunnummin Lake - Kingfisher Lake",
+     "feature_id": "fea1-1180",
+     "status_en": "continued",
+     "alert_text_en": "Hazardous winter conditions are expected.\n\nWhat:\nSnow, heavy at times, with total amounts of 25 to 50 cm possible. Peak snowfall rates of 5 to 10 cm per hour are possible.\nNear zero visibility in heavy snow and local blowing snow.\nRisk of freezing rain.\n\nWhen:\nBeginning late this morning or this afternoon and continuing into Thursday night.\n\nAdditional information:\nAreas near Lake Nipigon may see snow mixed with ice pellets or freezing rain, which could reduce snowfall amounts.\n\nTravel will likely be very hazardous. Roads and walkways will likely be very difficult to navigate. Visibility will likely be suddenly reduced to near-zero at times. There may be a significant impact on rush hour traffic. Road closures are possible. Prolonged utility outages are likely.\n\nPrepare for quickly changing and deteriorating travel conditions. Take frequent breaks and avoid strain when clearing snow.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to ONstorm@ec.gc.ca or post reports on social media using #ONStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -110.98867798,
+        51.27013016
+       ],
+       [
+        -110.42365265,
+        51.27037048
+       ],
+       [
+        -110.42392731,
+        51.53240585
+       ],
+       [
+        -110.98901367,
+        51.53242493
+       ],
+       [
+        -110.98867894,
+        51.2708857
+       ],
+       [
+        -110.98867798,
+        51.27013016
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "FGA",
+     "alert_type": "advisory",
+     "alert_name_en": "fog advisory",
+     "publication_datetime": "2026-12-23T14:13:32.167Z",
+     "expiration_datetime": "2026-12-23T21:01:32.167Z",
+     "validity_datetime": "2026-12-23T14:11:00.000Z",
+     "event_end_datetime": "2026-12-23T19:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "S.A. 3 near Oyen and Cereal",
+     "feature_id": "fea1-2034",
+     "status_en": "issued",
+     "alert_text_en": "Areas of near-zero visibility in fog this morning.\n\nAreas of dense fog have developed, especially along sections of Highways 63, 16, and 9. Conditions are expected to improve this afternoon.\n\nVisibility will likely be suddenly reduced at times.\n\nIf driving, turn on your lights, slow down and maintain a safe following distance.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to ABstorm@ec.gc.ca, call 1-800-239-0484 or post reports on social media using #ABStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -57.45999908,
+        48.25
+       ],
+       [
+        -56.81704331,
+        49.20731354
+       ],
+       [
+        -57.34999847,
+        49.58000183
+       ],
+       [
+        -57.68275833,
+        49.15047836
+       ],
+       [
+        -58.0764389,
+        48.64231873
+       ],
+       [
+        -58.0381333,
+        48.63268498
+       ],
+       [
+        -57.83000183,
+        48.58000183
+       ],
+       [
+        -57.45999908,
+        48.25
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "SPS",
+     "alert_type": "statement",
+     "alert_name_en": "special weather statement",
+     "publication_datetime": "2026-12-23T08:31:27.216Z",
+     "expiration_datetime": "2026-12-24T00:31:27.216Z",
+     "validity_datetime": "2026-12-25T15:00:00.000Z",
+     "event_end_datetime": "2026-12-26T09:00:00.000Z",
+     "risk_colour_en": null,
+     "feature_name_en": "Deer Lake - Humber Valley",
+     "feature_id": "fea1-866",
+     "status_en": "issued",
+     "alert_text_en": "Rain and strong winds expected over the Christmas period.\n\nLocations: southern and western Newfoundland.\n\nTime span: Christmas Day (Friday) afternoon through Christmas Night (Friday night).\n\nPotential rainfall amounts: 25 to 50 mm with higher amounts likely over parts of southern Newfoundland.\n\nPotential wind gusts: southerly 80 to 100 km/h.\n\nRemarks: Rain, at times heavy, mild temperatures, and strong winds will combine to cause significant snow melt.  Clear snow and ice from storm drains and downspouts prior to Friday to help water flow more freely. \n\nSimilar storms in the past have caused:\n- difficult travel conditions \n- localized flooding\n\nThe public is advised to monitor their local forecasts as details become clearer over the coming days.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to NLstorm@ec.gc.ca or post reports on social media using #NLwx."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -87.43216227,
+        49.13837501
+       ],
+       [
+        -86.01490335,
+        48.89661767
+       ],
+       [
+        -85.94695534,
+        48.88443779
+       ],
+       [
+        -85.94695474,
+        48.92835925
+       ],
+       [
+        -85.94694043,
+        49.95464804
+       ],
+       [
+        -87.34559364,
+        49.94919999
+       ],
+       [
+        -87.43215171,
+        49.94821063
+       ],
+       [
+        -87.43216227,
+        49.13837501
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "FRW",
+     "alert_type": "warning",
+     "alert_name_en": "freezing rain warning",
+     "publication_datetime": "2026-12-23T10:24:23.617Z",
+     "expiration_datetime": "2026-12-24T02:24:23.617Z",
+     "validity_datetime": "2026-12-23T10:15:00.000Z",
+     "event_end_datetime": "2026-12-24T16:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Geraldton - Longlac - Caramat",
+     "feature_id": "fea1-1298",
+     "status_en": "continued",
+     "alert_text_en": "Freezing rain is expected.\n\nWhat:\nFreezing rain with possible ice accretion of 2 to 4 mm.\nIcy and slippery conditions.\n\nWhen:\nThis morning through Thursday morning.\n\nAdditional information:\nAreas east of Geraldton will likely receive a mix of freezing rain and rain.\n\nThere is still uncertainty with the track of this system, which could affect the exact location affected by the freezing rain.\n\nRoads and walkways will likely become icy and slippery. Icy surfaces could be difficult to detect. There is risk of injury due to slips and falls.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to ONstorm@ec.gc.ca or post reports on social media using #ONStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -84.00212239,
+        49.16098349
+       ],
+       [
+        -82.62680205,
+        49.16166608
+       ],
+       [
+        -81.44269995,
+        49.16377825
+       ],
+       [
+        -81.44212755,
+        49.43343883
+       ],
+       [
+        -81.44196563,
+        49.50913571
+       ],
+       [
+        -81.443093,
+        49.50934559
+       ],
+       [
+        -81.81230855,
+        49.57727769
+       ],
+       [
+        -84.0149789,
+        49.94976475
+       ],
+       [
+        -84.0210546,
+        49.94978013
+       ],
+       [
+        -84.00212239,
+        49.16098349
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "FRW",
+     "alert_type": "warning",
+     "alert_name_en": "freezing rain warning",
+     "publication_datetime": "2026-12-23T13:33:47.631Z",
+     "expiration_datetime": "2026-12-23T14:33:47.631Z",
+     "validity_datetime": "2026-12-23T10:15:00.000Z",
+     "event_end_datetime": "2026-12-23T14:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Kapuskasing - Hearst - Smooth Rock Falls",
+     "feature_id": "fea1-1323",
+     "status_en": "ended",
+     "alert_text_en": "Freezing rain is no longer expected."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -125.55473828,
+        66.985978
+       ],
+       [
+        -125.54543967,
+        67.04442717
+       ],
+       [
+        -125.7166569,
+        67.18161689
+       ],
+       [
+        -126.09772951,
+        67.24242732
+       ],
+       [
+        -126.50382608,
+        67.18612254
+       ],
+       [
+        -126.68747734,
+        67.04120853
+       ],
+       [
+        -126.55824391,
+        66.88902079
+       ],
+       [
+        -126.14498163,
+        66.81018777
+       ],
+       [
+        -125.74252835,
+        66.86280717
+       ],
+       [
+        -125.55473828,
+        66.985978
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "BZW",
+     "alert_type": "warning",
+     "alert_name_en": "blizzard warning",
+     "publication_datetime": "2026-12-23T10:37:03.907Z",
+     "expiration_datetime": "2026-12-24T02:37:03.907Z",
+     "validity_datetime": "2026-12-23T21:00:00.000Z",
+     "event_end_datetime": "2026-12-24T16:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Colville Lake",
+     "feature_id": "fea1-2461",
+     "status_en": "continued",
+     "alert_text_en": "Blizzard conditions are expected to develop this afternoon and persist overnight into Thursday.\n\nSoutheasterly winds will strengthen this afternoon, with gusts up to 80 km/h expected, resulting in poor visibility in blowing snow.\n\nConditions will improve Thursday morning as winds begin to gradually ease.\n\nTravel will likely be hazardous.\n\nLimit travel and outdoor activities, if possible.\n\nBlizzard warnings are issued when widespread poor visibility in blowing snow is expected.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to NTstorm@ec.gc.ca, call 1-800-239-0484 or post reports on social media using #NTStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -83.7002869,
+        54.0287962
+       ],
+       [
+        -86.97774963,
+        54.9956862
+       ],
+       [
+        -87.00806056,
+        55.00395661
+       ],
+       [
+        -87.01140979,
+        55.00681617
+       ],
+       [
+        -87.01228738,
+        55.00756536
+       ],
+       [
+        -87.0319712,
+        54.97339344
+       ],
+       [
+        -87.99589236,
+        53.21729719
+       ],
+       [
+        -87.99049436,
+        52.24531348
+       ],
+       [
+        -83.03834761,
+        52.24550717
+       ],
+       [
+        -83.0302786,
+        52.24531426
+       ],
+       [
+        -83.7002869,
+        54.0287962
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "WSW",
+     "alert_type": "warning",
+     "alert_name_en": "winter storm warning",
+     "publication_datetime": "2026-12-23T10:29:03.719Z",
+     "expiration_datetime": "2026-12-24T02:29:03.719Z",
+     "validity_datetime": "2026-12-23T15:00:00.000Z",
+     "event_end_datetime": "2026-12-25T05:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Webequie",
+     "feature_id": "fea1-1183",
+     "status_en": "continued",
+     "alert_text_en": "Hazardous winter conditions are expected.\n\nWhat:\nTotal snowfall of 15 to 30 cm.\nFreezing rain with ice accretion of 2 to 4 mm.\nReduced visibility in heavy snow and blowing snow.\n\nWhen:\nBeginning this morning and continuing into Thursday night.\n\nAdditional information:\nPrecipitation may begin as a wintry mix of snow, freezing rain and ice pellets. For some areas, snow may be mixed with rain or freezing rain for a prolonged period and may greatly reduce the snowfall amounts. Strong northerly winds gusting up to 70 km/h could reduce visibility in blowing snow on Thursday.\n\nThere is still uncertainty with the track of this system, which could affect total snowfall amounts.\n\nTravel will likely be hazardous. Roads and walkways will likely be difficult to navigate. Road closures are possible. Local utility outages are likely.\n\nAllow extra time for travel. Be very careful if walking or driving. Prepare for some disruptions to transportation, services, and utilities.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to ONstorm@ec.gc.ca or post reports on social media using #ONStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -123.48302569,
+        69.30104799
+       ],
+       [
+        -123.47109952,
+        69.37987129
+       ],
+       [
+        -123.54540309,
+        69.4616022
+       ],
+       [
+        -123.92841127,
+        69.56734562
+       ],
+       [
+        -124.24104249,
+        69.56076347
+       ],
+       [
+        -124.44821285,
+        69.52597599
+       ],
+       [
+        -124.69333281,
+        69.37951515
+       ],
+       [
+        -124.57053277,
+        69.21899499
+       ],
+       [
+        -124.15557997,
+        69.13507331
+       ],
+       [
+        -123.73109072,
+        69.17257627
+       ],
+       [
+        -123.48302569,
+        69.30104799
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "WDW",
+     "alert_type": "warning",
+     "alert_name_en": "wind warning",
+     "publication_datetime": "2026-12-23T10:45:42.128Z",
+     "expiration_datetime": "2026-12-24T02:45:42.128Z",
+     "validity_datetime": "2026-12-24T03:00:00.000Z",
+     "event_end_datetime": "2026-12-24T19:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Paulatuk",
+     "feature_id": "fea1-2480",
+     "status_en": "continued",
+     "alert_text_en": "Damaging winds are expected.\n\nWinds will strengthen throughout the day, with gusts possibly exceeding 100 km/h this evening, overnight and into Thursday morning.\n\nWinds will begin to diminish Thursday afternoon.\n\nLocal utility outages are possible. Some property damage is possible.\n\nSecure loose objects.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to NTstorm@ec.gc.ca, call 1-800-239-0484 or post reports on social media using #NTStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -74.69959071,
+        45.80007565
+       ],
+       [
+        -74.34849041,
+        45.80115696
+       ],
+       [
+        -74.34844741,
+        45.8012004
+       ],
+       [
+        -74.34844725,
+        45.80120056
+       ],
+       [
+        -74.34739017,
+        45.80226852
+       ],
+       [
+        -73.94989663,
+        46.19973935
+       ],
+       [
+        -73.94975988,
+        46.1998747
+       ],
+       [
+        -73.94994587,
+        46.19986767
+       ],
+       [
+        -74.31736072,
+        46.18525103
+       ],
+       [
+        -74.71943401,
+        46.16755517
+       ],
+       [
+        -74.69959742,
+        45.80020079
+       ],
+       [
+        -74.69959071,
+        45.80007565
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "RFW",
+     "alert_type": "warning",
+     "alert_name_en": "rainfall warning",
+     "publication_datetime": "2026-12-23T09:52:29.013Z",
+     "expiration_datetime": "2026-12-24T01:52:29.013Z",
+     "validity_datetime": "2026-12-24T00:00:00.000Z",
+     "event_end_datetime": "2026-12-25T09:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Mont-Tremblant - Sainte-Agathe area",
+     "feature_id": "fea1-944",
+     "status_en": "continued",
+     "alert_text_en": "A significant period of rain is expected during the holiday season.\n\nWhat: 40 to 70 mm of rain is expected, accompanied by particularly mild temperatures for this time of year.\n\nWhen: Starting this evening, with precipitation continuing throughout Thursday.\n\nAdditional information:\nDue to mild temperatures and the significant amounts of precipitation expected, flooding could occur locally.\n\nRainfall warnings are issued when significant impacts are expected due to rainfall amounts.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to QCstorm@ec.gc.ca or post reports on social media using #QCStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -79.59350145,
+        45.55735254
+       ],
+       [
+        -79.59346307,
+        45.55735351
+       ],
+       [
+        -79.59346297,
+        45.55735351
+       ],
+       [
+        -79.59346279,
+        45.55735352
+       ],
+       [
+        -79.21719725,
+        45.53929272
+       ],
+       [
+        -79.03688461,
+        45.56972834
+       ],
+       [
+        -79.27114585,
+        45.99892764
+       ],
+       [
+        -79.53857397,
+        45.92619013
+       ],
+       [
+        -79.61730449,
+        45.904779
+       ],
+       [
+        -79.77852108,
+        45.90105141
+       ],
+       [
+        -79.59392053,
+        45.55821004
+       ],
+       [
+        -79.59350159,
+        45.55735282
+       ],
+       [
+        -79.59350155,
+        45.55735273
+       ],
+       [
+        -79.59350145,
+        45.55735254
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "SSV",
+     "alert_type": "watch",
+     "alert_name_en": "snow squall watch",
+     "publication_datetime": "2026-12-23T08:39:17.065Z",
+     "expiration_datetime": "2026-12-24T00:39:17.065Z",
+     "validity_datetime": "2026-12-24T22:00:00.000Z",
+     "event_end_datetime": "2026-12-26T03:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "South River - Burk's Falls",
+     "feature_id": "fea1-1216",
+     "status_en": "continued",
+     "alert_text_en": "Lake effect snow squalls beginning Thursday evening.\n\nWhat:\nTotal snowfall amounts of 15 to 30 cm.\nWind gusts up to 70 km/h.\nSignificantly reduced visibility due to heavy snow and blowing snow.\n\nWhen:\nBeginning Thursday evening continuing into Friday evening.\n\nWhere:\nAreas east of Georgian Bay.\nTravel along highways 400 and 69 and portions of Highway 11 will be impacted.\n\nAdditional information:\nStrong westerly winds are expected to develop behind a cold front triggering heavy lake effect snow squalls for areas east of Georgian Bay.\n\nTravel may be hazardous. Roads and walkways may be difficult to navigate due to accumulating snow. Road closures are possible. Local utility outages are possible.\n\nConsider rescheduling travel and outdoor activities.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to ONstorm@ec.gc.ca or post reports on social media using #ONStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -82.87914574,
+        64.18634961
+       ],
+       [
+        -82.99260956,
+        64.33861234
+       ],
+       [
+        -82.99282921,
+        64.3387235
+       ],
+       [
+        -83.3361944,
+        64.41384918
+       ],
+       [
+        -83.33701827,
+        64.41387546
+       ],
+       [
+        -83.33864081,
+        64.41391451
+       ],
+       [
+        -83.69364203,
+        64.36103291
+       ],
+       [
+        -83.69488538,
+        64.36056239
+       ],
+       [
+        -83.69604484,
+        64.36010674
+       ],
+       [
+        -83.85710626,
+        64.22134699
+       ],
+       [
+        -83.8572652,
+        64.22064292
+       ],
+       [
+        -83.85728428,
+        64.22054104
+       ],
+       [
+        -83.64486166,
+        64.0244254
+       ],
+       [
+        -83.63831113,
+        64.0225004
+       ],
+       [
+        -83.63783064,
+        64.02236438
+       ],
+       [
+        -83.63754905,
+        64.02228466
+       ],
+       [
+        -83.63734692,
+        64.02222743
+       ],
+       [
+        -83.64117069,
+        64.02099044
+       ],
+       [
+        -83.58462652,
+        63.96825039
+       ],
+       [
+        -83.26625806,
+        63.91634014
+       ],
+       [
+        -82.87914574,
+        64.18634961
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "WSV",
+     "alert_type": "watch",
+     "alert_name_en": "winter storm watch",
+     "publication_datetime": "2026-12-23T09:16:52.840Z",
+     "expiration_datetime": "2026-12-24T01:16:52.840Z",
+     "validity_datetime": "2026-12-24T15:00:00.000Z",
+     "event_end_datetime": "2026-12-26T15:00:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Coral Harbour",
+     "feature_id": "fea1-2511",
+     "status_en": "continued",
+     "alert_text_en": "Hazardous winter conditions are possible due to:\n- Snow\n- Blowing snow\n- Wind\n- Blizzard conditions\n\nAn intense low pressure system over Hudson Bay will affect parts of the Kivalliq late this week.\n\nTiming:  Thursday and Friday.\n\nHeavy snow is likely across the Kivalliq with 10 to 20 cm forecast over the event.\n\nStrong to severe northeasterly winds combined with falling snow will almost certainly lead to blizzard conditions for some communities.  Blizzard conditions will likely last for 24 to 48 hours.\n\nVisibility may be suddenly reduced to near-zero at times. Some travel delays are possible.\n\nPrepare for possible disruptions to transportation, services, and utilities.\n\nWinter Storm Watches are issued when hazardous winter weather conditions are possible.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to NUstorm@ec.gc.ca, call 1-800-239-0484 or post reports on social media using #NUStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -120.7490116,
+        50.0897564
+       ],
+       [
+        -120.83554593,
+        50.1026494
+       ],
+       [
+        -120.83554593,
+        50.1026494
+       ],
+       [
+        -120.97886146,
+        49.98785249
+       ],
+       [
+        -121.06336386,
+        49.81525977
+       ],
+       [
+        -121.10365437,
+        49.64670917
+       ],
+       [
+        -121.21226206,
+        49.62613877
+       ],
+       [
+        -121.27015005,
+        49.5483028
+       ],
+       [
+        -121.41750031,
+        49.46755953
+       ],
+       [
+        -121.4671083,
+        49.3654337
+       ],
+       [
+        -121.43254133,
+        49.3127139
+       ],
+       [
+        -121.43254133,
+        49.3127139
+       ],
+       [
+        -121.35628795,
+        49.36405447
+       ],
+       [
+        -121.33342718,
+        49.36797889
+       ],
+       [
+        -121.26110688,
+        49.38035403
+       ],
+       [
+        -121.06152194,
+        49.5510348
+       ],
+       [
+        -120.89641539,
+        49.64307333
+       ],
+       [
+        -120.89073018,
+        49.78600769
+       ],
+       [
+        -120.72147506,
+        50.03499357
+       ],
+       [
+        -120.7490116,
+        50.0897564
+       ],
+       [
+        -120.7490116,
+        50.0897564
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "SFW",
+     "alert_type": "warning",
+     "alert_name_en": "snowfall warning",
+     "publication_datetime": "2026-12-23T11:50:39.446Z",
+     "expiration_datetime": "2026-12-24T03:50:39.446Z",
+     "validity_datetime": "2026-12-24T00:00:00.000Z",
+     "event_end_datetime": "2026-12-24T22:00:00.000Z",
+     "risk_colour_en": "orange",
+     "feature_name_en": "Coquihalla Highway - Hope to Merritt",
+     "feature_id": "fea1-2284",
+     "status_en": "issued",
+     "alert_text_en": "What:\n- Snowfall affecting holiday travel with accumulation of 15-40 cm. \n- Potential freezing rain along the Coquihalla Highway.\n\nWhen:\nSnow beginning early this evening and easing Thursday evening.\n\nWhere:\n- Coquihalla - from Hope to Merritt\n- Highway 3 - from Hope to Princeton via Allison Pass\n- Manning - Skagit Valley\n\nAdditional information:\nA pacific frontal system combined with cooler air will bring snow to the higher elevation interior highways beginning this evening and lasting through Thursday. The strongest snowfall intensity will occur overnight, and Thursday morning. There exists a potential of freezing rain from Hope to Coquihalla summit on Wednesday evening, leading to potentially slick roads and black ice. The heavy snowfall will ease early Thursday evening.\n\nTravel will likely be hazardous. Visibility will likely be reduced at times. Road closures are possible.\n\nWeather in the mountains can change suddenly resulting in hazardous driving conditions.\n\nPrepare for quickly changing and deteriorating travel conditions. Allow extra time for travel. Prepare for some disruptions to transportation, services, and utilities. The site https://shiftintowinter.ca/ reminds drivers to know before you go. Adjust to winter driving behaviour and use winter tires and chains.\n\nRoad conditions are available at https://www.drivebc.ca/.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to BCstorm@ec.gc.ca or post reports on social media using #BCStorm."
+    }
+   },
+   {
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -123.23804003,
+        49.74431848
+       ],
+       [
+        -123.1353133,
+        49.740802
+       ],
+       [
+        -123.06131708,
+        49.73717394
+       ],
+       [
+        -123.05121886,
+        49.79480736
+       ],
+       [
+        -123.05282876,
+        49.81518526
+       ],
+       [
+        -123.06653086,
+        49.84541996
+       ],
+       [
+        -123.08841269,
+        49.88420267
+       ],
+       [
+        -123.09688207,
+        49.91920613
+       ],
+       [
+        -123.09769423,
+        49.93491362
+       ],
+       [
+        -123.05104667,
+        50.03773815
+       ],
+       [
+        -122.94501153,
+        50.05551797
+       ],
+       [
+        -123.01151473,
+        50.14383023
+       ],
+       [
+        -123.09381186,
+        50.12511648
+       ],
+       [
+        -123.13507413,
+        50.11014727
+       ],
+       [
+        -123.13514581,
+        50.11011947
+       ],
+       [
+        -123.15539988,
+        50.09820094
+       ],
+       [
+        -123.1845086,
+        50.07261027
+       ],
+       [
+        -123.19595443,
+        50.0568136
+       ],
+       [
+        -123.23439549,
+        49.95786359
+       ],
+       [
+        -123.23572658,
+        49.91174634
+       ],
+       [
+        -123.23113865,
+        49.86464883
+       ],
+       [
+        -123.23804003,
+        49.74431848
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "alert_code": "SFW",
+     "alert_type": "warning",
+     "alert_name_en": "snowfall warning",
+     "publication_datetime": "2026-12-23T11:55:37.564Z",
+     "expiration_datetime": "2026-12-24T03:55:37.564Z",
+     "validity_datetime": "2026-12-23T12:00:00.000Z",
+     "event_end_datetime": "2026-12-24T19:30:00.000Z",
+     "risk_colour_en": "yellow",
+     "feature_name_en": "Sea to Sky - Squamish to Whistler",
+     "feature_id": "fea1-2289",
+     "status_en": "issued",
+     "alert_text_en": "20 to 40 cm of snow expected along the Sea to Sky corridor.\n\nWhere: \n\n- Sea to Sky Highway - Squamish to Whistler\n- Whistler\n\nWhen: Today to Thursday morning.\n\nAdditional Information: \nA Pacific frontal system combined with cold air will produce heavy snow along the Sea to Sky highway and Whistler. The heavy snow will begin this morning  then ease Thursday morning.\n\nTravel will likely be challenging. Visibility will likely be reduced at times. Road closures are possible.\n\nWeather in the mountains can change suddenly resulting in hazardous driving conditions.\n\nPrepare for quickly changing and deteriorating travel conditions. Allow extra time for travel. Prepare for possible disruptions to transportation, services, and utilities. The site https://shiftintowinter.ca/ reminds drivers to know before you go. Adjust to winter driving behaviour and use winter tires and chains.\n\nRoad conditions are available at https://www.drivebc.ca/.\n\nPlease continue to monitor alerts and forecasts issued by Environment Canada. To report severe weather, send an email to BCstorm@ec.gc.ca or post reports on social media using #BCStorm."
+    }
+   }
+  ]
+ }
+}

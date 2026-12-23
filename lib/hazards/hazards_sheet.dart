@@ -7,6 +7,8 @@ import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
 import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
+import '../weather/weather_service.dart';
+import '../weather/weather_view.dart';
 import 'effects/shaking.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
@@ -19,18 +21,26 @@ import 'hazard_repository.dart';
 /// and a choice of order. Returns the hazard tapped, if any, once the
 /// sheet has closed, so the caller can open its details without two
 /// sheets fighting over the same moment.
-Future<Hazard?> showHazardsSheet(BuildContext context, {required LatLng from}) {
+///
+/// [weather] adds a line on the official alerts at that place: whether there
+/// are any, and whether anybody has looked.
+Future<Hazard?> showHazardsSheet(
+  BuildContext context, {
+  required LatLng from,
+  (WeatherAlerts, LatLng)? weather,
+}) {
   return showModalBottomSheet<Hazard>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => _HazardsSheet(from: from),
+    builder: (_) => _HazardsSheet(from: from, weather: weather),
   );
 }
 
 class _HazardsSheet extends StatefulWidget {
-  const _HazardsSheet({required this.from});
+  const _HazardsSheet({required this.from, this.weather});
 
   final LatLng from;
+  final (WeatherAlerts, LatLng)? weather;
 
   @override
   State<_HazardsSheet> createState() => _HazardsSheetState();
@@ -147,6 +157,17 @@ class _HazardsSheetState extends State<_HazardsSheet> {
               shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: 16),
               children: [
+                if (widget.weather case (final alerts, final place))
+                  ListenableBuilder(
+                    listenable: alerts,
+                    builder: (context, _) => ListTile(
+                      leading: const Icon(Icons.thunderstorm_rounded),
+                      title: const Text('Weather alerts'),
+                      subtitle: Text(weatherStatus(alerts, place, DateTime.now())),
+                      trailing: alerts.at(place).isEmpty ? null : const Icon(Icons.chevron_right_rounded),
+                      onTap: alerts.at(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
+                    ),
+                  ),
                 if (far > 0)
                   SwitchListTile(
                     dense: true,

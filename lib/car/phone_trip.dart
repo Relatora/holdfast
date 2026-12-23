@@ -18,6 +18,7 @@ import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../routing/directions.dart';
 import '../routing/routing_graph.dart';
+import '../weather/weather_alert.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
 import 'car_text.dart';
@@ -42,12 +43,17 @@ class PhoneTrip implements CarHost {
     required this.startDrive,
     required this.endDrive,
     required this.vote,
+    this.weather = _noWeather,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
 
   final DriveController drive;
   final Directions directions;
   final List<Hazard> Function() hazards;
   final bool Function(Hazard) isConfirmed;
+
+  /// The official weather alerts at a place.
+  final List<WeatherAlert> Function(LatLng) weather;
+  static List<WeatherAlert> _noWeather(LatLng _) => const [];
   final PoiIndex Function() pois;
 
   /// Where the answer is about, and whether that is where you are.
@@ -122,6 +128,7 @@ class PhoneTrip implements CarHost {
     if (_lost(now)) {
       says = lostForCar;
     } else if (track != null && progress != null) {
+      final preview = this.drive.preview;
       final road = _roadFor(track, all, now), arrived = progress.state == NavState.arrived;
       final drive = describeDrive(
         road,
@@ -134,9 +141,17 @@ class PhoneTrip implements CarHost {
       );
       says = arrived
           ? arrivedForCar(directions.destinationLabel, clearOf: clearAtTheEnd(road), state: drive.state)
-          : drive;
+          // On the road only what says to take shelter takes its place.
+          : preview
+          ? drive
+          : withWeatherForCar(drive, here ? shelterNow(weather(at), now) : null, now: now, clock: clock);
     } else if (here) {
-      says = describeForCar(outlookFor(at, all, now: now, confirmed: isConfirmed), clock: clock);
+      says = withWeatherForCar(
+        describeForCar(outlookFor(at, all, now: now, confirmed: isConfirmed), clock: clock),
+        leadingAlert(weather(at), now),
+        now: now,
+        clock: clock,
+      );
     } else {
       says = findingForCar;
     }

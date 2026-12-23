@@ -27,6 +27,7 @@ import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
 import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart' show sentenceCase;
 import '../hazards/hazard_engine.dart';
 import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_repository.dart';
@@ -89,6 +90,9 @@ import 'mode_switcher.dart';
 import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
+import '../weather/weather_alert.dart';
+import '../weather/weather_service.dart';
+import '../weather/weather_view.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
@@ -288,10 +292,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // New or expired hazard reports change what a route should avoid.
     _hazardRepo.addListener(_onHazardsChanged);
     _hazardRepo.thanks.addListener(_onThanks);
+    _weather?.addListener(_onWeather);
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
     _minute = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted && !_drive.active) setState(() {});
+      if (!mounted) return;
+      // On the road too, where this screen isn't rebuilt by the clock.
+      _weather?.want(_answerPlace.at);
+      _onWeather();
+      if (!_drive.active) setState(() {});
     });
     // The store may have finished loading before this screen subscribed, in
     // which case no notification is coming; check its current state once.
@@ -308,6 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _regions.removeListener(_onRegionsChanged);
     _hazardRepo.removeListener(_onHazardsChanged);
     _hazardRepo.thanks.removeListener(_onThanks);
+    _weather?.removeListener(_onWeather);
     _locator.removeListener(_onLocatorChanged);
     if (_drive.active) ScreenAwake.keepOn(false);
     _driveTicker?.dispose();
@@ -1023,6 +1033,41 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (!_visiblePois.contains(poi)) setState(() => _visiblePois = [..._visiblePois, poi]);
   }
 
+  // ---- Weather ---------------------------------------------------------------
+
+  /// The official alerts. A drill has its own weather.
+  late final WeatherAlerts? _weather = widget.training ? null : context.read<WeatherAlerts?>();
+
+  /// A dangerous warning came in for where you are. In front, the panel says
+  /// so; otherwise the system does, once for each alert.
+  void _onWeather() {
+    final weather = _weather, me = _meOnMap;
+    if (weather == null || me == null || !mounted) return;
+    final news = weather.takeNews(me);
+    final notifications = context.read<Notifications?>();
+    if (news == null || notifications == null) return;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      // The moment that explains the question, unless there is no time for it.
+      final settings = context.read<AppSettings>();
+      if (news.level != AlertLevel.act && !settings.notificationPermissionAsked) {
+        settings.notificationPermissionAsked = true;
+        notifications.requestPermission();
+      }
+      return;
+    }
+    final now = DateTime.now();
+    final advice = firstSentences(news.advice.isNotEmpty ? news.advice : news.text);
+    notifications.show(
+      NoticeKind.weather,
+      title: '${news.name} where you are',
+      body: '${sentenceCase(alertHours(news, now, (t) => formatClock(context, t)))}. $advice'.trim(),
+    );
+  }
+
+  void _openWeather() {
+    if (_weather case final weather?) showWeatherSheet(context, weather, _answerPlace.at);
+  }
+
   // ---- Hazards ---------------------------------------------------------------
 
   /// Someone confirmed one of our reports: say thank you, with the badge of
@@ -1073,7 +1118,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _openHazards() async {
-    final hazard = await showHazardsSheet(context, from: _mapCentre);
+    final hazard = await showHazardsSheet(
+      context,
+      from: _mapCentre,
+      weather: _weather == null ? null : (_weather, _answerPlace.at),
+    );
     if (hazard == null || !mounted) return;
     _flyTo(LatLng(hazard.latitude, hazard.longitude), math.max(_map.camera.zoom, 14));
     showHazardDetailsSheet(context, hazard.id);
@@ -1089,8 +1138,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late final PhoneTrip _phoneTrip = PhoneTrip(
     drive: _drive,
     directions: _directions,
-    hazardChanges: _hazardRepo,
+    hazardChanges: Listenable.merge([_hazardRepo, _weather]),
     hazards: _allHazards,
+    weather: (at) => _weather?.at(at) ?? const [],
     isConfirmed: _isConfirmed,
     pois: () => _pois,
     place: () => _answerPlace,
@@ -1516,6 +1566,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
+    final weather = widget.training ? null : context.watch<WeatherAlerts?>();
+    if (hasMap) weather?.want(place.at);
+    final alerts = weather?.at(place.at) ?? const <WeatherAlert>[];
+    final alertsFrom = weather?.checkedAt(place.at);
     final browsing = !driving && !placing;
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
@@ -1592,6 +1646,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
                       // Streaming blurs where the device's maps end, so draw it.
                       if (streaming) ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),
+                      if (alerts.any((a) => a.rings.isNotEmpty)) alertAreaLayer(context, alerts),
                       NightFilter(
                         on: nightVision,
                         child: Stack(
@@ -2042,6 +2097,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           drive: _drive,
                           destination: _directions.destinationLabel,
                           hazards: all,
+                          weather: alerts,
                           onEnd: _endDrive,
                           onAnswer: _answerAlert,
                           onReport: _reportWhereIAm,
@@ -2103,6 +2159,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           dial: dial,
                           onDial: _onDial,
                           air: airQuality?.forecastFor(place.at),
+                          weather: alerts,
+                          weatherAge: switch (alertsFrom) {
+                            (check: AlertCheck.unknown, at: final at?) => now.difference(at),
+                            _ => null,
+                          },
+                          onWeather: _openWeather,
                           hasMap: hasMap,
                           hasPlaces: !_pois.isEmpty,
                           onWayOut: _wayOut,
