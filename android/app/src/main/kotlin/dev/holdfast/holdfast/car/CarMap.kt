@@ -315,6 +315,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         // Upright from here on, in pixels.
         val taken = mutableListOf<RectF>()
+        if (now.known) (YOU * dp).let { taken += RectF(youX - it, youY - it, youX + it, youY + it) }
         val at = FloatArray(2)
         for (h in hazards) {
             at[0] = h.x
@@ -386,7 +387,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     /** An arrow while driving, a dot while only looking. */
     private fun you(canvas: Canvas, x: Float, y: Float, guiding: Boolean, dp: Float) {
-        val r = 15 * dp
+        val r = YOU * dp
         val shape = Path()
         if (guiding) {
             shape.moveTo(x, y - r)
@@ -439,6 +440,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
         const val METERS_PER_DEGREE = 111_320.0
         const val FRAME_MILLIS = 40L
         const val MAX_NAMES = 7
+
+        /** Half the size of your arrow, which no name may lie under. */
+        const val YOU = 15
 
         /** Further than this the flat-earth sums start to show. */
         const val MAX_FROM_ORIGIN = 150_000f

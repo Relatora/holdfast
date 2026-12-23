@@ -167,6 +167,33 @@ class CarScreensTest {
     }
 
     @Test
+    fun `counts minutes as the phone does`() {
+        val shown = listOf(0L to 0L, 1L to 1L, 59L to 1L, 60L to 1L, 61L to 2L, 299L to 5L)
+        for ((seconds, minutes) in shown) assertEquals("$seconds s", minutes, CarFormat.minutes(seconds))
+
+        Recording.play("guiding") { method, map -> if (method == "now") map["leftSeconds"] = 61 }
+        val left = map().destinationTravelEstimate!!
+        assertEquals(120, left.remainingTimeSeconds)
+        // The time of arrival is not rounded with it.
+        assertEquals(CarLink.now!!.arrives, left.arrivalTimeAtDestination!!.timeSinceEpochMillis)
+    }
+
+    @Test
+    fun `gives no distance to a hazard you are at`() {
+        assertEquals("Flood ahead, 400 m", CarFormat.title(CarNow.Ahead("h", "Flood ahead", 402.0)))
+        assertEquals("Flood here", CarFormat.title(CarNow.Ahead("h", "Flood here", 3.0)))
+    }
+
+    @Test
+    fun `says why there are no places to list`() {
+        Recording.play("looking")
+        answer = "Holdfast can't tell where you are."
+        press("Places")
+        show()
+        assertEquals(answer, (template() as ListTemplate).singleList!!.noItemsMessage.toString())
+    }
+
+    @Test
     fun `says why when the phone can't`() {
         Recording.play("looking")
         answer = "Nowhere on this map stays clear for six hours. Get indoors."

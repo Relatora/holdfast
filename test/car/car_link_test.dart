@@ -76,6 +76,8 @@ void main() {
   late List<Hazard> hazards;
   late List<(String, VoteKind?)> votes;
   late LatLng? here;
+  late ({LatLng at, bool here}) place;
+  late List<Poi> pois;
   late PhoneTrip trip;
   late CarLink link;
 
@@ -83,6 +85,8 @@ void main() {
     hazards = [];
     votes = [];
     here = sw;
+    place = (at: sw, here: true);
+    pois = [_poi('Clinic', PoiCategory.medical, ne)];
     hazardChanges = ValueNotifier(0);
     drive = DriveController(locator: DeviceLocator())..hazards = (() => hazards);
     directions = Directions(loadPack: () async => town().build(), mapCenter: () => sw, locate: () async => here);
@@ -92,8 +96,9 @@ void main() {
       hazardChanges: hazardChanges,
       hazards: () => hazards,
       isConfirmed: (_) => true,
-      pois: () => PoiIndex([_poi('Clinic', PoiCategory.medical, ne)]),
-      place: () => (at: sw, here: true),
+      pois: () => PoiIndex(pois),
+      place: () => place,
+      locate: () async => here,
       clock: (t) => '${t.hour}:${t.minute}',
       nightVision: () => false,
       loadStreets: () => directions.streets('town'),
@@ -174,6 +179,27 @@ void main() {
     await car.press('connected', false);
     expect(drive.active, isFalse);
     expect(directions.isOpen, isFalse);
+  });
+
+  test('the way out is the nearest to you, not to the middle of the map', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    pois = [_poi('Near you', PoiCategory.medical, sw), _poi('Near the map', PoiCategory.medical, ne)];
+    // Just started: the phone still answers for the middle of its map.
+    place = (at: ne, here: false);
+    await link.attach(trip);
+    await _tick();
+    expect(car.now['headline'], 'Finding where you are');
+    expect(await car.press('wayOut'), isNull);
+    expect(directions.destinationLabel, 'Near you');
+    await car.press('end');
+
+    // No position at all: say so, rather than send anybody anywhere.
+    here = null;
+    expect(await car.press('wayOut'), contains('where you are'));
+    expect(await car.press('places'), contains('where you are'));
+    expect(directions.isOpen, isFalse);
+    await car.press('connected', false);
   });
 
   test('a car that finds the app closed is told to open it', () async {

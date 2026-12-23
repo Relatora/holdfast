@@ -14,12 +14,12 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart';
+import 'package:holdfast/car/car_text.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/navigation/drive_answer.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/outlook/outlook.dart';
-import 'package:holdfast/outlook/outlook_text.dart';
 import 'package:holdfast/pois/poi.dart' show formatDistance;
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
@@ -79,7 +79,7 @@ void main() {
       CarScene(
         at: home,
         known: true,
-        says: describe(outlookFor(home, [spill], now: now), now, here: true, clock: clock),
+        says: describeForCar(outlookFor(home, [spill], now: now), clock: clock),
         hazards: [spill],
         now: now,
       ),

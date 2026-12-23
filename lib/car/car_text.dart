@@ -1,0 +1,162 @@
+/// The panel's answer, short enough for a car's card.
+///
+/// Android Auto gives the card one line for the title and two under it, and
+/// cuts off whatever runs over: half of "seal the gaps with tape" helps
+/// nobody. So the car has its own wording, checked against the room there
+/// is (test/car/car_text_test.dart), and the phone keeps the full sentence.
+///
+/// Plain Dart. The rules of lib/outlook/outlook_text.dart hold here too: a
+/// report nobody has confirmed says so, and advice is for the next minute.
+library;
+
+import '../hazards/effects/danger_zone.dart';
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../pois/poi.dart' show formatDistance;
+
+/// Letters that fit across the card, measured on Google's in-car emulator
+/// with a little to spare.
+const carLineLength = 26;
+
+/// Lines under the title.
+const carDetailLines = 2;
+
+/// How many lines [text] takes when broken between words, as the car does.
+int carLines(String text) {
+  var lines = 1, used = 0;
+  for (final word in text.split(' ')) {
+    if (used > 0 && used + 1 + word.length > carLineLength) {
+      lines++;
+      used = word.length;
+    } else {
+      used += (used > 0 ? 1 : 0) + word.length;
+    }
+  }
+  return lines;
+}
+
+/// The sentences that fit, most important first. A sentence is shown whole
+/// or not at all.
+String _fit(List<String> sentences) {
+  var text = sentences.firstOrNull ?? '';
+  for (final more in sentences.skip(1)) {
+    if (carLines('$text $more') <= carDetailLines) text = '$text $more';
+  }
+  return text;
+}
+
+String _capital(String text) => text[0].toUpperCase() + text.substring(1);
+
+/// "chemical cloud", "smoke": what reaches you, without its article.
+String _drift(HazardType type) => driftInSentence(type).replaceFirst('the ', '');
+
+/// [adviceFor], in half the words.
+String carAdviceFor(HazardType type) => switch (type) {
+  HazardType.fire => 'Get indoors. Leave if the fire nears.',
+  HazardType.gasLeak => 'Go upwind. No flames, no calls.',
+  HazardType.chemicalSpill => 'Get indoors, shut windows and vents.',
+  HazardType.radiation || HazardType.nuclearDetonation => 'Get deep inside a solid building.',
+  HazardType.leadDust => 'Stay indoors, windows shut.',
+  HazardType.volcanicAsh => 'Get indoors. Ash stalls engines.',
+  HazardType.volcanicEruption => 'Leave now. Keep out of valleys.',
+  HazardType.lava => 'Leave now, uphill and away.',
+  HazardType.flood => 'Go higher. Don\'t drive into water.',
+  HazardType.tsunami => 'Get to high ground and stay there.',
+  HazardType.powerLines => 'Stay 10 m back. Touch nothing.',
+  HazardType.structuralCollapse => 'Keep clear of anything leaning.',
+  HazardType.unrest => 'Take another street.',
+  HazardType.roadBlocked => 'Take another way round.',
+  HazardType.police => 'Keep clear. Do as officers say.',
+  HazardType.peopleHurt => 'Call for help. Stop only if safe.',
+  HazardType.contaminatedWater => 'Don\'t drink the tap water.',
+  HazardType.other => 'Keep clear.',
+};
+
+/// Never later than it is: "2 h" for 2 h 50 min.
+String _ahead(Duration d) => d.inMinutes >= 60 ? '${d.inHours} h' : formatAhead(d);
+
+/// What [describe] says about now and where you are, for the car.
+Statement describeForCar(Outlook outlook, {required String Function(DateTime) clock}) {
+  final now = outlook.now, state = outlook.stateAt(now);
+  List<String> unsure(Threat threat) => [if (!threat.confirmed) 'Not confirmed.'];
+
+  if (state == OutlookState.now) {
+    final inside = outlook.here(now);
+    final threat = inside.first;
+    final type = threat.hazard.type;
+    final drifted = threat.metersAway > dangerZoneMeters(threat.hazard);
+    return Statement(
+      switch (type) {
+        HazardType.tsunami when drifted => 'First wave may be here',
+        _ when drifted => 'In the ${_drift(type)}',
+        _ => '${type.label} here',
+      },
+      _fit([carAdviceFor(type), ...unsure(threat), if (inside.length > 1) '${inside.length - 1} more here.']),
+      state,
+    );
+  }
+
+  if (outlook.first case final first?) {
+    final type = first.hazard.type;
+    final arrives = first.arrives!;
+    final left = _ahead(arrives.difference(now)), at = clock(arrives);
+    if (type == HazardType.tsunami) {
+      return Statement('First wave in $left', _fit(['Go high by about $at.', ...unsure(first)]), state);
+    }
+    final planned =
+        frontMetersPerHour(first.hazard) == null ||
+        first.hazard.startsAt?.isAfter(now) == true && first.metersAway <= dangerZoneMeters(first.hazard);
+    if (!planned) {
+      return Statement(
+        '${_capital(_drift(type))} in $left',
+        _fit(['Leave before $at or go indoors.', ...unsure(first)]),
+        state,
+      );
+    }
+    final title = '${type.label} in $left';
+    return title.length <= carLineLength
+        ? Statement(title, _fit(['Planned for $at. Leave now.', ...unsure(first)]), state)
+        // Too long a name for beside the time, so it goes underneath.
+        : Statement('Danger in $left', _fit(['${type.label}. Leave now.', ...unsure(first)]), state);
+  }
+
+  if (outlook.uncertain case final threat?) {
+    return Statement(
+      '${_capital(_drift(threat.hazard.type))} may come',
+      _fit(['${formatDistance(threat.metersAway)} away, wind unknown.', ...unsure(threat)]),
+      state,
+    );
+  }
+
+  final nearest = outlook.nearest;
+  if (nearest == null) return Statement('All clear around you', 'No hazards reported on your map.', state);
+  final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
+  return Statement(
+    'All clear around you',
+    '${nearest.hazard.type.label} ${formatDistance(nearest.metersAway)} away${passes ? ', drifting clear' : ''}.',
+    state,
+  );
+}
+
+/// The end of a trip. [clearOf] is the hazard you drove out of, if any.
+Statement arrivedForCar(String destination, {HazardType? clearOf, required OutlookState state}) => Statement(
+  'You\'ve arrived',
+  _fit([if (clearOf != null) 'Clear of ${driftInSentence(clearOf)}.', if (destination.isNotEmpty) '$destination.']),
+  state,
+);
+
+const lostForCar = Statement(
+  'Lost your position',
+  'Check your phone once you have stopped.',
+  OutlookState.soon,
+);
+
+/// Before the first position. The phone answers for the middle of its map
+/// until then, which in a car would be about somewhere else.
+const findingForCar = Statement(
+  'Finding where you are',
+  'Taking long? Check your phone once stopped.',
+  OutlookState.soon,
+);

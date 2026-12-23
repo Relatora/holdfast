@@ -13,13 +13,14 @@ import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
-import '../outlook/outlook_text.dart';
+import '../outlook/outlook_text.dart' show Statement;
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../routing/directions.dart';
 import '../routing/routing_graph.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
+import 'car_text.dart';
 
 /// Answers the car from the map screen's trip. What is pressed in the car
 /// goes through the same functions as the phone's own buttons, handed in
@@ -33,6 +34,7 @@ class PhoneTrip implements CarHost {
     required this.isConfirmed,
     required this.pois,
     required this.place,
+    required this.locate,
     required this.clock,
     required this.nightVision,
     required this.loadStreets,
@@ -50,6 +52,10 @@ class PhoneTrip implements CarHost {
 
   /// Where the answer is about, and whether that is where you are.
   final ({LatLng at, bool here}) Function() place;
+
+  /// Where you are, asked for afresh if [place] doesn't know; null when it
+  /// can't be told, or is off the map.
+  final Future<LatLng?> Function() locate;
   final String Function(DateTime) clock;
   final bool Function() nightVision;
   final Future<RoutingGraph?> Function() loadStreets;
@@ -93,12 +99,6 @@ class PhoneTrip implements CarHost {
     return now.difference(last != null && last.isAfter(from) ? last : from) > const Duration(seconds: 15);
   }
 
-  static const _lostSays = Statement(
-    'Lost your position',
-    'When you have stopped, open Holdfast on your phone.',
-    OutlookState.soon,
-  );
-
   RoadCheck? _road;
   String? _roadKey;
 
@@ -118,24 +118,28 @@ class PhoneTrip implements CarHost {
     final all = hazards();
     final (:at, :here) = place();
     final track = drive.track, progress = drive.progress, now = drive.now;
-    final says = _lost(now)
-        ? _lostSays
-        : track != null && progress != null
-        ? describeDrive(
-            _roadFor(track, all, now),
-            along: progress.alongMeters,
-            now: now,
-            destination: directions.destinationLabel,
-            arrived: progress.state == NavState.arrived,
-            clock: clock,
-            distance: formatDistance,
-          )
-        : describe(
-            outlookFor(at, all, now: now, confirmed: isConfirmed),
-            now,
-            here: here,
-            clock: clock,
-          );
+    final Statement says;
+    if (_lost(now)) {
+      says = lostForCar;
+    } else if (track != null && progress != null) {
+      final road = _roadFor(track, all, now), arrived = progress.state == NavState.arrived;
+      final drive = describeDrive(
+        road,
+        along: progress.alongMeters,
+        now: now,
+        destination: directions.destinationLabel,
+        arrived: arrived,
+        clock: clock,
+        distance: formatDistance,
+      );
+      says = arrived
+          ? arrivedForCar(directions.destinationLabel, clearOf: clearAtTheEnd(road), state: drive.state)
+          : drive;
+    } else if (here) {
+      says = describeForCar(outlookFor(at, all, now: now, confirmed: isConfirmed), clock: clock);
+    } else {
+      says = findingForCar;
+    }
     return CarScene(
       at: at,
       known: here,
@@ -159,15 +163,18 @@ class PhoneTrip implements CarHost {
   /// How many places a car's list has room for while driving.
   static const _most = 6;
 
+  static const _whereAreYou = 'Holdfast can\'t tell where you are. When you have stopped, open it on your phone.';
+
   @override
-  List<CarPlace> places() {
-    final from = place().at;
+  Future<({List<CarPlace> places, String? problem})> places() async {
+    final from = await locate();
+    if (from == null) return (places: const <CarPlace>[], problem: _whereAreYou);
     final reachable = reachableFirst(
       pois().nearestPerCategory(from.latitude, from.longitude),
       hazards(),
       now: DateTime.now(),
     )..sort((a, b) => (a.arrives == null ? 0 : 1).compareTo(b.arrives == null ? 0 : 1));
-    return [
+    final nearest = [
       for (final (:hit, :arrives) in reachable.take(_most))
         (
           id: hit.poi.id,
@@ -178,6 +185,7 @@ class PhoneTrip implements CarHost {
               '${arrives == null ? 'stays clear' : 'clear until ${clock(arrives)}'}',
         ),
     ];
+    return (places: nearest, problem: null);
   }
 
   @override
@@ -188,7 +196,11 @@ class PhoneTrip implements CarHost {
 
   @override
   Future<String?> wayOut() async {
-    final poi = wayOutFrom(place().at, pois().pois, hazards(), now: DateTime.now());
+    // Not from [place]: until the first position comes that is the middle of
+    // the phone's map, and the nearest safe place to there can be a town away.
+    final from = await locate();
+    if (from == null) return _whereAreYou;
+    final poi = wayOutFrom(from, pois().pois, hazards(), now: DateTime.now());
     return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(poi);
   }
 
@@ -201,7 +213,7 @@ class PhoneTrip implements CarHost {
         : directions.fromMyLocation
         ? null
         // A road from the middle of the phone's map is no use to a driver.
-        : 'Holdfast can\'t tell where you are. When you have stopped, open it on your phone.';
+        : _whereAreYou;
     if (problem != null) {
       directions.close();
       return problem;

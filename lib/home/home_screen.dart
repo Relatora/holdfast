@@ -939,12 +939,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _closeNearest() => setState(() => _view = HomeView.answer);
 
+  /// Where you are, asking for a position if the last one is old. Null when
+  /// there is none, or it is off this map.
+  Future<LatLng?> _whereYouAre() async {
+    // A drill is about its own spot, wherever you are playing it.
+    if (widget.training) return _answerPlace.at;
+    final region = _regions.activeRegion;
+    return region == null ? null : _directions.whereYouAre(_regions.dataKey(region));
+  }
+
+  bool _findingWayOut = false;
+
   /// Directions, by car, to the closest place no hazard reaches.
-  void _wayOut() {
-    final from = _answerPlace.at;
+  ///
+  /// Closest to you, not to the middle of the map: the route starts at your
+  /// position. Without a position both use the map.
+  Future<void> _wayOut() async {
+    if (_findingWayOut) return;
+    _findingWayOut = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final waiting = widget.training || _locator.recent() != null
+        ? null
+        : messenger.showSnackBar(
+            const SnackBar(content: Text('Finding where you are…'), duration: Duration(seconds: 15)),
+          );
+    final LatLng? here;
+    try {
+      here = await _whereYouAre();
+    } finally {
+      _findingWayOut = false;
+      waiting?.close();
+    }
+    if (!mounted) return;
+    final from = here ?? _answerPlace.at;
     final poi = wayOutFrom(from, _pois.pois, _allHazards(), now: DateTime.now());
     if (poi == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Nowhere on this map stays clear for the next six hours. Get indoors, or head for its edge.'),
         ),
@@ -1055,6 +1085,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     isConfirmed: _isConfirmed,
     pois: () => _pois,
     place: () => _answerPlace,
+    locate: _whereYouAre,
     clock: (t) => formatClock(context, t),
     nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
     loadStreets: () async {

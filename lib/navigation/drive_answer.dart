@@ -69,6 +69,10 @@ class RoadCheck {
   }
 }
 
+/// The first hazard on [road], if its end is out of that hazard's reach.
+HazardType? clearAtTheEnd(RoadCheck road) =>
+    road.points.last.arrives == null ? road.points.where((p) => p.by != null).firstOrNull?.by?.type : null;
+
 /// What the panel says [along] the road at [now].
 Statement describeDrive(
   RoadCheck road, {
@@ -86,9 +90,9 @@ Statement describeDrive(
   final left = to(track.length), metersLeft = track.length - along;
 
   if (arrived) {
-    final clear = threat != null && road.points.last.arrives == null;
+    final clearOf = clearAtTheEnd(road);
     return Statement(
-      clear ? 'You\'ve arrived, clear of ${driftInSentence(threat.type)}' : 'You\'ve arrived',
+      clearOf != null ? 'You\'ve arrived, clear of ${driftInSentence(clearOf)}' : 'You\'ve arrived',
       destination,
       road.points.last.arrives == null ? OutlookState.clear : OutlookState.soon,
     );

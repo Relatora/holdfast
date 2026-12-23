@@ -29,8 +29,9 @@ abstract interface class CarHost {
   /// The streets of the map in use, once they are read.
   Future<RoutingGraph?> streets();
 
-  /// The nearest places worth driving to, best first.
-  List<CarPlace> places();
+  /// The nearest places worth driving to, best first, or why there is no
+  /// telling.
+  Future<({List<CarPlace> places, String? problem})> places();
   Future<String?> go(String placeId);
   Future<String?> wayOut();
 
@@ -167,9 +168,12 @@ class CarLink {
     final host = _host;
     if (host == null) return 'Open Holdfast on your phone first.';
     return switch (call.method) {
-      'places' => [
-        for (final (:id, :title, :detail) in host.places()) {'id': id, 'title': title, 'detail': detail},
-      ],
+      'places' => switch (await host.places()) {
+        (places: _, :final String problem) => problem,
+        (:final places, problem: _) => [
+          for (final (:id, :title, :detail) in places) {'id': id, 'title': title, 'detail': detail},
+        ],
+      },
       'go' => host.go(call.arguments as String),
       'wayOut' => host.wayOut(),
       'preview' => host.preview(),
