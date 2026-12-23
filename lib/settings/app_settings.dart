@@ -91,8 +91,9 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The animated intro on start. On by default; when off, the system's
-  /// static splash still covers loading.
+  /// The animated intro on start. On by default, until its "Don't show this
+  /// again" box is ticked; the Settings switch turns it back on. When off,
+  /// the system's static splash still covers loading.
   bool get showIntro => _prefs.getBool(_kShowIntro) ?? true;
   set showIntro(bool value) {
     _prefs.setBool(_kShowIntro, value);
