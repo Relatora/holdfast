@@ -24,10 +24,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The map behind the car's controls: the streets around you, the clouds,
- * your road and you, the way you are heading up.
+ * The map behind the car's controls: the water and streets around you, the
+ * clouds, your road and you, the way you are heading up.
  *
- * It is drawn from the directions data already on the phone, so it needs no
+ * It is drawn from the maps already on the phone, so it needs no
  * signal, and it is simpler than the phone's map on purpose: a glance has
  * to be enough. Lines are kept in metres from a fixed point and scaled as
  * they are drawn, so moving costs no more than standing still.
@@ -68,6 +68,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     private class NameAt(val text: String, val x: Float, val y: Float)
 
+    private var water = Path()
+    private var river = Path()
     private var street = Path()
     private var road = Path()
     private var highway = Path()
@@ -105,12 +107,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
             perLon = cos(Math.toRadians(now.lat))
             from = null
             to = null
+            loadWater()
             loadStreets()
             loadHazards()
             loadRoute()
         }
         if (originLat.isNaN()) return
         when (what) {
+            "water" -> loadWater()
             "streets" -> loadStreets()
             "hazards" -> loadHazards()
             "route" -> loadRoute()
@@ -132,14 +136,24 @@ class CarMap(private val context: Context) : SurfaceCallback {
         return into
     }
 
-    private fun loadStreets() {
-        fun lines(l: CarStreets.Lines) = Path().also {
-            var start = 0
-            for (end in l.ends) {
-                path(l.points, start, end, it)
-                start = end
-            }
+    private fun lines(l: CarLines, close: Boolean = false) = Path().also {
+        var start = 0
+        for (end in l.ends) {
+            path(l.points, start, end, it)
+            if (close && end > start) it.close()
+            start = end
         }
+    }
+
+    private fun loadWater() {
+        // Neighbouring tiles overlap a little. A path's usual winding rule
+        // keeps the overlap wet and, as an island's shore runs the other
+        // way round, the islands dry; the even-odd rule would do neither.
+        water = CarLink.water?.let { lines(it.areas, close = true) } ?: Path()
+        river = CarLink.water?.let { lines(it.lines) } ?: Path()
+    }
+
+    private fun loadStreets() {
         val streets = CarLink.streets
         street = streets?.let { lines(it.street) } ?: Path()
         road = streets?.let { lines(it.road) } ?: Path()
@@ -298,6 +312,11 @@ class CarMap(private val context: Context) : SurfaceCallback {
             line.strokeWidth = width * dp / px
             canvas.drawPath(path, line)
         }
+        // Under the streets, so that bridges cross it. Only filled: an edge
+        // would show where one tile ends and the next begins.
+        fill.color = colors.water
+        canvas.drawPath(water, fill)
+        stroke(river, colors.water, 4f)
         stroke(street, colors.street, 3f)
         stroke(road, colors.road, 5f)
         stroke(highway, colors.highway, 7f)

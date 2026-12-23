@@ -114,9 +114,9 @@ cd android && ./gradlew :app:testDebugUnitTest   # the car screens, without a ca
   <img src="docs/screenshots/car.png" width="640" alt="Holdfast on Google's in-car emulator: the next turn, the way out of a practice chemical cloud, and the answer in one sentence">
 </p>
 
-The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map is drawn from the downloaded directions data, so it needs no signal. Holdfast has to be open on the phone.
+The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map, with its streets, rivers and lakes, is drawn from the maps on the phone, so it needs no signal. Holdfast has to be open on the phone.
 
-- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. The screens have also been checked on Google's in-car emulator (see below), but not yet in the Android Auto app or a real car. Real cars only show apps like this one when they were installed through Google Play.
+- **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. The screens have also been checked by hand in the Android Auto app, on a phone connected to Google's Desktop Head Unit, and on the in-car emulator (see below), but not yet in a real car. Real cars only show apps like this one when they were installed through Google Play.
 - **To see the car screens yourself**, start an Android Automotive emulator (API 35) and install a build made for it. The switch changes nothing in the normal app.
 
   ```sh
@@ -134,7 +134,7 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 | **Android** | Checked by hand on the emulator, release build. |
 | **Windows** | Released. Location is checked by hand; the rest is covered by the shared tests. |
 | **Web** | A preview that streams the map from the server. |
-| **Android Auto** | Checked by hand on Google's in-car emulator, and by replaying a recorded route. Not yet run in the Android Auto app or a real car. |
+| **Android Auto** | Checked by hand in the Android Auto app with Google's simulated car screen, and by replaying a recorded route. Not yet run in a real car. |
 | **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |
 
 Next up (see [issues](https://github.com/Relatora/holdfast/issues)): more official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). Android comes first; iPhone, Mac and Linux builds (#18) are on hold. The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).

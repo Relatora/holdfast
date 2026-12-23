@@ -46,6 +46,7 @@ import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
 import '../map/poi_marker.dart';
 import '../map/radar_sweep.dart';
+import '../map/resilient_tile_provider.dart' show LayeredTileArchive, TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
 import '../navigation/drive_controller.dart';
@@ -379,6 +380,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final sources = [for (final r in maps) await _regions.basemapSource(r)];
     if (!mounted || _sourcesKey != key) return;
     setState(() => _localSources = sources);
+  }
+
+  /// The downloaded basemaps for the car's map, opened when a car first
+  /// needs them, and again when [_localSources] changes. Null when one can't
+  /// be read: the car's map then has no water.
+  Future<TileArchive?>? _carBasemap;
+  List<String>? _carBasemapOf;
+
+  Future<TileArchive?> _basemapForCar() async {
+    final sources = _localSources;
+    if (sources.isEmpty) return null;
+    if (!identical(sources, _carBasemapOf)) {
+      _carBasemapOf = sources;
+      _carBasemap = LayeredTileArchive.open(sources).then<TileArchive?>((archive) => archive, onError: (_) => null);
+    }
+    return _carBasemap;
   }
 
   /// Online, with the setting on and a planet build to stream from.
@@ -1223,6 +1240,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final region = _carMap;
       return region == null ? null : _directions.streets(_regions.dataKey(region));
     },
+    loadBasemap: _basemapForCar,
     openDirections: (poi) {
       if (_draft != null) _stopPlacing();
       return _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, by: TravelMode.car);

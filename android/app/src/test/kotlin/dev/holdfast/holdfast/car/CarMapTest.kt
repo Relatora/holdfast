@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.cos
 
 /**
  * Draws the car's map for real and leaves the pictures in
@@ -22,6 +23,11 @@ import java.io.File
 @Config(sdk = [34], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CarMapTest {
+    private companion object {
+        /** The car's card takes the left; the map is told to keep clear of it. */
+        val AREA = Rect(430, 90, 1180, 720)
+    }
+
     @After
     fun forget() {
         CarLink.receive("detached", null)
@@ -35,8 +41,7 @@ class CarMapTest {
         Recording.play(scene)
         CarLink.unlisten(listener)
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
-        // The car's card takes the left; the map is told to keep clear of it.
-        map.draw(Canvas(bitmap), Rect(430, 90, 1180, 720), 1.33f)
+        map.draw(Canvas(bitmap), AREA, 1.33f)
         save(name, bitmap)
         return bitmap
     }
@@ -56,7 +61,7 @@ class CarMapTest {
     fun `draws streets, clouds, the road and you`() {
         for ((look, palette) in listOf("dusk" to CarColors.dusk, "day" to CarColors.day)) {
             val guiding = colors(picture("guiding-$look", "guiding", palette))
-            for (color in listOf(palette.land, palette.street, palette.road, palette.route, palette.clear)) {
+            for (color in listOf(palette.land, palette.water, palette.street, palette.road, palette.route, palette.clear)) {
                 assertTrue("$look lacks ${Integer.toHexString(color)}", color in guiding)
             }
             val looking = colors(picture("looking-$look", "looking", palette))
@@ -73,6 +78,99 @@ class CarMapTest {
                 assertTrue(Integer.toHexString(color), green <= 0x40 && blue <= 0x08)
             }
         }
+    }
+
+    /**
+     * The picture with only [areas] and [lines] for water: shapes in metres
+     * east and north of you.
+     */
+    private fun wet(
+        name: String,
+        areas: List<List<Pair<Int, Int>>>,
+        lines: List<List<Pair<Int, Int>>> = emptyList(),
+        streets: Boolean = false,
+    ): Bitmap {
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarColors.day }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("looking")
+        val now = CarLink.now!!
+        val nothing = mapOf("points" to DoubleArray(0), "ends" to IntArray(0))
+        fun flat(shapes: List<List<Pair<Int, Int>>>) = mapOf(
+            "points" to shapes.flatten().flatMap { (east, north) ->
+                listOf(now.lat + north / 111_320.0, now.lon + east / (111_320.0 * cos(Math.toRadians(now.lat))))
+            }.toDoubleArray(),
+            "ends" to shapes.runningFold(0) { end, shape -> end + shape.size }.drop(1).toIntArray(),
+        )
+        CarLink.receive("hazards", emptyList<Any>())
+        if (!streets) {
+            CarLink.receive("streets", mapOf("street" to nothing, "road" to nothing, "highway" to nothing, "names" to emptyList<Any>()))
+        }
+        CarLink.receive("water", mapOf("areas" to flat(areas), "lines" to flat(lines)))
+        CarLink.unlisten(listener)
+        return Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888).also {
+            map.draw(Canvas(it), AREA, 1.33f)
+            save(name, it)
+        }
+    }
+
+    private fun box(west: Int, south: Int, east: Int, north: Int) =
+        listOf(west to south, west to north, east to north, east to south)
+
+    /** The colour [east] and [north] metres from you, when only looking. */
+    private fun Bitmap.at(east: Int, north: Int): Int {
+        val pixels = AREA.height() * 0.72f / 1800
+        return getPixel((AREA.exactCenterX() + east * pixels).toInt(), (AREA.exactCenterY() - north * pixels).toInt())
+    }
+
+    @Test
+    fun `islands are dry, and where tiles overlap is wet`() {
+        // One lake with an island, the way two tiles that overlap hold it.
+        val picture = wet(
+            "island",
+            listOf(
+                box(-900, 200, 550, 1100), box(300, 500, 550, 800).reversed(),
+                box(450, 200, 1000, 1100), box(450, 500, 700, 800).reversed(),
+            ),
+        )
+        val (land, water) = CarColors.day.land to CarColors.day.water
+        assertEquals("the lake", water, picture.at(-400, 650))
+        assertEquals("the overlap", water, picture.at(500, 350))
+        for (east in listOf(350, 500, 650)) assertEquals("the island at $east", land, picture.at(east, 650))
+        assertEquals("the shore", land, picture.at(-400, -300))
+    }
+
+    @Test
+    fun `a narrow river is a line, and streets cross the water`() {
+        val river = wet("river", emptyList(), listOf(listOf(-900 to 600, 900 to 600)))
+        assertEquals(CarColors.day.water, river.at(0, 600))
+        assertEquals(CarColors.day.land, river.at(0, 700))
+        val flood = colors(wet("bridges", listOf(box(-5000, -5000, 5000, 5000)), streets = true))
+        assertTrue("streets lie on top", CarColors.day.street in flood)
+        assertTrue("all of it is wet", CarColors.day.land !in flood)
+    }
+
+    @Test
+    fun `the water stays where it is when the map starts from a new place`() {
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarColors.day }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        var first = true
+        // First far away, so that the real position moves the map's origin.
+        Recording.play("looking") { method, sent ->
+            if (method == "now" && first) {
+                first = false
+                val real = HashMap(sent)
+                sent["lat"] = (sent["lat"] as Double) + 5
+                CarLink.receive("now", sent)
+                sent.putAll(real)
+            }
+        }
+        CarLink.unlisten(listener)
+        val moved = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        map.draw(Canvas(moved), AREA, 1.33f)
+        CarLink.receive("detached", null)
+        assertTrue(moved.sameAs(picture("looking-day", "looking", CarColors.day)))
     }
 
     @Test

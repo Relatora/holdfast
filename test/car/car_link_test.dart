@@ -18,6 +18,7 @@ import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../routing/router_test.dart' show ne, routerFor, sw, town;
+import 'car_water_test.dart' show WaterTile;
 
 /// The other end of the channel: a car that remembers what it was sent.
 class _Car {
@@ -75,6 +76,7 @@ void main() {
   late ValueNotifier<int> hazardChanges;
   late List<Hazard> hazards;
   late List<(String, VoteKind?)> votes;
+  WaterTile? basemap;
   late LatLng? here;
   late ({LatLng at, bool here}) place;
   late List<Poi> pois;
@@ -84,6 +86,7 @@ void main() {
   setUp(() {
     hazards = [];
     votes = [];
+    basemap = null;
     here = sw;
     place = (at: sw, here: true);
     pois = [_poi('Clinic', PoiCategory.medical, ne)];
@@ -102,6 +105,7 @@ void main() {
       clock: (t) => '${t.hour}:${t.minute}',
       nightVision: () => false,
       loadStreets: () => directions.streets('town'),
+      loadBasemap: () async => basemap,
       openDirections: (poi) => directions.open(
         to: LatLng(poi.latitude, poi.longitude),
         label: poi.title,
@@ -247,6 +251,57 @@ void main() {
     drive.start(plan, source: DriveSource.preview);
     expect(drive.progress!.hazards, isNotEmpty, reason: 'it still counts as a hazard on the road');
     expect(drive.alert, isNull);
+  });
+
+  group('water', () {
+    test('is sent once, and again only for new ground or new maps', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      basemap = WaterTile();
+      await link.attach(trip);
+      await _tick();
+      expect(car.sent('water'), hasLength(1));
+
+      place = (at: LatLng(sw.latitude + 0.0005, sw.longitude), here: true);
+      hazardChanges.value++;
+      await _tick();
+      expect(car.sent('water'), hasLength(1), reason: 'a few steps on, the same tiles');
+
+      place = (at: LatLng(sw.latitude + 0.3, sw.longitude), here: true);
+      hazardChanges.value++;
+      await _tick();
+      expect(car.sent('water'), hasLength(2), reason: 'another town');
+
+      basemap = WaterTile();
+      hazardChanges.value++;
+      await _tick();
+      expect(car.sent('water'), hasLength(3), reason: 'a map was added');
+    });
+
+    test('is sent to a car that connects later', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      basemap = WaterTile();
+      await link.attach(trip);
+      await _tick();
+      await car.press('connected', false);
+      await car.press('connected', true);
+      await _tick();
+      expect(car.sent('water'), hasLength(2));
+    });
+
+    test('a map that cannot be read costs the car only the water', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      final damaged = basemap = WaterTile(damaged: true);
+      await link.attach(trip);
+      await _tick();
+      hazardChanges.value++;
+      await _tick();
+      expect(car.sent('water'), isEmpty);
+      expect(car.sent('streets'), hasLength(1));
+      expect(damaged.reads, 1, reason: 'it is not tried again at every position');
+    });
   });
 
   test('streets come as lines that end where they say', () async {

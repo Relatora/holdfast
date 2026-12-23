@@ -6,6 +6,7 @@ package dev.holdfast.holdfast.car
  */
 class CarColors(
     val land: Int,
+    val water: Int,
     val street: Int,
     val road: Int,
     val highway: Int,
@@ -29,6 +30,7 @@ class CarColors(
         /** After dark, when the car says it is. */
         val dusk = CarColors(
             land = 0xFF16302F.toInt(),
+            water = 0xFF0A1C27.toInt(),
             street = 0xFF3A5759.toInt(),
             road = 0xFF54716F.toInt(),
             highway = 0xFF7D968F.toInt(),
@@ -45,6 +47,7 @@ class CarColors(
 
         val day = CarColors(
             land = 0xFFDBE4D6.toInt(),
+            water = 0xFF8FBCCB.toInt(),
             street = 0xFFFFFFFF.toInt(),
             road = 0xFFFFFFFF.toInt(),
             highway = 0xFFF7D98A.toInt(),
@@ -62,6 +65,7 @@ class CarColors(
         /** Night vision, chosen on the phone. Reds only. */
         val night = CarColors(
             land = 0xFF000000.toInt(),
+            water = 0xFF170200.toInt(),
             street = 0xFF420A00.toInt(),
             road = 0xFF5E0E00.toInt(),
             highway = 0xFF8A1500.toInt(),

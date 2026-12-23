@@ -27,6 +27,8 @@ object CarLink {
         private set
     var streets: CarStreets? = null
         private set
+    var water: CarWater? = null
+        private set
 
     private var channel: MethodChannel? = null
     private var carHere = false
@@ -74,11 +76,13 @@ object CarLink {
                 route = null
                 hazards = emptyList()
                 streets = null
+                water = null
             }
             "now" -> now = CarNow.of(arguments as Map<*, *>)
             "route" -> route = (arguments as Map<*, *>?)?.get("line") as DoubleArray?
             "hazards" -> hazards = (arguments as List<*>).map { CarHazard.of(it as Map<*, *>) }
             "streets" -> streets = CarStreets.of(arguments as Map<*, *>)
+            "water" -> water = CarWater.of(arguments as Map<*, *>)
             else -> return false
         }
         // A copy: a listener may leave while being told.
