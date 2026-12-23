@@ -9,16 +9,46 @@ import '../hazards/hazard_details.dart';
 import '../outlook/outlook_text.dart' show describeFire;
 import 'hazard_marker.dart';
 
-/// From this zoom on (a phone shows about 150 km) an official wildfire gets
-/// the full marker.
+/// From this zoom on (a phone shows about 150 km) every official wildfire
+/// gets the full marker.
 const fireMarkerZoom = 8.0;
 
-/// Whether [hazard] is drawn as a dot at [zoom].
+/// Fires closer together on the screen than this would hide each other.
+const _crowdedPixels = 60.0;
+
+/// The official wildfires among [hazards] to draw as dots at [zoom], by id:
+/// the ones whose markers would overlap.
 ///
-/// Hundreds of wildfires burn at once in summer. Full markers would cover a
-/// continent with one orange heap; dots show where they are and how large.
-/// What people report keeps its marker, since it is there to be confirmed.
-bool isFireDot(Hazard hazard, double zoom) => zoom < fireMarkerZoom && hazard.wildfire != null;
+/// Hundreds of fires burn at once in summer, and full markers would cover a
+/// continent with one orange heap. Dots show where they are and how large. A
+/// fire on its own keeps its marker, however far out the map is, and so does
+/// what people report, since it is there to be confirmed.
+Set<String> fireDotIds(Iterable<Hazard> hazards, double zoom) {
+  if (zoom >= fireMarkerZoom) return const {};
+  // Sorted into squares, so each fire is only compared with those around it.
+  final squares = <(int, int), List<({String id, Offset at})>>{};
+  for (final fire in hazards) {
+    if (fire.wildfire == null) continue;
+    final at = const Epsg3857().latLngToOffset(LatLng(fire.latitude, fire.longitude), zoom);
+    squares.putIfAbsent((at.dx ~/ _crowdedPixels, at.dy ~/ _crowdedPixels), () => []).add((id: fire.id, at: at));
+  }
+  bool crowded((int, int) square, ({String id, Offset at}) fire) {
+    for (var x = square.$1 - 1; x <= square.$1 + 1; x++) {
+      for (var y = square.$2 - 1; y <= square.$2 + 1; y++) {
+        for (final other in squares[(x, y)] ?? const <({String id, Offset at})>[]) {
+          if (other.id != fire.id && (other.at - fire.at).distance < _crowdedPixels) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  return {
+    for (final MapEntry(key: square, value: fires) in squares.entries)
+      for (final fire in fires)
+        if (crowded(square, fire)) fire.id,
+  };
+}
 
 /// 7 px across for 1 ha, 12 for 1,000 ha, 17 for a million, up close. The
 /// further out, the smaller: at the size of a continent they are specks, so

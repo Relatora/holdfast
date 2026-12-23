@@ -193,10 +193,11 @@ void main() {
     });
   });
 
-  test('zoomed out, a fire from the lists is a dot; what people report never is', () {
-    expect(isFireDot(_fire(), 5), isTrue);
-    expect(isFireDot(_fire(), fireMarkerZoom), isFalse);
-    expect(isFireDot(_fire(official: false), 5), isFalse);
+  test('fires that would hide each other are dots; one on its own, or reported by someone, never is', () {
+    final crowd = [_fire(id: 'a'), _fire(id: 'b', km: 20), _fire(id: 'far', km: 900), _fire(id: 'me', official: false)];
+    expect(fireDotIds(crowd, 5), {'a', 'b'});
+    expect(fireDotIds(crowd, fireMarkerZoom), isEmpty);
+    expect(fireDotIds(crowd, 2), {'a', 'b', 'far'}, reason: 'from space, 900 km is close');
     expect(fireDotSize(0.5, 7), 7);
     expect(fireDotSize(1000, 7), closeTo(12, 0.01));
     expect(fireDotSize(310000, 7), lessThan(17));

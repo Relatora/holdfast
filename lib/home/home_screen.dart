@@ -1977,6 +1977,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
     final preview = pinned ? _draft?.preview(previewFrom) : null;
     final driving = _drive.active;
+    final dots = driving ? const <String>{} : fireDotIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
     final now = DateTime.now();
@@ -2167,7 +2168,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       if (!driving)
                         fireDotLayer(
                           context,
-                          [for (final h in hazards) if (isFireDot(h.hazard, _zoom)) h.hazard],
+                          [for (final h in hazards) if (dots.contains(h.hazard.id)) h.hazard],
                           nightVision: nightVision,
                           zoom: _zoom,
                           onTap: (fire) => showHazardDetailsSheet(context, fire.id),
@@ -2177,7 +2178,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           // While driving they stand on the road: see below.
                           if (!driving)
                             for (final (:hazard, :assessment) in hazards)
-                              if (!isFireDot(hazard, _zoom)) Marker(
+                              if (!dots.contains(hazard.id)) Marker(
                                 key: ValueKey(hazard.id),
                                 point: LatLng(hazard.latitude, hazard.longitude),
                                 width: HazardMarker.size,
@@ -2229,7 +2230,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             geometry: geometry,
                             signs: [
                               for (final (:hazard, :assessment) in hazards)
-                                StandingSign(
+                                if (!isDistant(hazard, place.at.latitude, place.at.longitude)) StandingSign(
                                   at: LatLng(hazard.latitude, hazard.longitude),
                                   size: const Size.square(HazardMarker.size),
                                   child: GestureDetector(

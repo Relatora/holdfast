@@ -80,7 +80,7 @@ class RoutePlan {
   final TravelMode mode;
   final List<RouteLeg> legs;
 
-  /// Hazards the route was planned around.
+  /// Hazards near the route that it was planned around.
   final int avoided;
 
   /// No route avoided every hazard, so this one passes through at least one.
@@ -130,10 +130,20 @@ class Router {
   /// Someone already in the path of a cloud always gets this one, so it has
   /// to be the quickest way out of it, not the shortest way across.
   RoutePlan plan(LatLng from, LatLng to, TravelMode mode, {List<Avoid> avoid = const []}) {
-    final blocked = _blockedEdges(avoid);
-    final sources = {for (final a in avoid) a.source ?? a};
+    // The wildfire lists cover a continent and this graph a city, and each
+    // area costs a pass over every road.
+    avoid = [
+      for (final a in avoid)
+        if (_byTheMap(a, _nearMeters)) a,
+    ];
+    // Streets bow out past their ends, hence the kilometre to spare.
+    final blocked = _blockedEdges([
+      for (final a in avoid)
+        if (_byTheMap(a, 1000)) a,
+    ]);
     try {
-      return RoutePlan(mode: mode, legs: _plan(from, to, mode, blocked), avoided: sources.length);
+      final legs = _plan(from, to, mode, blocked);
+      return RoutePlan(mode: mode, legs: legs, avoided: _crossed(legs, avoid, within: _nearMeters).length);
     } on NoRouteException {
       if (avoid.isEmpty) rethrow;
       _lastResort = true;
@@ -143,7 +153,7 @@ class Router {
         return RoutePlan(
           mode: mode,
           legs: legs,
-          avoided: sources.length - through.length,
+          avoided: _crossed(legs, avoid, within: _nearMeters).difference(through).length,
           throughHazard: true,
           through: through,
         );
@@ -163,10 +173,37 @@ class Router {
   /// Values of [_blockedEdges].
   static const _inCloud = 1, _inCore = 2;
 
-  Set<Object> _crossed(List<RouteLeg> legs, List<Avoid> avoid) => {
+  /// How close a hazard has to be for a route to be said to keep clear of it.
+  static const _nearMeters = 20000.0;
+
+  /// What the route goes through, or comes [within] metres of.
+  Set<Object> _crossed(List<RouteLeg> legs, List<Avoid> avoid, {double within = 0}) => {
     for (final a in avoid)
-      if (legs.any((leg) => leg.points.any((p) => _metres(p, a.center) <= a.radiusMeters))) a.source ?? a,
+      if (legs.any((leg) => leg.points.any((p) => _metres(p, a.center) <= a.radiusMeters + within))) a.source ?? a,
   };
+
+  /// The corners of the graph, in millionths of a degree.
+  late final ({int south, int north, int west, int east}) _bounds = () {
+    var south = 90000000, north = -90000000, west = 180000000, east = -180000000;
+    for (var v = 0; v < graph.vertexLat.length; v++) {
+      south = math.min(south, graph.vertexLat[v]);
+      north = math.max(north, graph.vertexLat[v]);
+      west = math.min(west, graph.vertexLon[v]);
+      east = math.max(east, graph.vertexLon[v]);
+    }
+    return (south: south, north: north, west: west, east: east);
+  }();
+
+  /// Whether [area] comes within [spare] metres of the roads here.
+  bool _byTheMap(Avoid area, double spare) {
+    final dLat = (area.radiusMeters + spare) / 111000 * 1e6;
+    final dLon = dLat / math.max(0.1, math.cos(area.center.latitude * math.pi / 180));
+    final lat = area.center.latitude * 1e6, lon = area.center.longitude * 1e6;
+    return lat + dLat >= _bounds.south &&
+        lat - dLat <= _bounds.north &&
+        lon + dLon >= _bounds.west &&
+        lon - dLon <= _bounds.east;
+  }
 
   List<RouteLeg> _plan(LatLng from, LatLng to, TravelMode mode, Uint8List? blocked) => switch (mode) {
         TravelMode.walk => [_leg(from, to, _Profile.walk, blocked)],

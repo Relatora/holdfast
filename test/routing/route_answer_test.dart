@@ -118,7 +118,7 @@ void main() {
   });
 
   test('a cloud counts as one hazard, however many circles it is avoided by', () {
-    final areas = avoidAreas([_smoke(200)], now: _now);
+    final areas = avoidAreas([_smoke(45)], now: _now);
     expect(areas.length, greaterThan(3));
     expect(routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: areas).avoided, 1);
   });
