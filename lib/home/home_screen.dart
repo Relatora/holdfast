@@ -883,7 +883,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _beginReport(
       puck == null
           ? _whereToStart()
-          : ReportStart(puck.at, _drive.preview ? ReportSpot.preview : ReportSpot.you),
+          : ReportStart(puck.at, _drive.preview ? ReportSpot.preview : ReportSpot.road),
     );
     // Left alone, the way on comes back: it matters more.
     _placeDone = Timer(const Duration(seconds: 20), () {
@@ -2311,6 +2311,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                 // Top edge: search and filters, or the placing banner.
                 SafeArea(
+                  key: const ValueKey('top bar'),
                   child: Align(
                     alignment: wide ? Alignment.topLeft : Alignment.topCenter,
                     child: ModeSwitcher(
@@ -2509,8 +2510,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                 Positioned.fill(child: RepaintBoundary(child: WarningShade(_warningShow))),
 
-                // Bottom edge: one panel that changes with the mode.
+                // Bottom edge: one panel that changes with the mode. Keyed, as
+                // the search bar is: what sits above them in this list comes
+                // and goes with the room there is, and without a key that
+                // would start the panel afresh, forgetting what was open.
                 Positioned(
+                  key: const ValueKey('panel'),
                   left: 0,
                   right: 0,
                   bottom: 0,

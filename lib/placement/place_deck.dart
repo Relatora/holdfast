@@ -140,6 +140,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
     // The first tap says where it will go, before the second sends it.
     final where = switch (widget.spot) {
       ReportSpot.you => 'It goes on the map where you are$_giveOrTake.',
+      ReportSpot.road => 'It goes on the map where you pressed Report.',
       ReportSpot.pressed => 'It goes on the map at the spot you pressed.',
       ReportSpot.pin => 'Move the map to put the pin on it, then pick what it is.',
       ReportSpot.preview => 'It goes where the arrow is. This is a preview: you aren\'t there.',
@@ -178,6 +179,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
     // Someone who is being read the screen can't race a clock.
     final waits = MediaQuery.accessibleNavigationOf(context);
     final where = switch (widget.spot) {
+      ReportSpot.road => 'where you pressed Report',
       ReportSpot.pressed => 'at the spot you pressed',
       _ => 'where you are$_giveOrTake',
     };

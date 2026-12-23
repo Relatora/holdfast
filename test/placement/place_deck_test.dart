@@ -255,6 +255,14 @@ void main() {
       expect(said, ['report']);
     });
 
+    testWidgets('on the road it says it means where you pressed Report', (tester) async {
+      await show(tester, ReportDraft(at: _pin), step: PlaceStep.kind, quick: true, spot: ReportSpot.road);
+      expect(find.text('It goes on the map where you pressed Report.'), findsOneWidget);
+      await tester.tap(find.text('Police'));
+      await tester.pump();
+      expect(find.text('Reporting it where you pressed Report.'), findsOneWidget);
+    });
+
     testWidgets('the countdown can be cancelled, hurried or turned into the pin', (tester) async {
       Future<List<String>> counting() async {
         await tester.pumpWidget(const SizedBox());
@@ -318,7 +326,8 @@ void main() {
           final draft = ReportDraft(at: _pin);
           await show(tester, draft, step: PlaceStep.kind, quick: quick);
           if (otherKinds.contains(kind)) {
-            await tester.tap(find.text('More'));
+            await tester.ensureVisible(find.text('More'));
+          await tester.tap(find.text('More'));
             await tester.pump();
           }
           await tester.ensureVisible(find.text(kind.short));
@@ -364,6 +373,7 @@ void main() {
           text: 1.3,
         );
         if (kinds == otherKinds) {
+          await tester.ensureVisible(find.text('More'));
           await tester.tap(find.text('More'));
           await tester.pump();
         }

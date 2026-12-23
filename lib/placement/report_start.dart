@@ -4,8 +4,11 @@ import '../location/locator.dart';
 
 /// Which spot a report is about, for the panel to say in words.
 enum ReportSpot {
-  /// Where you are, or were when you pressed Report on the road.
+  /// Where you are.
   you,
+
+  /// Where you were on the road when you pressed Report.
+  road,
 
   /// The spot on the map that was pressed.
   pressed,
@@ -36,7 +39,10 @@ class ReportStart {
   final bool chosen;
 
   /// Picking the kind is enough: nobody has to check the spot.
-  bool get quick => spot == ReportSpot.you || spot == ReportSpot.pressed;
+  bool get quick => switch (spot) {
+    ReportSpot.you || ReportSpot.road || ReportSpot.pressed => true,
+    ReportSpot.pin || ReportSpot.preview => false,
+  };
 
   /// Older than this, or rougher than [closeEnough], a fix is where to look
   /// and not where it happened.
