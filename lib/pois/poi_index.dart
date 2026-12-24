@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import 'parking.dart';
 
 import 'poi.dart';
 
@@ -18,19 +19,26 @@ int byUse(PoiHit a, PoiHit b) => a.poi.forAnimals != b.poi.forAnimals
 /// correct. Province-sized packs (tens of thousands of places) are where an
 /// SQLite R-tree index takes over; that swap only has to keep this API.
 class PoiIndex {
-  PoiIndex(List<Poi> pois) : pois = List.unmodifiable(pois);
+  PoiIndex(List<Poi> pois, {this._parking}) : pois = List.unmodifiable(pois);
 
   /// Parses the JSON written by `tool/import_pois.py`.
   factory PoiIndex.fromPack(Map<String, Object?> pack) {
     final raw = (pack['pois'] as List<Object?>?) ?? const [];
     return PoiIndex([
       for (final item in raw) ?Poi.fromJson((item! as Map).cast<String, Object?>()),
-    ]);
+    ], parking: switch (pack['parking']) { final List<Object?> lots => ParkingLots.fromPack(lots), _ => null });
   }
 
   static final empty = PoiIndex(const []);
 
+  /// What there is to live on. Parking is apart, in [parking].
   final List<Poi> pois;
+
+  final ParkingLots? _parking;
+  ParkingLots get parking => _parking ?? ParkingLots.none;
+
+  /// Whether this map says where parking is. Those made before 0.19 don't.
+  bool get knowsParking => _parking != null;
 
   bool get isEmpty => pois.isEmpty;
 
@@ -65,8 +73,14 @@ class PoiIndex {
     final needle = query.trim().toLowerCase();
     final word = RegExp('(^|[^\\p{L}\\p{N}])${RegExp.escape(needle)}', unicode: true);
     final forAnimals = _animalQuery.hasMatch(needle);
+    final park = needle.length >= 4 && 'parking'.startsWith(needle);
+    final lots = [
+      if (park && near != null) for (final hit in parking.near(near.latitude, near.longitude, limit: limit)) hit.poi,
+      if (needle.isNotEmpty) ...parking.named(needle),
+    ];
+    final seen = <String>{};
     final found = [
-      for (final (order, poi) in filter(query: query).indexed)
+      for (final (order, poi) in filter(query: query).followedBy(lots.where((lot) => seen.add(lot.id))).indexed)
         (
           poi: poi,
           order: order,
@@ -104,6 +118,8 @@ class PoiIndex {
       for (final poi in pois)
         if (categories.isEmpty || categories.contains(poi.category))
           (poi: poi, meters: distanceMeters(latitude, longitude, poi.latitude, poi.longitude)),
+      if (categories.contains(PoiCategory.parking))
+        ...parking.near(latitude, longitude, limit: limit, where: where),
     ]..sort(byUse);
     return (where == null ? hits : hits.where((hit) => where(hit.poi))).take(limit).toList();
   }

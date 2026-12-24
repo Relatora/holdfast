@@ -30,6 +30,7 @@ class DriveDeck extends StatefulWidget {
     required this.onAnswer,
     required this.onReport,
     this.weather = const [],
+    this.onWalkOn,
   });
 
   final DriveController drive;
@@ -46,6 +47,10 @@ class DriveDeck extends StatefulWidget {
 
   /// Report a hazard where you are.
   final VoidCallback onReport;
+
+  /// Goes on foot from the parking to the place itself, when that is what
+  /// the drive was for.
+  final VoidCallback? onWalkOn;
 
   @override
   State<DriveDeck> createState() => _DriveDeckState();
@@ -132,7 +137,20 @@ class _DriveDeckState extends State<DriveDeck> {
             ])
           else if (arrived)
             DeckActions([
-              DeckButton(label: 'Done', icon: Icons.check_rounded, main: true, onPressed: widget.onEnd),
+              DeckButton(
+                label: 'Done',
+                icon: Icons.check_rounded,
+                main: widget.onWalkOn == null,
+                onPressed: widget.onEnd,
+              ),
+              if (widget.onWalkOn case final onWalkOn?)
+                DeckButton(
+                  label: 'Walk on',
+                  tooltip: 'Directions on foot from the car to the door',
+                  icon: Icons.directions_walk_rounded,
+                  main: true,
+                  onPressed: onWalkOn,
+                ),
               _report(),
             ])
           else

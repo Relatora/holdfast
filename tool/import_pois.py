@@ -72,7 +72,8 @@ BIGBOX_BRANDS = {
 # rebuilds those written in an older format (poisFormat in server/prepare.go).
 #   1  up to 0.17
 #   2  "amenity": which medical places are hospitals, and which are vets;
-#      "door": the terminal of an airport, whose own point is on the runways
+#      "door": the terminal of an airport, whose own point is on the runways;
+#      "parking": where a car can be left
 FORMAT = 2
 
 # Only these tags are kept in the pack: enough for the place sheet, small
@@ -90,6 +91,9 @@ def overpass_query(bbox: list[float]) -> str:
         selectors.append(f'  nwr["{key}"~"^({pattern})$"]{area};')
     # Not places of their own: where people go into an airport.
     selectors.append(f'  nwr["aeroway"="terminal"]{area};')
+    # Nor is parking: see parking_lot().
+    selectors.append(f'  nwr["amenity"="parking"]["access"!~"^({"|".join(CLOSED_PARKING)})$"]'
+                     f'["parking"!~"^({"|".join(SMALL_PARKING)})$"]{area};')
     body = "\n".join(selectors)
     # "out center" gives ways and relations (big store buildings) one point.
     return f"[out:json][timeout:180];\n(\n{body}\n);\nout center tags;"
@@ -123,8 +127,52 @@ def classify(tags: dict[str, str]) -> str | None:
     return None
 
 
+# Parking that isn't for everyone, and the kinds that are only a few spaces
+# along a street or behind a house.
+CLOSED_PARKING = ("private", "no", "permit", "residents", "employees", "delivery", "official", "military")
+SMALL_PARKING = ("street_side", "lane", "on_kerb", "half_on_kerb", "shoulder", "garage_boxes", "carports", "sheds")
+
+# What is known of a lot, added up. lib/pois/parking.dart reads them.
+PARKING_FREE, PARKING_PAID, PARKING_CUSTOMERS, PARKING_GARAGE, PARKING_UNDERGROUND = 1, 2, 4, 8, 16
+
+
+def parking_lot(element: dict) -> list | None:
+    """One lot as [lat, lon, flags, spaces, name], blanks at the end left out.
+
+    A city has more of them than of all other places together, so they are
+    kept apart from those, and as short as they get.
+    """
+    tags = element.get("tags", {})
+    if tags.get("amenity") != "parking":
+        return None
+    lat = element.get("lat") or element.get("center", {}).get("lat")
+    lon = element.get("lon") or element.get("center", {}).get("lon")
+    if lat is None or lon is None:
+        return None
+    flags = 0
+    fee = tags.get("fee", "")
+    if fee == "no":
+        flags |= PARKING_FREE
+    elif fee:  # "yes", or the hours in which it costs something
+        flags |= PARKING_PAID
+    if tags.get("access") == "customers":
+        flags |= PARKING_CUSTOMERS
+    if tags.get("parking") == "multi-storey":
+        flags |= PARKING_GARAGE
+    elif tags.get("parking") == "underground":
+        flags |= PARKING_UNDERGROUND
+    capacity = tags.get("capacity", "")
+    spaces = int(capacity) if capacity.isascii() and capacity.isdigit() else 0
+    lot = [round(lat, 5), round(lon, 5), flags, spaces, tags.get("name") or ""]
+    while not lot[-1] and len(lot) > 2:
+        lot.pop()
+    return lot
+
+
 def to_poi(element: dict) -> dict | None:
     tags = element.get("tags", {})
+    if tags.get("amenity") == "parking":
+        return None  # even the one named after the supermarket
     category = classify(tags)
     if category is None:
         return None
@@ -194,6 +242,7 @@ def main() -> None:
     elements = fetch(overpass_query(region["bbox"]))
     pois = [p for p in (to_poi(e) for e in elements) if p]
     add_doors(pois, elements)
+    parking = sorted(lot for lot in (parking_lot(e) for e in elements) if lot)
     pois.sort(key=lambda p: (p["cat"], p["name"]))
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -206,6 +255,7 @@ def main() -> None:
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "attribution": "© OpenStreetMap contributors, ODbL 1.0",
         "pois": pois,
+        "parking": parking,
     }
     # Written aside and renamed, so the server never serves half a pack.
     partial.write_text(json.dumps(pack, ensure_ascii=False, separators=(",", ":")),
@@ -218,6 +268,7 @@ def main() -> None:
     print(f"Wrote {len(pois)} places to {target}")
     for category, count in sorted(counts.items()):
         print(f"  {category:<9} {count}")
+    print(f"  {'parking':<9} {len(parking)}")
 
 
 if __name__ == "__main__":

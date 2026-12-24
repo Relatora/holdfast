@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/effects/danger_zone.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,6 +10,72 @@ import 'package:latlong2/latlong.dart';
 import 'router_test.dart' show ne, se, sw, town;
 
 void main() {
+  group('parking', () {
+    Poi lot(String name, double lat, double lon) =>
+        Poi(id: name, category: PoiCategory.parking, name: name, latitude: lat, longitude: lon);
+    // On South St, one 180 m from the south-east corner and one 60 m.
+    final far = lot('Far', 45.0, -74.9883), close = lot('Close', 45.0, -74.98676);
+
+    Future<Directions> drive({List<Poi>? lots, List<Avoid> avoid = const []}) async {
+      final d = Directions(
+        loadPack: (_) async => town().build(),
+        mapCenter: () => sw,
+        locate: () async => sw,
+        parkingNear: (_) => lots ?? [far, close],
+      );
+      await d.open(to: se, label: 'The shop', regionId: 'town', avoid: avoid, by: TravelMode.car);
+      return d;
+    }
+
+    test('a drive offers the shortest walk first, and nobody else is offered any', () async {
+      final d = await drive();
+      expect(d.parking.map((p) => p.lot.name), ['Close', 'Far']);
+      expect(d.parking.first.walkMeters, closeTo(60, 10));
+      d.setMode(TravelMode.walk);
+      expect(d.parking, isEmpty);
+    });
+
+    test('it leads there, then on foot to the door', () async {
+      final d = await drive();
+      d.park(d.parking.last);
+      expect(d.plan!.points.last.longitude, closeTo(-74.9883, 1e-4));
+      expect(d.destinationLabel, 'Parking for The shop');
+      expect(d.doorLabel, 'The shop');
+      final walk = d.walkFromParking(d.plan!.points.last)!;
+      expect(walk.mode, TravelMode.walk);
+      expect(walk.points.last, se);
+      expect(d.destinationLabel, 'The shop');
+      expect(d.parkedAt, isNull);
+    });
+
+    test('it can be undone, also by going another way', () async {
+      final d = await drive();
+      d.park(d.parking.first);
+      d.park(null);
+      expect(d.destination, se);
+      expect(d.parking, hasLength(2), reason: 'still there to choose from');
+      d.park(d.parking.first);
+      d.setMode(TravelMode.bike);
+      expect(d.destination, se, reason: 'a bike goes to the door');
+      expect(d.destinationLabel, 'The shop');
+    });
+
+    test('not one in a danger area, too far off, or the place itself', () async {
+      final d = await drive(lots: [close, far, lot('Across town', 45.0, -75.0063)], avoid: [Avoid(const LatLng(45.0, -74.98676), 40)]);
+      expect(d.parking.map((p) => p.lot.name), ['Far']);
+      expect((await drive(lots: [lot('Shop lot', se.latitude, se.longitude), far])).parking, isEmpty);
+    });
+
+    test('and none is left over for the next place', () async {
+      final d = await drive();
+      d.park(d.parking.first);
+      await d.open(to: ne, label: 'Elsewhere', regionId: 'town', avoid: const [], by: TravelMode.walk);
+      expect(d.parkedAt, isNull);
+      expect(d.destinationLabel, 'Elsewhere');
+      expect(d.doorLabel, 'Elsewhere');
+    });
+  });
+
   test('an older cloud is avoided further out: it has had longer to travel', () {
     final now = DateTime.utc(2026, 12, 22, 13);
     double reach(Duration age) {

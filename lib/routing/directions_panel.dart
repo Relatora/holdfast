@@ -91,7 +91,7 @@ class DirectionsPanel extends StatefulWidget {
 }
 
 class _DirectionsPanelState extends State<DirectionsPanel> {
-  bool _steps = false;
+  bool _steps = false, _parking = false;
 
   /// When to leave by, worked out once per route, set of hazards and
   /// minute: dragging the dial only reads it.
@@ -178,8 +178,35 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           ),
         if (plan != null && (plan.mode == TravelMode.walk || plan.mode == TravelMode.bike))
           ClimbNote(plan: plan),
+        if (d.parkedAt case final parked?)
+          DeckNote(
+            icon: Icons.directions_walk_rounded,
+            text: 'From there it is ${formatDistance(parked.walkMeters)} on foot to ${d.doorLabel}.',
+            action: 'Drive to the door',
+            onAction: () => d.park(null),
+          )
+        else if (plan != null && d.parking.isNotEmpty)
+          DeckNote(
+            icon: Icons.local_parking_rounded,
+            text: _parking
+                ? 'How far you then walk'
+                : 'Parking ${formatDistance(d.parking.first.walkMeters)} from the door',
+            action: _parking ? 'Hide' : 'Choose parking',
+            onAction: () => setState(() {
+              _parking = !_parking;
+              _steps = false;
+            }),
+          ),
         if (_steps && plan != null)
           _StepList(plan: plan, onTap: widget.onStepTap)
+        else if (_parking && d.parkedAt == null && d.parking.isNotEmpty)
+          _ParkingList(
+            options: d.parking,
+            onTap: (option) {
+              setState(() => _parking = false);
+              d.park(option);
+            },
+          )
         else ...[
           const SizedBox(height: 10),
           Row(
@@ -210,7 +237,10 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             DeckButton(
               label: _steps ? 'Hide' : 'Steps',
               tooltip: _steps ? 'Hide steps' : 'Every turn on the way',
-              onPressed: () => setState(() => _steps = !_steps),
+              onPressed: () => setState(() {
+                _steps = !_steps;
+                _parking = false;
+              }),
             ),
             if (widget.onPreview != null)
               DeckButton(
@@ -272,6 +302,35 @@ class _StepList extends StatelessWidget {
                 figure: step.meters > 0 ? formatDistance(step.meters) : null,
                 onTap: () => onTap(step),
               ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Where to leave the car, the shortest walk first.
+class _ParkingList extends StatelessWidget {
+  const _ParkingList({required this.options, required this.onTap});
+  final List<ParkingOption> options;
+  final ValueChanged<ParkingOption> onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
+      child: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          for (final option in options)
+            DeckRow(
+              icon: option.lot.icon,
+              title: option.lot.title,
+              subtitle: option.lot.parkingFacts,
+              figure: formatDistance(option.walkMeters),
+              onTap: () => onTap(option),
+            ),
         ],
       ),
     ),
