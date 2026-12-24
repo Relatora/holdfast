@@ -64,9 +64,11 @@ void main() {
     test('a drive goes to the nearest road that can be reached, and stops there', () {
       final (router, pin) = airport();
       final plan = router.plan(sw, pin, TravelMode.car);
-      expect(plan.points.last, ne, reason: 'not over the fence to the pin');
-      expect(plan.steps.last.at, ne);
-      expect(plan.meters, closeTo(2210, 30), reason: 'the road only');
+      // North St, right below it: not over the fence to the pin.
+      expect(plan.points.last.latitude, closeTo(45.010, 1e-6));
+      expect(plan.points.last.longitude, closeTo(-74.990, 1e-6));
+      expect(plan.steps.last.at, plan.points.last);
+      expect(plan.meters, closeTo(1156 + 786, 20), reason: 'the road only, by West Ave');
     });
 
     test('setting out from there works too', () {
@@ -106,7 +108,7 @@ void main() {
         ..edge(2, east, cls: RoadClass.motorwayLink, modes: ModeBits.car)
         ..edge(west, east, cls: RoadClass.motorway, modes: ModeBits.car, name: 'Highway 402');
       final plan = routerFor(b).plan(sw, const LatLng(45.0122, -74.9880), TravelMode.car);
-      expect(plan.points.last, ne);
+      expect(plan.points.last.latitude, closeTo(45.010, 1e-6), reason: 'on North St, not the 402');
     });
 
     test('where nothing connects, it still says so', () {
@@ -117,6 +119,59 @@ void main() {
         () => routerFor(b).plan(sw, const LatLng(45.10, -74.90), TravelMode.car),
         throwsA(isA<NoRouteException>()),
       );
+    });
+  });
+
+  group('ends along a street', () {
+    // Half way along South St, 20 m to the side; and three quarters along.
+    const half = LatLng(45.0002, -74.993), most = LatLng(45.0002, -74.9895);
+
+    test('a trip starts and ends beside the house, not at the corner', () {
+      final plan = routerFor(town()).plan(half, ne, TravelMode.walk);
+      expect(plan.points[1].longitude, closeTo(-74.993, 1e-6));
+      expect(plan.meters, closeTo(22 + 550 + 1113, 20));
+      expect(plan.steps.map((s) => s.instruction).first, 'Head east on South St');
+      final back = routerFor(town()).plan(ne, half, TravelMode.car);
+      expect(back.points[back.points.length - 2].longitude, closeTo(-74.993, 1e-6));
+      expect(back.meters, closeTo(22 + 550 + 1113, 20));
+    });
+
+    test('both on one street: along it, either way', () {
+      for (final (from, to, way) in [(half, most, 'east'), (most, half, 'west')]) {
+        final plan = routerFor(town()).plan(from, to, TravelMode.car);
+        expect(plan.meters, closeTo(275 + 44, 10));
+        expect(plan.steps.first.instruction, 'Head $way on South St');
+        expect(plan.steps, hasLength(2));
+      }
+    });
+
+    test('against a one-way street it goes around', () {
+      // East Ave is southbound only.
+      final router = routerFor(town(eastOneway: OnewayBits.car));
+      const north = LatLng(45.008, -74.986), south = LatLng(45.002, -74.986);
+      expect(router.plan(north, south, TravelMode.car).meters, closeTo(668, 10));
+      final around = router.plan(south, north, TravelMode.car);
+      expect(around.meters, greaterThan(3500));
+      expect(around.points, contains(nw));
+      expect(router.plan(south, north, TravelMode.walk).meters, closeTo(668, 10));
+    });
+
+    test('a street with bends is followed from any of them', () {
+      // The bend of West Ave itself, and just beyond it.
+      for (final bend in const [LatLng(45.005, -75.002), LatLng(45.0051, -75.002)]) {
+        final plan = routerFor(town()).plan(bend, nw, TravelMode.walk);
+        expect(plan.steps.first.instruction, 'Head north on West Ave');
+        expect(plan.meters, closeTo(578, 15));
+      }
+    });
+
+    test('a fire at one end of the street is no reason not to leave by the other', () {
+      final plan = routerFor(town()).plan(most, ne, TravelMode.walk, avoid: const [Avoid(sw, 200, core: true)]);
+      expect(plan.throughHazard, isFalse);
+      expect(plan.meters, closeTo(275 + 1113 + 22, 20));
+      // Towards the fire is another matter.
+      final into = routerFor(town()).plan(ne, sw, TravelMode.walk, avoid: const [Avoid(sw, 200, core: true)]);
+      expect(into.throughHazard, isTrue);
     });
   });
 
