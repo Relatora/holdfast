@@ -61,7 +61,7 @@ void main() {
         MapTools(hazards: hazards, filtered: false, onLayers: () {}, onHazards: () => opened++);
     await show(tester, tools(3), text: 2);
     expect(find.text('3'), findsOneWidget);
-    await tester.tap(find.byTooltip('3 hazards around here'));
+    await tester.tap(find.byTooltip('3 hazards within 50 km'));
     expect(opened, 1);
     await show(tester, tools(0));
     expect(find.text('0'), findsNothing);

@@ -1320,6 +1320,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool Function(Poi)? _hitAcross;
   int _hitsAcross = 0;
 
+  /// The one kind of place that is only closer across the border.
+  PoiCategory? _acrossOnly;
+
   /// What the way out has to say about a border.
   _WayOutBorder? _wayOutBorder;
 
@@ -1344,6 +1347,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       setState(() {
         _hitAcross = found.isAcross;
         _hitsAcross = found.anywhere.where((hit) => found.isAcross(hit.poi)).length;
+        final kinds = {
+          for (final hit in found.anywhere)
+            if (found.isAcross(hit.poi)) hit.poi.category,
+        };
+        _acrossOnly = _hitsAcross == 1 ? kinds.single : null;
         final crosses = _nearestCrosses ?? _borderChoice == BorderChoice.cross;
         _hits = crosses ? found.anywhere : found.here;
       });
@@ -2190,6 +2198,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // A drill is about them, so there they always show.
     final showReach = widget.training || settings.showsLayer(MapLayer.reach);
     final reaching = [if (showReach) for (final h in hazards) h.hazard];
+    bool around(Hazard h) =>
+        const Distance().distance(place.at, LatLng(h.latitude, h.longitude)) <= nearbyMeters;
     // Looking around, with no route or list open.
     final looking = browsing && !_directions.isOpen && _view == HomeView.answer;
     final wide = isWideLayout(context);
@@ -2682,7 +2692,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     child: _riding(
                       Column(
                         children: [
-                          if (settings.zoomButtons || isDesktop)
+                          // Below the search bar, or not at all.
+                          if ((settings.zoomButtons || isDesktop) && (wide || _mapRoom > 250))
                             ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
                           if (_awayFromMe) ...[
                             const SizedBox(height: 12),
@@ -2717,7 +2728,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     right: wide || _mapRoom > 420 ? (wide ? 16 : 12) : null,
                     left: wide || _mapRoom > 420 ? null : 12,
                     child: MapTools(
-                      hazards: hazards.length - distant,
+                      hazards: hazards.where((h) => around(h.hazard)).length,
                       filtered: shownCategories.isNotEmpty,
                       onLayers: _openLayers,
                       onHazards: _openHazards,
@@ -2857,10 +2868,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
                           isAcross: _hitAcross,
+                          short: _hitsAcross > 0 && _nearestCrosses == null && _borderChoice == BorderChoice.ask,
                           border: _hitsAcross == 0
                               ? null
                               : BorderNote(
                                   across: _hitsAcross,
+                                  what: _acrossOnly?.label.toLowerCase(),
                                   crossing: _nearestCrosses ?? _borderChoice == BorderChoice.cross,
                                   asking: _nearestCrosses == null && _borderChoice == BorderChoice.ask,
                                   onChoose: _chooseNearestSide,

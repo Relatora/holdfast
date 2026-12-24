@@ -16,6 +16,7 @@ class MapTools extends StatelessWidget {
     required this.onHazards,
   });
 
+  /// How many are within [nearbyMeters].
   final int hazards;
 
   /// Some hazards are hidden by a filter.
@@ -45,8 +46,8 @@ class MapTools extends StatelessWidget {
             'hazards',
             child: IconButton(
               tooltip: hazards == 0
-                  ? 'No hazards around here'
-                  : '$hazards hazard${hazards == 1 ? '' : 's'} around here${filtered ? ', filtered' : ''}',
+                  ? 'Hazards: none within 50 km'
+                  : '$hazards hazard${hazards == 1 ? '' : 's'} within 50 km${filtered ? ', filtered' : ''}',
               constraints: const BoxConstraints.tightFor(width: 52, height: 50),
               onPressed: onHazards,
               color: colors.onChrome,
