@@ -1,0 +1,178 @@
+package main
+
+// The world in one picture: every large hazard on Earth, now and over the
+// past week, for the command centre's globe and its replay.
+//
+// This is not the hazard log. The log goes to every phone, and warnings and
+// directions are worked out from it. Here a drought across thirteen
+// countries is one point, and a cyclone is where its middle was: good for
+// watching the world, and wrong for deciding which road to take. So the
+// picture has its own endpoint, and nothing in it becomes a report.
+//
+// A picture, too, rather than a growing list: each source is read whole and
+// replaces what it said before. When reading one fails, its last whole
+// answer stands, with the time it was given.
+
+import (
+	"bytes"
+	"cmp"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// worldSpan is how far back the picture goes.
+const worldSpan = 7 * 24 * time.Hour
+
+// WorldEvent is one hazard somewhere on Earth.
+type WorldEvent struct {
+	ID    string  `json:"id"`
+	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought or fire
+	Name  string  `json:"name"` // of the storm or volcano, or where it is
+	Lat   float64 `json:"lat"`
+	Lon   float64 `json:"lon"`
+	Level int     `json:"level"` // 1 to 3, how much it matters
+
+	From time.Time `json:"from"`
+	// Till is when it ended; nil while it goes on. Earthquakes are over at
+	// once, and have none.
+	Till *time.Time `json:"till,omitempty"`
+	// At is the last word on it.
+	At time.Time `json:"at"`
+
+	Facts map[string]any `json:"facts,omitempty"`
+	URL   string         `json:"url,omitempty"` // for people
+}
+
+// worldSource is one place the picture is put together from.
+type worldSource struct {
+	ID    string
+	Name  string
+	Kinds []string
+	Every time.Duration
+	read  func(ctx context.Context, now time.Time) ([]WorldEvent, error)
+
+	events []WorldEvent
+	ok     time.Time // when it last answered in full
+}
+
+// World keeps the picture up to date.
+type World struct {
+	mu      sync.RWMutex
+	sources []*worldSource
+}
+
+// NewWorld reads from the real sources.
+func NewWorld() *World {
+	client := &http.Client{Timeout: 45 * time.Second}
+	ash := newAshSource(client)
+	return &World{sources: []*worldSource{
+		{ID: "usgs", Name: "U.S. Geological Survey", Kinds: []string{"quake"}, Every: 5 * time.Minute, read: worldQuakes(client, quakesURL)},
+		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash.read},
+		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
+	}}
+}
+
+// Run keeps every source fresh until ctx is cancelled.
+func (w *World) Run(ctx context.Context) {
+	for _, s := range w.sources {
+		go func() {
+			for {
+				wait := s.Every
+				if err := w.refresh(ctx, s, time.Now()); err != nil {
+					log.Printf("world %s: %v", s.ID, err)
+					wait = min(wait, 10*time.Minute)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(wait):
+				}
+			}
+		}()
+	}
+}
+
+func (w *World) refresh(ctx context.Context, s *worldSource, now time.Time) error {
+	events, err := s.read(ctx, now)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s.events, s.ok = events, now
+	return nil
+}
+
+// worldView is what the endpoint answers with.
+type worldView struct {
+	Now     time.Time    `json:"now"`
+	From    time.Time    `json:"from"`
+	Sources []sourceView `json:"sources"`
+	Events  []WorldEvent `json:"events"`
+}
+
+type sourceView struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Kinds []string `json:"kinds"`
+	// OK is when it last answered; nil before it ever has.
+	OK *time.Time `json:"ok"`
+}
+
+func (w *World) view(now time.Time) worldView {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	from := now.Add(-worldSpan)
+	v := worldView{Now: now.UTC(), From: from.UTC(), Events: []WorldEvent{}}
+	for _, s := range w.sources {
+		view := sourceView{ID: s.ID, Name: s.Name, Kinds: s.Kinds}
+		if !s.ok.IsZero() {
+			ok := s.ok.UTC()
+			view.OK = &ok
+		}
+		v.Sources = append(v.Sources, view)
+		for _, e := range s.events {
+			over := e.Till
+			if e.Kind == "quake" {
+				over = &e.From
+			}
+			if over == nil || over.After(from) {
+				v.Events = append(v.Events, e)
+			}
+		}
+	}
+	slices.SortFunc(v.Events, func(a, b WorldEvent) int { return cmp.Or(a.From.Compare(b.From), strings.Compare(a.ID, b.ID)) })
+	return v
+}
+
+func (s *Server) getWorld(w http.ResponseWriter, r *http.Request) {
+	if s.world == nil {
+		httpError(w, http.StatusNotFound, "this server has no worldwide picture")
+		return
+	}
+	body, err := json.Marshal(s.world.view(time.Now().Truncate(time.Second)))
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "%v", err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Vary", "Accept-Encoding")
+	// Several hundred events that repeat the same words: a tenth of the size.
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		var packed bytes.Buffer
+		zip := gzip.NewWriter(&packed)
+		zip.Write(body)
+		zip.Close()
+		h.Set("Content-Encoding", "gzip")
+		body = packed.Bytes()
+	}
+	w.Write(body)
+}

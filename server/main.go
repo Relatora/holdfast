@@ -71,6 +71,10 @@ func main() {
 		go NewCanadianFireFeed(nrcanFiresURL, store).Run(ctx, 30*time.Minute)
 		go NewAmericanFireFeed(nifcFiresURL, store).Run(ctx, 30*time.Minute)
 	}
+	if os.Getenv("WORLD") != "off" {
+		server.world = NewWorld()
+		server.world.Run(ctx)
+	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
 	if catalog, err := LoadCatalog(catalogPath); err != nil {
 		log.Printf("on-demand region preparation off: %v", err)
