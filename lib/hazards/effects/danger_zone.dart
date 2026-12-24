@@ -38,7 +38,7 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
   HazardType.roadBlocked || HazardType.peopleHurt => 40,
   // The shaking is over, and it was everywhere: see shaking.dart.
   // So is a pulse: see pulse.dart.
-  HazardType.contaminatedWater || HazardType.earthquake || HazardType.emp => 0,
+  HazardType.contaminatedWater || HazardType.earthquake || HazardType.emp || HazardType.noInternet => 0,
   // Drivers are told of these and drive on: see HazardType.isTraffic.
   HazardType.trafficJam ||
   HazardType.crash ||

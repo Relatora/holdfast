@@ -57,6 +57,7 @@ flutter:
   assets:
     - assets/regions/catalog.json
     - assets/world/outline.bin
+    - assets/credits/ripe-ncc.png
 
   # Barlow: a typeface in the spirit of road signs and field equipment,
   # legible at a glance under stress. Bundled, never fetched, because the

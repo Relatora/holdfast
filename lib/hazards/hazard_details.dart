@@ -443,6 +443,9 @@ class EruptionDetails {
 /// "41,000".
 String _thousands(double n) => n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
+/// Under this key, see [HazardDetailsX.backAt].
+const backAtKey = 'backAt';
+
 /// Under this key, which version of an official report this is: feeds put
 /// their first numbers right for hours. See `foldHazardEvents`.
 const revisionKey = 'revision';
@@ -509,6 +512,13 @@ extension HazardDetailsX on Hazard {
   FireDetails? get wildfire => FireDetails.fromJson(details['fire']);
   EruptionDetails? get eruption => EruptionDetails.fromJson(details['eruption']);
   EmpDetails? get emp => EmpDetails.fromJson(details['emp']);
+
+  /// For a report of no internet that couldn't be sent for want of it: when
+  /// the device that made it had a connection again.
+  DateTime? get backAt => switch (details[backAtKey]) {
+        final String raw when type == HazardType.noInternet => DateTime.tryParse(raw),
+        _ => null,
+      };
 }
 
 /// Builds the details map for a new report.

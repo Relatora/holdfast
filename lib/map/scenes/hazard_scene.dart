@@ -187,6 +187,7 @@ class _Scene {
     HazardType.radiation => _radiation(),
     HazardType.leadDust => _leadDust(),
     HazardType.emp => _pulse(),
+    HazardType.noInternet => _noInternet(),
     HazardType.trafficJam => _trafficJam(),
     HazardType.crash => _crash(),
     HazardType.stoppedVehicle => _stoppedVehicle(),
@@ -904,6 +905,27 @@ class _Scene {
     }
     _box(-0.7, 0.06, 0.7, 0.2, _white, 0.05);
     _box(-0.46, 0.2, 0.46, 0.5, const Color(0xFFB9C6D8), 0.05);
+  }
+
+  void _noInternet() {
+    // A signal that goes out one arc after the other and finds nobody, and
+    // the stroke through it.
+    const signal = Color(0xFFC9CCFF), stroke = Color(0xFFFF8A73);
+    const low = Offset(0, 0.5);
+    _dot(low.dx, low.dy, 0.13, signal);
+    for (var i = 1; i <= 3; i++) {
+      final lit = _breath(((_run(0, 2) * 1.6 - i * 0.2).clamp(0.0, 1.0)));
+      canvas.drawArc(
+        Rect.fromCircle(center: low, radius: 0.33 * i),
+        -math.pi * 0.75,
+        math.pi * 0.5,
+        false,
+        _line(signal, 0.13, 0.35 + 0.65 * lit),
+      );
+    }
+    canvas
+      ..drawLine(const Offset(-0.52, -0.5), const Offset(0.52, 0.6), _line(_ink, 0.26))
+      ..drawLine(const Offset(-0.52, -0.5), const Offset(0.52, 0.6), _line(stroke, 0.13));
   }
 
   void _peopleHurt() {

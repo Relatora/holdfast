@@ -59,6 +59,7 @@ class _Scene {
     WorldKind.flood => _ground(_flood),
     WorldKind.fire => _fire(),
     WorldKind.drought => _ground(_drought),
+    WorldKind.outage => _ground(_outage),
     WorldKind.people => _report(),
   };
 
@@ -131,6 +132,27 @@ class _Scene {
       }
       canvas.drawPath(wave, line(2));
     }
+  }
+
+  /// A signal spreading out in broken rings that never arrive, and a stroke
+  /// through where it comes from.
+  void _outage() {
+    canvas.drawCircle(Offset.zero, s * 1.9, fill(0.13));
+    for (var i = 0; i < 3; i++) {
+      final f = (t * 0.22 + i / 3 + seed) % 1, r = s * (0.5 + f * 1.6);
+      for (var k = 0; k < 6; k++) {
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset.zero, radius: r),
+          k * math.pi / 3 + f * 0.5,
+          math.pi / 3 * (0.62 - f * 0.4),
+          false,
+          line(2.2, math.sin(math.pi * f)),
+        );
+      }
+    }
+    canvas
+      ..drawCircle(Offset.zero, s * 0.4, fill())
+      ..drawLine(Offset(-s * 0.62, -s * 0.62), Offset(s * 0.62, s * 0.62), line(s * 0.2));
   }
 
   /// Three round-bellied flames, the middle one with a bright heart.

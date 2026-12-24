@@ -2904,6 +2904,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                 ),
                                 updates: regions.updatable.length,
                                 sync: hazardsRepo.syncStatus,
+                                unsent: hazardsRepo.waiting,
                                 hazards: hazards.length - distant,
                                 distant: distant,
                                 filtered: shownCategories.isNotEmpty,
@@ -3111,6 +3112,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           fetchingWind: _fetchingPlaceWind,
                           practice: widget.training,
                           driving: _reportsTraffic,
+                          waits:
+                              const {SyncStatus.offline, SyncStatus.paused}.contains(hazardsRepo.syncStatus) &&
+                              hazardsRepo.waiting > 0,
                           // Drills point at the buttons where they usually are.
                           order: widget.training
                               ? const []

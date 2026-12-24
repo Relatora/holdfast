@@ -29,6 +29,8 @@ enum WorldKind {
       'Smoke travels much further than the flames.'),
   drought('Droughts', Icons.grass_rounded, Color(0xFFE2C98F), Color(0xFF7A5D1D),
       'Slow, but serious for water and crops.'),
+  outage('Internet outages', Icons.wifi_off_rounded, Color(0xFFC3B5FF), Color(0xFF5A3FC0),
+      'Card payments may be down too. Calls and texts may still work.'),
   people('People’s reports', Icons.person_pin_circle_rounded, Color(0xFFA6DCC2), Color(0xFF1E6D4B),
       'Reported by people nearby.');
 
@@ -176,6 +178,7 @@ class WorldEvent {
     WorldKind.flood => _in('Flood'),
     WorldKind.drought => _in('Drought'),
     WorldKind.fire => hazard == null ? _in('Large fire') : name,
+    WorldKind.outage => _in('Internet outage'),
   };
 
   String _in(String what) {
@@ -212,6 +215,10 @@ class WorldEvent {
         ].join(', ').ifEmpty('Crops and water affected');
       case WorldKind.fire:
         return hectares == null || hectares == 0 ? 'Burning' : '${withCommas(hectares!)} hectares burnt';
+      case WorldKind.outage:
+        final left = _number('left'), least = _number('least');
+        if (till != null) return least == null ? 'Back again' : 'Back again. At worst ${least.round()}% was reachable';
+        return left == null ? 'Much of it can’t be reached' : 'Only ${left.round()}% of its usual networks can be reached';
       case WorldKind.people:
         return switch (facts['said']) {
           final String said => said,
@@ -223,6 +230,8 @@ class WorldEvent {
   /// How long ago, or since when, seen from [now].
   String when(DateTime now) => switch (kind) {
     WorldKind.quake || WorldKind.people => ago(now.difference(from)),
+    // Most last hours, so the day alone says little.
+    WorldKind.outage => 'Began ${ago(now.difference(from)).toLowerCase()}',
     // Since the picture begins, for all it can say.
     WorldKind.eruption when now.difference(from).inDays >= 6 => 'For a week or longer',
     _ => 'Since ${dayAndMonth(from)}',
@@ -237,6 +246,7 @@ class WorldEvent {
     WorldKind.eruption => 50 + level * 10,
     WorldKind.drought => 40 + level * 5,
     WorldKind.flood => 35 + level * 12,
+    WorldKind.outage => 44 + level * 12,
     WorldKind.fire => 38 + level * 6,
     WorldKind.people => 36 + level * 6 + (confirmed ? 4 : 0),
   };

@@ -81,6 +81,7 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
     if (hazard.type == HazardType.earthquake) ..._quakeRows(hazard.quake),
     if (hazard.type == HazardType.emp) ..._empRows(hazard.emp),
+    if (hazard.type == HazardType.noInternet) ..._noInternetRows(hazard),
     if (hazard.wildfire case final fire?) ..._fireRows(fire),
     if (hazard.eruption case final eruption? when hazard.type == HazardType.volcanicEruption)
       ..._eruptionRows(eruption),
@@ -209,6 +210,26 @@ List<Widget> _fireRows(FireDetails fire) {
     ),
   ];
 }
+
+/// How long somebody was without internet, and what still works.
+List<Widget> _noInternetRows(Hazard hazard) => [
+  if (hazard.backAt case final back?)
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.wifi_rounded),
+      title: Text('Offline from ${formatClock(hazard.reportedAt)} to ${formatClock(back)}'),
+      subtitle: const Text('The report waited on the phone it was made on, which has a connection again.'),
+    ),
+  const ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(Icons.call_rounded),
+    title: Text('Try a call or a text message'),
+    subtitle: Text(
+      'They often work when the internet doesn\'t. Card payments may not, so carry some cash. '
+      'Holdfast\'s maps and directions work without it.',
+    ),
+  ),
+];
 
 /// What a pulse does and doesn't do, and how to get by after one.
 List<Widget> _empRows(EmpDetails? emp) {
@@ -420,7 +441,11 @@ class _HazardDetailsSheet extends StatelessWidget {
                   children: [
                     Text(hazard.label, style: theme.textTheme.titleLarge),
                     Text(
-                      '${hazard.severity.label} severity · ${hazard.wildfire == null && hazard.eruption == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
+                      sentenceCase([
+                        // How bad it is to be offline depends on who you are.
+                        if (hazard.type != HazardType.noInternet) '${hazard.severity.label} severity',
+                        '${hazard.wildfire == null && hazard.eruption == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
+                      ].join(' · ')),
                     ),
                   ],
                 ),

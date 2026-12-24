@@ -23,6 +23,7 @@ class MapMenuButton extends StatelessWidget {
     required this.controller,
     required this.hazards,
     this.distant = 0,
+    this.unsent = 0,
     required this.filtered,
     required this.onMyMaps,
     required this.onMaps,
@@ -55,6 +56,9 @@ class MapMenuButton extends StatelessWidget {
     return hazards == 0 ? 'Only $distant far away' : '$hazards, plus $distant far away';
   }
 
+  /// Reports made here that nobody else has yet.
+  final int unsent;
+
   final bool filtered;
 
   final VoidCallback onMyMaps, onMaps, onHazards, onSettings;
@@ -66,7 +70,7 @@ class MapMenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final (syncIcon, syncText, syncColor) = syncStatus(sync, scheme);
+    final (syncIcon, syncText, syncColor) = syncStatus(sync, scheme, waiting: unsent);
     final waiting = updates > 0 || sync == SyncStatus.offline;
     Widget item(IconData icon, String title, String? subtitle, VoidCallback? onPressed, {Color? color}) =>
         MenuItemButton(

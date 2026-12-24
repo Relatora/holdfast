@@ -301,7 +301,7 @@ class GlobeArtist {
         final reach = switch (event.kind) {
           _ when event.isMinor => 9.0,
           WorldKind.storm => size * 3,
-          WorldKind.drought => size * 2.2,
+          WorldKind.drought || WorldKind.outage => size * 2.2,
           _ => size * 1.7,
         };
         now.add(DrawnEvent(event, spot, size, reach));

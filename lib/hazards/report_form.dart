@@ -111,7 +111,7 @@ class _ReportFormState extends State<ReportForm> {
             _plannedInput(theme),
             ..._windInputs(theme),
           ],
-          if (type != null && type != HazardType.nuclearDetonation && type != HazardType.radiation) ...[
+          if (!const {null, HazardType.nuclearDetonation, HazardType.radiation, HazardType.noInternet}.contains(type)) ...[
             const SizedBox(height: 20),
             Text(type == HazardType.earthquake ? 'How strong was the shaking?' : 'How serious?', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

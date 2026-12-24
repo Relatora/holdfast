@@ -34,6 +34,7 @@ extension HazardTypeStyle on HazardType {
         HazardType.radiation => Icons.warning_amber_rounded,
         HazardType.leadDust => Icons.grain_rounded,
         HazardType.emp => Icons.flash_off_rounded,
+        HazardType.noInternet => Icons.wifi_off_rounded,
         HazardType.trafficJam => Icons.traffic_rounded,
         HazardType.crash => Icons.car_crash_rounded,
         HazardType.stoppedVehicle => Icons.minor_crash_rounded,
@@ -65,6 +66,7 @@ extension HazardTypeStyle on HazardType {
         // Lead's own dull blue-grey, darker than ash so the two read apart.
         HazardType.leadDust => const Color(0xFF546E8A),
         HazardType.emp => const Color(0xFFC2299A),
+        HazardType.noInternet => const Color(0xFF5B5FC7),
         HazardType.trafficJam => const Color(0xFFD9480F),
         HazardType.crash => const Color(0xFFD7263D),
         HazardType.stoppedVehicle => const Color(0xFF7A5AC8),

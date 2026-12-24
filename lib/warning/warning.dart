@@ -104,6 +104,8 @@ List<Warning> warningsFor(
 
 Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direction, String Function(DateTime) clock) {
   final hazard = threat.hazard;
+  // Worth knowing, and nothing to get up for.
+  if (hazard.type == HazardType.noInternet) return null;
   // The panel's own words, for this one alone.
   final alone = Outlook(now: now, threats: [threat]);
   final state = alone.stateAt(now);

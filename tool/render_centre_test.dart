@@ -67,6 +67,16 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'earth');
     await settle(tester);
   });
+  // Needs a WORLD with an outage in it.
+  if (_world.isNotEmpty && File(_world).readAsStringSync().contains('"outage", ')) {
+    for (final (name, theme) in [('outage', AppTheme.dark), ('outage-day', AppTheme.light), ('outage-night', AppTheme.nightVision)]) {
+      draw(name, const Size(1440, 900), theme, then: (tester) async {
+        await tester.scrollUntilVisible(find.text('Internet outage in Syria').first, 200, scrollable: find.byType(Scrollable).last);
+        await tester.tap(find.text('Internet outage in Syria').first, warnIfMissed: false);
+        await settle(tester, 40);
+      });
+    }
+  }
   draw('map', const Size(1440, 900), AppTheme.dark, then: (tester) async {
     await tester.tap(find.text('My area'));
     await settle(tester);
