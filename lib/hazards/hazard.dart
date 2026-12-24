@@ -70,7 +70,7 @@ enum HazardType {
   /// what it leaves is no power, no phones and no pumps.
   emp('Electromagnetic pulse', Duration(days: 7), HazardCategory.utilities),
 
-  /// Nothing to keep clear of: no route avoids it and no warning is given.
+  /// Nothing to keep clear of, see [isDanger].
   /// Whoever reports it often can't send it until it is over, see
   /// `Hazard.backAt`.
   noInternet('No internet', Duration(hours: 12), HazardCategory.utilities),
@@ -106,6 +106,11 @@ enum HazardType {
           true,
         _ => false,
       };
+
+  /// Something to be told of where you are or on your way. Being offline
+  /// harms nobody by itself: it is on the map and in the list, and must never
+  /// be the nearest hazard that a fire further off is hidden behind.
+  bool get isDanger => this != HazardType.noInternet;
 
   /// Hazards whose danger drifts with the wind, for which a report can
   /// include wind and the map can draw a spread pattern.
@@ -234,7 +239,15 @@ class Hazard {
   bool get isDemo => reportedBy.startsWith(demoReporter);
 
   /// What it is, and always whether it is a demo.
-  String get kindLabel => isDemo ? 'Demo ${type.label.toLowerCase()}' : type.label;
+  String get kindLabel => isDemo ? 'Demo ${type.label.toLowerCase()}' : backAt != null ? 'Internet was out' : type.label;
+
+  /// For a report of no internet that couldn't be sent for want of it: when
+  /// the device that made it had a connection again. Kept in [details].
+  DateTime? get backAt => switch (details[backAtKey]) {
+        final String raw when type == HazardType.noInternet => DateTime.tryParse(raw),
+        _ => null,
+      };
+  static const backAtKey = 'backAt';
 
   Hazard withVote(HazardVote vote) => Hazard(
         id: id,

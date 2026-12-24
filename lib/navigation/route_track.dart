@@ -444,6 +444,7 @@ List<HazardAhead> hazardsAhead(
   final found = <HazardAhead>[];
   final onWheels = track.plan.mode == TravelMode.car || track.plan.mode == TravelMode.bike;
   for (final hazard in hazards) {
+    if (!hazard.type.isDanger) continue;
     final traffic = hazard.type.isTraffic;
     if (traffic && !onWheels) continue;
     final areas = traffic
