@@ -27,6 +27,7 @@ Future<void> showPlaceSheet(
     builder: (context) {
       final theme = Theme.of(context);
       final rows = <(IconData, String)>[
+        if (poi.parkingFacts case final facts?) (Icons.info_outline_rounded, facts),
         if (poi.address != null) (Icons.place_outlined, poi.address!),
         if (poi.tags['opening_hours'] != null) (Icons.schedule_rounded, poi.tags['opening_hours']!),
         if (poi.tags['phone'] != null) (Icons.call_outlined, poi.tags['phone']!),
@@ -99,7 +100,9 @@ Future<void> showPlaceSheet(
               ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Icon(icon), title: Text(text)),
             const SizedBox(height: 8),
             Text(
-              '${poi.tags['opening_hours'] == null ? '' : 'Those are the hours of a normal day. '}'
+              poi.category == PoiCategory.parking
+                  ? 'The map can\'t tell whether there is a free space. Check the signs for hours and prices.'
+                  : '${poi.tags['opening_hours'] == null ? '' : 'Those are the hours of a normal day. '}'
               'In an emergency it may be closed or out of stock.',
               style: theme.textTheme.bodySmall,
             ),

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/danger_zone.dart';
+import '../pois/poi.dart' show Poi;
 import '../borders/borders.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
@@ -57,6 +58,10 @@ Future<LatLng?> currentLocation() async => switch (await DeviceLocator().gps()) 
 
 RoutingGraph _decode(Uint8List bytes) => RoutingGraph.decode(bytes);
 
+/// A place to leave the car near the destination, and how far the walk from
+/// it is along the streets.
+typedef ParkingOption = ({Poi lot, double walkMeters});
+
 class Directions extends ChangeNotifier {
   Directions({
     required this.loadPack,
@@ -64,6 +69,7 @@ class Directions extends ChangeNotifier {
     this.locate = currentLocation,
     this.bordersBetween,
     this.mayCross,
+    this.parkingNear,
   });
 
   /// Loads the routing pack of a region, by the id it was asked for with
@@ -79,6 +85,28 @@ class Directions extends ChangeNotifier {
   final Future<Borders> Function(LatLng from, LatLng to)? bordersBetween;
   final bool Function()? mayCross;
   Borders? _borders;
+
+  /// The parking around a place, nearest first. Without it none is offered.
+  final Iterable<Poi> Function(LatLng at)? parkingNear;
+
+  /// Nobody walks further than this from the car if they can help it.
+  static const maxParkingWalk = 1500.0;
+
+  /// Where a drive could end instead of at the door, the shortest walk
+  /// first. Empty for any other way of getting there.
+  List<ParkingOption> get parking => mode == TravelMode.car ? _parking : const [];
+  List<ParkingOption> _parking = const [];
+
+  /// The place [_parking] was looked up for.
+  LatLng? _parkingFor;
+
+  /// The one the route leads to now, instead of to the [door].
+  ParkingOption? parkedAt;
+
+  /// The place itself, and its name, while the route leads to parking.
+  LatLng? _door;
+  String _doorLabel = '';
+  String get doorLabel => _door == null ? destinationLabel : _doorLabel;
 
   Router? _router;
   String? _routerRegion;
@@ -121,6 +149,7 @@ class Directions extends ChangeNotifier {
     TravelMode? by,
   }) async {
     destination = to;
+    _forgetParking();
     if (by != null) mode = by;
     _viewCenter = viewCenter;
     destinationLabel = label;
@@ -224,7 +253,74 @@ class Directions extends ChangeNotifier {
   void setMode(TravelMode value) {
     if (mode == value) return;
     mode = value;
+    if (value != TravelMode.car) _backToTheDoor();
     _replan();
+  }
+
+  /// Leads the drive to [option] instead, or with null to the door again.
+  void park(ParkingOption? option) {
+    if (!isOpen) return;
+    _backToTheDoor();
+    if (option != null) {
+      _door = destination;
+      _doorLabel = destinationLabel;
+      parkedAt = option;
+      destination = LatLng(option.lot.latitude, option.lot.longitude);
+      destinationLabel = 'Parking for $_doorLabel';
+    }
+    _replan();
+  }
+
+  /// The car is parked: from [from] on foot to the place itself. Returns the
+  /// plan, or null when there is no way.
+  RoutePlan? walkFromParking(LatLng from) {
+    mode = TravelMode.walk;
+    _backToTheDoor();
+    return rerouteFrom(from);
+  }
+
+  void _backToTheDoor() {
+    if (_door case final door?) {
+      destination = door;
+      destinationLabel = _doorLabel;
+    }
+    _door = null;
+    parkedAt = null;
+  }
+
+  void _forgetParking() {
+    _door = null;
+    parkedAt = null;
+    _parkingFor = null;
+    _parking = const [];
+  }
+
+  /// Looks once for each place. The walk is measured along the streets: the
+  /// lot across the river is close only for a bird, and one across a border
+  /// is no help at all.
+  void _findParking(Router router, LatLng at) {
+    if (_parkingFor == at) return;
+    _parkingFor = at;
+    const distance = Distance();
+    final found = <ParkingOption>[];
+    for (final lot in parkingNear?.call(at) ?? const <Poi>[]) {
+      final from = LatLng(lot.latitude, lot.longitude), straight = distance(from, at);
+      // The place is a parking lot itself.
+      if (straight < 15) {
+        _parking = const [];
+        return;
+      }
+      if (straight > maxParkingWalk || _avoid.any((a) => distance(from, a.center) <= a.radiusMeters)) continue;
+      try {
+        final walk = router.plan(from, at, TravelMode.walk, borders: _borders);
+        final meters = math.max(walk.meters, straight);
+        if (meters <= maxParkingWalk && !walk.crossesBorder) found.add((lot: lot, walkMeters: meters));
+      } on NoRouteException {
+        continue;
+      }
+    }
+    found.sort((a, b) => a.walkMeters.compareTo(b.walkMeters));
+    _parking = found.take(5).toList();
   }
 
   /// Switches the start between the device's position and the map centre.
@@ -269,6 +365,7 @@ class Directions extends ChangeNotifier {
 
   void close() {
     destination = null;
+    _forgetParking();
     plan = null;
     error = null;
     notice = null;
@@ -282,6 +379,7 @@ class Directions extends ChangeNotifier {
     try {
       plan = router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: mayCross?.call() ?? false);
       error = null;
+      if (mode == TravelMode.car && _door == null) _findParking(router, to);
     } on NoRouteException catch (e) {
       plan = null;
       error = e.message;

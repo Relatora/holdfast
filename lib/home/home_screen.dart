@@ -286,6 +286,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return _borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
     },
     mayCross: () => _borderChoice == BorderChoice.cross,
+    parkingNear: (at) {
+      final lots = {
+        for (final pack in _placesAround(at))
+          for (final hit in pack.index.parking.near(at.latitude, at.longitude, limit: 8, meters: Directions.maxParkingWalk))
+            hit.poi.id: hit,
+      };
+      return (lots.values.toList()..sort((a, b) => a.meters.compareTo(b.meters))).take(8).map((hit) => hit.poi);
+    },
     // Start from the dot on the map when there is a fresh one; otherwise
     // try GPS quietly (no sheet: the panel falls back to the map centre).
     locate: () async {
@@ -635,6 +643,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           if (fromServer) streamed.add(poi.id);
         }
       }
+      if (_categories.contains(PoiCategory.parking)) {
+        candidates.addAll(
+          index.parking
+              .within(south: edges.south, west: edges.west, north: edges.north, east: edges.east)
+              .where((lot) => seen.add(lot.id)),
+        );
+      }
     }
     // Closest to the centre first, so the cap trims the edges of the screen.
     candidates.sort(
@@ -740,7 +755,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         duration: const Duration(seconds: 8),
         content: Text(
           hit == null
-              ? 'No $what on your maps near here.'
+              ? category == PoiCategory.parking && packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking)
+                    ? 'This map doesn\'t have parking yet. Update it under My maps.'
+                    : 'No $what on your maps near here.'
               : 'No $what in sight. The nearest is ${formatDistance(hit.meters)} '
                     '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}'
                     '${sides.isAcross(hit.poi) ? ', across the border' : ''}.',
@@ -1982,6 +1999,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ..start();
   }
 
+  /// Parked: guides on foot from here to the place the drive was for.
+  void _walkFromParking() {
+    final source = _drive.preview ? DriveSource.preview : DriveSource.device;
+    final from = _directions.plan?.points.last;
+    if (from == null) return;
+    _endDrive();
+    if (_directions.walkFromParking(from) != null) _startDrive(source);
+  }
+
   /// Back to the route overview, north up.
   void _endDrive() {
     if (!_drive.active) return;
@@ -2950,6 +2976,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           onEnd: _endDrive,
                           onAnswer: _answerAlert,
                           onReport: _report,
+                          onWalkOn: _directions.parkedAt == null ? null : _walkFromParking,
                         ),
                         icon: Icons.navigation_rounded,
                       ),

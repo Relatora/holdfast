@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
@@ -13,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'router_test.dart' show ne, sw, town;
+import 'router_test.dart' show ne, se, sw, town;
 
 final _now = DateTime.now();
 
@@ -81,6 +82,41 @@ void main() {
 
   DeckButton go(WidgetTester tester, String label) =>
       tester.widget<DeckButton>(find.ancestor(of: find.text(label), matching: find.byType(DeckButton)));
+
+  testWidgets('parking near the door can be picked, and undone', (tester) async {
+    directions = Directions(
+      loadPack: (_) async => town().build(),
+      mapCenter: () => sw,
+      locate: () async => sw,
+      parkingNear: (_) => const [
+        Poi(
+          id: 'p',
+          category: PoiCategory.parking,
+          name: '',
+          latitude: 45.0,
+          longitude: -74.98676,
+          tags: {'fee': 'no', 'capacity': '45'},
+        ),
+      ],
+    );
+    // The streets are read on another thread, which the test's clock can't wait for.
+    await tester.runAsync(
+      () => directions.open(to: se, label: 'The shop', regionId: 'town', avoid: const [], by: TravelMode.car),
+    );
+    await show(tester, const []);
+    await tester.tap(find.text('Choose parking'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parking lot'), findsOneWidget);
+    expect(find.text('Free, 45 spaces'), findsOneWidget);
+    await tester.tap(find.text('Parking lot'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('on foot to The shop'), findsOneWidget);
+    expect(go(tester, 'Go').main, isTrue);
+    await tester.tap(find.text('Drive to the door'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose parking'), findsOneWidget);
+    expect(directions.destination, se);
+  });
 
   testWidgets('with nothing in the way, Go is the button', (tester) async {
     await show(tester, const []);

@@ -23,7 +23,11 @@ enum PoiCategory {
 
   /// Airports and airfields (OSM `aeroway=aerodrome`): where airlifts,
   /// medical flights and supply drops land once roads are cut.
-  airport('airport', 'Airports', 'Airport & airfield', Icons.local_airport_rounded, Color(0xFFC2589B));
+  airport('airport', 'Airports', 'Airport & airfield', Icons.local_airport_rounded, Color(0xFFC2589B)),
+
+  /// Where to leave the car. Nothing to live on, so it only shows when it is
+  /// asked for. See ParkingLots.
+  parking('parking', 'Parking', 'Parking', Icons.local_parking_rounded, Color(0xFF3D5FC4));
 
   const PoiCategory(this.id, this.shortLabel, this.label, this.icon, this.color);
 
@@ -77,7 +81,7 @@ class Poi {
   LatLng get wayIn => door ?? LatLng(latitude, longitude);
 
   /// What to show as a title: the name, else the brand, else the category.
-  String get title => name.isNotEmpty ? name : (tags['brand'] ?? category.label);
+  String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking ? kind : category.label));
 
   /// A clinic for animals. Maps downloaded before 0.18 don't say so, and put
   /// it among the clinics for people, so there the name decides.
@@ -99,14 +103,32 @@ class Poi {
       ? 'Vet for animals'
       : isHospital
       ? 'Hospital'
+      : category == PoiCategory.parking
+      ? switch (tags['parking']) {
+          'multi-storey' => 'Parking garage',
+          'underground' => 'Underground parking',
+          _ => 'Parking lot',
+        }
       : category.label;
+
+  /// What the map says about parking here: "Free, 45 spaces".
+  String? get parkingFacts {
+    final facts = [
+      ...switch (tags['fee']) { 'no' => ['Free'], 'yes' => ['Paid'], _ => const <String>[] },
+      if (tags['capacity'] case final spaces?) '$spaces space${spaces == '1' ? '' : 's'}',
+      if (tags['access'] == 'customers') 'customers only',
+    ];
+    if (category != PoiCategory.parking || facts.isEmpty) return null;
+    final line = facts.join(', ');
+    return line[0].toUpperCase() + line.substring(1);
+  }
 
   /// The same, short enough to go before how far it is.
   String get shortKind => forAnimals
       ? 'Vet'
       : isHospital
       ? 'Hospital'
-      : category.shortLabel;
+      : parkingFacts ?? category.shortLabel;
 
   /// Whether [words], in lower case, begin what the map calls this kind of
   /// place: "hospital", "fire station".

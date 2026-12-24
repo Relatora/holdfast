@@ -72,7 +72,8 @@ BIGBOX_BRANDS = {
 # rebuilds those written in an older format (poisFormat in server/prepare.go).
 #   1  up to 0.17
 #   2  "amenity": which medical places are hospitals, and which are vets;
-#      "door": the terminal of an airport, whose own point is on the runways
+#      "door": the terminal of an airport, whose own point is on the runways;
+#      "parking": where a car can be left
 FORMAT = 2
 
 # Only these tags are kept in the pack: enough for the place sheet, small
@@ -95,14 +96,28 @@ def overpass_query(bbox: list[float]) -> str:
     return f"[out:json][timeout:180];\n(\n{body}\n);\nout center tags;"
 
 
+def parking_query(bbox: list[float]) -> str:
+    """Asked for apart: in a province there is more of it than of all the rest."""
+    west, south, east, north = bbox
+    return ('[out:json][timeout:300];\n'
+            f'nwr["amenity"="parking"]["access"!~"^({"|".join(CLOSED_PARKING)})$"]'
+            f'["parking"!~"^({"|".join(SMALL_PARKING)})$"]({south},{west},{north},{east});\n'
+            'out center tags;')
+
+
 def fetch(query: str) -> list[dict]:
     data = urllib.parse.urlencode({"data": query}).encode()
     request = urllib.request.Request(OVERPASS_URL, data=data,
                                      headers={"User-Agent": USER_AGENT})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=240) as response:
-                return json.load(response)["elements"]
+            with urllib.request.urlopen(request, timeout=330) as response:
+                answer = json.load(response)
+            # Out of time or memory, it sends what it has so far and says so
+            # only here. Half the hospitals must not pass for all of them.
+            if "error" in answer.get("remark", ""):
+                raise RuntimeError(f"Overpass stopped early: {answer['remark']}")
+            return answer["elements"]
         except urllib.error.HTTPError as error:
             # 429 and 502-504 mean the shared server is busy or restarting;
             # back off and retry.
@@ -123,8 +138,52 @@ def classify(tags: dict[str, str]) -> str | None:
     return None
 
 
+# Parking that isn't for everyone, and the kinds that are only a few spaces
+# along a street or behind a house.
+CLOSED_PARKING = ("private", "no", "permit", "residents", "employees", "delivery", "official", "military")
+SMALL_PARKING = ("street_side", "lane", "on_kerb", "half_on_kerb", "shoulder", "garage_boxes", "carports", "sheds")
+
+# What is known of a lot, added up. lib/pois/parking.dart reads them.
+PARKING_FREE, PARKING_PAID, PARKING_CUSTOMERS, PARKING_GARAGE, PARKING_UNDERGROUND = 1, 2, 4, 8, 16
+
+
+def parking_lot(element: dict) -> list | None:
+    """One lot as [lat, lon, flags, spaces, name], blanks at the end left out.
+
+    A city has more of them than of all other places together, so they are
+    kept apart from those, and as short as they get.
+    """
+    tags = element.get("tags", {})
+    if tags.get("amenity") != "parking":
+        return None
+    lat = element.get("lat") or element.get("center", {}).get("lat")
+    lon = element.get("lon") or element.get("center", {}).get("lon")
+    if lat is None or lon is None:
+        return None
+    flags = 0
+    fee = tags.get("fee", "")
+    if fee == "no":
+        flags |= PARKING_FREE
+    elif fee:  # "yes", or the hours in which it costs something
+        flags |= PARKING_PAID
+    if tags.get("access") == "customers":
+        flags |= PARKING_CUSTOMERS
+    if tags.get("parking") == "multi-storey":
+        flags |= PARKING_GARAGE
+    elif tags.get("parking") == "underground":
+        flags |= PARKING_UNDERGROUND
+    capacity = tags.get("capacity", "")
+    spaces = int(capacity) if capacity.isascii() and capacity.isdigit() else 0
+    lot = [round(lat, 5), round(lon, 5), flags, spaces, tags.get("name") or ""]
+    while not lot[-1] and len(lot) > 2:
+        lot.pop()
+    return lot
+
+
 def to_poi(element: dict) -> dict | None:
     tags = element.get("tags", {})
+    if tags.get("amenity") == "parking":
+        return None  # even the one named after the supermarket
     category = classify(tags)
     if category is None:
         return None
@@ -194,6 +253,12 @@ def main() -> None:
     elements = fetch(overpass_query(region["bbox"]))
     pois = [p for p in (to_poi(e) for e in elements) if p]
     add_doors(pois, elements)
+    try:
+        parking = sorted(lot for lot in (parking_lot(e) for e in fetch(parking_query(region["bbox"]))) if lot)
+    except (OSError, RuntimeError) as error:
+        # The rest matters more. The app then says this map has no parking yet.
+        print(f"No parking this time: {error}", file=sys.stderr)
+        parking = None
     pois.sort(key=lambda p: (p["cat"], p["name"]))
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -206,6 +271,7 @@ def main() -> None:
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "attribution": "© OpenStreetMap contributors, ODbL 1.0",
         "pois": pois,
+        **({} if parking is None else {"parking": parking}),
     }
     # Written aside and renamed, so the server never serves half a pack.
     partial.write_text(json.dumps(pack, ensure_ascii=False, separators=(",", ":")),
@@ -218,6 +284,8 @@ def main() -> None:
     print(f"Wrote {len(pois)} places to {target}")
     for category, count in sorted(counts.items()):
         print(f"  {category:<9} {count}")
+    if parking is not None:
+        print(f"  {'parking':<9} {len(parking)}")
 
 
 if __name__ == "__main__":
