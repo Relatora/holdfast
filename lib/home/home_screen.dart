@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import '../platform/feel.dart';
 import 'map_tools.dart';
 import '../map/map_layers.dart';
 import '../borders/border_watch.dart';
@@ -670,7 +671,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _toggleCategory(PoiCategory category) {
-    HapticFeedback.selectionClick();
+    Feel.tick();
     setState(() => _categories.contains(category) ? _categories.remove(category) : _categories.add(category));
     if (_view == HomeView.nearest) _findNearest();
     _updateVisiblePois(drop: true);
@@ -975,7 +976,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _beginReport(ReportStart start) {
     if (_draft case final last?) _disposeSoon(last);
     _placeDone?.cancel();
-    HapticFeedback.selectionClick();
+    Feel.tick();
     setState(() {
       _draft = ReportDraft(at: start.at)..addListener(_onDraft);
       _placeStep = PlaceStep.kind;
@@ -1075,7 +1076,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       }
       final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
       if (reported == null) return;
-      HapticFeedback.mediumImpact();
+      Feel.done();
       // Only now does it count in a drill: the pin can be put away unused.
       TrainingHooks.report(PlacedIncident(reported.type, draft.at));
       if (!mounted || !identical(_draft, draft)) return;
@@ -1267,7 +1268,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _runRadar() {
     if (_radarRunning) return;
-    HapticFeedback.mediumImpact();
+    Feel.firm();
     if (!Motion.enabledNow(context)) {
       _showNearest();
       return;
@@ -1373,7 +1374,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _nearestSearch = 0;
 
   void _chooseNearestSide(bool crosses) {
-    HapticFeedback.selectionClick();
+    Feel.tick();
     _nearestCrosses = crosses;
     setState(() => _findNearest(from: _hitsFrom));
   }
@@ -1469,7 +1470,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       );
       return;
     }
-    HapticFeedback.mediumImpact();
+    Feel.firm();
     final across = sides.isAcross(poi);
     _openDirections(
       LatLng(poi.latitude, poi.longitude),
@@ -1502,7 +1503,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       asking: border == _WayOutBorder.asking,
       onChoose: (cross) {
         if (!cross && border == _WayOutBorder.asking) {
-          HapticFeedback.selectionClick();
+          Feel.tick();
           return setState(() => _wayOutBorder = _WayOutBorder.stayed);
         }
         _wayOut(crossing: cross);
@@ -1894,7 +1895,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final plan = _directions.plan;
     if (plan == null) return;
     _finishReport();
-    HapticFeedback.mediumImpact();
+    Feel.firm();
     _lastNavState = null;
     _shownProblem = null;
     _puck.value = null;
@@ -1983,8 +1984,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _updateTilt();
     final state = _drive.progress?.state;
     if (state != _lastNavState) {
-      if (state == NavState.arrived) HapticFeedback.heavyImpact();
-      if (state == NavState.offRoute) HapticFeedback.selectionClick();
+      if (state == NavState.arrived) Feel.done();
+      if (state == NavState.offRoute) Feel.warn();
       _lastNavState = state;
     }
     // Live guidance can't find the device: say why once, and offer the
@@ -2090,7 +2091,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Long-press (phone) or right-click (desktop) on the map: plan a route
   /// to the spot, report a hazard or add a reading there.
   Future<void> _openPointMenu(LatLng point) async {
-    HapticFeedback.heavyImpact();
+    Feel.firm();
     final choice = await showSpotSheet(context, point, from: _locator.last?.at);
     if (!mounted) return;
     switch (choice) {

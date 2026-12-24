@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../map/hazard_marker.dart';
 import '../net/network_gate.dart';
+import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
@@ -176,7 +176,7 @@ class _ReportFormState extends State<ReportForm> {
                 label: Text(t.label),
                 selected: draft.type == t,
                 onSelected: (_) {
-                  HapticFeedback.selectionClick();
+                  Feel.tick();
                   draft.chooseType(t);
                 },
               ),
@@ -355,7 +355,7 @@ class _ReportFormState extends State<ReportForm> {
     final wind = Wind(fromDegrees: draft.windFrom, speedKmh: draft.windKmh);
     return [
       const SizedBox(height: 12),
-      SwitchListTile(
+      FeltSwitchTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Add the wind'),
         subtitle: const Text('Shows where smoke, gas, dust, ash or fallout is likely to drift.'),
@@ -407,7 +407,10 @@ class _ReportFormState extends State<ReportForm> {
           max: 100,
           divisions: 20,
           label: '${draft.windKmh.round()} km/h',
-          onChanged: (v) => draft.turnWind(kmh: v),
+          onChanged: (v) {
+            Feel.tick();
+            draft.turnWind(kmh: v);
+          },
         ),
       ],
     ];

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme_mode.dart';
 import '../theme/motion.dart';
@@ -56,7 +56,7 @@ class _VehicleSheet extends StatelessWidget {
                         label: v.label,
                         selected: v == settings.vehicle,
                         onTap: () {
-                          HapticFeedback.selectionClick();
+                          Feel.tick();
                           settings.vehicle = v;
                         },
                         child: CustomPaint(
@@ -85,7 +85,7 @@ class _VehicleSheet extends StatelessWidget {
                         child: InkResponse(
                           radius: 26,
                           onTap: () {
-                            HapticFeedback.selectionClick();
+                            Feel.tick();
                             settings.vehicleColor = c;
                           },
                           child: SizedBox.square(

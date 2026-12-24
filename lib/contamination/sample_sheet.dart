@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +5,7 @@ import '../hazards/hazard.dart' show VoteKind;
 import '../coach/coach_target.dart';
 import '../hazards/hazard_repository.dart';
 import '../location/locator.dart';
+import '../platform/feel.dart';
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
 import '../theme/night_filter.dart';
@@ -101,7 +101,7 @@ class _AddSampleSheetState extends State<_AddSampleSheet> {
           depthCm: double.tryParse(_depth.text.trim().replaceAll(',', '.')),
           note: _note.text,
         );
-    await HapticFeedback.mediumImpact();
+    Feel.done();
     if (!mounted) return;
     final practice = context.read<HazardRepository>().isSandbox;
     Navigator.pop(context);

@@ -19,17 +19,19 @@ void main() {
 
   testWidgets('a right-click on the map reports the point, like a long-press', (tester) async {
     final pressed = <String>[];
-    await tester.pumpWidget(MaterialApp(
-      home: FlutterMap(
-        options: MapOptions(
-          initialCenter: const LatLng(42.97, -82.40),
-          initialZoom: 12,
-          onLongPress: (_, point) => pressed.add('long'),
-          onSecondaryTap: (_, point) => pressed.add('right ${point.latitude.toStringAsFixed(2)}'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FlutterMap(
+          options: MapOptions(
+            initialCenter: const LatLng(42.97, -82.40),
+            initialZoom: 12,
+            onLongPress: (_, point) => pressed.add('long'),
+            onSecondaryTap: (_, point) => pressed.add('right ${point.latitude.toStringAsFixed(2)}'),
+          ),
+          children: const [],
         ),
-        children: const [],
       ),
-    ));
+    );
     final centre = tester.getCenter(find.byType(FlutterMap));
     final mouse = await tester.startGesture(centre, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
     await mouse.up();

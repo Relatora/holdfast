@@ -1,4 +1,5 @@
 import '../navigation/drive_controller.dart';
+import '../platform/feel.dart';
 import '../navigation/route_track.dart';
 import 'drive_voice.dart';
 import 'speaker.dart';
@@ -41,6 +42,8 @@ class Announcer {
       alert: drive.preview ? null : drive.alert,
       rerouteFailed: drive.rerouteFailed,
     );
+    // Felt at each turn, muted or not.
+    if (words != null && _voice!.atTurn && !drive.preview) Feel.firm();
     // It keeps up while muted, so that it doesn't start with old news.
     if (words != null && on()) speaker.say(words);
   }

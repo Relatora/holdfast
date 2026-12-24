@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import '../platform/feel.dart';
+import '../platform/pointer.dart';
 import '../vehicle/vehicle_sheet.dart';
 import '../borders/border_note.dart';
 import '../notify/notifications.dart';
@@ -46,7 +48,7 @@ class SettingsScreen extends StatelessWidget {
           // nothing to offer offline.
           if (!kIsWeb) ...[
             const _Header('Connection'),
-            SwitchListTile(
+            FeltSwitchTile(
               secondary: Icon(settings.offlineMode ? Icons.airplanemode_active_rounded : Icons.wifi_rounded),
               title: const Text('Offline mode'),
               subtitle: Text(
@@ -59,7 +61,7 @@ class SettingsScreen extends StatelessWidget {
               value: settings.offlineMode,
               onChanged: (value) => settings.offlineMode = value,
             ),
-            SwitchListTile(
+            FeltSwitchTile(
               secondary: const Icon(Icons.public_rounded),
               title: const Text('Show the world beyond your maps'),
               subtitle: const Text(
@@ -97,21 +99,21 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const _Header('Power & motion'),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.battery_saver_rounded),
             title: const Text('Battery saver'),
             subtitle: const Text('Turns off pulsing markers and other decorative animation.'),
             value: settings.batterySaver,
             onChanged: (value) => settings.batterySaver = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),
             subtitle: const Text('The short animation with the solar-storm message. It stays until you continue. Takes effect next launch.'),
             value: settings.showIntro,
             onChanged: (value) => settings.showIntro = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.threed_rotation_rounded),
             title: const Text('Tilt the map while driving'),
             subtitle: const Text('Shows more of the road ahead. Battery saver keeps the map flat.'),
@@ -125,20 +127,28 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showVehicleSheet(context),
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.record_voice_over_rounded),
             title: const Text('Spoken directions'),
             subtitle: const Text('Says turns and hazards ahead, in the voice of this device. Works offline.'),
             value: settings.spokenDirections,
             onChanged: (value) => settings.spokenDirections = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.zoom_in_rounded),
             title: const Text('Zoom buttons on the map'),
             subtitle: const Text('Handy with gloves. Without them, pinch or double-tap to zoom.'),
             value: settings.zoomButtons,
             onChanged: (value) => settings.zoomButtons = value,
           ),
+          if (!isDesktop)
+            FeltSwitchTile(
+              secondary: const Icon(Icons.vibration_rounded),
+              title: const Text('Touch feedback'),
+              subtitle: const Text('Feel buttons, dials and warnings. Your phone\'s own setting comes first.'),
+              value: settings.touchFeedback,
+              onChanged: (value) => settings.touchFeedback = value,
+            ),
           const _Header('Hazards'),
           ListTile(
             leading: const Icon(Icons.school_rounded),
@@ -154,7 +164,7 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyReportingScreen())),
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.air_rounded),
             title: const Text('Fetch wind for hazards'),
             subtitle: const Text(
@@ -164,7 +174,7 @@ class SettingsScreen extends StatelessWidget {
             value: settings.fetchWind,
             onChanged: (value) => settings.fetchWind = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.masks_rounded),
             title: const Text('Show air quality'),
             subtitle: const Text(
@@ -174,7 +184,7 @@ class SettingsScreen extends StatelessWidget {
             value: settings.fetchAir,
             onChanged: (value) => settings.fetchAir = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.thunderstorm_rounded),
             title: const Text('Weather alerts'),
             subtitle: const Text(
@@ -185,7 +195,7 @@ class SettingsScreen extends StatelessWidget {
             value: settings.weatherAlerts,
             onChanged: (value) => settings.weatherAlerts = value,
           ),
-          SwitchListTile(
+          FeltSwitchTile(
             secondary: const Icon(Icons.hourglass_top_rounded),
             title: const Text('Show unconfirmed reports'),
             subtitle: const Text('Other people\'s reports that nobody has confirmed yet. Your own always show.'),

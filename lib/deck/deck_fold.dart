@@ -17,11 +17,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../outlook/outlook.dart';
 import '../coach/coach_target.dart';
+import '../platform/feel.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import 'time_dial.dart';
@@ -216,7 +216,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
     _tell();
     if (_folded && !_landed && !_dragging && _fold.value >= 0.985) {
       _landed = true;
-      HapticFeedback.lightImpact();
+      Feel.tap();
       if (_fold.isAnimating) _landing.forward(from: 0);
     }
   }

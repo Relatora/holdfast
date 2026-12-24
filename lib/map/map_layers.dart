@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 
 /// What can be left off the map, to see what is under it. The hazards
@@ -49,7 +50,7 @@ class _LayersSheet extends StatelessWidget {
               child: Text('On the map', style: Theme.of(context).textTheme.titleLarge),
             ),
             for (final layer in MapLayer.values)
-              SwitchListTile(
+              FeltSwitchTile(
                 secondary: Icon(layer.icon),
                 title: Text(layer.label),
                 subtitle: Text(layer.description),

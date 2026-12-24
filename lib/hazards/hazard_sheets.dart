@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +6,7 @@ import '../location/locator.dart';
 import '../coach/coach_target.dart';
 import '../map/hazard_marker.dart';
 import '../map/scenes/hazard_scene.dart';
+import '../platform/feel.dart';
 import '../pois/known_airports.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../reputation/achievement_badge.dart';
@@ -398,7 +398,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                     ['report.still', 'report.still.${hazard.id}'],
                     child: FilledButton.tonalIcon(
                       onPressed: () {
-                        HapticFeedback.lightImpact();
+                        Feel.tap();
                         repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
                       },
                       icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
@@ -412,7 +412,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                     ['report.gone', 'report.gone.${hazard.id}'],
                     child: OutlinedButton.icon(
                       onPressed: () {
-                        HapticFeedback.lightImpact();
+                        Feel.tap();
                         repo.vote(hazard.id, VoteKind.clear, distanceMeters: _myDistance(context, repo, hazard));
                       },
                       icon: Icon(
@@ -438,7 +438,7 @@ class _MyReport extends StatelessWidget {
   final HazardAssessment assessment;
 
   void _takeBack(BuildContext context) {
-    HapticFeedback.lightImpact();
+    Feel.tap();
     // Read before the page closes: Undo outlives it.
     final repo = context.read<HazardRepository>();
     final messenger = ScaffoldMessenger.of(context);
