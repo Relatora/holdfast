@@ -134,7 +134,7 @@ class Router {
 
   /// Whether [point] is close enough to this map's paths to start a route
   /// from. False for a GPS position outside the downloaded region.
-  bool covers(LatLng point) => _nearestVertex(point, _Profile.walk) != null;
+  bool covers(LatLng point) => _nearestSpot(point, _Profile.walk) != null;
 
   /// Plans a route. Tries to keep out of every [avoid] area; if that leaves
   /// no route at all, returns the one that spends least time in them,
@@ -207,10 +207,11 @@ class Router {
         if (_byTheMap(a, _nearMeters)) a,
     ];
     // Streets bow out past their ends, hence the kilometre to spare.
-    final blocked = _blockedEdges([
+    _areas = [
       for (final a in avoid)
         if (_byTheMap(a, 1000)) a,
-    ]);
+    ];
+    final blocked = _blockedEdges(_areas);
     try {
       final legs = _plan(from, to, mode, blocked);
       return RoutePlan(mode: mode, legs: legs, avoided: _crossed(legs, avoid, within: _nearMeters).length);
@@ -232,6 +233,9 @@ class Router {
       }
     }
   }
+
+  /// What the plan being made keeps out of.
+  List<Avoid> _areas = const [];
 
   /// While set, avoided roads may be used, at a price.
   bool _lastResort = false;
@@ -285,25 +289,134 @@ class Router {
   // ---- Single-mode legs ----------------------------------------------------
 
   RouteLeg _leg(LatLng from, LatLng to, _Profile profile, Uint8List? blocked) {
-    var start = _nearestVertex(from, profile);
-    var end = _nearestVertex(to, profile, stopping: true);
+    final start = _nearestSpot(from, profile), end = _nearestSpot(to, profile, stopping: true);
     if (start == null || end == null) {
       throw NoRouteException('No ${profile.noun} within ${maxSnapMeters ~/ 1000} km of the '
           '${start == null ? 'start' : 'destination'}.');
     }
-    var path = _astar(start, end, profile, blocked);
-    if (path == null) {
+    var way = _wayBetween(start, end, profile, blocked);
+    if (way == null) {
       final ends = _connectedEnds(start, end, from, to, profile);
-      if (ends != null) {
-        (start, end) = ends;
-        path = _astar(start, end, profile, blocked);
-      }
+      if (ends != null) way = _wayBetween(ends.$1, ends.$2, profile, blocked);
     }
-    if (path == null) {
+    if (way == null) {
       throw NoRouteException('No ${profile.noun} connects these two points in this map.');
     }
-    return _toLeg(path, profile, from, to);
+    return _toLeg(way, profile, from, to);
   }
+
+  /// The quickest way from one spot to another: the rest of the street it
+  /// starts on, whole streets, and the part of the last one up to the end.
+  List<_Piece>? _wayBetween(_Spot start, _Spot end, _Profile profile, Uint8List? blocked) {
+    double? price(_Piece piece) => _priceOf(piece, profile, blocked);
+    final starts = <int, (_Piece, double)>{}, ends = <int, (_Piece, double)>{};
+    void offer(Map<int, (_Piece, double)> among, int vertex, _Piece piece) {
+      final cost = price(piece);
+      if (cost != null && cost < (among[vertex]?.$2 ?? double.infinity)) among[vertex] = (piece, cost);
+    }
+
+    for (final (vertex, piece) in _waysOff(start, profile)) {
+      offer(starts, vertex, piece);
+    }
+    for (final (vertex, piece) in _waysOnto(end, profile)) {
+      offer(ends, vertex, piece);
+    }
+    // Further along the same street.
+    _Piece? direct;
+    double? directCost;
+    if (start.edge == end.edge) {
+      final backwards = end.along < start.along;
+      if (start.along == end.along) return const [];
+      if (profile.allows(graph, start.edge, backwards)) {
+        direct = _part(start, end);
+        directCost = price(direct);
+      }
+    }
+    final found = _astar(
+      {for (final MapEntry(:key, :value) in starts.entries) key: value.$2},
+      {for (final MapEntry(:key, :value) in ends.entries) key: value.$2},
+      end.at,
+      profile,
+      blocked,
+    );
+    if (directCost != null && directCost <= (found?.cost ?? double.infinity)) return [direct!];
+    if (found == null) return null;
+    return [
+      starts[found.from]!.$1,
+      ..._whole(found.path),
+      ends[found.to]!.$1,
+    ].where((piece) => piece.meters > 0).toList();
+  }
+
+  List<_Piece> _whole(List<int> path) => [
+    for (final half in path)
+      _Piece(half >> 1, graph.shape(half >> 1, backwards: (half & 1) == 1), graph.lengthMeters(half >> 1)),
+  ];
+
+  /// The ends of its street that can be gone to from [spot], and the way.
+  Iterable<(int, _Piece)> _waysOff(_Spot spot, _Profile profile) => [
+    if (profile.allows(graph, spot.edge, false)) (graph.edgeTo[spot.edge], _part(spot, _spotAtEnd(spot.edge))),
+    if (profile.allows(graph, spot.edge, true)) (graph.edgeFrom[spot.edge], _part(spot, _spotAtStart(spot.edge))),
+  ];
+
+  /// The same the other way: from where [spot] can be come to.
+  Iterable<(int, _Piece)> _waysOnto(_Spot spot, _Profile profile) => [
+    if (profile.allows(graph, spot.edge, false)) (graph.edgeFrom[spot.edge], _part(_spotAtStart(spot.edge), spot)),
+    if (profile.allows(graph, spot.edge, true)) (graph.edgeTo[spot.edge], _part(_spotAtEnd(spot.edge), spot)),
+  ];
+
+  _Spot _spotAtStart(int edge) => _Spot(edge, 0, 0, graph.vertex(graph.edgeFrom[edge]), 0);
+  _Spot _spotAtEnd(int edge) => _Spot(
+    edge,
+    graph.shapeStart[edge + 1] - graph.shapeStart[edge],
+    1,
+    graph.vertex(graph.edgeTo[edge]),
+    0,
+  );
+
+  /// The street between two spots on it, in the direction travelled.
+  _Piece _part(_Spot a, _Spot b) {
+    final backwards = b.along < a.along;
+    final (first, last) = backwards ? (b, a) : (a, b);
+    final shape = graph.shape(first.edge);
+    // Not the same point twice, where a spot is right on a bend: the
+    // direction it sets off in is read from the first two.
+    final points = [first.at];
+    for (final p in shape.sublist(first.segment + 1, last.segment + 1)) {
+      if (_metres(points.last, p) > 0.5 && _metres(p, last.at) > 0.5) points.add(p);
+    }
+    points.add(last.at);
+    return _Piece(
+      first.edge,
+      backwards ? points.reversed.toList() : points,
+      // The share of the road's own length, which was measured in full.
+      (last.along - first.along) * graph.lengthMeters(first.edge),
+    );
+  }
+
+  /// What going along [piece] costs in seconds, or null when it may not be
+  /// used. Only the part that is travelled counts: a fire at the far end of
+  /// a long road is no reason not to leave by the near one.
+  double? _priceOf(_Piece piece, _Profile profile, Uint8List? blocked) {
+    if (piece.meters <= 0) return 0;
+    if (_closed?[piece.edge] == 1 && (_closedBy?.$1.crossedBy(piece.shape) ?? true)) return null;
+    var danger = 0;
+    if (blocked != null && blocked[piece.edge] != 0) {
+      for (final area in _areas) {
+        if (piece.shape.any((p) => _metres(p, area.center) <= area.radiusMeters)) {
+          danger = math.max(danger, area.core ? _inCore : _inCloud);
+        }
+      }
+    }
+    if (danger != 0 && !_lastResort) return null;
+    return _dangerPrice(danger) * piece.meters / profile.speed(graph, piece.edge);
+  }
+
+  static double _dangerPrice(int danger) => switch (danger) {
+    0 => 1,
+    _inCore => _coreCost,
+    _ => _cloudCost,
+  };
 
   /// Where to join and leave the roads when the ones nearest to [from] and
   /// [to] have nothing to do with each other. The pin of an airport is among
@@ -314,35 +427,36 @@ class Router {
   /// or a border is in the way: stopping short of that would be no answer.
   /// Null as well when so much of the way would be off the road that there
   /// is nothing left to travel.
-  (int, int)? _connectedEnds(int start, int end, LatLng from, LatLng to, _Profile profile) {
+  (_Spot, _Spot)? _connectedEnds(_Spot start, _Spot end, LatLng from, LatLng to, _Profile profile) {
     final networks = _networksOf(profile);
-    if (networks[start] == networks[end]) return null;
+    Set<int> networksOf(Iterable<(int, _Piece)> ways) => {for (final (vertex, _) in ways) networks[vertex]};
+    if (networksOf(_waysOff(start, profile)).intersection(networksOf(_waysOnto(end, profile))).isNotEmpty) return null;
     final closed = _closed;
     _closed = null;
     try {
       // One-way roads: apart, and still a way from the one to the other.
-      if (_astar(start, end, profile, null) != null) return null;
+      if (_wayBetween(start, end, profile, null) != null) return null;
     } finally {
       _closed = closed;
     }
-    Map<int, (int, double)> nearest(LatLng point, {bool stopping = false}) {
-      final best = <int, (int, double)>{};
-      for (final v in _verticesNear(point, profile, maxSnapMeters)) {
-        if (stopping && !_canStop(v, profile)) continue;
-        final m = _metresV(v, point);
-        if (m < (best[networks[v]]?.$2 ?? maxSnapMeters)) best[networks[v]] = (v, m);
+    Map<int, _Spot> nearest(LatLng point, {bool stopping = false}) {
+      final best = <int, _Spot>{};
+      for (final spot in _spotsNear(point, profile, maxSnapMeters, stopping: stopping)) {
+        for (final network in networksOf(stopping ? _waysOnto(spot, profile) : _waysOff(spot, profile))) {
+          if (spot.off < (best[network]?.off ?? maxSnapMeters)) best[network] = spot;
+        }
       }
       return best;
     }
 
     final joins = nearest(from), leaves = nearest(to, stopping: true);
     var least = _metres(from, to);
-    (int, int)? ends;
-    for (final MapEntry(key: network, value: (v, m)) in joins.entries) {
+    (_Spot, _Spot)? ends;
+    for (final MapEntry(key: network, value: join) in joins.entries) {
       final leave = leaves[network];
-      if (leave == null || m + leave.$2 >= least) continue;
-      least = m + leave.$2;
-      ends = (v, leave.$1);
+      if (leave == null || join.off + leave.off >= least) continue;
+      least = join.off + leave.off;
+      ends = (join, leave);
     }
     return ends;
   }
@@ -395,18 +509,14 @@ class Router {
     return label;
   });
 
-  /// Whether a trip can end here: not on a motorway or a ramp, however near
-  /// it passes.
-  bool _canStop(int v, _Profile profile) {
-    if (profile != _Profile.car) return true;
-    for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
-      final edge = graph.adjacency[i] >> 1;
-      if (graph.edgeModes[edge] & ModeBits.car == 0) continue;
-      final road = graph.classOf(edge);
-      if (road != RoadClass.motorway && road != RoadClass.motorwayLink && road != RoadClass.trunkLink) return true;
-    }
-    return false;
-  }
+  /// Whether a trip can end on this road: not on a motorway or a ramp,
+  /// however near it passes.
+  bool _canStop(int edge, _Profile profile) =>
+      profile != _Profile.car ||
+      switch (graph.classOf(edge)) {
+        RoadClass.motorway || RoadClass.motorwayLink || RoadClass.trunkLink => false,
+        _ => true,
+      };
 
   // ---- Train ---------------------------------------------------------------
 
@@ -441,10 +551,10 @@ class Router {
         });
 
     RouteLeg? ride((Station, int) board, (Station, int) alight) {
-      final path = _astar(board.$2, alight.$2, _Profile.rail, null);
-      return path == null
+      final found = _astar({board.$2: 0}, {alight.$2: 0}, graph.vertex(alight.$2), _Profile.rail, null);
+      return found == null
           ? null
-          : _toLeg(path, _Profile.rail, board.$1.position, alight.$1.position, boardAt: board.$1, alightAt: alight.$1);
+          : _toLeg(_whole(found.path), _Profile.rail, board.$1.position, alight.$1.position, boardAt: board.$1, alightAt: alight.$1);
     }
 
     List<RouteLeg>? best;
@@ -567,24 +677,41 @@ class Router {
   // ---- Search --------------------------------------------------------------
 
   /// A* with travel time in seconds as the cost and straight-line distance
-  /// at the profile's top speed as the (admissible) heuristic. Returns the
-  /// path as half-edges (see [RoutingGraph.adjacency]).
-  List<int>? _astar(int start, int goal, _Profile profile, Uint8List? blocked) {
-    if (start == goal) return const [];
+  /// at the profile's top speed as the (admissible) heuristic.
+  ///
+  /// It may set out from any of [starts] and finish at any of [goals], each
+  /// with what getting there from the start, or from there to [goalPoint],
+  /// costs. Returns the path as half-edges (see [RoutingGraph.adjacency]).
+  ({List<int> path, int from, int to, double cost})? _astar(
+    Map<int, double> starts,
+    Map<int, double> goals,
+    LatLng goalPoint,
+    _Profile profile,
+    Uint8List? blocked,
+  ) {
+    if (starts.isEmpty || goals.isEmpty) return null;
     final n = graph.vertexCount;
     final cost = Float64List(n)..fillRange(0, n, double.infinity);
     final via = Int32List(n)..fillRange(0, n, -1);
     final done = Uint8List(n);
-    final goalPoint = graph.vertex(goal);
     double estimate(int v) => _metresV(v, goalPoint) / profile.topSpeed;
 
-    final open = _MinHeap()..push(estimate(start), start);
-    cost[start] = 0;
-    while (open.isNotEmpty) {
+    final open = _MinHeap();
+    for (final MapEntry(key: v, value: already) in starts.entries) {
+      cost[v] = already;
+      open.push(already + estimate(v), v);
+    }
+    int? goal;
+    var least = double.infinity;
+    // Until nothing left could still beat the way that was found.
+    while (open.isNotEmpty && open.least < least) {
       final v = open.pop();
-      if (v == goal) break;
       if (done[v] == 1) continue;
       done[v] = 1;
+      if (goals[v] case final rest? when cost[v] + rest < least) {
+        least = cost[v] + rest;
+        goal = v;
+      }
       for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
         final half = graph.adjacency[i];
         final edge = half >> 1;
@@ -594,8 +721,8 @@ class Router {
         final danger = blocked == null ? 0 : blocked[edge];
         if (danger != 0 && !_lastResort) continue;
         final next = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];
-        final price = danger == 0 ? 1 : (danger == _inCore ? _coreCost : _cloudCost);
-        final candidate = cost[v] + price * graph.lengthMeters(edge) / profile.speed(graph, edge);
+        final candidate =
+            cost[v] + _dangerPrice(danger) * graph.lengthMeters(edge) / profile.speed(graph, edge);
         if (candidate < cost[next]) {
           cost[next] = candidate;
           via[next] = half;
@@ -603,15 +730,16 @@ class Router {
         }
       }
     }
-    if (via[goal] == -1) return null;
+    if (goal == null) return null;
 
     final path = <int>[];
-    for (var v = goal; v != start;) {
+    var v = goal;
+    while (via[v] != -1) {
       final half = via[v];
       path.add(half);
       v = (half & 1) == 1 ? graph.edgeTo[half >> 1] : graph.edgeFrom[half >> 1];
     }
-    return path.reversed.toList();
+    return (path: path.reversed.toList(), from: v, to: goal, cost: least);
   }
 
   // ---- Snapping ------------------------------------------------------------
@@ -622,18 +750,108 @@ class Router {
   static const _cell = 0.01;
   static int _key(double lat, double lon) => ((lat / _cell).floor() << 16) ^ ((lon / _cell).floor() & 0xffff);
 
-  /// The nearest place to join the network, or with [stopping] to end a trip.
-  int? _nearestVertex(LatLng point, _Profile profile, {double within = maxSnapMeters, bool stopping = false}) {
-    int? best;
-    var bestMetres = within;
-    for (final v in _verticesNear(point, profile, within)) {
-      final m = _metresV(v, point);
-      if (m < bestMetres && (!stopping || _canStop(v, profile))) {
-        bestMetres = m;
-        best = v;
+  /// The nearest place to join the network, or with [stopping] to end a
+  /// trip. Anywhere along a street will do: between two junctions in the
+  /// country there can be kilometres.
+  _Spot? _nearestSpot(LatLng point, _Profile profile, {bool stopping = false}) {
+    // In town there is something close by, and no need to measure it all.
+    for (final within in const [250.0, maxSnapMeters]) {
+      _Spot? best;
+      for (final spot in _spotsNear(point, profile, within, stopping: stopping)) {
+        if (spot.off < (best?.off ?? within)) best = spot;
+      }
+      if (best != null) return best;
+    }
+    return null;
+  }
+
+  final Map<_Profile, Map<int, List<int>>> _streetGrids = {};
+
+  /// The closest spot on each street within [within] metres of [point].
+  Iterable<_Spot> _spotsNear(LatLng point, _Profile profile, double within, {bool stopping = false}) sync* {
+    final grid = _streetGrids.putIfAbsent(profile, () => _streetGrid(profile));
+    final seen = <int>{};
+    for (final cell in _cellsAround(point, within)) {
+      for (final edge in grid[cell] ?? const <int>[]) {
+        if (!seen.add(edge) || (stopping && !_canStop(edge, profile))) continue;
+        final spot = _closestOn(edge, point);
+        if (spot.off <= within) yield spot;
       }
     }
-    return best;
+  }
+
+  /// Which streets pass through each cell.
+  Map<int, List<int>> _streetGrid(_Profile profile) {
+    final cells = <int, List<int>>{};
+    for (var e = 0; e < graph.edgeCount; e++) {
+      if (graph.edgeModes[e] & profile.bit == 0) continue;
+      void through(double lat, double lon) {
+        final streets = cells.putIfAbsent(_key(lat, lon), () => []);
+        if (streets.isEmpty || streets.last != e) streets.add(e);
+      }
+
+      var lat = graph.vertexLat[graph.edgeFrom[e]] / 1e6, lon = graph.vertexLon[graph.edgeFrom[e]] / 1e6;
+      through(lat, lon);
+      final first = graph.shapeStart[e], end = graph.shapeStart[e + 1];
+      for (var i = first; i <= end; i++) {
+        final toLat = (i < end ? graph.shapeLat[i] : graph.vertexLat[graph.edgeTo[e]]) / 1e6;
+        final toLon = (i < end ? graph.shapeLon[i] : graph.vertexLon[graph.edgeTo[e]]) / 1e6;
+        // A straight stretch can be longer than a cell is wide.
+        final parts = (math.max((toLat - lat).abs(), (toLon - lon).abs()) / (_cell / 2)).ceil();
+        for (var k = 1; k <= parts; k++) {
+          through(lat + (toLat - lat) * k / parts, lon + (toLon - lon) * k / parts);
+        }
+        lat = toLat;
+        lon = toLon;
+      }
+    }
+    return cells;
+  }
+
+  /// The spot on [edge] closest to [point]. Flat geometry, which over the
+  /// two kilometres that matter here is right to a centimetre.
+  _Spot _closestOn(int edge, LatLng point) {
+    final east = 111320 * math.cos(point.latitude * math.pi / 180);
+    double x(int lon) => (lon / 1e6 - point.longitude) * east;
+    double y(int lat) => (lat / 1e6 - point.latitude) * 111320;
+
+    final from = graph.edgeFrom[edge], to = graph.edgeTo[edge];
+    final first = graph.shapeStart[edge], end = graph.shapeStart[edge + 1];
+    var ax = x(graph.vertexLon[from]), ay = y(graph.vertexLat[from]);
+    var off = double.infinity, before = 0.0, length = 0.0, segment = 0, atX = ax, atY = ay;
+    for (var i = first; i <= end; i++) {
+      final bx = x(i < end ? graph.shapeLon[i] : graph.vertexLon[to]);
+      final by = y(i < end ? graph.shapeLat[i] : graph.vertexLat[to]);
+      final dx = bx - ax, dy = by - ay, square = dx * dx + dy * dy;
+      final share = square == 0 ? 0.0 : (-(ax * dx + ay * dy) / square).clamp(0.0, 1.0);
+      final px = ax + share * dx, py = ay + share * dy, away = math.sqrt(px * px + py * py);
+      if (away < off) {
+        off = away;
+        before = length + share * math.sqrt(square);
+        segment = i - first;
+        (atX, atY) = (px, py);
+      }
+      length += math.sqrt(square);
+      (ax, ay) = (bx, by);
+    }
+    final along = length == 0 ? 0.0 : before / length;
+    // Exactly a junction, not a hair beside it.
+    if (along <= 0) return _Spot(edge, 0, 0, graph.vertex(from), off);
+    if (along >= 1) return _Spot(edge, end - first, 1, graph.vertex(to), off);
+    return _Spot(edge, segment, along, LatLng(point.latitude + atY / 111320, point.longitude + atX / east), off);
+  }
+
+  /// The cells that hold everything within [within] metres of [point], and
+  /// some more.
+  static Iterable<int> _cellsAround(LatLng point, double within) sync* {
+    final up = (within / 1000 / (_cell * 111)).ceil();
+    final across = (within / 1000 / (_cell * 111 * math.max(0.1, math.cos(point.latitude * math.pi / 180)))).ceil();
+    final baseLat = (point.latitude / _cell).floor(), baseLon = (point.longitude / _cell).floor();
+    for (var dLat = -up; dLat <= up; dLat++) {
+      for (var dLon = -across; dLon <= across; dLon++) {
+        yield ((baseLat + dLat) << 16) ^ ((baseLon + dLon) & 0xffff);
+      }
+    }
   }
 
   /// Vertices the profile can use in the grid cells around [point]: a
@@ -649,12 +867,8 @@ class Router {
       }
       return cells;
     });
-    final rings = (within / 1000 / (_cell * 111)).ceil() + 1;
-    final baseLat = (point.latitude / _cell).floor(), baseLon = (point.longitude / _cell).floor();
-    for (var dLat = -rings; dLat <= rings; dLat++) {
-      for (var dLon = -rings; dLon <= rings; dLon++) {
-        yield* grid[((baseLat + dLat) << 16) ^ ((baseLon + dLon) & 0xffff)] ?? const <int>[];
-      }
+    for (final cell in _cellsAround(point, within)) {
+      yield* grid[cell] ?? const <int>[];
     }
   }
 
@@ -690,16 +904,12 @@ class Router {
 
   // ---- Turning a path into a leg -------------------------------------------
 
-  RouteLeg _toLeg(List<int> path, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
+  RouteLeg _toLeg(List<_Piece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
     final groups = <_Group>[];
-    for (final half in path) {
-      final edge = half >> 1;
-      final backwards = (half & 1) == 1;
-      final shape = graph.shape(edge, backwards: backwards);
+    for (final _Piece(:edge, :shape, meters: length) in way) {
       points.addAll(shape);
-      final length = graph.lengthMeters(edge);
       meters += length;
       seconds += length / profile.speed(graph, edge);
       final label = graph.nameOf(edge) ?? graph.classOf(edge).description;
@@ -713,13 +923,13 @@ class Router {
     }
     // A car stops where the road does. A line on from there, over a runway
     // or a lake, would be one to follow that nobody can.
-    final short = profile == _Profile.car && path.isNotEmpty && _metres(points.last, to) > setBackMeters;
+    final short = profile == _Profile.car && way.isNotEmpty && _metres(points.last, to) > setBackMeters;
     final arrive = short ? points.last : to;
     if (!short) points.add(to);
 
     // The walk from the exact start point to the network, and from the
     // network to the exact destination, at the profile's speed.
-    final snap = path.isEmpty
+    final snap = way.isEmpty
         ? _metres(from, to)
         : _metres(from, points[1]) + (short ? 0 : _metres(points[points.length - 2], to));
     meters += snap;
@@ -807,6 +1017,25 @@ class Router {
   double _metres(LatLng a, LatLng b) => distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude);
   double _metresV(int v, LatLng p) =>
       distanceMeters(graph.vertexLat[v] / 1e6, graph.vertexLon[v] / 1e6, p.latitude, p.longitude);
+}
+
+/// A place along a street: [along] of the way from its one end to the other,
+/// after the [segment]th point of its shape, and [off] metres from where it
+/// was looked for.
+class _Spot {
+  const _Spot(this.edge, this.segment, this.along, this.at, this.off);
+  final int edge, segment;
+  final double along;
+  final LatLng at;
+  final double off;
+}
+
+/// A stretch of one street, in the direction it is travelled.
+class _Piece {
+  const _Piece(this.edge, this.shape, this.meters);
+  final int edge;
+  final List<LatLng> shape;
+  final double meters;
 }
 
 /// Consecutive edges with the same street name, merged into one step.
@@ -897,6 +1126,9 @@ class _MinHeap {
   final _value = <int>[];
 
   bool get isNotEmpty => _value.isNotEmpty;
+
+  /// The priority of what [pop] returns next.
+  double get least => _priority.first;
 
   void push(double priority, int value) {
     _priority.add(priority);
