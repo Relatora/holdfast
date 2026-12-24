@@ -186,7 +186,7 @@ List<AddressResult> placeResults(Iterable<Poi> pois, String query, {required Lat
     for (final h in hits.take(limit))
       AddressResult(
         title: h.poi.title,
-        subtitle: h.poi.address ?? h.poi.category.label,
+        subtitle: h.poi.address ?? h.poi.kind,
         point: LatLng(h.poi.latitude, h.poi.longitude),
         source: AddressSource.place,
       ),

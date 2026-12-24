@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import '../map/place_dots.dart';
 import '../terrain/relief_layer.dart';
 import '../terrain/heights.dart';
 import '../platform/feel.dart';
@@ -186,6 +187,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// True for a moment after the pin set changes on purpose (new filter,
   /// radar results), so pins drop in. Panning never replays the drop.
   bool _dropping = false;
+
+  /// The tour was asked for on the intro, and has been opened.
+  bool _tourTaken = false;
+
+  /// Places drawn as a dot, with others in the way of their pin.
+  Set<String> _dots = const {};
   Timer? _dropTimer;
   Timer? _viewportDebounce;
 
@@ -264,7 +271,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Above this zoom every place in view is shown; below it, only places in
   /// a selected category, so a zoomed-out map isn't buried in pins.
   static const _allPinsZoom = 13.5;
-  static const _maxPins = 250;
+  static const _maxPins = 300;
 
   /// Directions: the panel's state and the route on the map.
   late final Directions _directions = Directions(
@@ -514,8 +521,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   double _openingZoom(Region region) => widget.openingZoom ?? region.fitZoom + 1.5;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.training || _tourTaken || !IntroOverlay.wantsTour(context)) return;
+    _tourTaken = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeTour());
+  }
+
+  Future<void> _takeTour() async {
+    if (!mounted) return;
+    final result = await showOnboarding(context);
+    if (result == OnboardingResult.chooseMaps && mounted) _openRegions();
+  }
+
+  /// The tour, by itself: only where the intro, which offers it, is off.
   Future<void> _maybeShowOnboarding() async {
     final settings = context.read<AppSettings>();
+    if (IntroOverlay.covers(context)) return;
     while (!_regions.loaded) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -525,9 +548,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       isFirstLaunch: settings.isFirstLaunch,
       downloadedRegions: _regions.readyRegions.length,
     );
-    if (!show) return;
-    final result = await showOnboarding(context);
-    if (result == OnboardingResult.chooseMaps && mounted) _openRegions();
+    if (show) _takeTour();
   }
 
   /// Opens the Maps screen. Tapping a downloaded map there returns it, and
@@ -563,9 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     MaterialPageRoute(
       builder: (_) => SettingsScreen(
         mapCenter: () => _mapCentre,
-        onShowWelcome: () => showOnboarding(context).then((result) {
-          if (result == OnboardingResult.chooseMaps && mounted) _openRegions();
-        }),
+        onShowWelcome: _takeTour,
       ),
     ),
   );
@@ -584,6 +603,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
     final showAll = camera.zoom >= _allPinsZoom;
+    // A little past the edges: a place about to come into view already has
+    // its say in who gets a pin, so none change as the map moves.
+    final slack = PoiMarker.width / camera.size.width.clamp(1, double.infinity) * (bounds.east - bounds.west);
+    final edges = LatLngBounds(
+      LatLng((bounds.south - slack).clamp(-90, 90), (bounds.west - slack).clamp(-180, 180)),
+      LatLng((bounds.north + slack).clamp(-90, 90), (bounds.east + slack).clamp(-180, 180)),
+    );
     final seen = <String>{};
     final streamed = <String>{};
     final candidates = <Poi>[];
@@ -597,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ]) {
       for (final poi in index.pois) {
         if ((_categories.isEmpty ? showAll : _categories.contains(poi.category)) &&
-            bounds.contains(LatLng(poi.latitude, poi.longitude)) &&
+            edges.contains(LatLng(poi.latitude, poi.longitude)) &&
             seen.add(poi.id)) {
           candidates.add(poi);
           if (fromServer) streamed.add(poi.id);
@@ -614,7 +640,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ).compareTo(distanceMeters(center.latitude, center.longitude, b.latitude, b.longitude)),
     );
     setState(() {
-      _visiblePois = candidates.take(_maxPins).toList();
+      _dots = dotsAmong(candidates, _zoom);
+      _visiblePois = [
+        for (final poi in candidates.take(_maxPins))
+          if (_dots.contains(poi.id)) poi,
+        for (final poi in candidates.take(_maxPins))
+          if (!_dots.contains(poi.id)) poi,
+      ];
       _streamedPois = streamed;
       if (drop) _startDrop();
     });
@@ -2326,7 +2358,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         child: Stack(
                           children: [
                             if (settings.showsLayer(MapLayer.readings))
-                              ...sampleZoneLayers(zones, onTapLabel: (_) => _openHazards()),
+                              ...sampleZoneLayers(zones, labels: !driving, onTapLabel: (_) => _openHazards()),
                             ValueListenableBuilder(
                               valueListenable: _dial,
                               builder: (context, dial, _) => Stack(
@@ -2398,6 +2430,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     dropDelay: Duration(milliseconds: math.min(i, 30) * 18),
                                     nightVision: nightVision,
                                     streamed: _streamedPois.contains(poi.id),
+                                    small: _dots.contains(poi.id) && poi.id != _highlightedPoi,
                                   ),
                                 ),
                               ),
@@ -2658,6 +2691,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               index: _pois,
                               controller: _search,
                               onSelected: _focusPoi,
+                              near: () => _meOnMap ?? _mapCentre,
                               acrossBorder: (places) => _borders.acrossFrom(_meOnMap ?? _mapCentre, places),
                               menu: MapMenuButton(
                                 controller: _menu,

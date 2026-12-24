@@ -284,10 +284,10 @@ class NearestDeck extends StatelessWidget {
                     CoachTarget.named(
                       ['near', 'near.${hit.poi.category.name}'],
                       child: DeckRow(
-                        icon: hit.poi.category.icon,
+                        icon: hit.poi.icon,
                         title: hit.poi.title,
                         subtitle:
-                            '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+                            '${hit.poi.shortKind}, ${formatDistance(hit.meters)} '
                             '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
                             '${isAcross?.call(hit.poi) ?? false ? ', across the border' : ''}'
                             '${hazards.isEmpty
@@ -386,10 +386,6 @@ List<DialSegment> skyRim(AirForecast? air, DateTime now, {List<WeatherAlert> ale
 /// estimates: just past the edge of one is no place to send anybody.
 const _clearanceMeters = 500.0;
 
-/// Clinics for animals carry the same map tag as clinics for people in some
-/// places, so the name decides.
-final _forAnimals = RegExp(r'\b(animal|vet|vets|veterinar\w*|pet)\b', caseSensitive: false);
-
 /// The closest place to be safe in that no hazard on the map comes near: a
 /// shelter or a clinic, or failing those a shop. Null when nowhere is clear.
 /// [where] leaves places out, such as those across a border.
@@ -407,7 +403,7 @@ Poi? wayOutFrom(
   ]) {
     final near = [
       for (final poi in pois)
-        if (kinds.contains(poi.category) && !_forAnimals.hasMatch(poi.title))
+        if (kinds.contains(poi.category) && !poi.forAnimals)
           (poi: poi, meters: distanceMeters(place.latitude, place.longitude, poi.latitude, poi.longitude)),
     ]..sort((a, b) => a.meters.compareTo(b.meters));
     for (final (:poi, meters: _) in near) {

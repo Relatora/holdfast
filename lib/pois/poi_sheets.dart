@@ -43,7 +43,7 @@ Future<void> showPlaceSheet(
                 CircleAvatar(
                   radius: 24,
                   backgroundColor: nightSafe(context, poi.category.color),
-                  child: Icon(poi.category.icon, color: nightSafe(context, Colors.white)),
+                  child: Icon(poi.icon, color: nightSafe(context, Colors.white)),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -51,7 +51,7 @@ Future<void> showPlaceSheet(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(poi.title, style: theme.textTheme.titleLarge),
-                      Text([poi.category.label, if (meters != null) formatDistance(meters)].join(' · ')),
+                      Text([poi.kind, if (meters != null) formatDistance(meters)].join(' · ')),
                     ],
                   ),
                 ),
@@ -99,8 +99,8 @@ Future<void> showPlaceSheet(
               ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Icon(icon), title: Text(text)),
             const SizedBox(height: 8),
             Text(
-              'Crowd-reported stock and opening status is planned. Until then, '
-              'treat hours as normal-day hours, which may not apply in an emergency.',
+              '${poi.tags['opening_hours'] == null ? '' : 'Those are the hours of a normal day. '}'
+              'In an emergency it may be closed or out of stock.',
               style: theme.textTheme.bodySmall,
             ),
           ],

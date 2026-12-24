@@ -70,6 +70,25 @@ class Poi {
   /// What to show as a title: the name, else the brand, else the category.
   String get title => name.isNotEmpty ? name : (tags['brand'] ?? category.label);
 
+  /// A clinic for animals. Maps downloaded before 0.18 don't say so, and put
+  /// it among the clinics for people, so there the name decides.
+  bool get forAnimals =>
+      category == PoiCategory.medical && (tags['amenity'] == 'veterinary' || _animalName.hasMatch(name));
+
+  /// "Vet center" is for veterans, and a PET scan for people.
+  static final _animalName = RegExp(
+    r'v[eé]t[eé]rin|\banim(al|aux)|\bvets?\b(?! cent)|\bpets?\b(?![ /-]*(scan|ct|imag))',
+    caseSensitive: false,
+  );
+
+  /// What it is, under its name in a list.
+  String get kind => forAnimals ? 'Vet for animals' : category.label;
+
+  /// The same, short enough to go before how far it is.
+  String get shortKind => forAnimals ? 'Vet' : category.shortLabel;
+
+  IconData get icon => forAnimals ? Icons.pets_rounded : category.icon;
+
   /// One-line street address when the data has one.
   String? get address {
     final street = tags['addr:street'];

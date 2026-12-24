@@ -8,10 +8,12 @@ import 'package:holdfast/settings/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _app({required bool enabled, required bool animate, ValueChanged<bool>? onDontShowAgain}) =>
+Widget _app({required bool enabled, required bool animate, ValueChanged<bool>? onDontShowAgain, bool offerTour = false}) =>
     MaterialApp(
-      builder: (context, child) => IntroOverlay(enabled: enabled, animate: animate, onDontShowAgain: onDontShowAgain, child: child!),
-      home: const Scaffold(body: Text('the map')),
+      builder: (context, child) => IntroOverlay(enabled: enabled, animate: animate, onDontShowAgain: onDontShowAgain, offerTour: offerTour, child: child!),
+      home: Scaffold(
+        body: Builder(builder: (context) => Text(IntroOverlay.wantsTour(context) ? 'the tour' : 'the map')),
+      ),
     );
 
 double _opacityOf(WidgetTester tester, String text) {
@@ -37,6 +39,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('HOLDFAST'), findsNothing);
     expect(find.text('the map'), findsOneWidget);
+  });
+
+  testWidgets('offers the tour until it has been seen, and closes into it', (tester) async {
+    await tester.pumpWidget(_app(enabled: true, animate: false));
+    expect(find.text(IntroText.tour), findsNothing);
+    await tester.pumpWidget(_app(enabled: true, animate: false, offerTour: true));
+    expect(find.byType(Checkbox), findsOneWidget, reason: 'one box, not one for each screen');
+    await tester.tap(find.text(IntroText.tour));
+    await tester.pumpAndSettle();
+    expect(find.text('HOLDFAST'), findsNothing);
+    expect(find.text('the tour'), findsOneWidget);
   });
 
   testWidgets('any key continues, and the key goes no further', (tester) async {
@@ -105,7 +118,7 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(_app(enabled: true, animate: false));
+    await tester.pumpWidget(_app(enabled: true, animate: false, offerTour: true));
     expect(tester.takeException(), isNull);
     expect(tester.getRect(find.byType(FilledButton)).bottom, lessThanOrEqualTo(320));
   });

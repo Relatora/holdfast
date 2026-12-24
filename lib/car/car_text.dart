@@ -10,6 +10,7 @@
 library;
 
 import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/distant.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../outlook/outlook.dart';
@@ -149,6 +150,9 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
 
   final nearest = outlook.nearest;
   if (nearest == null) return Statement('All clear around you', 'No hazards reported on your map.', state);
+  if (nearest.metersAway > nearbyNewsMeters) {
+    return Statement('All clear around you', 'Nothing within ${formatDistance(nearbyNewsMeters)}.', state);
+  }
   final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
   return Statement(
     'All clear around you',

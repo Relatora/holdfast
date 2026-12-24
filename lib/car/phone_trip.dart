@@ -223,7 +223,7 @@ class PhoneTrip implements CarHost {
           id: hit.poi.id,
           title: hit.poi.title,
           detail:
-              '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+              '${hit.poi.shortKind}, ${formatDistance(hit.meters)} '
               '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}, '
               '${sides.isAcross(hit.poi) ? 'across the border, ' : ''}'
               '${arrives == null ? 'stays clear' : 'clear until ${clock(arrives)}'}',

@@ -1,7 +1,15 @@
+import 'package:latlong2/latlong.dart';
+
 import 'poi.dart';
 
 /// A place plus how far it is from the point that was asked about.
 typedef PoiHit = ({Poi poi, double meters});
+
+/// Closest first, with clinics for animals after everything else: a vet next
+/// door is not the nearest medical help.
+int byUse(PoiHit a, PoiHit b) => a.poi.forAnimals != b.poi.forAnimals
+    ? (a.poi.forAnimals ? 1 : -1)
+    : a.meters.compareTo(b.meters);
 
 /// In-memory search over one region's POI pack.
 ///
@@ -46,8 +54,37 @@ class PoiIndex {
     ];
   }
 
+  /// Places matching [query] for the search bar, the likeliest first: a name
+  /// with a word that starts that way before one that only has it somewhere
+  /// inside, and of those the closest to [near]. Clinics for animals come
+  /// last, unless they are what was asked for: whoever looks up "hospital"
+  /// in a hurry has a person to take there.
+  List<Poi> search(String query, {LatLng? near, int limit = 30}) {
+    final needle = query.trim().toLowerCase();
+    final word = RegExp('(^|[^\\p{L}\\p{N}])${RegExp.escape(needle)}', unicode: true);
+    final forAnimals = _animalQuery.hasMatch(needle);
+    final found = [
+      for (final (order, poi) in filter(query: query).indexed)
+        (
+          poi: poi,
+          order: order,
+          rank: (poi.forAnimals && !forAnimals ? 2 : 0) + (word.hasMatch(poi.title.toLowerCase()) ? 0 : 1),
+          meters: near == null
+              ? 0.0
+              : distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude),
+        ),
+    ]..sort((a, b) {
+      if (a.rank != b.rank) return a.rank - b.rank;
+      final nearer = a.meters.compareTo(b.meters);
+      return nearer != 0 ? nearer : a.order - b.order;
+    });
+    return [for (final hit in found.take(limit)) hit.poi];
+  }
+
+  static final _animalQuery = RegExp(r'^(v[eé]t|anim|pet)');
+
   /// The [limit] closest places to a point, nearest first. [where] is only
-  /// asked about places close enough to make the list.
+  /// asked about places close enough to make the list. See [byUse].
   List<PoiHit> nearest(
     double latitude,
     double longitude, {
@@ -59,7 +96,7 @@ class PoiIndex {
       for (final poi in pois)
         if (categories.isEmpty || categories.contains(poi.category))
           (poi: poi, meters: distanceMeters(latitude, longitude, poi.latitude, poi.longitude)),
-    ]..sort((a, b) => a.meters.compareTo(b.meters));
+    ]..sort(byUse);
     return (where == null ? hits : hits.where((hit) => where(hit.poi))).take(limit).toList();
   }
 
@@ -71,13 +108,13 @@ class PoiIndex {
       return [
         for (final hit in nearest(latitude, longitude, limit: pois.length))
           if (!found.contains(hit.poi.category) && where(hit.poi) && found.add(hit.poi.category)) hit,
-      ];
+      ]..sort((a, b) => a.meters.compareTo(b.meters));
     }
     final best = <PoiCategory, PoiHit>{};
     for (final poi in pois) {
       final meters = distanceMeters(latitude, longitude, poi.latitude, poi.longitude);
       final current = best[poi.category];
-      if (current == null || meters < current.meters) {
+      if (current == null || byUse((poi: poi, meters: meters), current) < 0) {
         best[poi.category] = (poi: poi, meters: meters);
       }
     }

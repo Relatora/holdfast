@@ -65,12 +65,14 @@ void main() {
       return result;
     }
 
-    testWidgets('ticking the box is saved immediately', (tester) async {
+    testWidgets('once seen it does not come back, with no box to tick', (tester) async {
       await pump(tester);
       expect(find.text('Maps that work with no signal'), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(settings.onboardingDismissed, isFalse);
 
-      await tester.tap(find.text("Don't show me this again"));
-      await tester.pump();
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
       expect(settings.onboardingDismissed, isTrue);
 
       final prefs = await SharedPreferences.getInstance();

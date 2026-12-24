@@ -28,8 +28,13 @@ extension ContaminantStyle on Contaminant {
 }
 
 /// Estimated zones under the dots: translucent cells shaded by level, and
-/// one label per zone saying what it is and that it is an estimate.
-List<Widget> sampleZoneLayers(List<EstimatedZone> zones, {required void Function(Contaminant) onTapLabel}) {
+/// one label per zone saying what it is and that it is an estimate. Without
+/// [labels] while driving, when they would lie over the street names ahead.
+List<Widget> sampleZoneLayers(
+  List<EstimatedZone> zones, {
+  required void Function(Contaminant) onTapLabel,
+  bool labels = true,
+}) {
   if (zones.isEmpty) return const [];
   return [
     PolygonLayer(
@@ -39,7 +44,7 @@ List<Widget> sampleZoneLayers(List<EstimatedZone> zones, {required void Function
             Polygon(points: cell.outline, color: zone.levelOf(cell).color.withValues(alpha: 0.26)),
       ],
     ),
-    MarkerLayer(
+    if (labels) MarkerLayer(
       markers: [
         for (final zone in zones)
           Marker(

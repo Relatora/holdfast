@@ -76,6 +76,8 @@ void main() {
     expect(_says([spill]).headline, 'Chemical cloud in 4 min');
     expect(_says([spill]).state, OutlookState.soon);
     expect(_says([]).headline, 'All clear around you');
+    expect(_says([_hazard(HazardType.flood, west: 900000)]).detail, 'Nothing within 200 km.');
+    expect(_says([_hazard(HazardType.flood, west: 90000)]).detail, 'Flood 90 km away.');
 
     final fire = _hazard(HazardType.fire);
     expect(dangerZoneMeters(fire), greaterThan(0));

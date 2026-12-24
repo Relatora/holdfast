@@ -47,6 +47,7 @@ class HoldfastApp extends StatelessWidget {
           enabled: showIntro,
           animate: Motion.enabled(context),
           nightVision: mode == AppThemeMode.nightVision,
+          offerTour: !context.select<AppSettings, bool>((s) => s.onboardingDismissed),
           onDontShowAgain: (dontShow) => context.read<AppSettings>().showIntro = !dontShow,
           child: child!,
         ),
