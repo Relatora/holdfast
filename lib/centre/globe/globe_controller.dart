@@ -143,6 +143,14 @@ class GlobeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Turns by [by] pixels, from the keyboard.
+  void nudge(Offset by) {
+    held = true;
+    _flight = null;
+    // It slows down on the way, and comes this far.
+    moving ? release(by * 2.6) : drag(by);
+  }
+
   void hold() {
     _flight = null;
     _spinLon = _spinLat = 0;

@@ -17,6 +17,7 @@ import '../terrain/heights.dart';
 import '../platform/feel.dart';
 import 'map_tools.dart';
 import '../map/map_layers.dart';
+import '../air/air_quality.dart';
 import '../borders/border_watch.dart';
 import '../borders/border_side.dart';
 import '../borders/border_note.dart';
@@ -27,6 +28,7 @@ import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
 import '../brand/intro_overlay.dart';
+import '../centre/home_link.dart';
 import '../outlook/outlook.dart';
 import '../training/training_screen.dart';
 import '../contamination/sample.dart';
@@ -117,7 +119,7 @@ import '../weather/weather_view.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.training = false, this.openingAt, this.openingZoom, this.onFocusMode});
+  const HomeScreen({super.key, this.training = false, this.openingAt, this.openingZoom, this.onFocusMode, this.link});
 
   /// Running inside a training scenario: no welcome cards. Everything else
   /// is the real screen, fed by a sandbox hazard repository.
@@ -134,11 +136,14 @@ class HomeScreen extends StatefulWidget {
   /// it to move its objectives out of the way.
   final ValueChanged<bool>? onFocusMode;
 
+  /// The command centre around this screen, in a wide desktop window.
+  final HomeLink? link;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin implements HomeSide {
   final _map = MapController();
 
   /// The search bar's controller, so Ctrl+F can open it from anywhere.
@@ -360,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    widget.link?.side = this;
     _regions.addListener(_onRegionsChanged);
     // New or expired hazard reports change what a route should avoid.
     _hazardRepo.addListener(_onHazardsChanged);
@@ -406,6 +412,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    if (identical(widget.link?.side, this)) widget.link?.side = null;
+    _keys.dispose();
     _car?.detach(_phoneTrip);
     _regions.removeListener(_onRegionsChanged);
     _hazardRepo.removeListener(_onHazardsChanged);
@@ -542,6 +550,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Future<void> _takeTour() async {
     if (!mounted) return;
+    // It is about this screen.
+    widget.link?.comeForward();
     _touring = true;
     final result = await showOnboarding(context);
     if (mounted) setState(() => _touring = false);
@@ -586,6 +596,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Shows [region]: switching to it loads it and flies there
   /// ([_onRegionsChanged]); if it is already the active map, just fly back.
   Future<void> _goToRegion(Region region) async {
+    widget.link?.comeForward();
     if (_regions.activeRegion?.id != region.id) {
       await _regions.activate(region);
     } else {
@@ -1271,7 +1282,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!typingInTextField) action();
     };
     return {
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true): _search.openView,
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
       const SingleActivator(LogicalKeyboardKey.equal): unlessTyping(() => _zoomBy(1)),
       const SingleActivator(LogicalKeyboardKey.equal, shift: true): unlessTyping(() => _zoomBy(1)),
       const SingleActivator(LogicalKeyboardKey.numpadAdd): unlessTyping(() => _zoomBy(1)),
@@ -1685,12 +1696,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (IntroOverlay.covers(context) ||
         _touring ||
         !(ModalRoute.isCurrentOf(context) ?? true) ||
-        (state != null && state != AppLifecycleState.resumed) ||
-        _draft != null ||
-        _radarRunning ||
-        _menu.isOpen) {
+        (state != null && state != AppLifecycleState.resumed)) {
       return;
     }
+    // Behind the globe nobody would see it, and it would count as given. The
+    // map comes to the front, and the look that follows finds it again: once
+    // for each, or a half-made report, which it waits for, would keep the
+    // globe away. Only to know something, nobody is taken away from what
+    // they look at.
+    if (widget.link case final link? when link.covered) {
+      if (warning.level != WarningLevel.notice && _cameForwardFor != warning.subject) {
+        _cameForwardFor = warning.subject;
+        WidgetsBinding.instance.addPostFrameCallback((_) => link.comeForward());
+      }
+      return;
+    }
+    if (_draft != null || _radarRunning || _menu.isOpen) return;
     // What you only need to know waits until you are looking around again.
     final busy = away || _drive.active || _directions.isOpen || _view != HomeView.answer;
     if (busy && warning.level == WarningLevel.notice) return;
@@ -1705,6 +1726,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _warningShow.start(warning, animate: Motion.enabledNow(context), driving: _drive.active);
     });
   }
+
+  /// The [Warning.subject] this screen last came forward for.
+  String? _cameForwardFor;
 
   /// One starts as soon as this frame is done.
   bool _warningDue = false;
@@ -1798,8 +1822,118 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       weather: _weather == null ? null : (_weather, _answerPlace.at),
     );
     if (hazard == null || !mounted) return;
+    widget.link?.comeForward();
     _flyTo(LatLng(hazard.latitude, hazard.longitude), math.max(_map.camera.zoom, 14));
     showHazardDetailsSheet(context, hazard.id);
+  }
+
+  // ---- In the command centre ---------------------------------------------------
+
+  final _keys = FocusNode(debugLabel: 'map');
+
+  @override
+  void takeKeys() => _keys.requestFocus();
+
+  @override
+  void look() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void flyTo(LatLng at, double zoom) => _flyTo(at, zoom);
+
+  @override
+  void searchFor(String text) => _openSearch(text);
+
+  @override
+  void act(HomeAction action) {
+    switch (action) {
+      case HomeAction.report:
+        if (_draft == null) _report();
+      case HomeAction.nearest:
+        if (_makeRoom()) _runRadar();
+      case HomeAction.wayOut:
+        if (_makeRoom()) unawaited(_wayOut());
+      case HomeAction.directions:
+        _openSearch();
+      case HomeAction.hazards:
+        unawaited(_openHazards());
+      case HomeAction.weather:
+        _openWeather();
+      case HomeAction.layers:
+        unawaited(_openLayers());
+      case HomeAction.myPlace:
+        unawaited(_goToMyLocation());
+      case HomeAction.myMaps:
+        unawaited(_openMyMaps());
+      case HomeAction.maps:
+        unawaited(_openRegions());
+      case HomeAction.training:
+        _openTraining();
+      case HomeAction.settings:
+        _openSettings();
+    }
+  }
+
+  /// The bar above the map can ask for something while a route or a report
+  /// is open; those make room, as they do for Back. A trip under way does
+  /// not: it is ended where it is shown, on purpose.
+  bool _makeRoom() {
+    if (_onTrip()) return false;
+    if (_draft != null) _stopPlacing();
+    if (_directions.isOpen) _directions.close();
+    return true;
+  }
+
+  /// Whether a trip is under way, which has to be ended first, and says so.
+  bool _onTrip() {
+    if (!_drive.active) return false;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('End the trip first.'), persist: false));
+    return true;
+  }
+
+  /// Opens the search, with [text] in it. The search box makes way for a trip
+  /// and for a report, so a half-made one is put away first, and the box is
+  /// back a frame later.
+  void _openSearch([String? text]) {
+    if (_onTrip()) return;
+    if (_draft != null) _stopPlacing();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_search.isAttached) return;
+      if (text != null) _search.text = text;
+      if (!_search.isOpen) _search.openView();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _openTraining() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TrainingScreen()));
+
+  /// Tells the centre what the panel says.
+  void _tellNear(Outlook outlook, AirForecast? air, List<WeatherAlert> alerts, {required bool hasMap}) {
+    final link = widget.link;
+    if (link == null) return;
+    final place = _answerPlace;
+    final near = NearYou(
+      at: place.at,
+      here: place.here,
+      hasMap: hasMap,
+      says: homeStatement(
+        outlook,
+        outlook.now,
+        here: place.here,
+        clock: (t) => formatClock(context, t),
+        air: air,
+        weather: alerts,
+      ).says,
+    );
+    if (near == link.near.value) return;
+    // After the frame: what listens is built above this.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) link.near.value = near;
+    });
   }
 
   // ---- Directions ------------------------------------------------------------
@@ -2310,6 +2444,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final around = outlookFor(fix.at, all, now: now, confirmed: _isConfirmed);
       _lookForWarning(fix.at, around, const [], away: true);
     }
+    _tellNear(outlook, airQuality?.forecastFor(place.at), alerts, hasMap: hasMap);
     final browsing = !driving && !placing;
     // A drill is about them, so there they always show.
     final showReach = widget.training || settings.showsLayer(MapLayer.reach);
@@ -2346,6 +2481,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             const SingleActivator(LogicalKeyboardKey.escape): _stepBack,
         },
         child: Focus(
+          focusNode: _keys,
           autofocus: true,
           child: Scaffold(
             // The panel moves up for the keyboard; the map stays as it is.
@@ -2758,11 +2894,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 onMaps: _openRegions,
                                 onHazards: _openHazards,
                                 onSettings: _openSettings,
-                                onTraining: widget.training
-                                    ? null
-                                    : () =>
-                                          Navigator.of(context)
-                                              .push(MaterialPageRoute(builder: (_) => const TrainingScreen())),
+                                onTraining: widget.training ? null : _openTraining,
                               ),
                             ),
                           ),

@@ -148,6 +148,9 @@ class WorldEvent {
 
   bool get official => kind != WorldKind.people;
 
+  /// How many it stands for.
+  int get count => 1;
+
   double? _number(String fact) => switch (facts[fact]) { final num n => n.toDouble(), _ => null };
   double? get magnitude => _number('magnitude');
   double? get hectares => _number('hectares');
@@ -159,6 +162,11 @@ class WorldEvent {
 
   /// The small earthquakes there are a dozen of every day.
   bool get isMinor => kind == WorldKind.quake && level == 1;
+
+  /// It is as serious as it gets, and still is: an earthquake of days ago
+  /// is news no more, however strong it was.
+  bool isUrgent(DateTime now) =>
+      level == 3 && (kind != WorldKind.quake || now.difference(from) < const Duration(days: 1));
 
   String get title => switch (kind) {
     WorldKind.quake => 'Magnitude ${magnitude?.toStringAsFixed(1) ?? 'unknown'}',
@@ -224,7 +232,7 @@ class WorldEvent {
   /// the recent first.
   double rank(DateTime now) => switch (kind) {
     WorldKind.quake =>
-      (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 3,
+      (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 8,
     WorldKind.storm => 70 + level * 8,
     WorldKind.eruption => 50 + level * 10,
     WorldKind.drought => 40 + level * 5,
@@ -319,6 +327,7 @@ class _FireGroupEvent extends WorldEvent {
     required super.source,
   }) : super(kind: WorldKind.fire);
 
+  @override
   final int count;
   final String countries;
 

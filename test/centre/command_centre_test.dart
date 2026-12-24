@@ -1,0 +1,279 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/centre/centre_bar.dart';
+import 'package:holdfast/centre/centre_panels.dart';
+import 'package:holdfast/centre/week_line.dart';
+import 'package:holdfast/centre/world_event.dart';
+import 'package:holdfast/centre/world_model.dart';
+import 'package:holdfast/centre/world_view.dart';
+import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_events.dart';
+import 'package:holdfast/home/home_screen.dart';
+import 'package:holdfast/warning/warning_view.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'centre_harness.dart';
+
+void main() {
+  WorldModel model(WidgetTester tester) => tester.element(find.byType(WorldView)).read<WorldModel>();
+  final bar = find.byType(CentreBar);
+  Finder tool(String name) => find.descendant(of: bar, matching: find.text(name));
+  final world = find.byType(WorldView);
+  // Laid out but not painted while it is covered.
+  final map = find.byType(HomeScreen).hitTestable();
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key, {bool control = false}) async {
+    if (control) await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(key);
+    if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await settle(tester);
+  }
+
+  testWidgets('opens on the world, with the map behind it', (tester) async {
+    await showCentre(tester);
+    expect(world, findsOneWidget);
+    expect(map, findsNothing);
+    expect(find.descendant(of: find.byType(LeadPanel), matching: find.text('Magnitude 7.1')), findsOneWidget);
+
+    await tester.tap(tool('My area'));
+    await settle(tester);
+    expect(world, findsNothing);
+    expect(map, findsOneWidget);
+    expect(find.text('Choose a map'), findsOneWidget);
+    await putAway(tester);
+  });
+
+  testWidgets('on the map first, for those who chose that', (tester) async {
+    final centre = await showCentre(tester, prefs: {'startWithWorld': false, 'onboardingDismissed': true});
+    expect(map, findsOneWidget);
+    expect(centre.asked, 0, reason: 'nobody looks at the world yet');
+    await tester.tap(tool('The world'));
+    await settle(tester);
+    expect(centre.asked, greaterThan(0));
+    await putAway(tester);
+  });
+
+  testWidgets('a phone and a small window have the map as always', (tester) async {
+    for (final (platform, size) in [
+      (TargetPlatform.android, const Size(1440, 900)),
+      (TargetPlatform.windows, const Size(1000, 700)),
+    ]) {
+      final centre = await showCentre(tester, platform: platform, size: size);
+      expect(bar, findsNothing);
+      expect(map, findsOneWidget);
+      expect(centre.asked, 0);
+      await putAway(tester);
+    }
+  });
+
+  testWidgets('a half-made report is still there after looking at the world, or in a smaller window', (tester) async {
+    await showCentre(tester);
+    await tester.tap(tool('Report'));
+    await settle(tester);
+    expect(map, findsOneWidget, reason: 'reports are placed on the map');
+    await tester.tap(find.text('Gas leak').hitTestable());
+    await settle(tester);
+    final step = find.text('Gas leak');
+    expect(step, findsWidgets);
+    final screen = tester.state(find.byType(HomeScreen));
+
+    await tester.tap(tool('The world'));
+    await settle(tester);
+    expect(map, findsNothing);
+    await tester.tap(tool('My area'));
+    await settle(tester);
+    expect(step.hitTestable(), findsWidgets);
+
+    tester.view.physicalSize = const Size(700, 900);
+    await settle(tester);
+    expect(bar, findsNothing);
+    expect(step.hitTestable(), findsWidgets);
+    tester.view.physicalSize = const Size(1440, 900);
+    await settle(tester);
+    expect(bar, findsOneWidget);
+    expect(step.hitTestable(), findsWidgets);
+    expect(tester.state(find.byType(HomeScreen)), same(screen));
+    await putAway(tester);
+  });
+
+  testWidgets('directions can be asked for with a half-made report open', (tester) async {
+    await showCentre(tester);
+    await tester.tap(tool('Report'));
+    await settle(tester);
+    await tester.tap(find.text('Gas leak').hitTestable());
+    await settle(tester);
+    await tester.tap(tool('Directions'));
+    await settle(tester);
+    expect(find.byType(SearchBar).hitTestable(), findsWidgets);
+    expect(find.text('Gas leak').hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+    await putAway(tester);
+  });
+
+  group('a danger where you are', () {
+    // Someone else's: about your own you need no warning.
+    void gas(Centre centre) {
+      final now = DateTime.now().toUtc();
+      final hazard = Hazard(
+        id: 'gas',
+        type: HazardType.gasLeak,
+        severity: HazardSeverity.extreme,
+        latitude: homeLat,
+        longitude: homeLon,
+        reportedAt: now,
+        reportedBy: 'someone',
+      );
+      centre.hazards.receive([HazardEvent.report('gas-1', hazard)]);
+    }
+
+    WarningShow show(WidgetTester tester) =>
+        tester.widget<WarningDisc>(find.byType(WarningDisc, skipOffstage: false)).show;
+
+    testWidgets('brings the map forward, and is not spent behind the globe', (tester) async {
+      final centre = await showCentre(tester, home: true);
+      expect(map, findsNothing);
+      gas(centre);
+      await settle(tester, 9);
+      expect(map, findsOneWidget);
+      expect(show(tester).warning?.hazard?.id, 'gas');
+      expect(find.text(show(tester).warning!.headline).hitTestable(), findsWidgets);
+      await putAway(tester);
+    });
+
+    testWidgets('waits for a half-made report, and does not keep the globe away', (tester) async {
+      final centre = await showCentre(tester, home: true);
+      await tester.tap(tool('Report'));
+      await settle(tester);
+      await tester.tap(tool('The world'));
+      await settle(tester);
+      gas(centre);
+      await settle(tester);
+      expect(map, findsOneWidget, reason: 'it is about you');
+      await tester.tap(tool('The world'));
+      await settle(tester);
+      expect(map, findsNothing, reason: 'you have been told where to look');
+      await putAway(tester);
+    });
+  });
+
+  testWidgets('the keyboard goes with what is in front', (tester) async {
+    await showCentre(tester);
+    // Two of them have an escape: only the world's is in front.
+    model(tester).chosen = model(tester).events.first;
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(model(tester).chosen, isNull);
+
+    await press(tester, LogicalKeyboardKey.keyR);
+    expect(map, findsOneWidget);
+    expect(find.text('Gas leak').hitTestable(), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Gas leak'), findsNothing);
+    await press(tester, LogicalKeyboardKey.keyR);
+    expect(find.text('Gas leak').hitTestable(), findsOneWidget, reason: 'the map has the keyboard now');
+    await putAway(tester);
+  });
+
+  testWidgets('Ctrl K finds events and actions', (tester) async {
+    await showCentre(tester);
+    await press(tester, LogicalKeyboardKey.keyK, control: true);
+    await tester.enterText(find.byType(TextField).last, 'mozam');
+    await settle(tester, 3);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(model(tester).chosen?.id, 'f1');
+    expect(find.byType(DetailPanel), findsOneWidget);
+
+    await press(tester, LogicalKeyboardKey.keyK, control: true);
+    await tester.enterText(find.byType(TextField).last, 'report');
+    await settle(tester, 3);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(find.text('Gas leak').hitTestable(), findsOneWidget);
+    await putAway(tester);
+  });
+
+  testWidgets('kinds are hidden, and arranged with the arrow keys, for good', (tester) async {
+    final centre = await showCentre(tester);
+    final watch = find.byType(WatchPanel);
+    await tester.tap(find.descendant(of: watch, matching: find.text('Floods')));
+    await settle(tester, 3);
+    expect(model(tester).events.map((e) => e.kind), isNot(contains(WorldKind.flood)));
+    expect(centre.settings.watchHidden, {'flood'});
+
+    // The first grip is reached with Tab, and holds on to what it moves.
+    final grip = find.bySemanticsLabel(RegExp('^Move ${WorldKind.values.first.plural}'));
+    Focus.of(tester.element(find.descendant(of: grip, matching: find.byType(Icon)).first)).requestFocus();
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(model(tester).kinds.indexOf(WorldKind.values.first), 2);
+    expect(centre.settings.watchOrder[2], WorldKind.values.first.name);
+    await putAway(tester);
+  });
+
+  testWidgets('a kind is dragged to another place', (tester) async {
+    await showCentre(tester);
+    final grip = find.bySemanticsLabel(RegExp('^Move ${WorldKind.values.first.plural}'));
+    final drag = await tester.startGesture(tester.getCenter(grip), kind: PointerDeviceKind.mouse);
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, 10));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await drag.up();
+    await settle(tester);
+    expect(model(tester).kinds.indexOf(WorldKind.values.first), greaterThan(0));
+    await putAway(tester);
+  });
+
+  testWidgets('the week is replayed, up to now', (tester) async {
+    await showCentre(tester);
+    await tester.tap(find.byTooltip('Replay the week (Space)'));
+    await settle(tester, 20);
+    expect(model(tester).isLive, isFalse);
+    expect(model(tester).events, isEmpty, reason: 'it had not happened yet');
+    expect(find.text('Happening then'), findsOneWidget);
+    await settle(tester, 130);
+    expect(model(tester).isLive, isTrue);
+    expect(find.byTooltip('Replay the week (Space)'), findsOneWidget);
+    expect(find.descendant(of: find.byType(WeekLine), matching: find.text('Now')), findsOneWidget);
+    await putAway(tester);
+  });
+
+  testWidgets('the patrol goes from one to the next until it is ended', (tester) async {
+    await showCentre(tester);
+    await tester.tap(find.text('Patrol'));
+    await settle(tester);
+    final first = model(tester).chosen!;
+    expect(first.isMinor, isFalse);
+    await settle(tester, 70);
+    expect(model(tester).chosen, isNot(first));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('End patrol'), findsNothing);
+    expect(model(tester).chosen, isNull);
+    await putAway(tester);
+  });
+
+  testWidgets('says so when the map server does not answer', (tester) async {
+    await showCentre(tester, status: 503);
+    expect(find.text('No picture of the world yet'), findsOneWidget);
+    await tester.tap(tool('My area'));
+    await settle(tester);
+    expect(map, findsOneWidget);
+    await putAway(tester);
+  });
+
+  testWidgets('everything fits in the least window with large words, and without motion', (tester) async {
+    await showCentre(tester, size: const Size(1100, 640), textScale: 1.6, still: true);
+    model(tester).chosen = model(tester).events.first;
+    await settle(tester, 3);
+    await tester.tap(tool('My area'));
+    await settle(tester, 2);
+    expect(map, findsOneWidget);
+    await tester.tap(tool('The world'));
+    await settle(tester, 2);
+    expect(world, findsOneWidget);
+    await putAway(tester);
+  });
+}

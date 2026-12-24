@@ -104,14 +104,8 @@ class HomeDeck extends StatelessWidget {
 
     final at = outlook.now.add(dialTime(dial));
     String clock(DateTime t) => formatClock(context, t);
-    final reported = withAir(
-      describe(outlook, at, here: here, clock: clock),
-      air?.at(at),
-      here: here,
-    );
-    final lead = leadingAlert(weather, at);
+    final (:reported, :lead, :says) = homeStatement(outlook, at, here: here, clock: clock, air: air, weather: weather);
     final inHeadline = alertLeads(lead, reported, at);
-    final says = withWeather(reported, lead, at, now: outlook.now, here: here, clock: clock);
     // Clear of hazards, but not of the air or the weather: there is nowhere
     // to run to.
     final badSky = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
@@ -430,4 +424,23 @@ Poi? wayOutFrom(
 String compassTo(LatLng from, LatLng to) {
   const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return points[((const Distance().bearing(from, to) + 360 + 22.5) ~/ 45) % 8];
+}
+
+/// What to say about a place at [at], from everything that is known about
+/// it: the hazards, the air and the official alerts.
+({Statement reported, WeatherAlert? lead, Statement says}) homeStatement(
+  Outlook outlook,
+  DateTime at, {
+  required bool here,
+  required String Function(DateTime) clock,
+  AirForecast? air,
+  List<WeatherAlert> weather = const [],
+}) {
+  final reported = withAir(describe(outlook, at, here: here, clock: clock), air?.at(at), here: here);
+  final lead = leadingAlert(weather, at);
+  return (
+    reported: reported,
+    lead: lead,
+    says: withWeather(reported, lead, at, now: outlook.now, here: here, clock: clock),
+  );
 }

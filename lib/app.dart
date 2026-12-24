@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'brand/intro_overlay.dart';
-import 'home/home_screen.dart';
+import 'centre/command_centre.dart';
 import 'settings/app_settings.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_mode.dart';
@@ -52,7 +52,7 @@ class HoldfastApp extends StatelessWidget {
           child: child!,
         ),
       ),
-      home: const HomeScreen(),
+      home: const CommandCentre(),
     );
   }
 }

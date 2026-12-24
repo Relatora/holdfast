@@ -23,6 +23,15 @@ const _tau = 2 * math.pi;
 /// What to leave on or off the globe.
 class GlobeLayers {
   const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true});
+
+  /// All but what is named in [off].
+  GlobeLayers.without(Set<String> off)
+    : this(
+        night: !off.contains('night'),
+        borders: !off.contains('borders'),
+        names: !off.contains('names'),
+        minor: !off.contains('minor'),
+      );
   final bool night, borders, names, minor;
 }
 
@@ -118,7 +127,7 @@ class GlobeArtist {
     _paintWorld(canvas, f);
     if (f.layers.night) _paintNight(canvas, f);
     _paintEvents(canvas, f);
-    if (f.layers.names && f.view.grown > 0.95) _paintNames(canvas, f);
+    if (f.view.grown > 0.95) _paintNames(canvas, f);
     canvas.restore();
   }
 
@@ -278,6 +287,7 @@ class GlobeArtist {
     final now = <DrawnEvent>[];
     // The weakest first, so that the strongest end up on top.
     for (final event in f.events.reversed) {
+      if (event.isMinor && !f.layers.minor && event.id != f.selected) continue;
       final spot = v.spot(event.lon, event.lat);
       if (spot.facing <= 0 || !(Offset.zero & v.size).inflate(80).contains(spot.at)) continue;
       // They come up one after the other as the globe arrives.
@@ -334,7 +344,7 @@ class GlobeArtist {
     // What is chosen or pointed at has its name first.
     final order = [
       ...drawn.where((d) => d.event.id == f.hovered || d.event.id == f.selected),
-      ...drawn.reversed.where((d) => !d.event.isMinor && d.event.id != f.hovered && d.event.id != f.selected),
+      if (f.layers.names) ...drawn.reversed.where((d) => !d.event.isMinor && d.event.id != f.hovered && d.event.id != f.selected),
     ];
     if (_names.length > 300) {
       for (final (a, b) in _names.values) {

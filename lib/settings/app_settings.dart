@@ -66,6 +66,11 @@ class AppSettings extends ChangeNotifier {
   static const _kTasksShown = 'trainingTasksShown';
   static const _kCelebrated = 'celebratedAchievements';
   static const _kDeviceId = 'deviceId';
+  static const _kStartWithWorld = 'startWithWorld';
+  static const _kWatchOrder = 'watchOrder';
+  static const _kWatchHidden = 'watchHidden';
+  static const _kPanelOrder = 'centrePanels';
+  static const _kGlobeOff = 'globeOff';
 
   final SharedPreferences _prefs;
 
@@ -130,6 +135,32 @@ class AppSettings extends ChangeNotifier {
   bool get spokenDirections => _prefs.getBool(_kSpokenDirections) ?? true;
   set spokenDirections(bool value) {
     _prefs.setBool(_kSpokenDirections, value);
+    notifyListeners();
+  }
+
+  /// In a wide desktop window the app opens on the globe, rather than on the
+  /// map of where you are.
+  bool get startWithWorld => _prefs.getBool(_kStartWithWorld) ?? true;
+  set startWithWorld(bool value) {
+    _prefs.setBool(_kStartWithWorld, value);
+    notifyListeners();
+  }
+
+  /// The person's own order of things in the command centre, by name. What an
+  /// update adds is not in it, and comes after.
+  List<String> get watchOrder => _prefs.getStringList(_kWatchOrder) ?? const [];
+  set watchOrder(List<String> value) => _setNames(_kWatchOrder, value);
+  List<String> get panelOrder => _prefs.getStringList(_kPanelOrder) ?? const [];
+  set panelOrder(List<String> value) => _setNames(_kPanelOrder, value);
+
+  /// The kinds of events not watched, and what is switched off on the globe.
+  Set<String> get watchHidden => {...?_prefs.getStringList(_kWatchHidden)};
+  set watchHidden(Set<String> value) => _setNames(_kWatchHidden, [...value]);
+  Set<String> get globeOff => {...?_prefs.getStringList(_kGlobeOff)};
+  set globeOff(Set<String> value) => _setNames(_kGlobeOff, [...value]);
+
+  void _setNames(String key, List<String> names) {
+    _prefs.setStringList(key, names);
     notifyListeners();
   }
 

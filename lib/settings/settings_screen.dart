@@ -109,6 +109,14 @@ class SettingsScreen extends StatelessWidget {
             value: settings.batterySaver,
             onChanged: (value) => settings.batterySaver = value,
           ),
+          if (isDesktop)
+            FeltSwitchTile(
+              secondary: const Icon(Icons.public_rounded),
+              title: const Text('Start with the whole world'),
+              subtitle: const Text('In a wide window, Holdfast opens on the globe. Off, it opens on your own map.'),
+              value: settings.startWithWorld,
+              onChanged: (value) => settings.startWithWorld = value,
+            ),
           FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),

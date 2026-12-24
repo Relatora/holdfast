@@ -245,7 +245,13 @@ class WarningDisc extends StatelessWidget {
           builder: (context, words) {
             final pose = show._pose;
             final shape = _DiscShape.within(room(), small: show.driving);
-            final line = show._line?.place;
+            // The line is known by its place in the window. This may not start
+            // at its corner: in the command centre there is a bar above.
+            final corner = switch (context.findRenderObject()) {
+              final RenderBox box when box.hasSize => box.localToGlobal(Offset.zero),
+              _ => Offset.zero,
+            };
+            final line = show._line?.place?.shift(-corner);
             final inside = shape.words;
             return CustomPaint(
               painter: _WarningPainter(
