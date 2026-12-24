@@ -1594,12 +1594,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Weather ---------------------------------------------------------------
 
-  /// The official alerts. A drill has its own weather.
-  late final WeatherAlerts? _weather = widget.training ? null : context.read<WeatherAlerts?>();
+  /// The official alerts. A drill puts its own in the place of the real ones
+  /// (DrillWeather).
+  late final WeatherAlerts? _weather = context.read<WeatherAlerts?>();
 
   /// Looks for a dangerous warning nobody has been told about.
   void _onWeather() {
-    if (!mounted) return;
+    if (!mounted || widget.training) return;
     final weather = _weather, me = _meOnMap, notifications = context.read<Notifications?>();
     if (weather == null || me == null || notifications == null) return;
     tellAboutWeather(
@@ -1706,7 +1707,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _openWeather() {
-    if (_weather case final weather?) showWeatherSheet(context, weather, _answerPlace.at);
+    if (_weather case final weather?) {
+      TrainingHooks.report(const OpenedAlerts());
+      showWeatherSheet(context, weather, _answerPlace.at);
+    }
   }
 
   // ---- Hazards ---------------------------------------------------------------
@@ -2252,7 +2256,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
-    final weather = widget.training ? null : context.watch<WeatherAlerts?>();
+    final weather = context.watch<WeatherAlerts?>();
     if (hasMap) weather?.want(place.at);
     final alerts = weather?.at(place.at) ?? const <WeatherAlert>[];
     final alertsFrom = weather?.checkedAt(place.at);

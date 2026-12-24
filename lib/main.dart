@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'weather/solar_service.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -128,7 +129,12 @@ Future<void> main() async {
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
         ),
         ChangeNotifierProvider(
-          create: (_) => WeatherAlerts(prefs: prefs, settings: settings, gate: network),
+          create: (_) => WeatherAlerts(
+            prefs: prefs,
+            settings: settings,
+            gate: network,
+            solar: SolarStorms(prefs: prefs, settings: settings, gate: network),
+          ),
         ),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),

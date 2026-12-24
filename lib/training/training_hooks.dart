@@ -73,6 +73,11 @@ class OpenedSample extends TrainingAction {
   final Contaminant contaminant;
 }
 
+/// The player opened the official alerts.
+class OpenedAlerts extends TrainingAction {
+  const OpenedAlerts();
+}
+
 /// The player found their location (any method).
 class FoundMyLocation extends TrainingAction {
   const FoundMyLocation();

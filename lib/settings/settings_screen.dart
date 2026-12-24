@@ -196,6 +196,16 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (value) => settings.weatherAlerts = value,
           ),
           FeltSwitchTile(
+            secondary: const Icon(Icons.flare_rounded),
+            title: const Text('Solar storms'),
+            subtitle: const Text(
+              'Coronal mass ejections (CMEs) that can cut the power and throw GPS off, anywhere on Earth, with a '
+              'three-day forecast. From NOAA, which isn\'t told where you are.',
+            ),
+            value: settings.solarAlerts,
+            onChanged: (value) => settings.solarAlerts = value,
+          ),
+          FeltSwitchTile(
             secondary: const Icon(Icons.hourglass_top_rounded),
             title: const Text('Show unconfirmed reports'),
             subtitle: const Text('Other people\'s reports that nobody has confirmed yet. Your own always show.'),

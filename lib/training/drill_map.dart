@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import 'drill_weather.dart';
+import '../weather/weather_service.dart';
 import '../home/home_screen.dart';
 import 'drill_look.dart';
 import 'training_controller.dart';
@@ -44,19 +46,22 @@ class DrillMap extends StatelessWidget {
       data: media.copyWith(padding: media.padding.copyWith(top: media.padding.top + drillBarTop + DrillBar.height)),
       child: ChangeNotifierProvider<HazardRepository>.value(
         value: controller.sandbox,
-        child: Navigator(
-          key: navigator,
-          observers: observers,
-          onGenerateRoute: (_) => MaterialPageRoute(
-            builder: (_) => HomeScreen(
-              training: true,
-              openingAt: center,
-              openingZoom: controller.scenario.openingZoom(
-                latitude: center.latitude,
-                halfScreen: media.size.shortestSide / 2,
-                closest: closestZoom,
+        child: ChangeNotifierProvider<WeatherAlerts>(
+          create: (context) => DrillWeather(controller.alerts, settings: context.read(), gate: context.read()),
+          child: Navigator(
+            key: navigator,
+            observers: observers,
+            onGenerateRoute: (_) => MaterialPageRoute(
+              builder: (_) => HomeScreen(
+                training: true,
+                openingAt: center,
+                openingZoom: controller.scenario.openingZoom(
+                  latitude: center.latitude,
+                  halfScreen: media.size.shortestSide / 2,
+                  closest: closestZoom,
+                ),
+                onFocusMode: onFocusMode,
               ),
-              onFocusMode: onFocusMode,
             ),
           ),
         ),

@@ -129,8 +129,8 @@ void main() {
       for (final n in ['Wind advisory', 'Flood watch', 'Surf advisory', 'Fog advisory']) _alert(n),
     ], age: const Duration(hours: 3));
     expect(find.textContaining('Wind advisory'), findsOneWidget);
-    expect(find.text('3 more weather alerts'), findsOneWidget);
-    expect(find.text('Weather alerts last checked 3 h ago'), findsOneWidget);
+    expect(find.text('3 more official alerts'), findsOneWidget);
+    expect(find.text('Official alerts last checked 3 h ago'), findsOneWidget);
   });
 
   test('the dial\'s rim shows when it is on', () {
