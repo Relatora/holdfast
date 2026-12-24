@@ -64,6 +64,7 @@ import '../map/radar_sweep.dart';
 import '../map/resilient_tile_provider.dart' show LayeredTileArchive, TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
+import '../map/world_markers.dart';
 import '../map/scenes/crowd_layer.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/drive_deck.dart';
@@ -2606,7 +2607,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           )
                         else if (_directions.plan case final plan?)
                           ...routeLayers(plan, colors.map),
-                        MarkerLayer(
+                        WorldMarkerLayer(
                           markers: [
                             // While driving, the road and what's wrong with it.
                             if (!driving && settings.showsLayer(MapLayer.places))
@@ -2653,7 +2654,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             night: nightVision,
                             onTap: (hazard) => showHazardDetailsSheet(context, hazard.id),
                           ),
-                        MarkerLayer(
+                        WorldMarkerLayer(
                           markers: [
                             // While driving they stand on the road: see below.
                             if (!driving)

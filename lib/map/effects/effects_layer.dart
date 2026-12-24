@@ -24,6 +24,7 @@ import '../../hazards/effects/spread.dart';
 import '../../hazards/hazard.dart';
 import '../../hazards/hazard_details.dart';
 import '../hazard_marker.dart';
+import '../world_markers.dart';
 import 'effects_model.dart';
 
 /// True when [hazard] has anything to animate at [now].
@@ -112,7 +113,7 @@ class _EffectsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final t = seconds.value;
-    final screen = Offset.zero & size;
+    final world = camera.getWorldWidthAtZoom();
     for (final hazard in hazards) {
       final origin = LatLng(hazard.latitude, hazard.longitude);
       final centre = _px(origin);
@@ -121,16 +122,29 @@ class _EffectsPainter extends CustomPainter {
       // but for the largest earthquakes and a pulse from space.
       final ripples = [...quakeFronts(hazard, t), ...pulseFronts(hazard, t)];
       final reach = ripples.fold(300000.0, (far, f) => math.max(far, f.radiusMeters));
-      if (!screen.inflate(reach * pxPerMeter + 60).contains(centre)) continue;
+      final far = reach * pxPerMeter + 60;
+      if (centre.dy < -far || centre.dy > size.height + far) continue;
 
       final window = _windowFor(hazard, pxPerMeter, size);
-      _wind(canvas, hazard, t, window);
-      _motes(canvas, hazard, t, pxPerMeter, window);
-      _tsunami(canvas, hazard, t, centre, pxPerMeter);
-      _quake(canvas, hazard.type.color, ripples, centre, pxPerMeter);
-      if (hazard.type == HazardType.volcanicEruption) _vent(canvas, hazard, t, centre);
-      if (hazard.type == HazardType.radiation) _pulse(canvas, hazard, t, centre);
-      if (hazard.nuclear case final nuclear?) _shockwave(canvas, nuclear, t, centre, pxPerMeter);
+      // Zoomed out, the world shows more than once, and so does this.
+      for (final (copy: _, :shift) in worldCopies(
+        left: centre.dx - far,
+        right: centre.dx + far,
+        view: size.width,
+        world: world,
+      )) {
+        canvas
+          ..save()
+          ..translate(shift, 0);
+        _wind(canvas, hazard, t, window);
+        _motes(canvas, hazard, t, pxPerMeter, window);
+        _tsunami(canvas, hazard, t, centre, pxPerMeter);
+        _quake(canvas, hazard.type.color, ripples, centre, pxPerMeter);
+        if (hazard.type == HazardType.volcanicEruption) _vent(canvas, hazard, t, centre);
+        if (hazard.type == HazardType.radiation) _pulse(canvas, hazard, t, centre);
+        if (hazard.nuclear case final nuclear?) _shockwave(canvas, nuclear, t, centre, pxPerMeter);
+        canvas.restore();
+      }
     }
   }
 
