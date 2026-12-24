@@ -30,6 +30,9 @@ class _FakeFiles implements RegionFiles {
   /// The `restart` flag of every download, in order.
   final restarts = <bool>[];
 
+  /// Whether each download fetched the basemap, in order.
+  final basemaps = <bool>[];
+
   /// When set, the next download throws this instead of finishing.
   Object? failNext;
 
@@ -39,7 +42,7 @@ class _FakeFiles implements RegionFiles {
   @override
   Future<void> download({
     required String regionId,
-    required Uri basemap,
+    required Uri? basemap,
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
@@ -47,6 +50,7 @@ class _FakeFiles implements RegionFiles {
     bool restart = false,
   }) async {
     restarts.add(restart);
+    basemaps.add(basemap != null);
     onProgress(1, 2);
     if (failNext case final error?) {
       failNext = null;
@@ -84,6 +88,9 @@ class _FakeServer {
   /// (like a server older than 0.4).
   final builtAt = <String, DateTime>{};
 
+  /// The same for the basemap alone; servers before 0.19 don't send it.
+  final mapBuiltAt = <String, DateTime>{};
+
   /// Hosted regions whose supply list is missing.
   final mapOnly = <String>{};
   final requests = <String>[];
@@ -100,6 +107,7 @@ class _FakeServer {
               e.key: {
                 'pmtilesBytes': e.value,
                 if (builtAt[e.key] case final built?) 'builtAt': built.toIso8601String(),
+                if (mapBuiltAt[e.key] case final built?) 'mapBuiltAt': built.toIso8601String(),
                 if (!mapOnly.contains(e.key)) ...{'poisBytes': 1000, 'routingBytes': 1000, 'populationBytes': 100},
               },
           },
@@ -246,6 +254,33 @@ void main() {
       expect(store.builtAt(ottawa), november);
       expect(store.updateAvailable(ottawa), isFalse);
       expect(store.dataKey(ottawa), isNot(keyBefore), reason: 'caches must load the new files');
+    });
+
+    test('when only the places are newer, the basemap stays', () async {
+      final ottawa = store.byId('ottawa')!;
+      server.mapBuiltAt['ottawa'] = october;
+      await store.refreshHosted();
+      await store.download(ottawa);
+      expect(files.basemaps, [true], reason: 'the first time there is nothing to keep');
+      expect(store.isSmallUpdate(ottawa), isFalse, reason: 'nothing is waiting');
+
+      server.builtAt['ottawa'] = november;
+      await store.refreshHosted();
+      expect(store.isSmallUpdate(ottawa), isTrue);
+      expect(store.updateSizeOf(ottawa), 2100);
+      final keyBefore = store.dataKey(ottawa);
+      await store.update(ottawa);
+      expect(files.basemaps, [true, false]);
+      expect(store.updateAvailable(ottawa), isFalse);
+      expect(store.dataKey(ottawa), isNot(keyBefore), reason: 'the new places must be read');
+
+      // The next time the map itself is newer, it does come.
+      server.builtAt['ottawa'] = server.mapBuiltAt['ottawa'] = november.add(const Duration(days: 30));
+      await store.refreshHosted();
+      expect(store.isSmallUpdate(ottawa), isFalse);
+      expect(store.updateSizeOf(ottawa), 21294091);
+      await store.update(ottawa);
+      expect(files.basemaps, [true, false, true]);
     });
 
     test('a failed update keeps the old map and says why', () async {

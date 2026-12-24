@@ -16,7 +16,7 @@ class PlatformRegionFiles implements RegionFiles {
   @override
   Future<void> download({
     required String regionId,
-    required Uri basemap,
+    required Uri? basemap,
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,

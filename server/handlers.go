@@ -199,6 +199,9 @@ func (s *Server) regionIndex(w http.ResponseWriter, _ *http.Request) {
 		// BuiltAt is when the region's files last changed; an app whose
 		// copy is older offers an update.
 		BuiltAt time.Time `json:"builtAt"`
+		// MapBuiltAt is the same for the basemap alone, by far the largest
+		// file: an app that has it only needs the others.
+		MapBuiltAt time.Time `json:"mapBuiltAt"`
 	}
 	regions := map[string]entry{}
 	matches, _ := filepath.Glob(filepath.Join(s.regionsDir, "*.pmtiles"))
@@ -208,7 +211,11 @@ func (s *Server) regionIndex(w http.ResponseWriter, _ *http.Request) {
 			continue
 		}
 		id := strings.TrimSuffix(filepath.Base(path), ".pmtiles")
-		e := entry{PmtilesBytes: info.Size(), BuiltAt: BuiltAt(s.regionsDir, id).UTC().Truncate(time.Second)}
+		e := entry{
+			PmtilesBytes: info.Size(),
+			BuiltAt:      BuiltAt(s.regionsDir, id).UTC().Truncate(time.Second),
+			MapBuiltAt:   info.ModTime().UTC().Truncate(time.Second),
+		}
 		if pois, err := os.Stat(filepath.Join(s.regionsDir, id+".pois.json")); err == nil {
 			size := pois.Size()
 			e.PoisBytes = &size

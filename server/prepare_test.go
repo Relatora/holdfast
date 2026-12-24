@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,7 +46,7 @@ func (b *fakeBuilder) BuildPois(_ context.Context, r CatalogRegion) error {
 	if b.failPois {
 		return errors.New("overpass busy")
 	}
-	return os.WriteFile(filepath.Join(b.dir, r.ID+".pois.json"), []byte(`{"pois":[]}`), 0o644)
+	return os.WriteFile(filepath.Join(b.dir, r.ID+".pois.json"), []byte(`{"format":2,"pois":[]}`), 0o644)
 }
 
 func (b *fakeBuilder) BuildPopulation(_ context.Context, r CatalogRegion) error {
@@ -374,6 +375,73 @@ func TestAutoRefreshPicksOnlyOldRegionsAndBacksOff(t *testing.T) {
 		t.Fatalf("not retried after a day: %v", due)
 	}
 	waitFor(t, p, "sarnia")
+}
+
+func TestAnOlderPlacesFormatRebuildsOnlyTheList(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir()}
+	hostSarnia(t, b.dir, 24*time.Hour)
+	mapBefore, before := mapBuiltAt(b.dir, "sarnia"), BuiltAt(b.dir, "sarnia")
+	p := newPreparer(t, b)
+	now, month := time.Now(), 30*24*time.Hour
+
+	if due := p.refreshDue(now, month); len(due) != 1 || due[0] != "sarnia" {
+		t.Fatalf("due = %v, want [sarnia]", due)
+	}
+	if job := waitFor(t, p, "sarnia"); job.State != JobDone || !job.Refresh {
+		t.Fatalf("job = %+v", job)
+	}
+	if b.maps.Load() != 0 || !mapBuiltAt(b.dir, "sarnia").Equal(mapBefore) {
+		t.Fatal("the map was rebuilt for a list of places")
+	}
+	if data, _ := os.ReadFile(filepath.Join(b.dir, "sarnia.routing.bin")); string(data) != "old" {
+		t.Error("the routes were rebuilt for a list of places")
+	}
+	if !BuiltAt(b.dir, "sarnia").After(before) {
+		t.Error("apps are not told of the new list")
+	}
+	// Up to date now. And the new list has not made the map any younger.
+	if due := p.refreshDue(now.Add(48*time.Hour), month); len(due) != 0 {
+		t.Fatalf("rebuilt again: %v", due)
+	}
+	p.refreshDue(now.Add(29*24*time.Hour+time.Hour), month)
+	waitFor(t, p, "sarnia")
+	if b.maps.Load() != 1 {
+		t.Fatal("a month later the map itself was not refreshed")
+	}
+}
+
+func TestAFailedPlacesListKeepsTheOldOne(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir(), failPois: true}
+	hostSarnia(t, b.dir, time.Hour)
+	p := newPreparer(t, b)
+	p.refreshDue(time.Now(), 30*24*time.Hour)
+	if job := waitFor(t, p, "sarnia"); job.State != JobFailed {
+		t.Fatalf("job = %+v", job)
+	}
+	if data, _ := os.ReadFile(filepath.Join(b.dir, "sarnia.pois.json")); string(data) != "old" {
+		t.Fatal("the old list is gone")
+	}
+}
+
+// The number is kept in two languages. This is what holds them together.
+func TestTheImporterWritesTheFormatTheServerExpects(t *testing.T) {
+	source, err := os.ReadFile("../tool/import_pois.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), fmt.Sprintf("\nFORMAT = %d", poisFormat)) {
+		t.Fatalf("import_pois.py does not write format %d", poisFormat)
+	}
+	path := filepath.Join(t.TempDir(), "x.pois.json")
+	for text, want := range map[string]int{
+		`{"format":2,"region":"x","pois":[]}`:  2,
+		`{"region":"x","pois":[{"name":"y"}]}`: 1,
+	} {
+		os.WriteFile(path, []byte(text), 0o644)
+		if got := poisFormatOf(path); got != want {
+			t.Errorf("%s is format %d, want %d", text, got, want)
+		}
+	}
 }
 
 func TestIndexReportsBuiltAtAndRefreshEndpoint(t *testing.T) {

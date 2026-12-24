@@ -129,6 +129,11 @@ class RegionStore extends ChangeNotifier {
   /// When the server last built each region it hosts.
   final Map<String, DateTime> _hostedBuiltAt = {};
 
+  /// When the server built each region's basemap, which can be older than its
+  /// places, and how many bytes there are besides it.
+  final Map<String, DateTime> _hostedMapBuiltAt = {};
+  final Map<String, int> _hostedExtras = {};
+
   /// Which server build each map on this device is.
   Map<String, DateTime> _builtAt = {};
 
@@ -216,6 +221,8 @@ class RegionStore extends ChangeNotifier {
       _hostedPois.clear();
       _hostedPacks.clear();
       _hostedBuiltAt.clear();
+      _hostedMapBuiltAt.clear();
+      _hostedExtras.clear();
       index.forEach((id, value) {
         final entry = (value as Map).cast<String, Object?>();
         _hostedBytes[id as String] = (entry['pmtilesBytes']! as num).toInt();
@@ -223,6 +230,13 @@ class RegionStore extends ChangeNotifier {
         if (DateTime.tryParse(entry['builtAt'] as String? ?? '') case final built?) {
           _hostedBuiltAt[id] = built;
         }
+        if (DateTime.tryParse(entry['mapBuiltAt'] as String? ?? '') case final built?) {
+          _hostedMapBuiltAt[id] = built;
+        }
+        _hostedExtras[id] = [
+          for (final key in ['poisBytes', for (final pack in SidePack.values) pack.indexKey])
+            if (entry[key] case final num bytes) bytes.toInt(),
+        ].fold(0, (sum, bytes) => sum + bytes);
         _hostedPois[id] = entry['poisBytes'] != null;
         _hostedPacks[id] = {
           for (final pack in SidePack.values)
@@ -315,6 +329,17 @@ class RegionStore extends ChangeNotifier {
     final local = _builtAt[region.id];
     return hosted != null && local != null && hosted.isAfter(local);
   }
+
+  /// Whether the update waiting for [region] leaves its basemap as it is:
+  /// new places or cell towers, a few megabytes where the map can be
+  /// gigabytes. Servers before 0.19 don't say, so there it never does.
+  bool isSmallUpdate(Region region) {
+    final map = _hostedMapBuiltAt[region.id], local = _builtAt[region.id];
+    return updateAvailable(region) && map != null && local != null && !map.isAfter(local);
+  }
+
+  /// How much there is to download for the update waiting for [region].
+  int updateSizeOf(Region region) => isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
 
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [
@@ -443,6 +468,7 @@ class RegionStore extends ChangeNotifier {
       final prepared = await _prepare(region);
       if (!prepared) return;
     }
+    final keepsMap = updating && isSmallUpdate(region);
     final downloadingPhase = updating ? RegionPhase.updating : RegionPhase.downloading;
     _updateErrors.remove(region.id);
 
@@ -456,12 +482,12 @@ class RegionStore extends ChangeNotifier {
     }
 
     final cancel = _cancels[region.id] = DownloadCancel();
-    _states[region.id] = RegionState(downloadingPhase, total: sizeOf(region));
+    _states[region.id] = RegionState(downloadingPhase, total: updating ? updateSizeOf(region) : sizeOf(region));
     notifyListeners();
     try {
       await files.download(
         regionId: region.id,
-        basemap: Uri.parse(remoteUrlOf(region) ?? '${Config.regionsUrl}/${region.id}.pmtiles'),
+        basemap: keepsMap ? null : Uri.parse(remoteUrlOf(region) ?? '${Config.regionsUrl}/${region.id}.pmtiles'),
         pois: (_hostedPois[region.id] ?? false)
             ? Uri.parse('${Config.regionsUrl}/${region.id}.pois.json')
             : null,

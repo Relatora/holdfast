@@ -74,6 +74,8 @@ class _MyMapsSheet extends StatelessWidget {
                         formatBytes(store.sizeOf(region)),
                         if (store.stateOf(region).phase == RegionPhase.updating)
                           'updating'
+                        else if (store.isSmallUpdate(region))
+                          'small update available (${formatBytes(store.updateSizeOf(region))})'
                         else if (store.updateAvailable(region))
                           'newer map available',
                       ].join(' · ')),
