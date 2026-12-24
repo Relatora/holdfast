@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../arrange/arrange.dart';
 import '../arrange/arrange_screens.dart';
+import '../centre/outages_view.dart';
 import '../map/hazard_marker.dart';
 import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
@@ -212,6 +213,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       );
                     },
                   ),
+                if (widget.weather != null && !repo.isSandbox) const OutagesTile(),
                 if (far.isNotEmpty)
                   FeltSwitchTile(
                     dense: true,

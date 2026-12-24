@@ -90,6 +90,7 @@ List<List<ReportKind>> reportPages({required bool driving, List<String> order = 
 
 /// Every other kind, one tap further.
 const otherKinds = <ReportKind>[
+  (type: HazardType.noInternet, short: 'No internet', hint: 'No connection here. Sent as soon as there is one'),
   (type: HazardType.structuralCollapse, short: 'Collapse', hint: 'A building or bridge that fell, or may'),
   (type: HazardType.contaminatedWater, short: 'Bad water', hint: 'Contaminated water: don\'t drink it'),
   (type: HazardType.unrest, short: 'Unrest', hint: 'A crowd, looting or fighting'),

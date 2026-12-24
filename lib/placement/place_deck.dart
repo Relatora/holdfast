@@ -69,6 +69,7 @@ class PlaceDeck extends StatefulWidget {
     this.practice = false,
     this.driving = false,
     this.order = const [],
+    this.waits = false,
     this.onArrange,
   });
 
@@ -104,6 +105,9 @@ class PlaceDeck extends StatefulWidget {
 
   /// Asked on the way somewhere by car or bike: first what drivers run into.
   final bool driving;
+
+  /// There is no connection: what was reported is still only here.
+  final bool waits;
 
   /// The person's own order of the kinds, by name; empty for the usual one.
   final List<String> order;
@@ -350,7 +354,8 @@ class _PlaceDeckState extends State<PlaceDeck> {
         widget.practice ? 'Practice report added' : '${draft.type?.label ?? 'It'} reported',
         detail: widget.practice
             ? 'It stays in this training run.'
-            : 'On your map now, with an hourglass until people nearby confirm it. Shared when there is a connection.',
+            : 'On your map now, with an hourglass until people nearby confirm it. '
+                  '${widget.waits ? 'There is no connection: it waits here, and goes out by itself.' : 'Shared when there is a connection.'}',
       ),
     ],
   );

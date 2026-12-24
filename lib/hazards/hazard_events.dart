@@ -60,6 +60,21 @@ class HazardEvent {
         payload: hazard.toJson()..remove('votes'),
       );
 
+  /// This event about the same thing, with [details] added to the report.
+  /// Only for one that nobody else has yet: an event never changes once it
+  /// has been sent.
+  HazardEvent withDetails(Map<String, Object?> details) => HazardEvent(
+        id: id,
+        kind: kind,
+        hazardId: hazardId,
+        deviceId: deviceId,
+        at: at,
+        payload: {
+          ...payload,
+          'details': {...?payload['details'] as Map<String, Object?>?, ...details},
+        },
+      );
+
   factory HazardEvent.vote(String eventId, String hazardId, HazardVote vote) => HazardEvent(
         id: eventId,
         kind: HazardEventKind.vote,

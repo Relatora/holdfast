@@ -70,6 +70,11 @@ enum HazardType {
   /// what it leaves is no power, no phones and no pumps.
   emp('Electromagnetic pulse', Duration(days: 7), HazardCategory.utilities),
 
+  /// Nothing to keep clear of: no route avoids it and no warning is given.
+  /// Whoever reports it often can't send it until it is over, see
+  /// `Hazard.backAt`.
+  noInternet('No internet', Duration(hours: 12), HazardCategory.utilities),
+
   // What drivers tell each other about. See [isTraffic].
   trafficJam('Traffic jam', Duration(hours: 1), HazardCategory.transport),
   crash('Crash', Duration(hours: 2), HazardCategory.transport),

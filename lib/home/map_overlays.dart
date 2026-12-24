@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../credits/ripe_credit.dart';
 import '../favorites/favorites_store.dart';
 import '../platform/pointer.dart';
 import '../theme/motion.dart';
@@ -365,7 +366,18 @@ class SpotRing extends StatelessWidget {
 }
 
 /// How report syncing is going: an icon, a colour and the words for it.
-(IconData, String, Color?) syncStatus(SyncStatus status, ColorScheme scheme) => switch (status) {
+/// [waiting] is how many reports made here nobody else has yet.
+(IconData, String, Color?) syncStatus(SyncStatus status, ColorScheme scheme, {int waiting = 0}) => switch (status) {
+  SyncStatus.offline when waiting > 0 => (
+    Icons.cloud_off_rounded,
+    'No connection: ${_reports(waiting)} on this device, and will go out by ${waiting == 1 ? 'itself' : 'themselves'}',
+    scheme.error,
+  ),
+  SyncStatus.paused when waiting > 0 => (
+    Icons.airplanemode_active_rounded,
+    'Offline mode: ${_reports(waiting)} on this device',
+    null,
+  ),
   SyncStatus.idle => (Icons.cloud_queue_rounded, 'Reports not synced yet', null),
   SyncStatus.syncing => (Icons.sync_rounded, 'Syncing reports', scheme.primary),
   SyncStatus.synced => (Icons.cloud_done_rounded, 'Reports synced', scheme.primary),
@@ -373,6 +385,8 @@ class SpotRing extends StatelessWidget {
   // Chosen, not a fault: no alarming colour.
   SyncStatus.paused => (Icons.airplanemode_active_rounded, 'Offline mode: reports wait on this device', null),
 };
+
+String _reports(int n) => n == 1 ? '1 report waits' : '$n reports wait';
 
 /// OpenStreetMap's licence requires attribution on the map. It is spelled
 /// out when the map opens, then folds to a small "©" that still opens it,
@@ -416,31 +430,41 @@ class _AttributionChipState extends State<AttributionChip> {
           builder: (context) => AlertDialog(
             scrollable: true,
             title: const Text('Map data'),
-            content: const Text(
-              'Map data © OpenStreetMap contributors, available under the Open '
-              'Database License (ODbL 1.0) at openstreetmap.org/copyright.\n\n'
-              'Basemap tiles by Protomaps (protomaps.com).\n\n'
-              'Cell-tower positions, for finding you when GPS can\'t: OpenCelliD '
-              '(opencellid.org), CC BY-SA 4.0.\n\n'
-              'Online address search: Photon by Komoot (photon.komoot.io), built on '
-              'OpenStreetMap data.\n\n'
-              'Weather and air quality: Open-Meteo (open-meteo.com), CC BY 4.0; air quality from '
-              'Copernicus Atmosphere Monitoring Service data.\n\n'
-              'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
-              'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
-              'Geological Survey, which also rates American volcanoes. Solar storms: NOAA Space Weather Prediction Center. Storms, floods, '
-              'droughts and large fires of the world: GDACS (gdacs.org), of the United Nations and the '
-              'European Commission. Volcanic ash: the world\'s ash advisory centres, through the US Aviation '
-              'Weather Center.\n\n'
-              'Hills and heights: Terrain Tiles by Mapzen, with data from the U.S. Geological Survey '
-              '(3DEP, SRTM, GMTED2010), NOAA (ETOPO1) and the Open Government Licence - Canada; ArcticDEM '
-              '(DigitalGlobe, Inc., funded under National Science Foundation awards 1043681, 1559691 and '
-              '1542736); EU-DEM, produced using Copernicus data and information funded by the European Union; '
-              'offene Daten Österreichs; Kartverket; INEGI, Continental relief, 2016; © Commonwealth of '
-              'Australia (Geoscience Australia) 2017; Crown copyright © Land Information New Zealand 2011; '
-              'and © Environment Agency 2015.\n\n'
-              'Hazard reports come from Holdfast users and may be wrong or out of '
-              'date. Always follow instructions from local authorities.',
+            content: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                    'Map data © OpenStreetMap contributors, available under the Open '
+                    'Database License (ODbL 1.0) at openstreetmap.org/copyright.\n\n'
+                    'Basemap tiles by Protomaps (protomaps.com).\n\n'
+                    'Cell-tower positions, for finding you when GPS can\'t: OpenCelliD '
+                    '(opencellid.org), CC BY-SA 4.0.\n\n'
+                    'Online address search: Photon by Komoot (photon.komoot.io), built on '
+                    'OpenStreetMap data.\n\n'
+                    'Weather and air quality: Open-Meteo (open-meteo.com), CC BY 4.0; air quality from '
+                    'Copernicus Atmosphere Monitoring Service data.\n\n'
+                    'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
+                    'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
+                    'Geological Survey, which also rates American volcanoes. Solar storms: NOAA Space Weather Prediction Center. Storms, floods, '
+                    'droughts and large fires of the world: GDACS (gdacs.org), of the United Nations and the '
+                    'European Commission. Volcanic ash: the world\'s ash advisory centres, through the US Aviation '
+                    'Weather Center.\n\n'
+                    'Hills and heights: Terrain Tiles by Mapzen, with data from the U.S. Geological Survey '
+                    '(3DEP, SRTM, GMTED2010), NOAA (ETOPO1) and the Open Government Licence - Canada; ArcticDEM '
+                    '(DigitalGlobe, Inc., funded under National Science Foundation awards 1043681, 1559691 and '
+                    '1542736); EU-DEM, produced using Copernicus data and information funded by the European Union; '
+                    'offene Daten Österreichs; Kartverket; INEGI, Continental relief, 2016; © Commonwealth of '
+                    'Australia (Geoscience Australia) 2017; Crown copyright © Land Information New Zealand 2011; '
+                    'and © Environment Agency 2015.\n\n'
+                    'Hazard reports come from Holdfast users and may be wrong or out of '
+                    'date. Always follow instructions from local authorities.',
+                ),
+                SizedBox(height: 20),
+                Text('Internet outages:'),
+                SizedBox(height: 8),
+                RipeCredit(),
+              ],
             ),
             actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
           ),

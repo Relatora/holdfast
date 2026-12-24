@@ -88,7 +88,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   // ---- Going places ------------------------------------------------------------
 
   static double _closeness(WorldEvent event) => switch (event.kind) {
-    WorldKind.drought => 1.5,
+    WorldKind.drought || WorldKind.outage => 1.5,
     // Out at sea, so that some coast is in sight.
     WorldKind.storm => 1.7,
     WorldKind.people => 3.4,

@@ -390,8 +390,12 @@ class HazardRepository extends ChangeNotifier {
     notifyListeners();
     try {
       final pending = [for (final e in _log) if (_outbox.contains(e.id)) e];
-      await sync.push(pending);
+      final sent = [for (final e in pending) _withReturn(e)];
+      await sync.push(sent);
       _outbox.removeAll(pending.map((e) => e.id));
+      for (final e in sent) {
+        _log[_log.indexWhere((old) => old.id == e.id)] = e;
+      }
 
       final pulled = await sync.pull(_cursor);
       pulled.events.forEach(_append);
@@ -408,6 +412,24 @@ class HazardRepository extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// How long a report has to have waited before it was the connection that
+  /// held it up, and not the time it takes to send.
+  static const _heldUp = Duration(minutes: 5);
+
+  /// [event] as it goes out: a report of no internet that had to wait for
+  /// some says when it came back.
+  HazardEvent _withReturn(HazardEvent event) =>
+      event.kind == HazardEventKind.report &&
+          event.payload['type'] == HazardType.noInternet.name &&
+          now.difference(event.at) >= _heldUp
+      ? event.withDetails({backAtKey: now.toUtc().toIso8601String()})
+      : event;
+
+  /// How many reports and readings made here nobody else has yet.
+  int get waiting => _log
+      .where((e) => _outbox.contains(e.id) && (e.kind == HazardEventKind.report || e.kind == HazardEventKind.sample))
+      .length;
 
   Future<void> _record(HazardEvent event, {bool outbox = true}) async {
     _append(event);

@@ -129,6 +129,14 @@ Statement describePlacing(
     );
   }
 
+  if (type == HazardType.noInternet) {
+    return Statement(
+      'No internet here?',
+      'If this phone has none either, the report waits on it and goes out by itself, with the time it came back.',
+      state,
+    );
+  }
+
   return Statement(
     reached == null || dangerZoneMeters(hazard) < 200 ? '${type.label} here?' : '${type.label} here, close to $reached',
     [

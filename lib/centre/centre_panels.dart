@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../credits/ripe_credit.dart';
 import '../arrange/arrange.dart';
 import '../hazards/hazard_repository.dart';
 import '../hazards/hazard_sheets.dart';
@@ -630,6 +631,8 @@ class SourcesPanel extends StatelessWidget {
           },
           good: sync != SyncStatus.offline,
         ),
+        if (picture?.sources.any((s) => s.kinds.contains(WorldKind.outage)) ?? false)
+          const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 4), child: RipeCredit()),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(
