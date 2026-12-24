@@ -171,7 +171,7 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Set by the "Don't show me this again" box on the welcome cards.
+  /// The tour has been seen, so nothing offers it any more. It stays in Settings.
   bool get onboardingDismissed => _prefs.getBool(_kOnboardingDismissed) ?? false;
   set onboardingDismissed(bool value) {
     _prefs.setBool(_kOnboardingDismissed, value);

@@ -10,6 +10,9 @@ import '../pois/poi.dart';
 ///
 /// A [streamed] place came from the server, not a map on this device: a
 /// small cloud badge says it won't be there with no network.
+///
+/// A [small] one is a dot in the same colour: another pin stands in the way
+/// of its own (place_dots.dart).
 class PoiMarker extends StatelessWidget {
   const PoiMarker({
     super.key,
@@ -19,10 +22,12 @@ class PoiMarker extends StatelessWidget {
     this.dropDelay = Duration.zero,
     this.nightVision = false,
     this.streamed = false,
+    this.small = false,
   });
 
   final Poi poi;
   final bool streamed;
+  final bool small;
   final bool animate;
   final bool highlighted;
   final Duration dropDelay;
@@ -31,10 +36,29 @@ class PoiMarker extends StatelessWidget {
   static const width = 40.0;
   static const height = 48.0;
 
+  static const _dot = 13.0;
+
+  /// What a finger has to hit for a dot. More would cover the pins beside it.
+  static const smallSize = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = nightVision ? scheme.primary : poi.category.color;
+    if (small) {
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          width: _dot,
+          height: _dot,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: scheme.surface, width: 2),
+          ),
+        ),
+      );
+    }
     final scale = highlighted ? 1.25 : 1.0;
 
     final Widget pin = AnimatedScale(
@@ -53,7 +77,7 @@ class PoiMarker extends StatelessWidget {
               border: Border.all(color: scheme.surface, width: 2),
               boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
             ),
-            child: Icon(poi.category.icon, size: 18, color: nightVision ? Colors.black : Colors.white),
+            child: Icon(poi.icon, size: 18, color: nightVision ? Colors.black : Colors.white),
           ),
           // The pin's point, so the marker sits *on* the location.
           CustomPaint(size: const Size(12, 8), painter: _PinTipPainter(color)),

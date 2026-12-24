@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -24,10 +25,13 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near});
 
   /// Which of these are across a border from you, to say so.
   final Future<Set<Poi>> Function(List<Poi>)? acrossBorder;
+
+  /// Where to list the closest matches from.
+  final LatLng Function()? near;
 
   final PoiIndex index;
 
@@ -74,17 +78,17 @@ class PlaceSearchBar extends StatelessWidget {
         if (query.isEmpty) {
           return [_FavoritesView(index: index, controller: controller, onSelected: select)];
         }
-        final matches = index.filter(query: query).take(30).toList();
+        final matches = index.search(query, near: near?.call());
         final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
         if (!context.mounted) return const [];
         return [
           _SaveSearchTile(query: query),
           for (final poi in matches)
             ListTile(
-              leading: Icon(poi.category.icon, color: nightSafe(context, poi.category.color)),
+              leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
               title: Text(poi.title),
               subtitle: Text(
-                [poi.category.label, ?poi.address, if (across.contains(poi)) 'across the border'].join(' · '),
+                [poi.kind, ?poi.address, if (across.contains(poi)) 'across the border'].join(' · '),
               ),
               trailing: StarButton(poi: poi),
               onTap: () => select(poi),
@@ -216,9 +220,9 @@ class _StarredPlaceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final poi = live ?? saved;
     return ListTile(
-      leading: Icon(poi.category.icon, color: nightSafe(context, poi.category.color)),
+      leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
-      subtitle: Text([poi.category.label, if (live == null) 'not in this map' else ?poi.address].join(' · ')),
+      subtitle: Text([poi.kind, if (live == null) 'not in this map' else ?poi.address].join(' · ')),
       trailing: StarButton(poi: poi),
       onTap: () => onSelected(poi),
     );

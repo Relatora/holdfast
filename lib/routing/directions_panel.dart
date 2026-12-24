@@ -124,6 +124,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           )
         : describeRoute(plan, d.destinationLabel, leave, now: now, start: start, clock: (t) => formatClock(context, t));
     final outlook = widget.outlook, place = widget.place;
+    final tooLate = leave.tooLate(start);
     return AnswerDeck(
       state: says.state,
       dial: outlook == null || place == null
@@ -149,6 +150,21 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           note
         else if (plan?.crossesBorder ?? false)
           const DeckNote(icon: Icons.flag_rounded, text: 'This route crosses a border. Check that you can.'),
+        // Go is no longer what to do, so something else has to be.
+        if (tooLate && !leave.tooLate(now))
+          DeckNote(
+            icon: Icons.schedule_rounded,
+            text: 'Leaving now still gets you there.',
+            action: 'Leave now',
+            onAction: widget.onDial == null ? null : () => widget.onDial!(0),
+          )
+        else if (tooLate && (plan!.mode == TravelMode.walk || plan.mode == TravelMode.bike))
+          DeckNote(
+            icon: DirectionsPanel.iconFor(TravelMode.car),
+            text: 'A car may still make it.',
+            action: 'Try by car',
+            onAction: () => d.setMode(TravelMode.car),
+          ),
         if (plan != null && (plan.mode == TravelMode.walk || plan.mode == TravelMode.bike))
           ClimbNote(plan: plan),
         if (_steps && plan != null)
@@ -192,9 +208,9 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                 onPressed: widget.onPreview,
               ),
             DeckButton(
-              label: 'Go',
-              icon: Icons.navigation_rounded,
-              main: true,
+              label: tooLate ? 'Go anyway' : 'Go',
+              icon: tooLate ? null : Icons.navigation_rounded,
+              main: !tooLate,
               tooltip: d.fromMyLocation ? 'Start turn-by-turn guidance' : 'Start from My location to go live',
               onPressed: d.fromMyLocation ? widget.onGo : null,
             ),

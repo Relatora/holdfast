@@ -13,6 +13,7 @@ enum OnboardingResult { chooseMaps, later }
 /// Shows the welcome flashcards over a blurred app. Resolves to
 /// [OnboardingResult.chooseMaps] when the person taps "Choose maps".
 Future<OnboardingResult> showOnboarding(BuildContext context) async {
+  final settings = context.read<AppSettings>();
   final result = await showGeneralDialog<OnboardingResult>(
     context: context,
     barrierDismissible: false,
@@ -30,6 +31,7 @@ Future<OnboardingResult> showOnboarding(BuildContext context) async {
       );
     },
   );
+  settings.onboardingDismissed = true;
   return result ?? OnboardingResult.later;
 }
 
@@ -61,9 +63,9 @@ const _cards = [
   ),
   _Card(
     Icons.cell_tower_rounded,
-    'Stay connected off-grid',
-    'Reports sync over Wi-Fi, cell or Starlink whenever any link is up. '
-        'Phone-to-phone mesh and LoRa radio support are on the way.',
+    'Any link will do',
+    'Reports travel over Wi-Fi, cell or Starlink, whichever is up. With no '
+        'link at all, yours wait on this device and go out when one is back.',
   ),
   _Card(
     Icons.download_for_offline_rounded,
@@ -73,8 +75,8 @@ const _cards = [
   ),
 ];
 
-/// Five swipeable flashcards with a parallax tilt, animated page dots and a
-/// "Don't show me this again" box that's saved as soon as it's ticked.
+/// Five swipeable flashcards with a parallax tilt and animated page dots.
+/// Seen once, they don't come back by themselves, so there is no box to tick.
 class OnboardingCarousel extends StatefulWidget {
   const OnboardingCarousel({super.key});
 
@@ -108,7 +110,6 @@ class _OnboardingCarouselState extends State<OnboardingCarousel> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final settings = context.watch<AppSettings>();
     final animate = Motion.enabled(context);
 
     return SafeArea(
@@ -146,28 +147,6 @@ class _OnboardingCarouselState extends State<OnboardingCarousel> {
                 const SizedBox(height: 16),
                 _Dots(count: _cards.length, page: _page, color: scheme.primary),
                 const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  // Checkbox on its own line so its label never wraps beside
-                  // the wider "Choose maps" button on narrow phones.
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          dense: true,
-                          value: settings.onboardingDismissed,
-                          onChanged: (value) => settings.onboardingDismissed = value ?? false,
-                          title: Text(
-                            "Don't show me this again",
-                            style: TextStyle(color: scheme.onSurface),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 28),
                   child: Row(

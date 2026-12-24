@@ -109,7 +109,7 @@ class SettingsScreen extends StatelessWidget {
           FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),
-            subtitle: const Text('The short animation with the solar-storm message. It stays until you continue. Takes effect next launch.'),
+            subtitle: const Text('The solar-storm story, and the tour until you have taken it. It stays until you continue.'),
             value: settings.showIntro,
             onChanged: (value) => settings.showIntro = value,
           ),
@@ -215,9 +215,8 @@ class SettingsScreen extends StatelessWidget {
           const _Header('Help'),
           ListTile(
             leading: const Icon(Icons.style_rounded),
-            title: const Text('Show the welcome cards'),
+            title: const Text('Take the tour'),
             onTap: () {
-              settings.onboardingDismissed = false;
               Navigator.pop(context);
               onShowWelcome();
             },

@@ -63,10 +63,10 @@ Statement describeRoute(
   final by = leave.at;
   final what = leave.because == null ? '' : driftInSentence(leave.because!.type);
 
-  if (by != null && by.isBefore(start)) {
+  if (leave.tooLate(start)) {
     return Statement(
       ahead ? 'Too late to leave at ${clock(start)}' : 'It is too late for this route',
-      by.isBefore(now)
+      by!.isBefore(now)
           ? 'By the time you got there, $what would be on the road. Try another way to travel, or get indoors.'
           : 'The last safe start is about ${clock(by)}. After that $what is on the road.',
       OutlookState.now,

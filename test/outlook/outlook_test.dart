@@ -198,6 +198,13 @@ void main() {
       expect(say(_at(0), [], ahead: const Duration(hours: 2)).headline, 'Still clear at 15:00');
     });
 
+    test('a hazard on another continent is not the nearest anything', () {
+      final far = say(const LatLng(51.5, -0.1), [_hazard(HazardType.flood)]);
+      expect(far.state, OutlookState.clear);
+      expect(far.detail, 'Nothing reported within 200 km.');
+      expect(say(_at(150000), [_hazard(HazardType.flood)]).detail, startsWith('Nearest: flood, 150 km away'));
+    });
+
     test('on its way: how long, and when', () {
       final s = say(_at(9000), [_hazard(HazardType.leadDust)]);
       expect(s.headline, matches(r'^Lead dust reaches you in \d+ min$'));

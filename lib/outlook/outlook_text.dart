@@ -8,6 +8,7 @@
 library;
 
 import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/distant.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../pois/poi.dart' show formatDistance;
@@ -218,6 +219,8 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
   final String detail;
   if (nearest == null) {
     detail = 'No hazards reported on your map.';
+  } else if (nearest.metersAway > nearbyNewsMeters) {
+    detail = 'Nothing reported within ${formatDistance(nearbyNewsMeters)}.';
   } else {
     final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
     detail =

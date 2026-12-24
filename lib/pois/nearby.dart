@@ -41,7 +41,7 @@ List<PoiHit> nearestIn(
       ...categories.isEmpty
           ? pack.index.nearestPerCategory(from.latitude, from.longitude, where: where)
           : pack.index.nearest(from.latitude, from.longitude, categories: categories, where: where),
-  ]..sort((a, b) => a.meters.compareTo(b.meters));
+  ]..sort(byUse);
   final seen = <Object>{};
   return found.where((hit) => seen.add(categories.isEmpty ? hit.poi.category : hit.poi.id)).take(10).toList();
 }

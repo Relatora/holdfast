@@ -15,7 +15,8 @@
 /// It stays until the person moves on: Continue, a tap anywhere, or any
 /// ordinary key, even before the story has finished. A box on it (or the
 /// space bar) stops it showing on the next start, and a Settings switch
-/// brings it back. With reduced motion (or battery saver) the finished
+/// brings it back. Until the tour has been seen it offers that too, so there
+/// is one screen to get past on the way in, never two. With reduced motion (or battery saver) the finished
 /// frame shows at once. Night vision turns it red, like the rest of the app.
 library;
 
@@ -38,6 +39,7 @@ abstract final class IntroText {
       'through untouched.';
   static const dontShow = "Don't show this again";
   static const continueLabel = 'Continue';
+  static const tour = 'Take the tour';
 }
 
 class IntroOverlay extends StatefulWidget {
@@ -48,6 +50,7 @@ class IntroOverlay extends StatefulWidget {
     required this.animate,
     this.nightVision = false,
     this.onDontShowAgain,
+    this.offerTour = false,
   });
 
   /// The app, which builds and loads underneath while the intro plays.
@@ -64,6 +67,14 @@ class IntroOverlay extends StatefulWidget {
   /// on the next start: this time, the intro stays until it is dismissed.
   final ValueChanged<bool>? onDontShowAgain;
 
+  /// Whether there is a tour to offer: until it has been seen.
+  final bool offerTour;
+
+  /// Whether the tour was asked for as the intro closed. Who asks is rebuilt
+  /// when it is.
+  static bool wantsTour(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_IntroScope>()?.tour ?? false;
+
   /// Whether the intro is over the app at the moment. Who asks is rebuilt
   /// when it leaves.
   static bool covers(BuildContext context) =>
@@ -74,11 +85,11 @@ class IntroOverlay extends StatefulWidget {
 }
 
 class _IntroScope extends InheritedWidget {
-  const _IntroScope({required this.showing, required super.child});
-  final bool showing;
+  const _IntroScope({required this.showing, required this.tour, required super.child});
+  final bool showing, tour;
 
   @override
-  bool updateShouldNotify(_IntroScope old) => old.showing != showing;
+  bool updateShouldNotify(_IntroScope old) => old.showing != showing || old.tour != tour;
 }
 
 class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMixin {
@@ -87,6 +98,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
   late final AnimationController _play = AnimationController(vsync: this, duration: _story);
   late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
   bool _dontShowAgain = false;
+  bool _tour = false;
   late bool _showing = widget.enabled;
 
   @override
@@ -144,16 +156,20 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     widget.onDontShowAgain?.call(value);
   }
 
-  Future<void> _dismiss() async {
+  Future<void> _dismiss({bool tour = false}) async {
     if (!_showing || _exit.isAnimating) return;
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (widget.animate) await _exit.forward();
-    if (mounted) setState(() => _showing = false);
+    if (!mounted) return;
+    setState(() {
+      _showing = false;
+      _tour = tour;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final app = _IntroScope(showing: _showing, child: widget.child);
+    final app = _IntroScope(showing: _showing, tour: _tour, child: widget.child);
     if (!_showing) return app;
     Widget intro = AnimatedBuilder(
       animation: Listenable.merge([_play, _exit]),
@@ -162,6 +178,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
         child: _IntroFrame(
           t: _play.value * _story.inMilliseconds / 1000,
           onContinue: _dismiss,
+          onTour: widget.offerTour ? () => _dismiss(tour: true) : null,
           dontShowAgain: _dontShowAgain,
           onDontShowAgain: _setDontShowAgain,
         ),
@@ -200,12 +217,14 @@ class _IntroFrame extends StatelessWidget {
   const _IntroFrame({
     required this.t,
     required this.onContinue,
+    required this.onTour,
     required this.dontShowAgain,
     required this.onDontShowAgain,
   });
 
   final double t;
   final VoidCallback onContinue;
+  final VoidCallback? onTour;
   final bool dontShowAgain;
   final ValueChanged<bool> onDontShowAgain;
 
@@ -325,6 +344,7 @@ class _IntroFrame extends StatelessWidget {
                         dontShowAgain: dontShowAgain,
                         onDontShowAgain: onDontShowAgain,
                         onContinue: onContinue,
+                        onTour: onTour,
                       ),
                     ),
                   ),
@@ -340,11 +360,14 @@ class _IntroFrame extends StatelessWidget {
 
 /// The box that stops the intro showing again, and the way on.
 class _IntroControls extends StatelessWidget {
-  const _IntroControls({required this.dontShowAgain, required this.onDontShowAgain, required this.onContinue});
+  const _IntroControls({required this.dontShowAgain, required this.onDontShowAgain, required this.onContinue, this.onTour});
 
   final bool dontShowAgain;
   final ValueChanged<bool> onDontShowAgain;
   final VoidCallback onContinue;
+  final VoidCallback? onTour;
+
+  static const _buttonText = TextStyle(fontFamily: 'Barlow', fontSize: 17, fontWeight: FontWeight.w600);
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -372,15 +395,36 @@ class _IntroControls extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: onContinue,
-            style: FilledButton.styleFrom(
-              backgroundColor: MarkColors.beacon,
-              foregroundColor: MarkColors.slate,
-              minimumSize: const Size.fromHeight(52),
-              textStyle: const TextStyle(fontFamily: 'Barlow', fontSize: 17, fontWeight: FontWeight.w600),
-            ),
-            child: const Text(IntroText.continueLabel),
+          Row(
+            children: [
+              if (onTour != null) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onTour,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: MarkColors.cage,
+                      side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.6), width: 2),
+                      minimumSize: const Size.fromHeight(52),
+                      textStyle: _buttonText,
+                    ),
+                    child: const Text(IntroText.tour, textAlign: TextAlign.center),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: FilledButton(
+                  onPressed: onContinue,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: MarkColors.beacon,
+                    foregroundColor: MarkColors.slate,
+                    minimumSize: const Size.fromHeight(52),
+                    textStyle: _buttonText,
+                  ),
+                  child: const Text(IntroText.continueLabel),
+                ),
+              ),
+            ],
           ),
         ],
       ),

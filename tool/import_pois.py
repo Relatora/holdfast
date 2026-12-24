@@ -69,7 +69,7 @@ BIGBOX_BRANDS = {
 
 # Only these tags are kept in the pack: enough for the place sheet, small
 # enough that a province fits in a few megabytes.
-KEPT_TAGS = ("brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
+KEPT_TAGS = ("amenity", "brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
              "addr:city", "website", "generator:source", "drinking_water")
 
 

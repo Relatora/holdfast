@@ -17,6 +17,11 @@ const quakeNewsMeters = 500000.0;
 /// The same for a wildfire, from its edge. Thick smoke seldom gets further.
 const fireNewsMeters = 200000.0;
 
+/// How far away the nearest hazard is still worth naming where all is clear.
+/// Beyond it "nearest" is no comfort and no use: another city, or another
+/// continent.
+const nearbyNewsMeters = 200000.0;
+
 /// Whether [hazard] is one of a feed's on some other part of the globe, to be
 /// left out of what is said about [latitude], [longitude].
 bool isDistant(Hazard hazard, double latitude, double longitude) {
