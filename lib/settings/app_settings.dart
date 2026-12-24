@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../hazards/hazard.dart';
+import '../borders/border_note.dart';
 import '../theme/app_theme_mode.dart';
 
 /// User preferences that survive restarts, exposed as a [ChangeNotifier] so
@@ -34,6 +35,7 @@ class AppSettings extends ChangeNotifier {
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
   static const _kZoomButtons = 'zoomButtons';
+  static const _kBorders = 'borders';
   static const _kOnboardingDismissed = 'onboardingDismissed';
   static const _kShowUnverified = 'showUnverifiedHazards';
   static const _kHazardCategories = 'hazardCategories';
@@ -82,6 +84,14 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// What to do when a place or a way out is in another country. Asked at
+  /// first; not everybody can cross.
+  BorderChoice get borders => BorderChoice.parse(_prefs.getString(_kBorders));
+  set borders(BorderChoice value) {
+    _prefs.setString(_kBorders, value.name);
     notifyListeners();
   }
 

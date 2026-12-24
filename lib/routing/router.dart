@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 
 import '../pois/poi.dart' show distanceMeters;
+import '../borders/borders.dart';
 import 'routing_graph.dart';
 
 enum TravelMode {
@@ -76,6 +77,7 @@ class RoutePlan {
     this.avoided = 0,
     this.throughHazard = false,
     this.through = const {},
+    this.crossesBorder = false,
   });
   final TravelMode mode;
   final List<RouteLeg> legs;
@@ -89,6 +91,9 @@ class RoutePlan {
   /// What it passes through, by [Avoid.source]. An area with no source, such
   /// as poisoned ground, stands for itself.
   final Set<Object> through;
+
+  /// It goes into another country, if only for a while.
+  final bool crossesBorder;
 
   double get meters => legs.fold(0, (sum, leg) => sum + leg.meters);
   Duration get duration => legs.fold(Duration.zero, (sum, leg) => sum + leg.duration);
@@ -129,7 +134,65 @@ class Router {
   /// flagged [RoutePlan.throughHazard], because a warned route beats none.
   /// Someone already in the path of a cloud always gets this one, so it has
   /// to be the quickest way out of it, not the shortest way across.
-  RoutePlan plan(LatLng from, LatLng to, TravelMode mode, {List<Avoid> avoid = const []}) {
+  ///
+  /// With [borders] it stays in the country both ends are in, even if the
+  /// way through a cloud is then the only one left: a road somebody can't
+  /// take is no way out. Only when no road at all stays on this side, or
+  /// when [mayCross], does it go over, and [RoutePlan.crossesBorder] says so.
+  RoutePlan plan(
+    LatLng from,
+    LatLng to,
+    TravelMode mode, {
+    List<Avoid> avoid = const [],
+    Borders? borders,
+    bool mayCross = false,
+  }) {
+    if (borders == null || borders.isEmpty) return _planAround(from, to, mode, avoid);
+    if (!mayCross && !borders.between(from, to)) {
+      _closed = _overBorder(borders);
+      try {
+        return _planAround(from, to, mode, avoid);
+      } on NoRouteException {
+        // Some towns are only reached through another country.
+      } finally {
+        _closed = null;
+      }
+    }
+    final plan = _planAround(from, to, mode, avoid);
+    return RoutePlan(
+      mode: plan.mode,
+      legs: plan.legs,
+      avoided: plan.avoided,
+      throughHazard: plan.throughHazard,
+      through: plan.through,
+      crossesBorder: plan.legs.any((leg) => borders.crossedBy(leg.points)),
+    );
+  }
+
+  /// Roads nobody may use for the plan being made.
+  Uint8List? _closed;
+  (Borders, Uint8List)? _closedBy;
+
+  /// The roads that go over one of [borders], worked out once for each.
+  Uint8List _overBorder(Borders borders) {
+    if (_closedBy case (final of, final roads) when identical(of, borders)) return roads;
+    final roads = Uint8List(graph.edgeCount), box = borders.box;
+    int micro(double degrees) => (degrees * 1e6).round();
+    final south = micro(box.south), north = micro(box.north), west = micro(box.west), east = micro(box.east);
+    // A road may bow over the line between its ends, by a kilometre at most.
+    const spare = 15000;
+    for (var e = 0; e < graph.edgeCount; e++) {
+      final v = graph.edgeFrom[e];
+      final reach = spare + graph.edgeLengthDm[e]; // A decimetre is about a millionth of a degree.
+      if (graph.vertexLat[v] < south - reach || graph.vertexLat[v] > north + reach) continue;
+      if (graph.vertexLon[v] < west - 3 * reach || graph.vertexLon[v] > east + 3 * reach) continue;
+      if (borders.crossedBy(graph.shape(e))) roads[e] = 1;
+    }
+    _closedBy = (borders, roads);
+    return roads;
+  }
+
+  RoutePlan _planAround(LatLng from, LatLng to, TravelMode mode, List<Avoid> avoid) {
     // The wildfire lists cover a continent and this graph a city, and each
     // area costs a pass over every road.
     avoid = [
@@ -410,6 +473,7 @@ class Router {
         final edge = half >> 1;
         final backwards = (half & 1) == 1;
         if (!profile.allows(graph, edge, backwards)) continue;
+        if (_closed?[edge] == 1) continue;
         final danger = blocked == null ? 0 : blocked[edge];
         if (danger != 0 && !_lastResort) continue;
         final next = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/borders/border_watch.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_link.dart';
 import 'package:holdfast/car/phone_trip.dart';
@@ -17,6 +18,7 @@ import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../borders/border_tiles.dart';
 import '../routing/router_test.dart' show ne, routerFor, sw, town;
 import 'car_water_test.dart' show WaterTile;
 
@@ -77,6 +79,8 @@ void main() {
   late List<Hazard> hazards;
   late List<(String, VoteKind?)> votes;
   WaterTile? basemap;
+  BorderTiles? borderMap;
+  late bool mayCross;
   late LatLng? here;
   late ({LatLng at, bool here}) place;
   late List<Poi> pois;
@@ -87,6 +91,8 @@ void main() {
     hazards = [];
     votes = [];
     basemap = null;
+    borderMap = null;
+    mayCross = false;
     here = sw;
     place = (at: sw, here: true);
     pois = [_poi('Clinic', PoiCategory.medical, ne)];
@@ -106,6 +112,8 @@ void main() {
       nightVision: () => false,
       loadStreets: () => directions.streets('town'),
       loadBasemap: () async => basemap,
+      borders: BorderWatch(() async => borderMap),
+      mayCross: () => mayCross,
       openDirections: (poi) => directions.open(
         to: LatLng(poi.latitude, poi.longitude),
         label: poi.title,
@@ -204,6 +212,27 @@ void main() {
     expect(await car.press('places'), contains('where you are'));
     expect(directions.isOpen, isFalse);
     await car.press('connected', false);
+  });
+
+  test('what is across a border comes last in the car, and is no way out unasked', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    borderMap = BorderTiles(-74.993);
+    pois = [
+      _poi('Across', PoiCategory.medical, LatLng(sw.latitude, -74.99)),
+      _poi('Here', PoiCategory.medical, const LatLng(45.05, -75.05)),
+    ];
+    await link.attach(trip);
+    final places = (await car.press('places') as List).cast<Map>();
+    expect(places.map((p) => p['title']), ['Here', 'Across']);
+    expect(places.last['detail'], contains('across the border'));
+
+    pois = [pois.first];
+    expect(await car.press('wayOut'), contains('across the border'));
+    expect(directions.isOpen, isFalse);
+    mayCross = true;
+    expect(await car.press('wayOut'), isNull);
+    await car.press('end');
   });
 
   test('a car that finds the app closed is told to open it', () async {

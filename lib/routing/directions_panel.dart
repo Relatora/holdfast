@@ -52,7 +52,11 @@ class DirectionsPanel extends StatefulWidget {
     this.place,
     this.dial = 0,
     this.onDial,
+    this.note,
   });
+
+  /// More about where it goes, under the answer.
+  final Widget? note;
 
   final Directions directions;
 
@@ -140,6 +144,10 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             child: LinearProgressIndicator(minHeight: 6, borderRadius: BorderRadius.all(Radius.circular(3))),
           ),
         if (d.notice case final notice?) DeckNote(icon: Icons.location_off_outlined, text: notice),
+        if (widget.note case final note?)
+          note
+        else if (plan?.crossesBorder ?? false)
+          const DeckNote(icon: Icons.flag_rounded, text: 'This route crosses a border. Check that you can.'),
         if (_steps && plan != null)
           _StepList(plan: plan, onTap: widget.onStepTap)
         else ...[

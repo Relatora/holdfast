@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import '../borders/border_note.dart';
 import '../notify/notifications.dart';
 import '../reputation/my_reporting_screen.dart';
 import '../training/training_screen.dart';
@@ -83,6 +84,17 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _chooseUpdateNotices(context, settings),
             ),
           ],
+          const _Header('Borders'),
+          RadioGroup<BorderChoice>(
+            groupValue: settings.borders,
+            onChanged: (choice) => settings.borders = choice ?? BorderChoice.ask,
+            child: Column(
+              children: [
+                for (final choice in BorderChoice.values)
+                  RadioListTile(value: choice, title: Text(choice.label), subtitle: Text(choice.description)),
+              ],
+            ),
+          ),
           const _Header('Power & motion'),
           SwitchListTile(
             secondary: const Icon(Icons.battery_saver_rounded),
