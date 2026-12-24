@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../arrange/arrange.dart';
 import '../hazards/hazard_repository.dart';
 import '../hazards/hazard_sheets.dart';
 import '../outlook/outlook.dart';
@@ -137,6 +138,7 @@ class WatchPanel extends StatelessWidget {
           child: ArrangedList(
             count: kinds.length,
             onMove: model.moveKind,
+            lifted: look.raise,
             builder: (context, i) {
               final kind = kinds[i], on = model.watches(kind), n = model.count(kind);
               return Material(
@@ -144,7 +146,14 @@ class WatchPanel extends StatelessWidget {
                 color: Colors.transparent,
                 child: Row(
                   children: [
-                    Grip(what: kind.plural, index: i, count: kinds.length, onMove: model.moveKind),
+                    Grip(
+                      what: kind.plural,
+                      index: i,
+                      count: kinds.length,
+                      onMove: model.moveKind,
+                      color: look.soft,
+                      focusColor: look.attention,
+                    ),
                     Expanded(
                       child: Semantics(
                         container: true,
@@ -325,15 +334,12 @@ class ArrangedPanels extends StatelessWidget {
     final settings = context.watch<AppSettings>(), look = CentreLook.of(context);
     final live = context.select<WorldModel, bool>((m) => m.isLive);
     final panels = arranged(CentrePanel.values, settings.panelOrder);
-    void move(int from, int to) {
-      final order = [...panels];
-      order.insert(to, order.removeAt(from));
-      settings.panelOrder = [for (final p in order) p.name];
-    }
+    void move(int from, int to) => settings.panelOrder = moved(panels, from, to);
 
     return ArrangedList(
       count: panels.length,
       onMove: move,
+      lifted: look.raise,
       builder: (context, i) {
         final panel = panels[i];
         return Material(
@@ -349,7 +355,14 @@ class ArrangedPanels extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(4, 8, 20, 2),
                   child: Row(
                     children: [
-                      Grip(what: panel.title, index: i, count: panels.length, onMove: move),
+                      Grip(
+                        what: panel.title,
+                        index: i,
+                        count: panels.length,
+                        onMove: move,
+                        color: look.soft,
+                        focusColor: look.attention,
+                      ),
                       Expanded(
                         child: Text(
                           panel == CentrePanel.feed && !live ? 'Happening then' : panel.title,

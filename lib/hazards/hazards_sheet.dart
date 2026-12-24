@@ -2,6 +2,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../arrange/arrange.dart';
+import '../arrange/arrange_screens.dart';
 import '../map/hazard_marker.dart';
 import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
@@ -51,7 +53,7 @@ class _HazardsSheet extends StatefulWidget {
 }
 
 class _HazardsSheetState extends State<_HazardsSheet> {
-  HazardSort _sort = HazardSort.nearest;
+  HazardSort _drillSort = HazardSort.nearest;
 
   /// Earthquakes from the other side of the world, which would otherwise
   /// bury the hazards that matter here.
@@ -78,6 +80,9 @@ class _HazardsSheetState extends State<_HazardsSheet> {
     final repo = context.watch<HazardRepository>();
     final theme = Theme.of(context);
     final shown = settings.hazardCategories;
+    // Drills show it the way they speak of it.
+    final order = repo.isSandbox ? HazardCategory.values : arranged(HazardCategory.values, settings.hazardOrder);
+    final sort = repo.isSandbox ? _drillSort : settings.hazardSort;
 
     bool distant(Hazard h) => isDistant(h, widget.from.latitude, widget.from.longitude);
     final everywhere = [
@@ -95,9 +100,10 @@ class _HazardsSheetState extends State<_HazardsSheet> {
     final counts = countByCategory(active);
     final listed = sortHazards(
       active.where((h) => passesFilter(h, shown)),
-      _sort,
+      sort,
       latitude: widget.from.latitude,
       longitude: widget.from.longitude,
+      order: order,
     );
 
     return ConstrainedBox(
@@ -131,7 +137,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                   selected: shown.isEmpty,
                   onSelected: (_) => settings.hazardCategories = {},
                 ),
-                for (final category in HazardCategory.values)
+                for (final category in order)
                   if (category != HazardCategory.other || counts.containsKey(category))
                     CoachTarget(
                       'filter.${category.name}',
@@ -156,10 +162,24 @@ class _HazardsSheetState extends State<_HazardsSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-            child: SegmentedButton<HazardSort>(
-              segments: [for (final s in HazardSort.values) ButtonSegment(value: s, label: Text(s.label))],
-              selected: {_sort},
-              onSelectionChanged: (s) => setState(() => _sort = s.first),
+            child: Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final s in HazardSort.values)
+                  if (s != HazardSort.mine || !repo.isSandbox)
+                    ChoiceChip(
+                      label: Text(s.label),
+                      selected: s == sort,
+                      onSelected: (_) => repo.isSandbox ? setState(() => _drillSort = s) : settings.hazardSort = s,
+                    ),
+                if (sort == HazardSort.mine)
+                  TextButton.icon(
+                    onPressed: () => openScreen(context, const ArrangeHazardsScreen()),
+                    icon: const Icon(Icons.swap_vert_rounded),
+                    label: const Text('Arrange'),
+                  ),
+              ],
             ),
           ),
           Flexible(
