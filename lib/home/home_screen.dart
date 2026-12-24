@@ -1967,7 +1967,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _shownProblem = null;
     _puck.value = null;
     _look = null;
-    _drivePanel = 0;
+    // The panel is only heard from when its height changes. On to the next
+    // trip from the last one, it is the same panel, and may not.
+    if (!_drive.active) _drivePanel = 0;
     _driveZoomNow = math.max(_map.camera.zoom, driveZoom(plan.mode, null) - 1.5);
     _drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
     ScreenAwake.keepOn(true);
@@ -2004,8 +2006,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final source = _drive.preview ? DriveSource.preview : DriveSource.device;
     final from = _directions.plan?.points.last;
     if (from == null) return;
+    final panel = _deckHeight.value;
     _endDrive();
-    if (_directions.walkFromParking(from) != null) _startDrive(source);
+    if (_directions.walkFromParking(from) == null) return;
+    _startDrive(source);
+    _drivePanel = panel;
   }
 
   /// Back to the route overview, north up.
