@@ -1513,7 +1513,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     Feel.firm();
     final across = sides.isAcross(poi);
     _openDirections(
-      LatLng(poi.latitude, poi.longitude),
+      poi.wayIn,
       poi.title,
       viewCenter: from,
       by: TravelMode.car,
@@ -1587,7 +1587,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       context,
       poi,
       meters: distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude),
-      onDirections: () => _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, viewCenter: viewBefore),
+      onDirections: () => _openDirections(poi.wayIn, poi.title, viewCenter: viewBefore),
       impacts: impacts,
       alternative: alternative,
       onAlternative: alternative == null ? null : () => _focusPoi(alternative),
@@ -1812,7 +1812,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     mayCross: () => _borderChoice == BorderChoice.cross,
     openDirections: (poi) {
       if (_draft != null) _stopPlacing();
-      return _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, by: TravelMode.car);
+      return _openDirections(poi.wayIn, poi.title, by: TravelMode.car);
     },
     startDrive: _startDrive,
     endDrive: _endDrive,

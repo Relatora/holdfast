@@ -51,6 +51,75 @@ void main() {
     });
   });
 
+  group('places set back from the road', () {
+    /// An airport north of town: a service road among the runways that no
+    /// other road leads to, and the pin right beside it.
+    (Router, LatLng) airport({int eastOneway = 0, int islandModes = ModeBits.foot | ModeBits.bike | ModeBits.car}) {
+      final b = town(eastOneway: eastOneway);
+      final a = b.vertex(45.0140, -74.9930), c = b.vertex(45.0140, -74.9900);
+      b.edge(a, c, name: 'Apron', cls: RoadClass.service, modes: islandModes);
+      return (routerFor(b), const LatLng(45.0141, -74.9900));
+    }
+
+    test('a drive goes to the nearest road that can be reached, and stops there', () {
+      final (router, pin) = airport();
+      final plan = router.plan(sw, pin, TravelMode.car);
+      expect(plan.points.last, ne, reason: 'not over the fence to the pin');
+      expect(plan.steps.last.at, ne);
+      expect(plan.meters, closeTo(2210, 30), reason: 'the road only');
+    });
+
+    test('setting out from there works too', () {
+      final (router, pin) = airport();
+      final plan = router.plan(pin, sw, TravelMode.car);
+      expect(plan.points.last, sw);
+      expect(plan.steps.map((s) => s.instruction), isNot(contains(contains('Apron'))));
+    });
+
+    test('within it, its own roads are the way', () {
+      final (router, pin) = airport();
+      final plan = router.plan(const LatLng(45.0140, -74.9930), pin, TravelMode.car);
+      expect(plan.steps.first.instruction, contains('Apron'));
+    });
+
+    test('a driveway is no reason to stop short', () {
+      const door = LatLng(45.0105, -74.986); // 55 m from the corner
+      expect(routerFor(town()).plan(sw, door, TravelMode.car).points.last, door);
+    });
+
+    test('a hazard on the only road is not a reason to stop short of it', () {
+      final (router, _) = airport();
+      final plan = router.plan(sw, ne, TravelMode.car, avoid: const [Avoid(ne, 200)]);
+      expect(plan.throughHazard, isTrue);
+      expect(plan.points.last, ne);
+    });
+
+    test('nor is a one-way street', () {
+      final (router, _) = airport(eastOneway: OnewayBits.car);
+      expect(router.plan(sw, ne, TravelMode.car).points.last, ne);
+    });
+
+    test('a drive never ends on the motorway', () {
+      final b = town();
+      final west = b.vertex(45.0120, -75.0100), east = b.vertex(45.0120, -74.9880);
+      b
+        ..edge(2, east, cls: RoadClass.motorwayLink, modes: ModeBits.car)
+        ..edge(west, east, cls: RoadClass.motorway, modes: ModeBits.car, name: 'Highway 402');
+      final plan = routerFor(b).plan(sw, const LatLng(45.0122, -74.9880), TravelMode.car);
+      expect(plan.points.last, ne);
+    });
+
+    test('where nothing connects, it still says so', () {
+      final b = town();
+      final far = b.vertex(45.10, -74.90), further = b.vertex(45.11, -74.90);
+      b.edge(far, further);
+      expect(
+        () => routerFor(b).plan(sw, const LatLng(45.10, -74.90), TravelMode.car),
+        throwsA(isA<NoRouteException>()),
+      );
+    });
+  });
+
   group('single-mode routes', () {
     test('takes the shorter way round, with readable steps', () {
       final plan = routerFor(town()).plan(sw, ne, TravelMode.walk);

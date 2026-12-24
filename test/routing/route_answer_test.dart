@@ -39,6 +39,20 @@ void main() {
     expect(says.detail, isNot(contains('Leave by')));
   });
 
+  test('it says when the road ends well before the place, and not for a driveway', () {
+    String detail(double setBack) => describeRoute(
+      plan,
+      'Airport',
+      LeaveBy.never,
+      now: _now,
+      start: _now,
+      clock: _clock,
+      setBack: setBack,
+    ).detail;
+    expect(detail(620), contains('The road ends about 620 m from it.'));
+    expect(detail(90), isNot(contains('road ends')));
+  });
+
   test('smoke on its way: leave by the time it takes less the walk', () {
     final leave = leaveByFor(plan, [_smoke(15)], now: _now);
     expect(leave.at, isNotNull);
