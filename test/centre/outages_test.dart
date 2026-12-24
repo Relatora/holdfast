@@ -9,6 +9,7 @@ import 'package:holdfast/centre/world_feed.dart';
 import 'package:holdfast/credits/ripe_credit.dart';
 import 'package:holdfast/home/map_overlays.dart';
 import 'package:holdfast/net/network_gate.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -134,7 +135,12 @@ void main() {
   }
 
   testWidgets('it is also under the ©, with the other credits', (tester) async {
-    await show(tester, const Center(child: AttributionChip()));
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load();
+    await show(
+      tester,
+      ChangeNotifierProvider<AppSettings>.value(value: settings, child: const Center(child: AttributionChip())),
+    );
     await tester.tap(find.byType(AttributionChip));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
