@@ -279,6 +279,8 @@ class DrillScope extends InheritedWidget {
     required this.done,
     required this.total,
     required this.onTap,
+    this.onShow,
+    this.showing = false,
     required super.child,
   });
 
@@ -287,10 +289,16 @@ class DrillScope extends InheritedWidget {
   final int done, total;
   final VoidCallback onTap;
 
+  /// Points at what to touch for [task], or stops pointing. Null where there
+  /// is nothing to show.
+  final VoidCallback? onShow;
+  final bool showing;
+
   static DrillScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DrillScope>();
 
   @override
-  bool updateShouldNotify(DrillScope old) => old.task != task || old.done != done || old.total != total;
+  bool updateShouldNotify(DrillScope old) =>
+      old.task != task || old.done != done || old.total != total || old.showing != showing;
 }
 
 /// The current task, over a bar with a piece for each.
@@ -319,11 +327,30 @@ class DrillTask extends StatelessWidget {
               if (scope.task case final task?)
                 MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1.4,
-                  child: Text(
-                    task,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: on, fontSize: 16, height: 1.25, fontWeight: FontWeight.w700),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          task,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: on, fontSize: 16, height: 1.25, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (scope.onShow case final show?) ...[
+                        const SizedBox(width: 10),
+                        OutlinedButton(
+                          onPressed: show,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: on,
+                            side: BorderSide(color: on, width: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            minimumSize: const Size(0, 44),
+                          ),
+                          child: Text(scope.showing ? 'Hide help' : 'Show me'),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
             ],

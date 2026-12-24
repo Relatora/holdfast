@@ -34,7 +34,8 @@ Built with **Flutter** (one codebase for Android, iOS, Windows, macOS, Linux and
 | **Hazards that move** | Wind streaks, drifting chemical puffs, radioactive sparks, lead dust, ash and smoke, tsunami fronts, earthquake ripples and an erupting vent animate over the plumes. |
 | **Readings and real events** | Soil and radiation readings graded against EPA and Chernobyl-zone levels, with an estimated contamination zone. Real events, like the 2026 Iowa lead azide detonation, carry a link to their official source. |
 | **Phone and PC alike** | The Windows app has everything the phone app has: Windows location, right-click for long-press, and keyboard shortcuts (Ctrl+F, +/−, L, R). |
-| **Training** | Ten drills, from an ice storm to an eruption, played on your own map with the real controls. Seven ask you to place the incident yourself. Each is scored out of three stars. |
+| **Training** | Ten drills, from an ice storm to an eruption, played on your own map with the real controls. A demo first plays each new kind of task for you on the real screens, and **Show me** points at the next button whenever you are stuck. Each drill is scored out of three stars, and can be reset. |
+| **Would you survive?** | Pick a nuclear bomb, from 10 tons to 100 megatons, in the air or on the ground. Put it and yourself anywhere on the map and see your chances outside, in a house and in a basement. A calculator only: nothing is reported or sent. |
 | **Three looks + system** | Day for sunlight, dusk for the evening, and **night vision**: pure red on black, which preserves dark-adapted eyes. |
 | **Battery saver** | One switch turns off every decorative animation. The OS "reduce motion" setting is honoured too. |
 

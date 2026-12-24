@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../regions/region_files.dart' show SidePack;
+import '../../coach/coach_target.dart';
 import '../../regions/region_store.dart';
 import '../../settings/app_settings.dart';
+import '../../training/blast_lab.dart';
 import '../../training/training_hooks.dart';
 import '../hazard.dart';
 import '../hazard_details.dart';
@@ -107,10 +109,13 @@ class NuclearEffectsPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 8),
-        SegmentedButton<NuclearView>(
-          segments: [for (final v in NuclearView.values) ButtonSegment(value: v, label: Text(v.label))],
-          selected: {view},
-          onSelectionChanged: (s) => settings.nuclearView = s.first,
+        CoachTarget(
+          'rings.view',
+          child: SegmentedButton<NuclearView>(
+            segments: [for (final v in NuclearView.values) ButtonSegment(value: v, label: Text(v.label))],
+            selected: {view},
+            onSelectionChanged: (s) => settings.nuclearView = s.first,
+          ),
         ),
         FutureBuilder<PopulationGrid?>(
           future: _grid(store),
@@ -154,6 +159,18 @@ class NuclearEffectsPanel extends StatelessWidget {
           },
         ),
         const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: () => openBlastLab(
+              context,
+              blast: LatLng(hazard.latitude, hazard.longitude),
+              bomb: details,
+            ),
+            icon: const Icon(Icons.person_pin_circle_rounded),
+            label: const Text('Would I survive this?'),
+          ),
+        ),
         for (final ring in rings)
           ListTile(
             contentPadding: EdgeInsets.zero,

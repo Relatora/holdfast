@@ -14,6 +14,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pois/poi.dart' show distanceMeters, formatDistance;
+import '../coach/coach_target.dart';
 import '../theme/motion.dart';
 
 /// What to do at the spot.
@@ -109,7 +110,7 @@ class _SpotSheet extends StatelessWidget {
                     for (final (i, action) in SpotAction.values.indexed)
                       SizedBox(
                         width: i == 0 ? constraints.maxWidth : width,
-                        child: switch (_ActionTile(action: action, primary: i == 0)) {
+                        child: switch (CoachTarget('spot.${action.name}', child: _ActionTile(action: action, primary: i == 0))) {
                           final tile when animate => tile
                               .animate(delay: (40 * i).ms)
                               .fadeIn(duration: 220.ms)

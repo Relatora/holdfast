@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
+import '../coach/coach_target.dart';
 import '../deck/outlook_dial.dart';
 import '../deck/time_dial.dart';
 import '../hazards/hazard.dart';
@@ -132,7 +133,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               label: 'Time to leave',
             ),
       children: [
-        DeckSentence(says.headline, detail: says.detail, small: true),
+        CoachTarget(d.busy ? 'route.busy' : 'route', child: DeckSentence(says.headline, detail: says.detail, small: true)),
         if (d.busy)
           const Padding(
             padding: EdgeInsets.only(top: 14),

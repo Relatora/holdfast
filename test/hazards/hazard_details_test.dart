@@ -120,7 +120,7 @@ void main() {
   });
 
   test('yields read naturally', () {
-    expect(const NuclearDetails(yieldKt: 0.3).yieldLabel, '0.3 kt');
+    expect(const NuclearDetails(yieldKt: 0.3).yieldLabel, '300 t');
     expect(const NuclearDetails(yieldKt: 15).yieldLabel, '15 kt');
     expect(const NuclearDetails(yieldKt: 1200).yieldLabel, '1.2 Mt');
     expect(const NuclearDetails(yieldKt: 50000).yieldLabel, '50 Mt');

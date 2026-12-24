@@ -23,6 +23,11 @@ class Wind {
   /// Where the wind carries things, 0–360°.
   double get towardDegrees => (fromDegrees + 180) % 360;
 
+  /// Where it blows to, in words: a wind from the north goes "south".
+  String get towardWords => const [
+    'north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west', //
+  ][((towardDegrees + 22.5) ~/ 45) % 8];
+
   static const _compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
   /// "NW", the 8-point compass direction it blows from.
@@ -130,11 +135,14 @@ enum BurstType {
 /// Representative weapons by yield, for people who know what was reported
 /// ("it was a big one") better than a number. Publicly documented yields.
 enum NuclearPreset {
+  davyCrockett('Davy Crockett, 1960s', 0.02),
   tactical('Small tactical', 0.3),
   hiroshima('Hiroshima-class', 15),
+  nagasaki('Nagasaki-class', 21),
   w76('Submarine warhead', 100),
   w87('ICBM warhead', 300),
   b83('Large bomb', 1200),
+  bravo('Largest US test', 15000),
   tsar('Largest ever tested', 50000);
 
   const NuclearPreset(this.label, this.yieldKt);
@@ -152,13 +160,14 @@ class NuclearDetails {
   final NuclearPreset? preset;
   final BurstType burst;
 
-  /// "15 kt" / "1.2 Mt".
+  /// "300 t" / "15 kt" / "1.2 Mt": the weight of TNT it equals.
   String get yieldLabel {
+    if (yieldKt < 0.95) return '${(yieldKt * 1000).round()} t';
     if (yieldKt >= 1000) {
       final mt = yieldKt / 1000;
       return '${mt == mt.roundToDouble() ? mt.toStringAsFixed(0) : mt.toStringAsFixed(1)} Mt';
     }
-    return '${yieldKt < 1 ? yieldKt.toStringAsFixed(1) : yieldKt.toStringAsFixed(0)} kt';
+    return '${yieldKt.toStringAsFixed(yieldKt < 9.5 && yieldKt.toStringAsFixed(1).endsWith('.0') == false ? 1 : 0)} kt';
   }
 
   Map<String, Object?> toJson() => {'kt': yieldKt, if (preset != null) 'preset': preset!.name, 'burst': burst.name};
@@ -441,3 +450,22 @@ double? reporterDistance(Hazard hazard) => switch (hazard.details[reporterDistan
 
 /// [text] with its first letter as a sentence starts.
 String sentenceCase(String text) => text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
+
+/// How far a cloud gets, in a sentence: "Could drift 10 km south within an
+/// hour", or "Could drift south: 20 km in 1 h, 60 km in 3 h, 120 km in 6 h".
+/// Many clouds thin out before the last hour and stop, and a list of the
+/// same distance three times reads like a mistake.
+String spreadInWords(List<({double hours, double meters})> reach, Wind? wind) {
+  String km(double meters) => '${(meters / 1000).toStringAsFixed(meters < 10000 ? 1 : 0)} km'.replaceFirst('.0 ', ' ');
+  String hours(double h) => h < 1 ? '${(h * 60).round()} min' : '${h.round()} h';
+  final toward = wind == null ? 'downwind' : wind.towardWords;
+  final steps = <({double hours, double meters})>[];
+  for (final step in reach) {
+    if (steps.isEmpty || km(step.meters) != km(steps.last.meters)) steps.add(step);
+  }
+  if (steps.length == 1) {
+    final within = steps.single.hours == 1 ? 'an hour' : hours(steps.single.hours);
+    return 'Could drift ${km(steps.single.meters)} $toward within $within';
+  }
+  return 'Could drift $toward: ${[for (final s in steps) '${km(s.meters)} in ${hours(s.hours)}'].join(', ')}';
+}

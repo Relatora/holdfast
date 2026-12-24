@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../map/hazard_marker.dart';
+import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
@@ -33,6 +34,7 @@ Future<Hazard?> showHazardsSheet(
   return showModalBottomSheet<Hazard>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _HazardsSheet(from: from, weather: weather),
   );
 }
@@ -130,11 +132,14 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                 ),
                 for (final category in HazardCategory.values)
                   if (category != HazardCategory.other || counts.containsKey(category))
-                    FilterChip(
-                      avatar: Icon(category.icon, size: 18),
-                      label: Text('${category.label}${counts[category] != null ? ' · ${counts[category]}' : ''}'),
-                      selected: shown.contains(category),
-                      onSelected: (_) => _toggle(settings, category),
+                    CoachTarget(
+                      'filter.${category.name}',
+                      child: FilterChip(
+                        avatar: Icon(category.icon, size: 18),
+                        label: Text('${category.label}${counts[category] != null ? ' · ${counts[category]}' : ''}'),
+                        selected: shown.contains(category),
+                        onSelected: (_) => _toggle(settings, category),
+                      ),
                     ),
               ],
             ),

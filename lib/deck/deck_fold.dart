@@ -21,6 +21,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../outlook/outlook.dart';
+import '../coach/coach_target.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import 'time_dial.dart';
@@ -393,7 +394,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
     ),
   );
 
-  Widget _button({required IconData icon, required Color ink}) => Tooltip(
+  Widget _button({required IconData icon, required Color ink}) => CoachTarget('unfold', child: Tooltip(
     message: 'Open the panel',
     excludeFromSemantics: true,
     child: Semantics(
@@ -432,7 +433,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
         ),
       ),
     ),
-  );
+  ));
 }
 
 /// From the screen's edge to the button: its middle is then under the

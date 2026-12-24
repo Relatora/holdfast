@@ -1,0 +1,468 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../deck/answer_deck.dart';
+import '../placement/place_deck.dart';
+import '../hazards/effects/nuclear_effects.dart';
+import '../hazards/effects/nuclear_view.dart';
+import '../hazards/effects/survival_odds.dart';
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+import '../location/locator.dart';
+import '../map/basemap_layer.dart';
+import '../net/network_gate.dart';
+import '../outlook/outlook.dart';
+import '../platform/pointer.dart';
+import '../regions/region_store.dart';
+import '../settings/app_settings.dart';
+import '../theme/app_theme.dart';
+import '../theme/switch_theme.dart';
+import '../theme/holdfast_colors.dart';
+import '../theme/motion.dart';
+import '../pois/poi.dart';
+
+/// Opens the page over everything, so leaving it is back to where you were.
+void openBlastLab(BuildContext context, {LatLng? blast, NuclearDetails? bomb}) {
+  Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute(
+      builder: (_) => BlastLab(blast: blast, bomb: bomb),
+    ),
+  );
+}
+
+/// What a bomb of any size would do to you, from anywhere on the map.
+///
+/// Only a calculator: nothing on it is a report, and nothing is saved or
+/// sent.
+class BlastLab extends StatefulWidget {
+  const BlastLab({super.key, this.blast, this.bomb});
+
+  /// Where it starts out; a few kilometres from you when not given.
+  final LatLng? blast;
+  final NuclearDetails? bomb;
+
+  @override
+  State<BlastLab> createState() => _BlastLabState();
+}
+
+class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin {
+  final _map = MapController();
+  late NuclearDetails _bomb =
+      widget.bomb ?? NuclearDetails(yieldKt: NuclearPreset.hiroshima.yieldKt, preset: NuclearPreset.hiroshima);
+  late LatLng _you, _blast;
+
+  /// What a tap on the map moves.
+  bool _movesYou = false;
+  List<String> _sources = const [];
+  late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
+  VoidCallback? _flying;
+
+  /// The slider's ends: 10 tons to 100 megatons, by powers of ten.
+  static const _least = -2.0, _most = 5.0;
+
+  @override
+  void initState() {
+    super.initState();
+    final regions = context.read<RegionStore>();
+    final region = regions.activeRegion;
+    final fix = context.read<DeviceLocator?>()?.last?.at;
+    final blast = widget.blast;
+    _you = fix != null && (blast != null || (region?.contains(fix.latitude, fix.longitude) ?? true))
+        ? fix
+        : region?.center ?? blast ?? const LatLng(45.42, -75.69);
+    // A detonation in another city, or right on the guess: put you near it.
+    if (blast != null) {
+      final meters = const Distance()(blast, _you);
+      if (meters > 60000 || (fix == null && meters < 300)) _you = const Distance().offset(blast, 3000, 135);
+    }
+    _blast = blast ?? const Distance().offset(_you, 3000, 315);
+    _loadMaps(regions);
+  }
+
+  Future<void> _loadMaps(RegionStore regions) async {
+    final sources = [
+      for (final r in regions.deviceRegions)
+        if (regions.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) await regions.basemapSource(r),
+    ];
+    if (mounted) setState(() => _sources = sources);
+  }
+
+  @override
+  void dispose() {
+    _flight.dispose();
+    _map.dispose();
+    super.dispose();
+  }
+
+  double get _meters => const Distance()(_blast, _you);
+
+  void _pick(NuclearDetails bomb, {bool frame = true}) {
+    setState(() => _bomb = bomb);
+    if (frame) _frame();
+  }
+
+  /// Both of you, and the ring where homes come down.
+  LatLngBounds get _view {
+    final rings = nuclearEffects(_bomb);
+    final reach = rings.firstWhere((r) => r.kind == RingKind.moderateBlast).radiusMeters * 1.25;
+    const distance = Distance();
+    return LatLngBounds.fromPoints([
+      _you,
+      for (final bearing in const [0.0, 90.0, 180.0, 270.0]) distance.offset(_blast, math.max(reach, 400), bearing),
+    ]);
+  }
+
+  CameraFit get _fit =>
+      CameraFit.bounds(bounds: _view, padding: const EdgeInsets.fromLTRB(30, 84, 30, 24), maxZoom: 15);
+
+  void _frame({bool fly = true}) {
+    final to = _fit.fit(_map.camera);
+    if (_flying case final old?) _flight.removeListener(old);
+    if (!fly || !Motion.enabledNow(context)) {
+      _map.move(to.center, to.zoom);
+      return;
+    }
+    final from = _map.camera;
+    void step() {
+      final t = Curves.easeInOutCubic.transform(_flight.value);
+      _map.move(
+        LatLng(
+          from.center.latitude + (to.center.latitude - from.center.latitude) * t,
+          from.center.longitude + (to.center.longitude - from.center.longitude) * t,
+        ),
+        from.zoom + (to.zoom - from.zoom) * t,
+      );
+    }
+
+    _flying = step;
+    _flight
+      ..addListener(step)
+      ..forward(from: 0);
+  }
+
+  void _move(LatLng to) {
+    HapticFeedback.selectionClick();
+    setState(() => _movesYou ? _you = to : _blast = to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = isWideLayout(context);
+    final map = _mapView(context);
+    final deck = _deck(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Would you survive?')),
+      body: wide
+          ? Row(
+              children: [
+                SizedBox(
+                  width: deckWideWidth + 60,
+                  child: Align(alignment: Alignment.bottomCenter, child: deck),
+                ),
+                Expanded(child: map),
+              ],
+            )
+          : Column(
+              children: [
+                Expanded(child: map),
+                deck,
+              ],
+            ),
+    );
+  }
+
+  Widget _mapView(BuildContext context) {
+    final colors = HoldfastColors.of(context);
+    final settings = context.watch<AppSettings>();
+    final regions = context.watch<RegionStore>();
+    final online = context.watch<NetworkGate?>()?.online ?? true;
+    final planet = online && settings.streamWorld ? regions.streamUrl : null;
+    final mode = resolveThemeMode(settings.themeMode, MediaQuery.platformBrightnessOf(context));
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            // Fitted once the map knows its size; until then, the right place.
+            initialCenter: _you,
+            initialZoom: 11,
+            onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _frame(fly: false);
+            }),
+            minZoom: 2,
+            maxZoom: BasemapLayer.maxMapZoom,
+            backgroundColor: colors.map.land,
+            interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            onTap: (_, at) => _move(at),
+          ),
+          children: [
+            if (_sources.isNotEmpty || planet != null)
+              BasemapLayer(local: _sources, remote: planet, revision: _sources.join(), mode: mode),
+            nuclearRingsLayer([
+              Hazard(
+                id: 'lab',
+                type: HazardType.nuclearDetonation,
+                severity: HazardSeverity.extreme,
+                latitude: _blast.latitude,
+                longitude: _blast.longitude,
+                reportedBy: 'lab',
+                reportedAt: DateTime.utc(2026),
+                details: {'nuclear': _bomb.toJson()},
+              ),
+            ], NuclearView.human),
+            PolylineLayer(
+              polylines: [
+                Polyline(
+                  points: [_blast, _you],
+                  color: colors.map.ink,
+                  strokeWidth: 3,
+                  pattern: const StrokePattern.dotted(spacingFactor: 2.4),
+                ),
+              ],
+            ),
+            MarkerLayer(
+              markers: [
+                _pin(_blast, Icons.brightness_7_rounded, 'The bomb', colors),
+                _pin(_you, Icons.person_rounded, 'You', colors),
+              ],
+            ),
+          ],
+        ),
+        Positioned(
+          top: 12,
+          left: 12,
+          right: 12,
+          child: Center(
+            child: Material(
+              color: colors.chrome,
+              elevation: 3,
+              borderRadius: BorderRadius.circular(26),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  children: [
+                    Text('${isDesktop ? 'Click' : 'Tap'} the map to move', style: TextStyle(color: colors.onChrome)),
+                    SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        foregroundColor: colors.onChrome,
+                        selectedForegroundColor: colors.chrome,
+                        selectedBackgroundColor: colors.onChrome,
+                        side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
+                      ),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('the bomb')),
+                        ButtonSegment(value: true, label: Text('you')),
+                      ],
+                      selected: {_movesYou},
+                      onSelectionChanged: (s) => setState(() => _movesYou = s.first),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 12,
+          bottom: 12,
+          child: FloatingActionButton.small(
+            heroTag: null,
+            tooltip: 'Show both on the map',
+            backgroundColor: colors.chrome,
+            foregroundColor: colors.onChrome,
+            onPressed: () => _frame(),
+            child: const Icon(Icons.fit_screen_rounded),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Marker _pin(LatLng at, IconData icon, String label, HoldfastColors colors) => Marker(
+    point: at,
+    width: 44,
+    height: 44,
+    child: Semantics(
+      label: label,
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.chrome,
+          shape: BoxShape.circle,
+          border: Border.all(color: colors.onChrome, width: 3),
+          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+        ),
+        child: Icon(icon, color: colors.onChrome, size: 24),
+      ),
+    ),
+  );
+
+  Widget _deck(BuildContext context) {
+    final meters = _meters;
+    final odds = {for (final s in Shelter.values) s: survivalOdds(_bomb, meters, s)};
+    final best = odds[Shelter.basement]!;
+    return AnswerDeck(
+      state: best < 0.3
+          ? OutlookState.now
+          : odds[Shelter.outside]! < 0.95
+          ? OutlookState.soon
+          : OutlookState.clear,
+      share: 0.6,
+      children: [
+        DeckSentence('You are ${formatDistance(meters)} from it', detail: _whatHappens(meters), small: true),
+        const SizedBox(height: 12),
+        for (final s in Shelter.values) _OddsRow(shelter: s, odds: odds[s]!),
+        const SizedBox(height: 14),
+        // Under the panel, where its colours are known.
+        Builder(
+          builder: (context) => Theme(
+            data: deckFormTheme(context),
+            child: Builder(builder: _controls),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'A rough estimate of who lives through the blast, the heat and the first radiation. It leaves out fires and '
+          'the fallout that comes later. From Glasstone & Dolan (1977) and the US OTA (1979).',
+          style: TextStyle(fontSize: 13.5, height: 1.3),
+        ),
+      ],
+    );
+  }
+
+  String _whatHappens(double meters) {
+    final rings = nuclearEffects(_bomb).where((r) => r.kind.damagesBuildings && meters <= r.radiusMeters);
+    // Past the last ring, when the blast gets there no longer matters.
+    if (rings.isEmpty) return 'Little or no damage here.';
+    final here = rings.first.buildingEffect;
+    if (rings.first.kind == RingKind.fireball) return here;
+    final seconds = blastArrives(meters).inSeconds;
+    final wait = seconds < 1
+        ? 'The blast comes with the flash.'
+        : seconds < 60
+        ? 'The blast comes about $seconds s after the flash, so get down and cover your head.'
+        : 'What is left of the blast comes about ${(seconds / 60).round()} min after the flash.';
+    final fallout = _bomb.burst == BurstType.surface
+        ? ' Then get deep inside a building: downwind, fallout can arrive in 10 to 30 min.'
+        : '';
+    return '$here $wait$fallout';
+  }
+
+  Widget _controls(BuildContext context) {
+    final theme = Theme.of(context);
+    final log = math.log(_bomb.yieldKt) / math.ln10;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('The bomb: ${_bomb.yieldLabel} of TNT', style: theme.textTheme.titleMedium),
+        Slider(
+          value: log.clamp(_least, _most),
+          min: _least,
+          max: _most,
+          label: _bomb.yieldLabel,
+          semanticFormatterCallback: (_) => _bomb.yieldLabel,
+          onChanged: (v) =>
+              _pick(NuclearDetails(yieldKt: _round(math.pow(10, v).toDouble()), burst: _bomb.burst), frame: false),
+          onChangeEnd: (_) => _frame(),
+        ),
+        // Wraps: a mouse can't drag a row sideways.
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final preset in NuclearPreset.values)
+              ChoiceChip(
+                label: Text('${preset.label}, ${NuclearDetails(yieldKt: preset.yieldKt).yieldLabel}'),
+                selected: _bomb.preset == preset,
+                onSelected: (_) => _pick(NuclearDetails(yieldKt: preset.yieldKt, preset: preset, burst: _bomb.burst)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final burst in BurstType.values)
+              ChoiceChip(
+                label: Text(burst == BurstType.air ? 'In the air: wider blast' : 'On the ground: more fallout'),
+                selected: _bomb.burst == burst,
+                onSelected: (_) => _pick(NuclearDetails(yieldKt: _bomb.yieldKt, preset: _bomb.preset, burst: burst)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Two figures: a slider can't mean more.
+  static double _round(double kt) {
+    final step = math.pow(10, (math.log(kt) / math.ln10).floor() - 1);
+    return (kt / step).round() * step.toDouble();
+  }
+}
+
+/// One place to be, and how many of a hundred people there live.
+class _OddsRow extends StatelessWidget {
+  const _OddsRow({required this.shelter, required this.odds});
+  final Shelter shelter;
+  final double odds;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = HoldfastColors.of(context).onField;
+    return Semantics(
+      label: '${shelter.label}: ${oddsLabel(odds)} live',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // On one line where both fit, on two in large text.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 10,
+              children: [
+                Text(shelter.label, style: TextStyle(color: on, fontSize: 16)),
+                Text(
+                  odds * 100 > 97 ? 'Nearly all live' : '${oddsLabel(odds)} live',
+                  style: TextStyle(
+                    color: on,
+                    fontFamily: AppTheme.displayFamily,
+                    fontSize: 21,
+                    height: 1.1,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: odds),
+                duration: Motion.enabled(context) ? const Duration(milliseconds: 450) : Duration.zero,
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => LinearProgressIndicator(
+                  value: value,
+                  minHeight: 8,
+                  color: on,
+                  backgroundColor: on.withValues(alpha: 0.22),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

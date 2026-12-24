@@ -34,9 +34,12 @@ class PlacedIncident extends TrainingAction {
 }
 
 class VotedOnHazard extends TrainingAction {
-  const VotedOnHazard(this.type, this.kind);
+  const VotedOnHazard(this.type, this.kind, {this.id});
   final HazardType type;
   final VoteKind kind;
+
+  /// Which report it was, where that matters.
+  final String? id;
 }
 
 class OpenedHazard extends TrainingAction {

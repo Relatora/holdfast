@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../outlook/outlook.dart';
+import '../coach/coach_target.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
@@ -261,7 +262,7 @@ class DeckActions extends StatelessWidget {
 /// button is filled; the rest are outlined. Without a [label] it is square,
 /// with [tooltip] saying what it does.
 class DeckButton extends StatelessWidget {
-  const DeckButton({super.key, this.label, this.icon, this.tooltip, required this.onPressed, this.main = false})
+  const DeckButton({super.key, this.label, this.icon, this.tooltip, required this.onPressed, this.main = false, this.coach})
     : assert(label != null || tooltip != null, 'an icon alone needs a tooltip');
 
   final String? label;
@@ -269,6 +270,9 @@ class DeckButton extends StatelessWidget {
   final String? tooltip;
   final VoidCallback? onPressed;
   final bool main;
+
+  /// What a drill's demo knows it by.
+  final String? coach;
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +328,8 @@ class DeckButton extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+    final marked = coach == null ? button : CoachTarget(coach!, child: button);
+    return tooltip == null ? marked : Tooltip(message: tooltip, child: marked);
   }
 }
 

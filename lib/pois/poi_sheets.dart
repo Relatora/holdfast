@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../favorites/star_button.dart';
+import '../coach/coach_target.dart';
 import '../hazards/aviation_impact.dart';
 import '../map/hazard_marker.dart';
 import '../theme/night_filter.dart';
@@ -84,14 +85,14 @@ Future<void> showPlaceSheet(
               ),
             if (onDirections != null) ...[
               const SizedBox(height: 12),
-              FilledButton.tonalIcon(
+              CoachTarget('place.directions', child: FilledButton.tonalIcon(
                 onPressed: () {
                   Navigator.pop(context);
                   onDirections();
                 },
                 icon: const Icon(Icons.directions_rounded),
                 label: const Text('Directions'),
-              ),
+              )),
             ],
             const SizedBox(height: 12),
             for (final (icon, text) in rows)
