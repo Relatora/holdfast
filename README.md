@@ -161,7 +161,7 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 | Platform | State |
 |---|---|
 | **Android** | Checked by hand on the emulator, release build. |
-| **Windows** | Released. Location is checked by hand; the rest is covered by the shared tests. |
+| **Windows** | Released. Location is checked by hand and the command centre's smoothness measured; the rest is covered by tests. |
 | **Web** | A preview that streams the map from the server. |
 | **Android Auto** | Checked by hand in the Android Auto app with Google's simulated car screen, and by replaying a recorded route. Not yet run in a real car. |
 | **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |

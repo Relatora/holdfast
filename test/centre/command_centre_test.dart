@@ -98,17 +98,63 @@ void main() {
     await putAway(tester);
   });
 
-  testWidgets('directions can be asked for with a half-made report open', (tester) async {
+  group('the search of the map', () {
+    SearchController search(WidgetTester tester) =>
+        tester.widget<SearchAnchor>(find.byType(SearchAnchor)).searchController!;
+
+    testWidgets('opens for directions, from the world', (tester) async {
+      await showCentre(tester);
+      await tester.tap(tool('Directions'));
+      await settle(tester);
+      expect(map, findsNothing, reason: 'the search lies over it');
+      expect(
+        tester
+            .widget<Offstage>(find.ancestor(of: find.byType(HomeScreen), matching: find.byType(Offstage)).first)
+            .offstage,
+        isFalse,
+      );
+      expect(search(tester).isOpen, isTrue);
+      await putAway(tester);
+    });
+
+    testWidgets('takes over what Ctrl K was asked for', (tester) async {
+      await showCentre(tester);
+      await press(tester, LogicalKeyboardKey.keyK, control: true);
+      await tester.enterText(find.byType(TextField).last, 'pharmacy');
+      await settle(tester, 3);
+      await tester.tap(find.text('Find “pharmacy” on the map'));
+      await settle(tester);
+      expect(search(tester).isOpen, isTrue);
+      expect(search(tester).text, 'pharmacy');
+      await putAway(tester);
+    });
+
+    testWidgets('puts a half-made report away when directions are asked for, and not for Ctrl F', (tester) async {
+      await showCentre(tester);
+      await tester.tap(tool('Report'));
+      await settle(tester);
+      await tester.tap(find.text('Gas leak').hitTestable());
+      await settle(tester);
+      await press(tester, LogicalKeyboardKey.keyF, control: true);
+      expect(find.text('Gas leak').hitTestable(), findsWidgets);
+
+      await tester.tap(tool('Directions'));
+      await settle(tester);
+      expect(search(tester).isOpen, isTrue);
+      expect(find.text('Gas leak').hitTestable(), findsNothing);
+      await putAway(tester);
+    });
+  });
+
+  testWidgets('turning the wheel far enough lands on the map', (tester) async {
     await showCentre(tester);
-    await tester.tap(tool('Report'));
+    final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(world));
+    for (var i = 0; i < 30 && map.evaluate().isEmpty; i++) {
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+      await settle(tester, 3);
+    }
     await settle(tester);
-    await tester.tap(find.text('Gas leak').hitTestable());
-    await settle(tester);
-    await tester.tap(tool('Directions'));
-    await settle(tester);
-    expect(find.byType(SearchBar).hitTestable(), findsWidgets);
-    expect(find.text('Gas leak').hitTestable(), findsNothing);
-    expect(tester.takeException(), isNull);
+    expect(map, findsOneWidget);
     await putAway(tester);
   });
 

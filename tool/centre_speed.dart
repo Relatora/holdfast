@@ -77,7 +77,8 @@ Future<void> main() async {
   }
 
   await Future<void>.delayed(const Duration(seconds: 6));
-  lines.add('${model.events.length} events, window ${view.currentContext!.size}');
+  final size = view.currentContext!.size!;
+  lines.add('${model.events.length} events, ${size.width.round()} by ${size.height.round()}');
   await measure('at rest', 4);
   await measure('patrol', 8, () => view.currentState!.patrol());
   view.currentState!.endPatrol();
