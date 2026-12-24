@@ -26,6 +26,8 @@ import 'route_track.dart';
 import '../map/map_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
+import '../vehicle/vehicle.dart';
+import '../vehicle/vehicle_model.dart';
 
 /// "14:32", in the device's 24-hour or 12-hour style.
 String formatClock(BuildContext context, DateTime time) => MaterialLocalizations.of(context)
@@ -262,21 +264,40 @@ class SpeedBubble extends StatelessWidget {
   }
 }
 
-/// You, on the map: an arrow pointing the way you're going, with a soft
-/// halo that breathes while guidance runs. [turn] is how far round from
+/// You, on the map: your vehicle, facing the way you're going, on a disc of
+/// light that breathes while guidance runs. [turn] is how far round from
 /// straight up the screen it points: 0 when the map is heading up.
 class DrivePuck extends StatefulWidget {
-  const DrivePuck({super.key, required this.turn, required this.animate, this.lost = false, this.lean = 0});
+  const DrivePuck({
+    super.key,
+    required this.turn,
+    required this.animate,
+    this.vehicle = Vehicle.arrow,
+    this.paint,
+    this.moving = false,
+    this.lost = false,
+    this.lean = 0,
+    this.night = false,
+  });
 
   final double turn;
   final bool animate;
+  final Vehicle vehicle;
 
-  /// Off the route or without a fix: drawn hollow.
+  /// Its colour; the map's own ink when null.
+  final Color? paint;
+
+  /// Under way: somebody walking takes steps.
+  final bool moving;
+
+  /// Off the route or without a fix: drawn grey.
   final bool lost;
 
-  /// How far the ground it lies on leans away, in radians: it is squashed
-  /// the way the road is.
+  /// How far the ground it stands on leans away, in radians.
   final double lean;
+
+  /// Night vision: reds only.
+  final bool night;
 
   static const size = 96.0;
 
@@ -308,7 +329,6 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final map = HoldfastColors.of(context).map;
     return Semantics(
       label: 'You',
@@ -318,11 +338,15 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
           builder: (context, _) => CustomPaint(
             size: const Size.square(DrivePuck.size),
             painter: _PuckPainter(
+              vehicle: widget.vehicle,
+              color: widget.lost ? const Color(0xFF8A9296) : widget.paint ?? map.ink,
+              palette: map,
               angle: widget.turn * math.pi / 180,
               breath: widget.animate ? _breath.value : 0.4,
-              fill: widget.lost ? scheme.outline : map.ink,
-              edge: map.halo,
-              squash: math.cos(widget.lean),
+              // Two steps to a breath.
+              stride: widget.animate && widget.moving ? math.sin(_breath.value * 4 * math.pi) : 0.6,
+              lean: widget.lean,
+              night: widget.night,
             ),
           ),
         ),
@@ -333,41 +357,92 @@ class _DrivePuckState extends State<DrivePuck> with SingleTickerProviderStateMix
 
 class _PuckPainter extends CustomPainter {
   _PuckPainter({
+    required this.vehicle,
+    required this.color,
+    required this.palette,
     required this.angle,
     required this.breath,
-    required this.fill,
-    required this.edge,
-    required this.squash,
+    required this.stride,
+    required this.lean,
+    required this.night,
   });
 
-  final double angle, breath, squash;
-  final Color fill, edge;
+  final Vehicle vehicle;
+  final Color color;
+  final MapPalette palette;
+  final double angle, breath, stride, lean;
+  final bool night;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.scale(1, squash);
-    // The halo swells and fades, once every breath.
-    canvas.drawCircle(Offset.zero, 30 + 17 * breath, Paint()..color = fill.withValues(alpha: 0.30 * (1 - breath)));
-    canvas.drawCircle(Offset.zero, 34, Paint()..color = edge);
-    canvas.rotate(angle);
-    // A chevron arrow: point forward, notch at the back.
-    final arrow = ui.Path()
-      ..moveTo(0, -26)
-      ..lineTo(19, 18)
-      ..lineTo(0, 8)
-      ..lineTo(-19, 18)
-      ..close();
-    canvas.drawShadow(arrow, Colors.black, 3, false);
-    canvas.drawPath(arrow, Paint()..color = fill);
-    canvas.restore();
+    canvas.translate(size.width / 2, size.height / 2);
+    paintPuck(
+      canvas,
+      vehicle: vehicle,
+      paint: color,
+      palette: palette,
+      angle: angle,
+      lean: lean,
+      breath: breath,
+      stride: stride,
+      night: night,
+    );
   }
 
   @override
   bool shouldRepaint(_PuckPainter old) =>
-      old.angle != angle || old.squash != squash || old.breath != breath || old.fill != fill || old.edge != edge;
+      old.vehicle != vehicle ||
+      old.color != color ||
+      old.palette != palette ||
+      old.angle != angle ||
+      old.lean != lean ||
+      old.breath != breath ||
+      (vehicle == Vehicle.person && old.stride != stride) ||
+      old.night != night;
+}
+
+/// Draws you at the origin: the breathing disc on the road, a chevron on
+/// its rim that shows the way ahead whatever the vehicle, and the vehicle.
+void paintPuck(
+  Canvas canvas, {
+  required Vehicle vehicle,
+  required Color paint,
+  required MapPalette palette,
+  required double angle,
+  required double lean,
+  required double breath,
+  double stride = 0.6,
+  bool night = false,
+}) {
+  canvas.save();
+  canvas.scale(1, math.cos(lean));
+  canvas.drawCircle(
+    Offset.zero,
+    33 + 14 * breath,
+    Paint()..color = palette.ink.withValues(alpha: 0.30 * (1 - breath)),
+  );
+  canvas.drawCircle(Offset.zero, 34, Paint()..color = Color.lerp(palette.halo, palette.ink, 0.24)!.withValues(alpha: 0.88));
+  canvas.drawCircle(
+    Offset.zero,
+    34,
+    Paint()
+      ..color = palette.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5,
+  );
+  if (vehicle != Vehicle.arrow) {
+    canvas.rotate(angle);
+    canvas.drawPath(
+      ui.Path()
+        ..moveTo(0, -47)
+        ..lineTo(13, -33)
+        ..lineTo(-13, -33)
+        ..close(),
+      Paint()..color = palette.ink,
+    );
+  }
+  canvas.restore();
+  VehicleModel.of(vehicle, paint, stride: stride, night: night).paint(canvas, angle: angle, lean: lean);
 }
 
 /// The route while guiding: the road ahead bold, the road behind faded.

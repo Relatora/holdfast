@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import '../vehicle/vehicle_sheet.dart';
 import '../borders/border_note.dart';
 import '../notify/notifications.dart';
 import '../reputation/my_reporting_screen.dart';
@@ -116,6 +117,13 @@ class SettingsScreen extends StatelessWidget {
             subtitle: const Text('Shows more of the road ahead. Battery saver keeps the map flat.'),
             value: settings.tiltedDriving && !settings.batterySaver,
             onChanged: settings.batterySaver ? null : (value) => settings.tiltedDriving = value,
+          ),
+          ListTile(
+            leading: const Icon(Icons.directions_car_filled_rounded),
+            title: const Text('Your vehicle'),
+            subtitle: Text('${settings.vehicle.label}, ${settings.vehicleColor.label.toLowerCase()}'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showVehicleSheet(context),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.record_voice_over_rounded),
