@@ -23,6 +23,9 @@ class DriveVoice {
   double? _turnAt;
   int _told = 4;
 
+  /// You are at a turn: the moment to feel it, with the phone in a pocket.
+  bool get atTurn => _told == 1;
+
   /// The words for where you are now, or null. [pace] is how fast the road
   /// goes by, in metres a second: faster than [NavProgress] says in a
   /// preview that is played at speed.

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../platform/feel.dart';
 import '../theme/holdfast_colors.dart';
 
 /// What a stretch of the dial means.
@@ -102,7 +103,7 @@ class _TimeDialState extends State<TimeDial> {
     final v = value.clamp(0.0, 1.0);
     // A tick under the finger as the sun passes each hour mark.
     for (final (at, _) in widget.ticks) {
-      if ((widget.value < at) != (v < at)) HapticFeedback.selectionClick();
+      if ((widget.value < at) != (v < at)) Feel.tick();
     }
     widget.onChanged?.call(v);
   }

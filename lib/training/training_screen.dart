@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,7 @@ import '../hazards/hazard.dart';
 import '../hazards/hazard_repository.dart';
 import '../location/locator.dart';
 import '../outlook/outlook.dart';
+import '../platform/feel.dart';
 import '../regions/region.dart';
 import '../regions/region_store.dart';
 import '../settings/app_settings.dart';
@@ -376,7 +376,7 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   }
 
   Future<void> _showResult() async {
-    HapticFeedback.mediumImpact();
+    Feel.done();
     final again = await showModalBottomSheet<bool>(
       context: context,
       isDismissible: false,

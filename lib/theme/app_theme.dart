@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import '../platform/feel.dart';
+import 'package:flutter/foundation.dart';
 
 import 'holdfast_colors.dart';
 
@@ -168,6 +170,10 @@ abstract final class AppTheme {
       colorScheme: scheme,
       extensions: [colors],
       fontFamily: bodyFamily,
+      // Every button is felt as well as seen (see feel.dart).
+      splashFactory: defaultTargetPlatform == TargetPlatform.android
+          ? const FeltSplash(sparkle: true)
+          : const FeltSplash(sparkle: false),
       // Text colour comes from the scheme explicitly, so night vision's
       // text is red by construction rather than by each widget's default.
       textTheme: _typeScale().apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface),

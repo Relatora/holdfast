@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../hazards/hazard_details.dart';
+import '../platform/feel.dart';
 import '../theme/app_theme.dart';
 
 /// The strongest wind the ring reaches. Anything above can be typed in the
@@ -160,7 +161,7 @@ class _WindRingState extends State<WindRing> {
                     onTap: _focus.requestFocus,
                     onPanStart: (d) {
                       _focus.requestFocus();
-                      HapticFeedback.selectionClick();
+                      Feel.tick();
                     },
                     onPanUpdate: (d) => _drag(d.globalPosition),
                     child: Center(

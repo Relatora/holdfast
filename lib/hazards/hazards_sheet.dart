@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../map/hazard_marker.dart';
 import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
+import '../platform/feel.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import '../settings/app_settings.dart';
 import '../theme/night_filter.dart';
@@ -178,7 +179,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     ),
                   ),
                 if (far.isNotEmpty)
-                  SwitchListTile(
+                  FeltSwitchTile(
                     dense: true,
                     value: _withDistant,
                     onChanged: (on) => setState(() => _withDistant = on),

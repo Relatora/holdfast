@@ -10,10 +10,10 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../map/scenes/hazard_scene.dart';
+import '../platform/feel.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
@@ -75,9 +75,9 @@ class WarningShow extends ChangeNotifier {
       ..duration = Duration(milliseconds: (_length * 1000).round())
       ..forward(from: 0);
     if (warning.level == WarningLevel.now) {
-      HapticFeedback.heavyImpact();
+      Feel.warn();
     } else {
-      HapticFeedback.mediumImpact();
+      Feel.firm();
     }
     notifyListeners();
   }

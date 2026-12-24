@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../hazards/hazard.dart';
+import '../platform/feel.dart';
 import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
@@ -27,7 +28,9 @@ class AppSettings extends ChangeNotifier {
     if (prefs.getString(_kDeviceId) == null) {
       await prefs.setString(_kDeviceId, const Uuid().v4());
     }
-    return AppSettings._(prefs, isFirstLaunch: firstLaunch);
+    final settings = AppSettings._(prefs, isFirstLaunch: firstLaunch);
+    Feel.on = settings.touchFeedback;
+    return settings;
   }
 
   static const _kLaunchedBefore = 'launchedBefore';
@@ -39,6 +42,7 @@ class AppSettings extends ChangeNotifier {
   static const _kVehicle = 'vehicle';
   static const _kVehicleColor = 'vehicleColor';
   static const _kSawVehicleHint = 'sawVehicleHint';
+  static const _kTouchFeedback = 'touchFeedback';
   static const _kSpokenDirections = 'spokenDirections';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
@@ -91,6 +95,14 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// Buttons, dials and warnings can be felt (see feel.dart).
+  bool get touchFeedback => _prefs.getBool(_kTouchFeedback) ?? true;
+  set touchFeedback(bool value) {
+    _prefs.setBool(_kTouchFeedback, value);
+    Feel.on = value;
     notifyListeners();
   }
 
