@@ -405,6 +405,7 @@ class _AttributionChipState extends State<AttributionChip> {
         onTap: () => showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
+            scrollable: true,
             title: const Text('Map data'),
             content: const Text(
               'Map data © OpenStreetMap contributors, available under the Open '
@@ -419,6 +420,13 @@ class _AttributionChipState extends State<AttributionChip> {
               'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
               'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
               'Geological Survey.\n\n'
+              'Hills and heights: Terrain Tiles by Mapzen, with data from the U.S. Geological Survey '
+              '(3DEP, SRTM, GMTED2010), NOAA (ETOPO1) and the Open Government Licence - Canada; ArcticDEM '
+              '(DigitalGlobe, Inc., funded under National Science Foundation awards 1043681, 1559691 and '
+              '1542736); EU-DEM, produced using Copernicus data and information funded by the European Union; '
+              'offene Daten Österreichs; Kartverket; INEGI, Continental relief, 2016; © Commonwealth of '
+              'Australia (Geoscience Australia) 2017; Crown copyright © Land Information New Zealand 2011; '
+              'and © Environment Agency 2015.\n\n'
               'Hazard reports come from Holdfast users and may be wrong or out of '
               'date. Always follow instructions from local authorities.',
             ),

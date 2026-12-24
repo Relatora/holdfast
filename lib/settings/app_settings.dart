@@ -47,6 +47,7 @@ class AppSettings extends ChangeNotifier {
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
   static const _kHiddenLayers = 'hiddenLayers';
+  static const _kShownLayers = 'shownLayers';
   static const _kOnboardingDismissed = 'onboardingDismissed';
   static const _kShowUnverified = 'showUnverifiedHazards';
   static const _kHazardCategories = 'hazardCategories';
@@ -131,13 +132,16 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// What the map shows. Kept as what is hidden, so a layer that comes with
-  /// an update shows.
-  bool showsLayer(MapLayer layer) => !(_prefs.getStringList(_kHiddenLayers) ?? const []).contains(layer.name);
+  /// What the map shows. Kept as what differs from how each layer starts, so
+  /// one that comes with an update starts as it should.
+  bool showsLayer(MapLayer layer) => layer.atFirst
+      ? !(_prefs.getStringList(_kHiddenLayers) ?? const []).contains(layer.name)
+      : (_prefs.getStringList(_kShownLayers) ?? const []).contains(layer.name);
   void showLayer(MapLayer layer, bool on) {
-    final hidden = {...?_prefs.getStringList(_kHiddenLayers)};
-    on ? hidden.remove(layer.name) : hidden.add(layer.name);
-    _prefs.setStringList(_kHiddenLayers, hidden.toList());
+    final key = layer.atFirst ? _kHiddenLayers : _kShownLayers;
+    final changed = {...?_prefs.getStringList(key)};
+    on == layer.atFirst ? changed.remove(layer.name) : changed.add(layer.name);
+    _prefs.setStringList(key, changed.toList());
     notifyListeners();
   }
 

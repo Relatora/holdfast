@@ -96,6 +96,9 @@ class RoutePlan {
   final bool crossesBorder;
 
   double get meters => legs.fold(0, (sum, leg) => sum + leg.meters);
+
+  /// The whole way as one line.
+  List<LatLng> get points => [for (final leg in legs) ...leg.points];
   Duration get duration => legs.fold(Duration.zero, (sum, leg) => sum + leg.duration);
   List<RouteStep> get steps => [for (final leg in legs) ...leg.steps];
 }
