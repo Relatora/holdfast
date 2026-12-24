@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../favorites/favorites_store.dart';
+import '../platform/pointer.dart';
 import '../theme/motion.dart';
 import '../coach/coach_target.dart';
 import '../favorites/star_button.dart';
@@ -62,9 +63,9 @@ class PlaceSearchBar extends StatelessWidget {
         hintStyle: WidgetStatePropertyAll(TextStyle(fontSize: 17, color: colors.onChrome.withValues(alpha: 0.75))),
         elevation: const WidgetStatePropertyAll(2),
         // The page it opens has a keyboard of its own. The bar gets the focus
-        // back whenever a sheet over the map closes, and would raise one over
-        // the directions.
-        keyboardType: TextInputType.none,
+        // back whenever a sheet over the map closes, and on a phone would
+        // raise one over the directions.
+        keyboardType: isDesktop ? null : TextInputType.none,
         onTap: controller.openView,
         onChanged: (_) => controller.openView(),
         trailing: [menu],

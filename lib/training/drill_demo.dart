@@ -63,6 +63,36 @@ class DrillDemo extends StatefulWidget {
   State<DrillDemo> createState() => _DrillDemoState();
 }
 
+/// Waits for what [step] points at, marked [id], to be on the screen. Null
+/// when it isn't coming, isn't needed, or the demo is [gone].
+@visibleForTesting
+Future<CoachSpot?> findStep(CoachStep step, String id, {required bool Function() gone}) async {
+  const look = Duration(milliseconds: 100);
+  // One of the two will come: the border's question, say, or a place on
+  // this side of it.
+  final either = step.optional && step.unless != null;
+  // Long enough for a sheet to slide in, a route to be worked out, and the
+  // big warning at the start to have gone by.
+  final patience = Duration(milliseconds: step.optional && !either ? 900 : 9000);
+  var otherFor = Duration.zero;
+  var brought = false;
+  for (var waited = Duration.zero; waited <= patience; waited += look) {
+    if (step.unless case final other? when onCoachPage(other)) {
+      // A list can show it for a moment, until it is known to be across the
+      // border and left out.
+      if (!either || otherFor >= const Duration(milliseconds: 700)) return null;
+      otherFor += look;
+    } else {
+      otherFor = Duration.zero;
+      if (findCoachSpot(id) case final spot?) return spot;
+      if (!brought && waited > const Duration(milliseconds: 500)) brought = bringCoachSpot(id);
+    }
+    await Future<void>.delayed(look);
+    if (gone()) return null;
+  }
+  return null;
+}
+
 class _DrillDemoState extends State<DrillDemo> {
   late final AppSettings _settings = context.read<AppSettings>();
 
@@ -172,21 +202,8 @@ class _DrillDemoState extends State<DrillDemo> {
 
   Future<void> _show(CoachStep step, bool Function() gone) async {
     final id = _controller.resolve(step.target);
-    // Long enough for a sheet to slide in, a route to be worked out, and the
-    // big warning at the start to have gone by.
-    final patience = Duration(milliseconds: step.optional ? 900 : 9000);
-    final waited = Stopwatch()..start();
-    CoachSpot? spot;
-    var brought = false;
-    while (true) {
-      if (step.unless case final other? when onCoachPage(other)) return;
-      spot = findCoachSpot(id);
-      if (spot != null) break;
-      if (!brought && waited.elapsedMilliseconds > 500) brought = bringCoachSpot(id);
-      if (waited.elapsed > patience) break;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      if (gone()) return;
-    }
+    final spot = await findStep(step, id, gone: gone);
+    if (gone()) return;
     // Nothing to point at: the next step may still make sense, this one won't.
     if (spot == null) return;
     // Let whatever is sliding in come to rest.

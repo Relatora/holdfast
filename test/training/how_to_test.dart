@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:holdfast/coach/coach_overlay.dart';
 import 'package:holdfast/coach/coach_step.dart';
 import 'package:holdfast/coach/coach_target.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/regions/region.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
@@ -212,6 +214,50 @@ void main() {
       await touch;
       await tester.pumpAndSettle();
       expect(pressed, 1);
+    });
+
+    testWidgets('a demo waits to know which side of the border the water is on', (tester) async {
+      final step = findA(PoiCategory.water, 'Find water.').steps.firstWhere((s) => s.target == 'border.cross');
+      final on = ValueNotifier(const <String>[]);
+      addTearDown(on.dispose);
+      await show(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: on,
+          builder: (_, ids, _) => Column(
+            children: [
+              for (final id in ids)
+                CoachTarget(id, child: FilledButton(onPressed: () {}, child: Text(id))),
+            ],
+          ),
+        ),
+      );
+      Future<CoachSpot?> wait() => findStep(step, step.target, gone: () => false);
+      Future<void> pass(int ms) async {
+        for (var i = 0; i < ms; i += 50) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      // The radar turns, the water is listed for a moment, then the question.
+      CoachSpot? spot;
+      var settled = false;
+      unawaited(wait().then((s) => (spot = s, settled = true)));
+      await pass(2000);
+      on.value = ['near.water'];
+      await pass(300);
+      expect(settled, isFalse);
+      on.value = ['border.cross'];
+      await pass(300);
+      expect(spot?.rect, tester.getRect(find.byType(CoachTarget)));
+
+      // Water on this side: nothing to ask, and no long wait.
+      settled = false;
+      on.value = ['near.water'];
+      await tester.pump();
+      unawaited(wait().then((s) => (spot = s, settled = true)));
+      await pass(1200);
+      expect((spot, settled), (null, true));
     });
 
     testWidgets('scrolls to what is out of sight', (tester) async {
