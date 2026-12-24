@@ -83,6 +83,14 @@ Design decisions worth reading:
 
   <img src="docs/screenshots/markers.png" width="480" alt="Hazard markers by day, at dusk and in night vision: not confirmed yet, one confirmation of two, confirmed, and disputed">
 
+- **Vehicles without a 3D engine.** Each one is a stack of flat slices, drawn one above the other and turned together, so it stands up on the tilted map and shows its side in a turn. See [`vehicle_model.dart`](lib/vehicle/vehicle_model.dart).
+
+  <img src="docs/screenshots/vehicles.png" width="640" alt="You on the road: car, SUV, pickup, van, camper, motorbike, arrow, bicycle, person and train">
+
+- **Hills from plain numbers.** The light, the shade and the height lines are worked out on the device from open elevation data, away from the app's own thread: some 40 ms a tile on a PC. See [`relief.dart`](lib/terrain/relief.dart).
+
+  <img src="docs/screenshots/hills.jpg" width="640" alt="The same mountainside near Whistler by day, at dusk and in night vision">
+
 - **The verification rules run on the client.** The server is a relay; it never decides what is "verified". Two phones with no server in reach still reach the same answer from the same facts. See [`hazard_engine.dart`](lib/hazards/hazard_engine.dart) and the discussion in #2. The one thing it guards is the word "official": only its own feeds can publish under it ([`quakes.go`](server/quakes.go)).
 - **One rendering path for every platform.** `maplibre_gl` has no desktop support, so the map is pure Dart (`flutter_map`) reading PMTiles from a local file or over HTTP range requests (#5).
 - **Directions run on the device.** `tool/build_routing.py` compiles a city's roads, paths and rail lines into a varint-packed graph (Ottawa: 400,000 edges in 7.4 MB), with per-mode access, one-way rules and speeds. The app runs A* over it with hazard areas blocked; a train trip is walk → rail → walk, with estimated times because no timetables exist offline. See [`router.dart`](lib/routing/router.dart).

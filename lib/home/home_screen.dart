@@ -1911,6 +1911,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       settings.sawVehicleHint = true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          // Above the panel: End and Report are what you may need right now.
+          margin: isWideLayout(context) ? null : EdgeInsets.fromLTRB(12, 0, 12, _deckHeight.value + 8),
           content: const Text('This is you. Pick your own vehicle and colour.'),
           duration: const Duration(seconds: 6),
           persist: false,
