@@ -1911,9 +1911,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       settings.sawVehicleHint = true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          // Above the panel: End and Report are what you may need right now.
-          margin: isWideLayout(context) ? null : EdgeInsets.fromLTRB(12, 0, 12, _deckHeight.value + 8),
-          content: const Text('This is you. Pick your own vehicle and colour.'),
+          // Under the next turn, clear of you, the buttons and the panel:
+          // End and Report are what you may need right now.
+          margin: isWideLayout(context)
+              ? null
+              : EdgeInsets.fromLTRB(
+                  12,
+                  0,
+                  12,
+                  math.max(8, MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - 212),
+                ),
+          content: const Text('You can be any vehicle, in any colour.'),
           duration: const Duration(seconds: 6),
           persist: false,
           action: SnackBarAction(label: 'Pick', onPressed: () => showVehicleSheet(context)),

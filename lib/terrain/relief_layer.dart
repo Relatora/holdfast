@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -118,17 +117,14 @@ class ReliefTiles extends TileProvider {
       if (cancelled()) return await _empty();
       final job = await planRelief(z, x, y, of: heights.tile, ink: ink);
       if (job == null || cancelled()) return await _empty();
-      final picture = await _drawBeside(job);
+      // Beside the app's own thread, where there is one: a browser has none.
+      final picture = await compute(drawRelief, job);
       return await _withLabels(picture, job.size);
     } finally {
       _busy--;
       if (_queue.isNotEmpty) _queue.removeFirst().complete();
     }
   }
-
-  /// Off the app's own thread. On its own, so that nothing but the job goes
-  /// along.
-  static Future<ReliefPicture> _drawBeside(ReliefJob job) => Isolate.run(() => drawRelief(job));
 
   static Future<ui.Image> _empty() => _image(Uint8List(4), 1);
 
