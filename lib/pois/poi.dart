@@ -80,8 +80,8 @@ class Poi {
   /// Where directions lead to.
   LatLng get wayIn => door ?? LatLng(latitude, longitude);
 
-  /// What to show as a title: the name, else the brand, else the category.
-  String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking ? kind : category.label));
+  /// What to show as a title: the name, else the brand, else what it is.
+  String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking || isHospital ? kind : category.label));
 
   /// A clinic for animals. Maps downloaded before 0.18 don't say so, and put
   /// it among the clinics for people, so there the name decides.

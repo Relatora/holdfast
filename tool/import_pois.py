@@ -29,6 +29,7 @@ import json
 import math
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -105,11 +106,16 @@ def parking_query(bbox: list[float]) -> str:
             'out center tags;')
 
 
+# How often to ask a busy server before giving up, about eight minutes later.
+ATTEMPTS = 6
+
+
 def fetch(query: str) -> list[dict]:
     data = urllib.parse.urlencode({"data": query}).encode()
     request = urllib.request.Request(OVERPASS_URL, data=data,
                                      headers={"User-Agent": USER_AGENT})
-    for attempt in range(3):
+    for attempt in range(ATTEMPTS):
+        last = attempt == ATTEMPTS - 1
         try:
             with urllib.request.urlopen(request, timeout=330) as response:
                 answer = json.load(response)
@@ -119,13 +125,58 @@ def fetch(query: str) -> list[dict]:
                 raise RuntimeError(f"Overpass stopped early: {answer['remark']}")
             return answer["elements"]
         except urllib.error.HTTPError as error:
-            # 429 and 502-504 mean the shared server is busy or restarting;
-            # back off and retry.
-            if error.code in (429, 502, 503, 504) and attempt < 2:
-                time.sleep(30 * (attempt + 1))
-                continue
-            raise
-    return []
+            # 429 and 502-504 mean the shared server is busy or restarting.
+            if last or error.code not in (429, 502, 503, 504):
+                raise
+        except OSError:  # no answer at all, or it broke off
+            if last:
+                raise
+        # As the server asks: wait, and each time twice as long.
+        time.sleep(15 * 2 ** attempt)
+    raise AssertionError("the last attempt returns or raises")
+
+
+# A country or a province is asked for in parts of at most this many degrees:
+# in one go Overpass runs out of time on it.
+PART_DEGREES = 6.0
+# And a part that is still too much in quarters, this many times over.
+MAX_QUARTERINGS = 3
+
+
+def parts_of(bbox: list[float], most: float = PART_DEGREES) -> list[list[float]]:
+    west, south, east, north = bbox
+    across = max(1, math.ceil((east - west) / most))
+    up = max(1, math.ceil((north - south) / most))
+    lons = [west + (east - west) * i / across for i in range(across)] + [east]
+    lats = [south + (north - south) * i / up for i in range(up)] + [north]
+    return [[lons[x], lats[y], lons[x + 1], lats[y + 1]] for y in range(up) for x in range(across)]
+
+
+def fetch_area(query, bbox: list[float]) -> list[dict]:
+    """Everything ``query`` asks for in ``bbox``, however large that is."""
+    found: dict[tuple[str, int], dict] = {}
+
+    def add(part: list[float], quarterings: int) -> None:
+        try:
+            elements = fetch(query(part))
+        except RuntimeError as error:
+            if quarterings == 0:
+                raise
+            print(f"{part} in quarters: {error}", file=sys.stderr)
+            west, south, east, north = part
+            for quarter in parts_of(part, max(east - west, north - south) / 2):
+                add(quarter, quarterings - 1)
+            return
+        for element in elements:
+            # What lies across an edge comes with both parts.
+            found[element["type"], element["id"]] = element
+
+    parts = parts_of(bbox)
+    for number, part in enumerate(parts, 1):
+        add(part, MAX_QUARTERINGS)
+        if len(parts) > 1:
+            print(f"part {number} of {len(parts)}: {len(found)} so far", file=sys.stderr, flush=True)
+    return list(found.values())
 
 
 def classify(tags: dict[str, str]) -> str | None:
@@ -250,13 +301,14 @@ def main() -> None:
     if region["level"] in ("world", "continent", "country"):
         sys.exit("Overpass can't serve areas this large; use a planet-file pipeline.")
 
-    elements = fetch(overpass_query(region["bbox"]))
+    elements = fetch_area(overpass_query, region["bbox"])
     pois = [p for p in (to_poi(e) for e in elements) if p]
     add_doors(pois, elements)
     try:
-        parking = sorted(lot for lot in (parking_lot(e) for e in fetch(parking_query(region["bbox"]))) if lot)
+        parking = sorted(lot for lot in (parking_lot(e) for e in fetch_area(parking_query, region["bbox"])) if lot)
     except (OSError, RuntimeError) as error:
-        # The rest matters more. The app then says this map has no parking yet.
+        # The rest matters more. The app then says this map has no parking
+        # yet, and the server tries again a day later: see FORMAT below.
         print(f"No parking this time: {error}", file=sys.stderr)
         parking = None
     pois.sort(key=lambda p: (p["cat"], p["name"]))
@@ -266,7 +318,7 @@ def main() -> None:
     partial = target.with_name(target.name + ".part")
     pack = {
         # Near the top: the server reads only the start of the file.
-        "format": FORMAT,
+        "format": FORMAT if parking is not None else FORMAT - 1,
         "region": region["id"],
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "attribution": "© OpenStreetMap contributors, ODbL 1.0",
