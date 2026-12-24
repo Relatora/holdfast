@@ -1,0 +1,370 @@
+/// One large hazard somewhere in the world, as the command centre knows it,
+/// and the words for it.
+///
+/// Not a [Hazard]: those are what warnings and directions come from. These
+/// are for looking at (server/world.go says why they are kept apart).
+/// People's reports and the fire agencies' fires are hazards already, and
+/// are shown here through [WorldEvent.ofHazard].
+library;
+
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
+import 'globe/globe_view.dart';
+
+/// The kinds the centre tells apart, in the order they start in.
+enum WorldKind {
+  quake('Earthquakes', Icons.sensors_rounded, Color(0xFFFFB627), Color(0xFFA86400),
+      'Expect aftershocks. Stay out of damaged buildings.'),
+  eruption('Eruptions', Icons.volcano_rounded, Color(0xFFFF6F52), Color(0xFFC3371A),
+      'Stay out of the closed zone. Ash can ground flights far downwind.'),
+  storm('Storms', Icons.cyclone_rounded, Color(0xFF9FDCFF), Color(0xFF0F6A99),
+      'Finish getting ready before the wind rises, and stay away from the coast.'),
+  flood('Floods', Icons.flood_rounded, Color(0xFF5AB4FF), Color(0xFF1160B0),
+      'Don’t walk or drive through moving water.'),
+  fire('Wildfires', Icons.local_fire_department_rounded, Color(0xFFFF9548), Color(0xFFB54A00),
+      'Smoke travels much further than the flames.'),
+  drought('Droughts', Icons.grass_rounded, Color(0xFFE2C98F), Color(0xFF7A5D1D),
+      'Slow, but serious for water and crops.'),
+  people('People’s reports', Icons.person_pin_circle_rounded, Color(0xFFA6DCC2), Color(0xFF1E6D4B),
+      'Reported by people nearby.');
+
+  const WorldKind(this.plural, this.icon, this.onDark, this.onLight, this.advice);
+
+  final String plural;
+  final IconData icon;
+
+  /// Its colour on the dark globe, and on the light one.
+  final Color onDark, onLight;
+
+  /// What to know about any of them.
+  final String advice;
+}
+
+@immutable
+class WorldEvent {
+  const WorldEvent({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.lat,
+    required this.lon,
+    required this.level,
+    required this.from,
+    required this.at,
+    this.till,
+    this.facts = const {},
+    this.url,
+    this.source = '',
+    this.hazard,
+    this.confirmed = true,
+  });
+
+  /// One of the server's events, or null for one this app can't read: a kind
+  /// from after it was built, or numbers that make no sense.
+  static WorldEvent? fromJson(Object? json, {String source = ''}) {
+    if (json case {
+      'id': final String id,
+      'kind': final String kind,
+      'name': final String name,
+      'lat': final num lat,
+      'lon': final num lon,
+      'from': final String from,
+      'at': final String at,
+    }) {
+      final known = WorldKind.values.asNameMap()[kind];
+      final start = DateTime.tryParse(from), last = DateTime.tryParse(at);
+      if (known == null || known == WorldKind.people || start == null || last == null) return null;
+      if (lat.abs() > 90 || lon.abs() > 180) return null;
+      return WorldEvent(
+        id: id,
+        kind: known,
+        name: name,
+        lat: lat.toDouble(),
+        lon: lon.toDouble(),
+        level: switch (json['level']) { final num n => n.toInt().clamp(1, 3), _ => 1 },
+        from: start,
+        at: last,
+        till: switch (json['till']) { final String t => DateTime.tryParse(t), _ => null },
+        facts: switch (json['facts']) { final Map facts => facts.cast<String, Object?>(), _ => const {} },
+        url: switch (json['url']) { final String u => Uri.tryParse(u), _ => null },
+        source: source,
+      );
+    }
+    return null;
+  }
+
+  /// A report from the map, or a fire from one of the agencies.
+  factory WorldEvent.ofHazard(Hazard hazard, {required bool confirmed}) {
+    final fire = hazard.official && hazard.type == HazardType.fire;
+    return WorldEvent(
+      id: hazard.id,
+      kind: fire ? WorldKind.fire : WorldKind.people,
+      name: hazard.label,
+      lat: hazard.latitude,
+      lon: hazard.longitude,
+      level: hazard.severity == HazardSeverity.extreme ? 2 : 1,
+      from: hazard.reportedAt,
+      at: hazard.reportedAt,
+      facts: {
+        if (hazard.wildfire case final f?) 'hectares': f.hectares,
+        if (hazard.description.isNotEmpty) 'said': hazard.description,
+      },
+      url: hazard.source?.url,
+      source: hazard.source?.name ?? 'People’s reports',
+      hazard: hazard,
+      confirmed: confirmed,
+    );
+  }
+
+  final String id;
+  final WorldKind kind;
+
+  /// Of the storm or the volcano, what was reported, or where it is.
+  final String name;
+  final double lat, lon;
+
+  /// 1 to 3, how much it matters.
+  final int level;
+
+  final DateTime from, at;
+
+  /// When it was over; null while it goes on. Earthquakes have none.
+  final DateTime? till;
+  final Map<String, Object?> facts;
+
+  /// To read more.
+  final Uri? url;
+  final String source;
+
+  /// The report on the map this is, if it is one.
+  final Hazard? hazard;
+
+  /// Others have seen it too. Always so for what an agency says.
+  final bool confirmed;
+
+  bool get official => kind != WorldKind.people;
+
+  double? _number(String fact) => switch (facts[fact]) { final num n => n.toDouble(), _ => null };
+  double? get magnitude => _number('magnitude');
+  double? get hectares => _number('hectares');
+
+  /// Whether it belongs on the globe at [time]. An earthquake is over in a
+  /// minute, and stays for as long as the picture goes back: what it did is
+  /// not over.
+  bool showsAt(DateTime time) => !from.isAfter(time) && (till == null || till!.isAfter(time));
+
+  /// The small earthquakes there are a dozen of every day.
+  bool get isMinor => kind == WorldKind.quake && level == 1;
+
+  String get title => switch (kind) {
+    WorldKind.quake => 'Magnitude ${magnitude?.toStringAsFixed(1) ?? 'unknown'}',
+    WorldKind.eruption => name.ifEmpty('A volcano'),
+    WorldKind.people => name,
+    WorldKind.storm => 'Cyclone $name'.trim(),
+    WorldKind.flood => _in('Flood'),
+    WorldKind.drought => _in('Drought'),
+    WorldKind.fire => hazard == null ? _in('Large fire') : name,
+  };
+
+  String _in(String what) {
+    final places = name.split(', ');
+    if (name.isEmpty) return what;
+    return places.length > 2 ? '$what across ${places.length} countries' : '$what in ${places.join(' and ')}';
+  }
+
+  /// What is known about it, in a line.
+  String get detail {
+    switch (kind) {
+      case WorldKind.quake:
+        final depth = _number('depthKm');
+        return [name, if (depth != null) '${depth.round()} km deep'].join(', ');
+      case WorldKind.eruption:
+        final top = _number('ashTopM'), moves = _compass[facts['ashMoves']];
+        return [
+          if (top != null) 'Ash up to ${(top / 1000).toStringAsFixed(1)} km${moves == null ? '' : ', drifting $moves'}',
+          if (facts['alert'] case final String alert) 'USGS alert level $alert',
+        ].join('. ').ifEmpty('Erupting');
+      case WorldKind.storm:
+        final wind = _number('windKmh'), near = facts['near'];
+        return [
+          if (wind != null && wind > 0) 'Winds up to ${wind.round()} km/h' else 'Tropical cyclone',
+          if (near is String && near.isNotEmpty) 'near $near',
+        ].join(', ');
+      case WorldKind.flood:
+        return 'Flooding reported';
+      case WorldKind.drought:
+        final area = _number('areaKm2'), places = name.split(', ');
+        return [
+          if (area != null && area > 0) '${withCommas(area)} km² affected',
+          if (places.length > 2) 'including ${places.take(3).join(', ')}',
+        ].join(', ').ifEmpty('Crops and water affected');
+      case WorldKind.fire:
+        return hectares == null || hectares == 0 ? 'Burning' : '${withCommas(hectares!)} hectares burnt';
+      case WorldKind.people:
+        return switch (facts['said']) {
+          final String said => said,
+          _ => confirmed ? 'Confirmed by people nearby' : 'Reported by one person',
+        };
+    }
+  }
+
+  /// How long ago, or since when, seen from [now].
+  String when(DateTime now) => switch (kind) {
+    WorldKind.quake || WorldKind.people => ago(now.difference(from)),
+    // Since the picture begins, for all it can say.
+    WorldKind.eruption when now.difference(from).inDays >= 6 => 'For a week or longer',
+    _ => 'Since ${dayAndMonth(from)}',
+  };
+
+  /// How much it asks for attention, for the order of lists: the strong and
+  /// the recent first.
+  double rank(DateTime now) => switch (kind) {
+    WorldKind.quake =>
+      (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 3,
+    WorldKind.storm => 70 + level * 8,
+    WorldKind.eruption => 50 + level * 10,
+    WorldKind.drought => 40 + level * 5,
+    WorldKind.flood => 35 + level * 12,
+    WorldKind.fire => 38 + level * 6,
+    WorldKind.people => 36 + level * 6 + (confirmed ? 4 : 0),
+  };
+}
+
+/// Fires close enough together to be one mark on a globe.
+class FireGroup {
+  FireGroup(this.fires) : id = 'fires:${fires.map((f) => f.id).reduce((a, b) => a.compareTo(b) < 0 ? a : b)}';
+
+  final List<WorldEvent> fires;
+  final String id;
+
+  /// The group as it was at [time]: one event for however many of its fires
+  /// were burning, or null for none.
+  WorldEvent? at(DateTime time) {
+    final on = [for (final f in fires) if (f.showsAt(time)) f];
+    if (on.length < 2) return on.firstOrNull;
+    // Each country as often as it has fires, the most first.
+    final countries = <String, int>{};
+    for (final f in on.where((f) => f.hazard == null)) {
+      final country = f.name.split(', ').first;
+      countries[country] = (countries[country] ?? 0) + 1;
+    }
+    final most = (countries.entries.toList()..sort((a, b) => b.value - a.value)).take(3).map((e) => e.key).join(', ');
+    final lon = on.first.lon;
+    return _FireGroupEvent(
+      id: id,
+      count: on.length,
+      countries: most,
+      name: most,
+      lat: on.fold(0.0, (sum, f) => sum + f.lat) / on.length,
+      lon: lonFrom(lon + on.fold(0.0, (sum, f) => sum + lonFrom(f.lon, lon)) / on.length, 0),
+      level: on.length > 9 ? 2 : on.map((f) => f.level).reduce(math.max),
+      from: on.map((f) => f.from).reduce((a, b) => a.isBefore(b) ? a : b),
+      at: on.map((f) => f.at).reduce((a, b) => a.isAfter(b) ? a : b),
+      facts: {'hectares': on.fold<double>(0, (sum, f) => sum + (f.hectares ?? 0))},
+      url: on.map((f) => f.url).nonNulls.firstOrNull,
+      source: {for (final f in on) f.source}.join(', '),
+    );
+  }
+
+  /// How close, in degrees.
+  static const _near = 6.0;
+
+  /// How close to an agency's fire, in degrees, one from the worldwide list
+  /// is taken for the same fire seen by a satellite.
+  static const _same = 0.25;
+
+  /// Puts [fires] into groups, the thickest first. Those of [agencies] come
+  /// before what the worldwide list has on the same spot.
+  static List<FireGroup> of(List<WorldEvent> fires, {List<WorldEvent> agencies = const []}) {
+    bool within(WorldEvent a, WorldEvent b, double degrees) =>
+        (a.lat - b.lat).abs() < degrees && lonFrom(a.lon, b.lon).abs() < degrees;
+    final left = {
+      ...agencies,
+      ...fires.where((f) => !agencies.any((a) => within(a, f, _same))),
+    };
+    final near = {for (final a in left) a: [for (final b in left) if (within(a, b, _near)) b]};
+    final groups = <FireGroup>[];
+    while (left.isNotEmpty) {
+      var best = const <WorldEvent>[];
+      for (final f in left) {
+        if (near[f]!.length <= best.length) continue; // can't have more left than it had
+        final here = near[f]!.where(left.contains).toList();
+        near[f] = here;
+        if (here.length > best.length) best = here;
+      }
+      left.removeAll(best);
+      groups.add(FireGroup(best));
+    }
+    return groups;
+  }
+}
+
+class _FireGroupEvent extends WorldEvent {
+  const _FireGroupEvent({
+    required super.id,
+    required this.count,
+    required this.countries,
+    required super.name,
+    required super.lat,
+    required super.lon,
+    required super.level,
+    required super.from,
+    required super.at,
+    required super.facts,
+    required super.url,
+    required super.source,
+  }) : super(kind: WorldKind.fire);
+
+  final int count;
+  final String countries;
+
+  @override
+  String get title => '$count large fires';
+
+  @override
+  String get detail => [
+    if (countries.isNotEmpty) countries,
+    if (hectares case final h? when h > 0) '${withCommas(h)} hectares burnt',
+  ].join(', ');
+
+  @override
+  double rank(DateTime now) => 38 + math.min(28, count).toDouble();
+}
+
+const _compass = {
+  'N': 'north', 'NNE': 'north-east', 'NE': 'north-east', 'ENE': 'north-east',
+  'E': 'east', 'ESE': 'south-east', 'SE': 'south-east', 'SSE': 'south-east',
+  'S': 'south', 'SSW': 'south-west', 'SW': 'south-west', 'WSW': 'south-west',
+  'W': 'west', 'WNW': 'north-west', 'NW': 'north-west', 'NNW': 'north-west',
+};
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "23 Dec", by the world's clock.
+String dayAndMonth(DateTime at) => '${at.toUtc().day} ${_months[at.toUtc().month - 1]}';
+
+/// "14:05", by the world's clock.
+String utcClock(DateTime at) {
+  final u = at.toUtc();
+  return '${'${u.hour}'.padLeft(2, '0')}:${'${u.minute}'.padLeft(2, '0')}';
+}
+
+/// "12,345".
+String withCommas(num n) =>
+    n.round().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+
+String ago(Duration since) {
+  String of(int n, String what) => '$n $what${n == 1 ? '' : 's'} ago';
+  if (since.inMinutes < 1) return 'Just now';
+  if (since.inMinutes < 60) return of(since.inMinutes, 'minute');
+  if (since.inHours < 36) return of(since.inHours, 'hour');
+  return of((since.inHours / 24).round(), 'day');
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
