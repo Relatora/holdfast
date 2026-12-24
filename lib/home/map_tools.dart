@@ -1,0 +1,176 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../coach/coach_target.dart';
+import '../pois/poi.dart';
+import '../theme/holdfast_colors.dart';
+import '../theme/night_filter.dart';
+
+/// Layers and Hazards, stacked in one pill at the side of the map. The
+/// number is how many hazards are around, so a glance is enough.
+class MapTools extends StatelessWidget {
+  const MapTools({
+    super.key,
+    required this.hazards,
+    required this.filtered,
+    required this.onLayers,
+    required this.onHazards,
+  });
+
+  final int hazards;
+
+  /// Some hazards are hidden by a filter.
+  final bool filtered;
+  final VoidCallback onLayers, onHazards;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = HoldfastColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.chrome,
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Layers: what the map shows',
+            constraints: const BoxConstraints.tightFor(width: 52, height: 50),
+            onPressed: onLayers,
+            color: colors.onChrome,
+            icon: const Icon(Icons.layers_rounded),
+          ),
+          SizedBox(width: 24, child: Divider(height: 1, color: colors.onChrome.withValues(alpha: 0.25))),
+          CoachTarget(
+            'hazards',
+            child: IconButton(
+              tooltip: hazards == 0
+                  ? 'No hazards around here'
+                  : '$hazards hazard${hazards == 1 ? '' : 's'} around here${filtered ? ', filtered' : ''}',
+              constraints: const BoxConstraints.tightFor(width: 52, height: 50),
+              onPressed: onHazards,
+              color: colors.onChrome,
+              icon: Badge(
+                isLabelVisible: hazards > 0,
+                backgroundColor: scheme.error,
+                textColor: scheme.onError,
+                label: Text(hazards > 99 ? '99+' : '$hazards'),
+                child: Icon(filtered ? Icons.warning_amber_rounded : Icons.warning_rounded),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The kinds of place, one tap each: "Water" leaves only water on the map.
+/// Tapping more adds them, and tapping the last one again brings
+/// everything back.
+///
+/// What people run out of first comes first.
+class PlaceFilters extends StatelessWidget {
+  const PlaceFilters({
+    super.key,
+    required this.selected,
+    required this.onToggle,
+    required this.onAll,
+    this.wrap = false,
+  });
+
+  static const order = [
+    PoiCategory.water,
+    PoiCategory.medical,
+    PoiCategory.grocery,
+    PoiCategory.shelter,
+    PoiCategory.fuel,
+    PoiCategory.hardware,
+    PoiCategory.bigbox,
+    PoiCategory.outdoor,
+    PoiCategory.airport,
+  ];
+
+  final Set<PoiCategory> selected;
+  final ValueChanged<PoiCategory> onToggle;
+  final VoidCallback onAll;
+
+  /// Several rows, where a mouse can't swipe along one.
+  final bool wrap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = HoldfastColors.of(context);
+    Widget chip({
+      required Widget icon,
+      required String label,
+      required bool on,
+      required VoidCallback onTap,
+      String? hint,
+    }) {
+      final ink = on ? colors.chrome : colors.onChrome;
+      return Semantics(
+        button: true,
+        selected: on,
+        hint: hint,
+        child: Padding(
+          // The finger gets more than the eye sees.
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Material(
+            color: on ? colors.onChrome : colors.chrome,
+            elevation: 1.5,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 38),
+                padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(size: 20, color: ink),
+                      child: icon,
+                    ),
+                    const SizedBox(width: 6),
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.4,
+                      child: Text(
+                        label,
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final chips = [
+      if (selected.isNotEmpty)
+        chip(icon: const Icon(Icons.close_rounded), label: 'All places', on: false, onTap: onAll),
+      for (final category in order)
+        CoachTarget(
+          'filter.${category.name}',
+          child: chip(
+            icon: Icon(category.icon, color: selected.contains(category) ? null : nightSafe(context, category.color)),
+            label: category.shortLabel,
+            on: selected.contains(category),
+            hint: selected.contains(category) ? 'Tap to stop showing these' : 'Shows only these on the map',
+            onTap: () => onToggle(category),
+          ),
+        ),
+    ];
+    if (wrap) return Wrap(spacing: 8, children: chips);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(spacing: 8, children: chips),
+    );
+  }
+}
