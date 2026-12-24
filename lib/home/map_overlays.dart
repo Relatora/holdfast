@@ -428,7 +428,7 @@ class _AttributionChipState extends State<AttributionChip> {
               'Copernicus Atmosphere Monitoring Service data.\n\n'
               'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
               'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
-              'Geological Survey. Solar storms: NOAA Space Weather Prediction Center. Storms, floods, '
+              'Geological Survey, which also rates American volcanoes. Solar storms: NOAA Space Weather Prediction Center. Storms, floods, '
               'droughts and large fires of the world: GDACS (gdacs.org), of the United Nations and the '
               'European Commission. Volcanic ash: the world\'s ash advisory centres, through the US Aviation '
               'Weather Center.\n\n'

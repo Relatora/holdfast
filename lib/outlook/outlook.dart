@@ -158,6 +158,32 @@ double hoursSinceStart(Hazard hazard, DateTime at) =>
 /// far as a moderate breeze would carry it in an hour.
 const _unknownDriftMeters = 15000.0;
 
+/// The same downwind of an eruption whose ash gets higher than this. No
+/// volcano is higher than 7 km, so it is a tall column however tall the
+/// mountain, and that is what buries towns a day's drive away.
+const _tallAshMeters = 9000.0, _tallAshReachMeters = 200000.0;
+
+/// Whether [hazard] could drift to [place], [meters] away, for all anyone
+/// knows.
+bool _mayDriftTo(Hazard hazard, LatLng place, double meters) {
+  if (!driftUnknown(hazard)) return false;
+  final beyond = meters - dangerZoneMeters(hazard);
+  final eruption = hazard.type == HazardType.volcanicEruption ? hazard.eruption : null;
+  if (eruption == null) return beyond <= _unknownDriftMeters;
+  // Which way its ash goes is known, though not where it comes down.
+  final top = eruption.ashTopMeters, toward = eruption.ashTowardDegrees;
+  if (top == null) return false;
+  if (beyond > (top > _tallAshMeters ? _tallAshReachMeters : _unknownDriftMeters)) return false;
+  if (toward == null) return true;
+  final bearing = const Distance().bearing(LatLng(hazard.latitude, hazard.longitude), place);
+  final off = (bearing - toward).abs() % 360;
+  return math.min(off, 360 - off) <= _ashSpreadDegrees;
+}
+
+/// How far to either side of where ash is said to go it may come down: the
+/// wind differs from one height to the next, and turns.
+const _ashSpreadDegrees = 45.0;
+
 /// When [hazard] reaches [place], or null if it isn't expected to.
 DateTime? arrivalAt(Hazard hazard, LatLng place) {
   final start = hazardStart(hazard);
@@ -209,7 +235,7 @@ Outlook outlookFor(
             hazard: hazard,
             metersAway: meters,
             arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
-            driftUnknown: driftUnknown(hazard) && meters - dangerZoneMeters(hazard) <= _unknownDriftMeters,
+            driftUnknown: _mayDriftTo(hazard, place, meters),
             confirmed: sure,
             shaken: shakenBy(hazard, meters),
             pulsedUntil: pulsedUntil(hazard, meters, confirmed: sure),

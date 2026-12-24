@@ -22,6 +22,7 @@ library;
 import 'package:latlong2/latlong.dart';
 
 import '../pois/poi.dart';
+import 'effects/danger_zone.dart';
 import 'effects/nuclear_effects.dart';
 import 'effects/spread.dart';
 import 'effects/zones.dart';
@@ -107,7 +108,7 @@ AirportImpact? impactOn(Hazard hazard, Poi airport) {
 
   // Fixed zones: an eruption's danger zone, a detonation's rings.
   final zone = switch (hazard.type) {
-    HazardType.volcanicEruption => eruptionDangerMeters,
+    HazardType.volcanicEruption => dangerZoneMeters(hazard),
     HazardType.nuclearDetonation => switch (hazard.nuclear) {
         final nuclear? => nuclearEffects(nuclear).map((r) => r.radiusMeters).fold(0.0, (a, b) => a > b ? a : b),
         null => 0.0,

@@ -82,6 +82,8 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
     if (hazard.type == HazardType.earthquake) ..._quakeRows(hazard.quake),
     if (hazard.type == HazardType.emp) ..._empRows(hazard.emp),
     if (hazard.wildfire case final fire?) ..._fireRows(fire),
+    if (hazard.eruption case final eruption? when hazard.type == HazardType.volcanicEruption)
+      ..._eruptionRows(eruption),
     if (hazard.tsunami case final tsunami?)
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -92,7 +94,7 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
           '${TsunamiDetails.ringMinutes.join(', ')} minutes. A rough guide: waves slow and grow near shore.',
         ),
       ),
-    if (hazard.type == HazardType.volcanicEruption)
+    if (hazard.type == HazardType.volcanicEruption && hazard.eruption == null)
       const ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.volcano_rounded),
@@ -133,6 +135,48 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
           (WindSource.manual, _) => 'Reported by hand',
         }),
       ),
+  ];
+}
+
+/// What is known of an official eruption, and what to do near it. The advice
+/// is that of Ready.gov and the USGS.
+List<Widget> _eruptionRows(EruptionDetails eruption) {
+  Widget row(IconData icon, String title, String body) =>
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(title), subtitle: Text(body));
+  return [
+    if (eruption.ash case final ash?)
+      row(
+        Icons.cloud_rounded,
+        sentenceCase(ash),
+        'From the warnings to aircraft, measured from sea level. Most of it stays in the sky.',
+      ),
+    if (eruption.alert case final alert?)
+      row(
+        Icons.campaign_rounded,
+        'USGS alert: $alert',
+        alert == 'red'
+            ? 'A dangerous eruption is under way or about to begin.'
+            : 'More restless than usual and could erupt, or erupting with little or no ash.',
+      ),
+    if (eruption.erupting)
+      row(
+        Icons.volcano_rounded,
+        'Stay out of the 10 km danger zone',
+        'Falling rock and pyroclastic flows (fast avalanches of hot gas and ash) kill near the vent, and mudflows '
+            'run far down the valleys. Local officials may close more ground, or less.',
+      )
+    else
+      row(
+        Icons.volcano_rounded,
+        'Stay 3 km from the crater',
+        'Local officials may close more ground, or less: do what they say.',
+      ),
+    row(
+      Icons.masks_rounded,
+      'If ash falls, stay indoors',
+      'Shut windows and vents. Outside, a snug N95 mask helps and a cloth one does little. Ash ruins engines: '
+          'don\'t drive in it.',
+    ),
   ];
 }
 
@@ -376,7 +420,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                   children: [
                     Text(hazard.label, style: theme.textTheme.titleLarge),
                     Text(
-                      '${hazard.severity.label} severity · ${hazard.wildfire == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
+                      '${hazard.severity.label} severity · ${hazard.wildfire == null && hazard.eruption == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
                     ),
                   ],
                 ),
@@ -387,7 +431,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           // A feed's words are for apps that can't read its numbers: the rows
           // below say the same, better.
           if (hazard.description.isNotEmpty &&
-              !(hazard.official && (hazard.quake != null || hazard.wildfire != null))) ...[
+              !(hazard.official && (hazard.quake != null || hazard.wildfire != null || hazard.eruption != null))) ...[
             const SizedBox(height: 14),
             CoachTarget('report.quote', child: Text('"${hazard.description}"', style: theme.textTheme.bodyLarge)),
           ],
@@ -404,7 +448,9 @@ class _HazardDetailsSheet extends StatelessWidget {
               title: Text(statusLabel),
               subtitle: Text(
                 onRecord
-                    ? hazard.wildfire == null
+                    ? hazard.eruption != null
+                          ? 'Leaves the map a day and a half after the last word of it'
+                          : hazard.wildfire == null
                           ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
                           : 'Leaves the map when it is under control, or in '
                                 '${_left(assessment.remaining(repo.now))} without news of it'

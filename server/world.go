@@ -7,7 +7,8 @@ package main
 // directions are worked out from it. Here a drought across thirteen
 // countries is one point, and a cyclone is where its middle was: good for
 // watching the world, and wrong for deciding which road to take. So the
-// picture has its own endpoint, and nothing in it becomes a report.
+// picture has its own endpoint. Only its eruptions become reports as well
+// (see eruptions.go): a volcano stays where it is.
 //
 // A picture, too, rather than a growing list: each source is read whole and
 // replaces what it said before. When reading one fails, its last whole
@@ -68,13 +69,17 @@ type World struct {
 	sources []*worldSource
 }
 
-// NewWorld reads from the real sources. outages may be nil.
-func NewWorld(outages *OutageFeed) *World {
+// NewWorld reads from the real sources. Without outages the picture has none,
+// and without eruptions they aren't passed on to phones: both may be nil.
+func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 	client := &http.Client{Timeout: 45 * time.Second}
-	ash := newAshSource(client)
+	ash := newAshSource(client).read
+	if eruptions != nil {
+		ash = eruptions.after(ash)
+	}
 	w := &World{sources: []*worldSource{
 		{ID: "usgs", Name: "U.S. Geological Survey", Kinds: []string{"quake"}, Every: 5 * time.Minute, read: worldQuakes(client, quakesURL)},
-		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash.read},
+		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash},
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 	}}
 	if outages != nil {

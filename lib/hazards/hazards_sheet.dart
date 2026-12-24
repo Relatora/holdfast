@@ -218,12 +218,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     value: _withDistant,
                     onChanged: (on) => setState(() => _withDistant = on),
                     title: Text(describeDistant(far)),
-                    subtitle: Text(
-                      '${[
-                        if (far.any((h) => h.type != HazardType.fire)) 'Earthquakes over 500 km away and not felt here',
-                        if (far.any((h) => h.type == HazardType.fire)) 'Wildfires over 200 km away',
-                      ].join('. ')}. They are on the map either way.',
-                    ),
+                    subtitle: Text(describeDistantRule(far)),
                   ),
                 if (listed.isEmpty)
                   Padding(
@@ -253,7 +248,8 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       [
                         ?hazard.wildfire?.size,
                         ?hazard.wildfire?.control,
-                        if (hazard.wildfire == null) '${hazard.severity.label} severity',
+                        ?switch (hazard.eruption?.ash) { final ash? => sentenceCase(ash), _ => null },
+                        if (hazard.wildfire == null && hazard.eruption?.ash == null) '${hazard.severity.label} severity',
                         switch (repo.assess(hazard).status) {
                           HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
                           HazardStatus.disputed => 'disputed',

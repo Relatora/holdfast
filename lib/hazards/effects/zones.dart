@@ -27,17 +27,12 @@ class ZoneRing {
   final bool danger;
 }
 
-/// Around an erupting vent, falling rock and pyroclastic flows (fast
-/// avalanches of hot gas and ash) are the deadly threat. Most deaths in
-/// eruptions happen within 10 km, the radius many volcano observatories
-/// use for their first exclusion zone.
-const eruptionDangerMeters = 10000.0;
-
 /// The rings of [hazard], smallest first; empty for types without any.
 List<ZoneRing> zoneRings(Hazard hazard) {
   switch (hazard.type) {
     case HazardType.volcanicEruption:
-      return const [ZoneRing(radiusMeters: eruptionDangerMeters, label: 'Danger zone: 10 km', danger: true)];
+      final zone = dangerZoneMeters(hazard);
+      return [ZoneRing(radiusMeters: zone, label: 'Danger zone: ${(zone / 1000).round()} km', danger: true)];
     case HazardType.tsunami:
       final tsunami = hazard.tsunami;
       if (tsunami == null) return const [];

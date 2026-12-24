@@ -105,9 +105,14 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
         _ when drifted => 'In the ${_drift(type)}',
         // Inside a circle as large as it, which is not where it is.
         _ when threat.hazard.wildfire != null && threat.metersAway > avoidRadiusMeters(type) => 'Wildfire may be here',
+        _ when threat.hazard.eruption != null => 'Volcano ${formatDistance(threat.metersAway)} away',
         _ => '${type.label} here',
       },
-      _fit([carAdviceFor(type), ...unsure(threat), if (inside.length > 1) '${inside.length - 1} more here.']),
+      _fit([
+        if (threat.hazard.eruption?.erupting ?? true) carAdviceFor(type) else 'It could erupt. Obey closures.',
+        ...unsure(threat),
+        if (inside.length > 1) '${inside.length - 1} more here.',
+      ]),
       state,
     );
   }
@@ -160,7 +165,10 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
   if (outlook.uncertain case final threat?) {
     return Statement(
       '${_capital(_drift(threat.hazard.type))} may come',
-      _fit(['${formatDistance(threat.metersAway)} away, wind unknown.', ...unsure(threat)]),
+      _fit([
+        '${formatDistance(threat.metersAway)} away, ${threat.hazard.eruption == null ? 'wind unknown' : 'mostly high up'}.',
+        ...unsure(threat),
+      ]),
       state,
     );
   }

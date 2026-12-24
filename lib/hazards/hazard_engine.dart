@@ -118,9 +118,13 @@ double voteWeight(HazardVote vote, HazardPolicy policy) {
 /// Whether [hazard] is an official report that nobody but the feed it came
 /// from can confirm or clear. An earthquake happened, and no number of people
 /// who didn't feel it can make it gone. A wildfire is watched by the agency
-/// fighting it, and looks out from most sides long before it is.
+/// fighting it, and looks out from most sides long before it is. A volcano has
+/// quiet hours in the middle of an eruption.
 bool onlyItsFeedDecides(Hazard hazard) =>
-    hazard.official && (hazard.type == HazardType.earthquake || hazard.type == HazardType.fire);
+    hazard.official &&
+    (hazard.type == HazardType.earthquake ||
+        hazard.type == HazardType.fire ||
+        hazard.type == HazardType.volcanicEruption);
 
 /// Assesses [hazard] at time [now].
 ///
@@ -134,7 +138,7 @@ bool onlyItsFeedDecides(Hazard hazard) =>
 ///    offline ends up with the same map. Someone can still confirm a report
 ///    after it was taken back, and that brings it back: a doubtful hazard on
 ///    the map is safer than a real one missing from it. An official feed
-///    that takes back an earthquake or a fire of its own always gets its way.
+///    that takes back an earthquake, fire or eruption of its own always gets its way.
 /// 3. A hazard expires `type.lifetime` after its last sign of life. Any
 ///    confirmation restarts that clock.
 /// 4. Enough weighted "it's gone" votes, outnumbering confirmations, clear it.

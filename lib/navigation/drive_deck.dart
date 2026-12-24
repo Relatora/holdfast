@@ -213,10 +213,13 @@ class _DriveDeckState extends State<DriveDeck> {
     );
   }
 
-  /// Which fire, for one that isn't asked about: " The Greene Mountain fire,
+  /// Which fire or volcano, for one that isn't asked about: " The Greene Mountain fire,
   /// about 12 ha."
-  static String _official(Hazard hazard) =>
-      hazard.wildfire == null ? '' : ' ${sentenceCase(describeFire(hazard.wildfire!))}.';
+  static String _official(Hazard hazard) => switch (hazard) {
+    Hazard(:final wildfire?) => ' ${sentenceCase(describeFire(wildfire))}.',
+    Hazard(:final eruption?) => ' ${describeEruption(eruption)}.',
+    _ => '',
+  };
 
   /// The turns, as marks on the dial; a street full of them is thinned out.
   static List<double> _turns(RouteTrack track, double length) {

@@ -83,6 +83,14 @@ String describeFire(FireDetails fire) => [
   ?fire.control,
 ].join(', ');
 
+/// What to do near [eruption], which is official.
+String adviceForEruption(EruptionDetails eruption) => eruption.erupting
+    ? adviceFor(HazardType.volcanicEruption)
+    : 'It is restless and could erupt. Do what local officials say, and be ready to leave.';
+
+/// "Semeru eruption, ash up to 4,600 m, moving north-east".
+String describeEruption(EruptionDetails eruption) => [eruption.label, ?eruption.ash].join(', ');
+
 /// "12 min", "1 h", "2 h 05 min".
 String formatAhead(Duration d) {
   final minutes = (d.inSeconds / 60).ceil();
@@ -133,6 +141,14 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
         here ? 'A wildfire may be where you are' : 'A wildfire may be at this spot',
         sure(threat, '${sentenceCase(describeFire(fire))}. Its edge isn\'t known here: follow local orders, '
             'and leave if you see it coming.$more'),
+        state,
+      );
+    }
+    // Where the volcano is, is known too, and it isn't here.
+    if (threat.hazard.eruption case final eruption? when type == HazardType.volcanicEruption && !drifted) {
+      return Statement(
+        '${eruption.label}, ${formatDistance(threat.metersAway)} away',
+        '${sure(threat, [if (eruption.ash case final ash?) '${sentenceCase(ash)}.', adviceForEruption(eruption)].join(' '))}$more',
         state,
       );
     }
@@ -234,7 +250,11 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
       '${driftName(type)} could reach $you',
       sure(
         threat,
-        threat.hazard.wildfire == null
+        threat.hazard.eruption != null && type == HazardType.volcanicEruption
+            ? '${threat.hazard.eruption!.label}, ${formatDistance(threat.metersAway)} away: '
+                  '${threat.hazard.eruption!.ash ?? 'on alert'}. Most ash stays in the sky. If it starts to fall, '
+                  'go indoors and shut the windows.'
+            : threat.hazard.wildfire == null
             ? '${type.label}, ${formatDistance(threat.metersAway)} away, and nobody has said which way the wind blows.'
             : '${sentenceCase(describeFire(threat.hazard.wildfire!))}, began ${formatDistance(threat.metersAway)} away. '
                   'Which way the wind blows there isn\'t known.',
