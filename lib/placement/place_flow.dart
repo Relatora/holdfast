@@ -43,6 +43,37 @@ const everydayKinds = <ReportKind>[
   (type: HazardType.chemicalSpill, short: 'Chemical', hint: 'Chemical leak: a toxic plume downwind'),
 ];
 
+/// What drivers run into, on the first screen of tiles while driving or
+/// cycling. The two that are hazards for everyone come first in the words
+/// drivers use for them.
+const drivingKinds = <ReportKind>[
+  (type: HazardType.trafficJam, short: 'Traffic', hint: 'Slow or standing traffic'),
+  (type: HazardType.police, short: 'Police', hint: 'Police at the roadside'),
+  (type: HazardType.crash, short: 'Crash', hint: 'An accident that traffic can still pass'),
+  (type: HazardType.roadObject, short: 'Object', hint: 'Something lying on the road, a pothole or an animal'),
+  (type: HazardType.stoppedVehicle, short: 'Stopped car', hint: 'A vehicle standing on the road or beside it'),
+  (type: HazardType.roadBlocked, short: 'Road closed', hint: 'Nobody gets through: routes will avoid it'),
+  (type: HazardType.roadworks, short: 'Roadworks', hint: 'Workers, closed lanes or a new surface'),
+  (type: HazardType.roadWeather, short: 'Bad weather', hint: 'Ice, snow, fog or heavy rain on the road'),
+];
+
+/// The screens of tiles, each one tap further than the last. Together they
+/// always hold every kind once.
+List<List<ReportKind>> reportPages({required bool driving}) {
+  if (!driving) {
+    return [
+      everydayKinds,
+      [...otherKinds, for (final k in drivingKinds) if (k.type.isTraffic) k],
+    ];
+  }
+  final shown = {for (final k in drivingKinds) k.type};
+  return [
+    drivingKinds,
+    [for (final k in everydayKinds) if (!shown.contains(k.type)) k],
+    otherKinds,
+  ];
+}
+
 /// Every other kind, one tap further.
 const otherKinds = <ReportKind>[
   (type: HazardType.structuralCollapse, short: 'Collapse', hint: 'A building or bridge that fell, or may'),

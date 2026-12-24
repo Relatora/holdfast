@@ -164,7 +164,7 @@ Objective placeA(HazardType type, String text) =>
 
 List<CoachStep> _reporting(HazardType type) {
   final everyday = everydayKinds.where((k) => k.type == type).firstOrNull;
-  final kind = everyday ?? otherKinds.firstWhere((k) => k.type == type);
+  final kind = everyday ?? reportPages(driving: false).last.firstWhere((k) => k.type == type);
   return [
     CoachStep('report', '$tapWord Report. It is always at the bottom of the map.'),
     if (everyday == null)

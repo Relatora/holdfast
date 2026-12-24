@@ -353,6 +353,10 @@ class NavTracker {
   /// the edge of its area.
   static const hazardMarginMeters = 150.0;
 
+  /// How far around what a driver reported it still is the same road: the
+  /// far carriageway, and a position that was a little off.
+  static const trafficMeters = 40.0;
+
   double? _along;
   int _offCount = 0;
   bool _arrived = false;
@@ -438,8 +442,13 @@ List<HazardAhead> hazardsAhead(
   final first = track._segmentAt(along), last = track._segmentAt(end);
   double alongOf(int i, double t) => track._along[i] + (track._along[i + 1] - track._along[i]) * t;
   final found = <HazardAhead>[];
+  final onWheels = track.plan.mode == TravelMode.car || track.plan.mode == TravelMode.bike;
   for (final hazard in hazards) {
-    final areas = avoidAreas([hazard], now: now, hours: NavTracker.alertHours);
+    final traffic = hazard.type.isTraffic;
+    if (traffic && !onWheels) continue;
+    final areas = traffic
+        ? [Avoid(LatLng(hazard.latitude, hazard.longitude), NavTracker.trafficMeters)]
+        : avoidAreas([hazard], now: now, hours: NavTracker.alertHours);
     if (areas.isEmpty) continue;
     double edge(double meters) =>
         areas.map((a) => const Distance().distance(a.center, track.pointAt(meters)) - a.radiusMeters).reduce(math.min);
@@ -465,6 +474,8 @@ List<HazardAhead> hazardsAhead(
         }
       }
     }
+    // A jam on the road next to yours is somebody else's.
+    if (traffic && entered == null) continue;
     if (clearance > NavTracker.hazardMarginMeters) {
       // Not close at its closest; but you may be inside an area whose
       // centre is behind you.

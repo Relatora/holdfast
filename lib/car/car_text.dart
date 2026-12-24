@@ -75,6 +75,12 @@ String carAdviceFor(HazardType type) => switch (type) {
   HazardType.peopleHurt => 'Call for help. Stop only if safe.',
   HazardType.contaminatedWater => 'Don\'t drink the tap water.',
   HazardType.emp => 'Traffic lights may be out.',
+  HazardType.trafficJam => 'Slow down early.',
+  HazardType.crash => 'Slow down. Leave room for help.',
+  HazardType.stoppedVehicle => 'Slow down and move over.',
+  HazardType.roadObject => 'Slow down and watch the road.',
+  HazardType.roadworks => 'Slow down. Watch for workers.',
+  HazardType.roadWeather => 'Slow down and keep your distance.',
   HazardType.other => 'Keep clear.',
 };
 

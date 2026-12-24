@@ -998,6 +998,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _flyTo(start.at, zoom, duration: const Duration(milliseconds: 600));
   }
 
+  /// Whether Report is asking someone on wheels. Nobody on foot or in a train
+  /// is held up by a jam.
+  bool get _reportsTraffic =>
+      _drive.active && switch (_drive.track?.plan.mode) { TravelMode.car || TravelMode.bike => true, _ => false };
+
   /// On the road the spot is where you were when you pressed Report: by the
   /// time you have picked what it was, it is behind you.
   void _reportFromTheRoad() {
@@ -2925,6 +2930,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           },
                           fetchingWind: _fetchingPlaceWind,
                           practice: widget.training,
+                          driving: _reportsTraffic,
                           onStep: _onPlaceStep,
                           onReport: _reportPlaced,
                           onAnother: _report,

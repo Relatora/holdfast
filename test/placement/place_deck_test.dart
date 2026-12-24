@@ -190,6 +190,7 @@ void main() {
       bool quick = false,
       ReportSpot spot = ReportSpot.pin,
       bool takeBack = false,
+      bool driving = false,
     }) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
       tester.view.physicalSize = size;
@@ -222,6 +223,7 @@ void main() {
                     places: const [],
                     quick: quick,
                     spot: spot,
+                    driving: driving,
                     onTakeBack: takeBack ? () => said.add('take back') : null,
                     onStep: (s) => rebuild(() => current = s),
                     onReport: () => said.add('report'),
@@ -340,10 +342,17 @@ void main() {
         }
         await letters.load();
       });
-      for (final text in [1.0, 1.3, 2.0]) {
+      for (final (text, driving) in [(1.0, false), (1.3, false), (2.0, false), (1.0, true), (1.3, true)]) {
         for (final width in [320.0, 360.0, 412.0]) {
-          await show(tester, ReportDraft(at: _pin), step: PlaceStep.kind, text: text, size: Size(width, 850));
-          for (final kind in everydayKinds) {
+          await show(
+            tester,
+            ReportDraft(at: _pin),
+            step: PlaceStep.kind,
+            text: text,
+            size: Size(width, 850),
+            driving: driving,
+          );
+          for (final kind in driving ? drivingKinds : everydayKinds) {
             final words = tester.renderObject<RenderParagraph>(find.text(kind.short));
             expect(words.didExceedMaxLines, isFalse, reason: '${kind.short} $text $width');
             expect(
@@ -358,21 +367,21 @@ void main() {
     });
 
     testWidgets('every kind has a tile; grave and distant ones are looked at first', (tester) async {
-      expect(
-        {
-          for (final k in [...everydayKinds, ...otherKinds]) k.type,
-        },
-        HazardType.values.toSet(),
-        reason: 'nothing can only be reported some other way',
-      );
+      for (final driving in [true, false]) {
+        final all = [for (final page in reportPages(driving: driving)) for (final k in page) k.type];
+        expect(all.toSet(), HazardType.values.toSet(), reason: 'nothing can only be reported some other way');
+        expect(all.toSet().length, all.length, reason: 'and nothing twice');
+      }
+      final [firstPage, further] = reportPages(driving: false);
+      expect(firstPage, everydayKinds);
       expect(everydayKinds.where((k) => needsPin(k.type)), isEmpty);
       for (final quick in [true, false]) {
-        for (final kind in [...everydayKinds, ...otherKinds]) {
+        for (final kind in [...everydayKinds, ...further]) {
           final draft = ReportDraft(at: _pin);
           await show(tester, draft, step: PlaceStep.kind, quick: quick);
-          if (otherKinds.contains(kind)) {
+          if (further.contains(kind)) {
             await tester.ensureVisible(find.text('More'));
-          await tester.tap(find.text('More'));
+            await tester.tap(find.text('More'));
             await tester.pump();
           }
           await tester.ensureVisible(find.text(kind.short));
@@ -386,6 +395,32 @@ void main() {
           await tester.pumpWidget(const SizedBox());
         }
       }
+    });
+
+    testWidgets('on the road it asks what drivers run into, and one tap reports it', (tester) async {
+      final draft = ReportDraft(at: _pin);
+      await show(tester, draft, step: PlaceStep.kind, quick: true, spot: ReportSpot.road, driving: true);
+      for (final word in ['Traffic', 'Police', 'Crash', 'Stopped car', 'Road closed', 'Roadworks', 'Bad weather']) {
+        expect(find.text(word), findsOneWidget);
+      }
+      expect(find.text('Flood'), findsNothing);
+      // The hazards are still there, one screen further, and there is a way back.
+      await tester.tap(find.text('Disaster'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flood'), findsOneWidget);
+      expect(find.text('Police'), findsNothing, reason: 'it was on the first');
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tsunami'), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Crash'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(draft.type, HazardType.crash);
+      expect(find.text('Report now'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('it can be taken back, while that is possible', (tester) async {

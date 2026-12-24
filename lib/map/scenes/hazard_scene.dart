@@ -187,6 +187,12 @@ class _Scene {
     HazardType.radiation => _radiation(),
     HazardType.leadDust => _leadDust(),
     HazardType.emp => _pulse(),
+    HazardType.trafficJam => _trafficJam(),
+    HazardType.crash => _crash(),
+    HazardType.stoppedVehicle => _stoppedVehicle(),
+    HazardType.roadObject => _roadObject(),
+    HazardType.roadworks => _roadworks(),
+    HazardType.roadWeather => _roadWeather(),
     HazardType.other => _other(),
   };
 
@@ -351,6 +357,170 @@ class _Scene {
       _dot(x, -0.4, 0.14 + 0.2 * lit, const Color(0xFFFFC23D), 0.45 * lit);
       _dot(x, -0.4, 0.14, Color.lerp(const Color(0xFF8A5A00), const Color(0xFFFFE08A), lit)!);
     }
+  }
+
+  /// A car seen from the side, driving to the right, its wheels on
+  /// ([x], [y]). About 0.9 long at a [size] of 1.
+  void _car(double x, double y, Color c, {double size = 1, double lean = 0, double brake = 0}) {
+    canvas
+      ..save()
+      ..translate(x, y)
+      ..rotate(lean)
+      ..scale(size);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-0.27, -0.3)
+        ..lineTo(-0.16, -0.52)
+        ..lineTo(0.12, -0.52)
+        ..lineTo(0.26, -0.3)
+        ..close(),
+      _fill(Color.lerp(c, _white, 0.55)!),
+    );
+    _box(-0.46, -0.33, 0.46, -0.08, c, 0.08);
+    for (final wheel in const [-0.25, 0.26]) {
+      _dot(wheel, -0.07, 0.11, _ink);
+      _dot(wheel, -0.07, 0.045, _white);
+    }
+    if (brake > 0) {
+      _dot(-0.46, -0.22, 0.1 + 0.14 * brake, const Color(0xFFFF3B30), 0.5 * brake);
+      _dot(-0.44, -0.22, 0.06, const Color(0xFFFF8A80), brake);
+    }
+    canvas.restore();
+  }
+
+  void _trafficJam() {
+    // Two lanes that move up a car's length, brake and wait.
+    double creep(double phase) {
+      final run = _run(phase);
+      return run < 0.6 ? Curves.easeInOut.transform(run / 0.6) : 1;
+    }
+
+    for (final (y, phase, size, paint) in const [
+      (-0.06, 0.45, 0.62, Color(0xFF9FD4FF)), (0.56, 0.0, 0.86, Color(0xFFFFC94D)), //
+    ]) {
+      _box(-1, y - 0.02, 1, y + 0.05, const Color(0xFFB9C4C8));
+      final gap = size * 1.12, moved = creep(phase);
+      // Off the brake while it rolls, and back on by the end of it.
+      final run = _run(phase), waits = run < 0.6 ? 1 - 0.7 * math.sin(run / 0.6 * math.pi) : 1.0;
+      // All of a lane are painted alike, so one place on is the same picture.
+      for (var i = -3; i < 3; i++) {
+        _car((i + moved) * gap + gap / 2, y, paint, size: size, brake: waits);
+      }
+    }
+  }
+
+  void _crash() {
+    final hit = _run(0), knock = math.exp(-7 * hit) * math.sin(hit * 40);
+    _box(-1, 0.52, 1, 0.6, const Color(0xFFB9C4C8));
+    _car(-0.42, 0.52, const Color(0xFFFFC94D), size: 0.95, lean: 0.12 + 0.05 * knock);
+    canvas
+      ..save()
+      ..scale(-1, 1);
+    _car(-0.42, 0.52, const Color(0xFF6FC3FF), size: 0.95, lean: 0.12 + 0.05 * knock);
+    canvas.restore();
+    // The bang, between them, and the smoke it leaves.
+    for (final (x, phase) in const [(-0.08, 0.15), (0.1, 0.5), (0.0, 0.85)]) {
+      final up = _run(phase);
+      _dot(x + 0.14 * up, 0.1 - 0.8 * up, 0.09 + 0.16 * up, const Color(0xFFCDD6DA), 0.75 * _breath(up));
+    }
+    final flare = 0.42 + 0.1 * _swing(2);
+    _shape([
+      for (var i = 0; i < 16; i++)
+        Offset.fromDirection(i * math.pi / 8 + 0.2, i.isEven ? flare : flare * 0.5) + const Offset(0, 0.12),
+    ], const Color(0xFFFF8A1F));
+    _shape([
+      for (var i = 0; i < 16; i++)
+        Offset.fromDirection(i * math.pi / 8 + 0.2, i.isEven ? flare * 0.58 : flare * 0.3) + const Offset(0, 0.12),
+    ], _yellow);
+  }
+
+  void _stoppedVehicle() {
+    _box(-1, 0.5, 1, 0.58, const Color(0xFFB9C4C8));
+    _car(0.2, 0.5, const Color(0xFFE6E9F5), size: 1.25);
+    // All its indicators at once, and the triangle set out behind it.
+    final lit = math.max(0.0, _swing(3));
+    for (final x in const [-0.36, 0.76]) {
+      _dot(x, 0.2, 0.1 + 0.16 * lit, const Color(0xFFFFA726), 0.55 * lit);
+      _dot(x, 0.2, 0.07, Color.lerp(const Color(0xFF8A5A00), const Color(0xFFFFE08A), lit)!);
+    }
+    canvas.drawPath(
+      Path()..addPolygon(const [Offset(-0.66, 0.02), Offset(-0.46, 0.42), Offset(-0.86, 0.42)], true),
+      _line(const Color(0xFFFF5A46), 0.11),
+    );
+  }
+
+  void _roadObject() {
+    // The road runs towards you, and there is a crate on it.
+    _shape(const [Offset(-0.24, -0.7), Offset(0.24, -0.7), Offset(1, 1.05), Offset(-1, 1.05)], const Color(0xFF5E6A70));
+    for (var i = 0; i < 4; i++) {
+      final near = (i + _run(0)) / 4, deep = near * near;
+      final y = -0.7 + 1.75 * deep, w = 0.025 + 0.07 * deep;
+      _box(-w, y, w, y + 0.06 + 0.22 * deep, _white);
+    }
+    final hop = 0.05 * _swing(2).abs();
+    canvas
+      ..save()
+      ..translate(0, 0.14 - hop)
+      ..rotate(-0.12);
+    _box(-0.4, -0.38, 0.4, 0.34, const Color(0xFFE3A35B), 0.04);
+    for (final y in const [-0.17, 0.1]) {
+      canvas.drawLine(Offset(-0.4, y), Offset(0.4, y), _line(const Color(0xFF8A5A2B), 0.05));
+    }
+    canvas
+      ..drawLine(const Offset(-0.33, 0.27), const Offset(0.33, -0.31), _line(const Color(0xFF8A5A2B), 0.08))
+      ..restore();
+  }
+
+  void _roadworks() {
+    _box(-1, 0.56, 1, 0.64, const Color(0xFFB9C4C8));
+    void cone(double x, double size, double lean) {
+      canvas
+        ..save()
+        ..translate(x, 0.56)
+        ..rotate(lean)
+        ..scale(size);
+      _shape(const [Offset(-0.1, -1), Offset(0.1, -1), Offset(0.36, 0), Offset(-0.36, 0)], const Color(0xFFFF6D1F));
+      _shape(const [Offset(-0.18, -0.7), Offset(0.18, -0.7), Offset(0.235, -0.5), Offset(-0.235, -0.5)], _white);
+      _shape(const [Offset(-0.27, -0.36), Offset(0.27, -0.36), Offset(0.31, -0.18), Offset(-0.31, -0.18)], _white);
+      _box(-0.48, -0.08, 0.48, 0.04, const Color(0xFFFF6D1F), 0.03);
+      canvas.restore();
+    }
+
+    cone(0.46, 0.72, -0.03 * _swing(1, 0.3));
+    cone(-0.18, 1.08, 0.03 * _swing(1));
+    // The lamp on the front one.
+    final lit = math.max(0.0, _swing(2));
+    _dot(-0.18, -0.6, 0.14 + 0.2 * lit, const Color(0xFFFFC23D), 0.45 * lit);
+    _dot(-0.18, -0.6, 0.13, Color.lerp(const Color(0xFFB87A00), const Color(0xFFFFE9A8), lit)!);
+  }
+
+  void _roadWeather() {
+    // Snow and rain out of one cloud, and the track of a car that slid.
+    for (final (x, phase, snow) in const [
+      (-0.5, 0.0, true), (-0.2, 0.45, false), (0.08, 0.2, true), (0.36, 0.7, false), (0.56, 0.35, true), //
+    ]) {
+      final fall = _run(phase), at = Offset(x - 0.12 * fall, -0.1 + 0.72 * fall), seen = _breath(fall);
+      if (snow) {
+        for (var i = 0; i < 3; i++) {
+          final arm = Offset.fromDirection(i * math.pi / 3 + 2 * fall, 0.12);
+          canvas.drawLine(at - arm, at + arm, _line(_white, 0.05, seen));
+        }
+      } else {
+        canvas.drawLine(at, at + const Offset(-0.05, 0.16), _line(const Color(0xFF8ED4F5), 0.07, seen));
+      }
+    }
+    final sway = 0.04 * _swing(1);
+    for (final (x, y, r) in const [(-0.36, -0.32, 0.27), (0.0, -0.46, 0.35), (0.38, -0.3, 0.25)]) {
+      _dot(x + sway, y, r, const Color(0xFFDCE9F0));
+    }
+    _box(-0.6 + sway, -0.34, 0.62 + sway, -0.05, const Color(0xFFDCE9F0), 0.14);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-0.62, 0.76)
+        ..cubicTo(-0.3, 0.5, -0.1, 0.95, 0.14, 0.72)
+        ..cubicTo(0.32, 0.56, 0.46, 0.8, 0.66, 0.66),
+      _line(const Color(0xFF8ED4F5), 0.09),
+    );
   }
 
   void _powerLines() {
