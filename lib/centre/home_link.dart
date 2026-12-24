@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../outlook/outlook_text.dart';
+import 'world_event.dart';
 
 /// What the map screen can be asked for.
 enum HomeAction {
@@ -31,7 +32,13 @@ enum HomeAction {
 /// The map screen, as the centre sees it.
 abstract interface class HomeSide {
   void act(HomeAction action);
+
+  /// Shows somewhere in the world, and keeps in mind where the map was.
   void flyTo(LatLng at, double zoom);
+
+  /// Back to where the map was before [flyTo]. False, and it stays, while a
+  /// report, a route or a trip is open there.
+  bool comeHome();
 
   /// Opens the search for places with [text] in it.
   void searchFor(String text);
@@ -69,10 +76,17 @@ class NearYou {
 }
 
 class HomeLink {
-  HomeLink({required this.onComeForward});
+  HomeLink({required this.onComeForward, required this.onWorld, required this.onEvent});
 
   /// Brings the map screen to the front.
   final VoidCallback onComeForward;
+
+  /// Further out than the map goes was asked for: this is where the globe
+  /// takes over again, over the same place.
+  final ValueChanged<LatLng> onWorld;
+
+  /// One of the world's events was clicked on the map.
+  final ValueChanged<WorldEvent> onEvent;
 
   /// Set while there is one.
   HomeSide? side;
@@ -89,9 +103,15 @@ class HomeLink {
 
   final near = ValueNotifier<NearYou?>(null);
 
+  /// The map shows somewhere the globe sent it, and not the person's own area.
+  final away = ValueNotifier(false);
+
   void comeForward() {
     if (_covered) onComeForward();
   }
 
-  void dispose() => near.dispose();
+  void dispose() {
+    near.dispose();
+    away.dispose();
+  }
 }

@@ -23,8 +23,10 @@ import '../theme/motion.dart';
 import '../theme/switch_theme.dart';
 import 'centre_bar.dart';
 import 'globe/globe_controller.dart';
+import 'globe/globe_view.dart';
 import 'home_link.dart';
 import 'palette.dart';
+import 'world_event.dart';
 import 'world_feed.dart';
 import 'world_model.dart';
 import 'world_view.dart';
@@ -42,7 +44,7 @@ class CommandCentre extends StatefulWidget {
 class _CommandCentreState extends State<CommandCentre> with SingleTickerProviderStateMixin {
   final _home = GlobalKey(debugLabel: 'the map screen');
   final _view = GlobalKey<WorldViewState>(debugLabel: 'the world');
-  late final _link = HomeLink(onComeForward: () => _show(world: false));
+  late final _link = HomeLink(onComeForward: () => _show(world: false), onWorld: _toWorld, onEvent: _toEvent);
   final _globe = GlobeController(-30, 15);
   final _keys = FocusNode(debugLabel: 'globe');
 
@@ -61,7 +63,12 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
       vsync: this,
       duration: const Duration(milliseconds: 520),
       value: _world ? 1 : 0,
-    )..addStatusListener((_) => setState(() {}));
+    )..addStatusListener((status) {
+      setState(() {});
+      // Out of sight, the map goes back to the person's own area: that is
+      // what "Near you" and the next look at it are about.
+      if (status.isCompleted) _link.side?.comeHome();
+    });
   }
 
   @override
@@ -141,8 +148,39 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
   }
 
   void _toMap(LatLng at, double zoom) {
+    // Coming back, the globe is as it was left.
+    _globe.held = true;
     _show(world: false);
     _link.side?.flyTo(at, zoom);
+  }
+
+  /// How close the globe is when it takes over from the map: about as close
+  /// as the map was, with some way left to go in again.
+  static const _fromMap = 5.0;
+
+  void _toWorld(LatLng at) {
+    if (!_wide || _world) return;
+    _globe.show(at, _fromMap);
+    _show(world: true);
+  }
+
+  void _toEvent(WorldEvent event) {
+    final model = _model;
+    if (model == null) return;
+    _toWorld(LatLng(event.lat, event.lon));
+    double far(WorldEvent e) => degreesBetween(e.lon, e.lat, event.lon, event.lat);
+    // On the globe, fires that are close together are one.
+    final alike = model.events.where((e) => e.kind == event.kind).toList()..sort((a, b) => far(a).compareTo(far(b)));
+    model.chosen = model.events.where((e) => e.id == event.id).firstOrNull ?? alike.firstOrNull;
+  }
+
+  void _onView(bool world) {
+    final onMap = !_world;
+    _show(world: world);
+    if (world || (_link.side?.comeHome() ?? true) || !onMap) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Finish or cancel what is open here first.'), persist: false));
   }
 
   void _inWorld(void Function(WorldViewState world) what) {
@@ -186,7 +224,7 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
             icon: onGlobe ? Icons.map_rounded : Icons.public_rounded,
             title: onGlobe ? 'My area' : 'The world',
             detail: onGlobe ? 'Your own map' : 'The globe',
-            run: () => _show(world: !onGlobe),
+            run: () => _onView(!onGlobe),
           ),
           Finding(
             icon: Icons.my_location_rounded,
@@ -263,12 +301,16 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
               color: Theme.of(context).colorScheme.surface,
               child: Column(
                 children: [
-                  CentreBar(
-                    world: _world,
-                    onView: (world) => _show(world: world),
-                    onHome: () => _inWorld((w) => w.wholeWorld()),
-                    onAct: _act,
-                    onFind: _find,
+                  ValueListenableBuilder(
+                    valueListenable: _link.away,
+                    builder: (context, away, _) => CentreBar(
+                      // Closer than the globe goes is still the world.
+                      world: _world || away,
+                      onView: _onView,
+                      onHome: () => _inWorld((w) => w.wholeWorld()),
+                      onAct: _act,
+                      onFind: _find,
+                    ),
                   ),
                   Expanded(
                     child: Stack(

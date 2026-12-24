@@ -117,6 +117,13 @@ class GlobeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Is over [at] at once, for someone who was looking at it already.
+  void show(LatLng at, double zoom) {
+    flyTo(at.longitude, at.latitude, zoom: zoom);
+    settle();
+    held = true;
+  }
+
   /// Under the pointer, [by] pixels.
   void drag(Offset by) {
     _flight = null;

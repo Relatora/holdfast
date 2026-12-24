@@ -283,27 +283,36 @@ void main() {
   });
 
   group('water', () {
+    /// The water is worked out off the main thread, which takes as long as the
+    /// computer needs.
+    Future<void> water(_Car car, int times) async {
+      for (var i = 0; i < 200 && car.sent('water').length < times; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await _tick();
+    }
+
     test('is sent once, and again only for new ground or new maps', () async {
       final car = _Car();
       addTearDown(car.dispose);
       basemap = WaterTile();
       await link.attach(trip);
-      await _tick();
+      await water(car, 1);
       expect(car.sent('water'), hasLength(1));
 
       place = (at: LatLng(sw.latitude + 0.0005, sw.longitude), here: true);
       hazardChanges.value++;
-      await _tick();
+      await water(car, 1);
       expect(car.sent('water'), hasLength(1), reason: 'a few steps on, the same tiles');
 
       place = (at: LatLng(sw.latitude + 0.3, sw.longitude), here: true);
       hazardChanges.value++;
-      await _tick();
+      await water(car, 2);
       expect(car.sent('water'), hasLength(2), reason: 'another town');
 
       basemap = WaterTile();
       hazardChanges.value++;
-      await _tick();
+      await water(car, 3);
       expect(car.sent('water'), hasLength(3), reason: 'a map was added');
     });
 
@@ -315,7 +324,7 @@ void main() {
       await _tick();
       await car.press('connected', false);
       await car.press('connected', true);
-      await _tick();
+      await water(car, 2);
       expect(car.sent('water'), hasLength(2));
     });
 

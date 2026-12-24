@@ -30,6 +30,8 @@ import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
 import '../brand/intro_overlay.dart';
 import '../centre/home_link.dart';
+import '../centre/world_model.dart';
+import '../centre/world_on_map.dart';
 import '../outlook/outlook.dart';
 import '../training/training_screen.dart';
 import '../contamination/sample.dart';
@@ -529,6 +531,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       _updateVisiblePois();
       return;
     }
+    _settleHere();
     // Fly between regions, but jump straight to the first one: flying in from
     // the zoomed-out world view requests (and cancels) tiles at every zoom on
     // the way, a burst that's all cost and no information.
@@ -608,6 +611,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (_regions.activeRegion?.id != region.id) {
       await _regions.activate(region);
     } else {
+      _settleHere();
       _flyTo(region.center, region.fitZoom + 1.5);
     }
   }
@@ -968,6 +972,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _flyTo(_mapCentre, zoom, duration: const Duration(milliseconds: 250));
     _zoomTarget = zoom;
     _zoomFlight = _flight;
+    if (delta < 0) _onZoomedOut(zoom);
   }
 
   /// The airports of the active map.
@@ -1333,6 +1338,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final fix = await locateMe(context, _locator);
     if (fix == null || !mounted) return;
     TrainingHooks.report(const FoundMyLocation());
+    _settleHere();
     // A GPS fix: street level. A rough one: wide enough to show its circle
     // (about 16 at 100 m, one zoom level out per doubling).
     final fitZoom = (16 - math.log(math.max(fix.accuracyMeters, 100) / 100) / math.ln2).clamp(9.0, 17.0);
@@ -1728,7 +1734,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (!mounted) return;
       // The panel says what is so now, as the warning does.
       if (_draft == null) _dial.value = 0;
-      if (away) _flyTo(you, math.max(_map.camera.zoom, 14));
+      if (away) {
+        _settleHere();
+        _flyTo(you, math.max(_map.camera.zoom, 14));
+      }
       _warningShow.start(warning, animate: Motion.enabledNow(context), driving: _drive.active);
     });
   }
@@ -1846,7 +1855,52 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   }
 
   @override
-  void flyTo(LatLng at, double zoom) => _flyTo(at, zoom);
+  void flyTo(LatLng at, double zoom) {
+    _home ??= (at: _mapCentre, zoom: _map.camera.zoom, untouched: _openedOn != null);
+    widget.link?.away.value = true;
+    _lookAt(at, zoom);
+  }
+
+  @override
+  bool comeHome() {
+    final home = _home;
+    if (home == null) return true;
+    if (_drive.active || _draft != null || _directions.isOpen) return false;
+    if (_view != HomeView.answer) _closeNearest();
+    _settleHere();
+    _lookAt(home.at, home.zoom);
+    if (home.untouched && (widget.link?.covered ?? false)) _openedOn = (at: home.at, zoom: home.zoom);
+    return true;
+  }
+
+  /// Where the map was before the globe sent it somewhere else, and whether
+  /// nobody had moved it yet.
+  ({LatLng at, double zoom, bool untouched})? _home;
+
+  /// From here on, where the map is is the person's own choice.
+  void _settleHere() {
+    _home = null;
+    widget.link?.away.value = false;
+  }
+
+  /// Flies there, or is there at once while the globe hides the map: coming
+  /// out from behind it, it should be over the same place already.
+  void _lookAt(LatLng at, double zoom) {
+    if (!(widget.link?.covered ?? false)) return _flyTo(at, zoom);
+    _flight?.stop();
+    _openedOn = null;
+    _map.move(_cameraFor(at, zoom), zoom);
+    _updateVisiblePois();
+  }
+
+  /// Zooming out this far, after coming in from the globe, leads back to it.
+  static const _globeFrom = 5.0;
+  double _lastZoom = 0;
+
+  void _onZoomedOut(double zoom) {
+    if (_home == null || zoom >= _globeFrom || _drive.active || _draft != null || _directions.isOpen) return;
+    widget.link?.onWorld(_mapCentre);
+  }
 
   @override
   void searchFor(String text) => _openSearch(text);
@@ -2455,6 +2509,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       _lookForWarning(fix.at, around, const [], away: true);
     }
     _tellNear(outlook, airQuality?.forecastFor(place.at), alerts, hasMap: hasMap);
+    // Only while the globe has the map somewhere, and there is a globe.
+    final world = _home == null ? null : context.watch<WorldModel?>();
+    final worldNear = world == null ? null : eventNear(world, [for (final h in hazards) h.hazard], place.at);
     final browsing = !driving && !placing;
     // A drill is about them, so there they always show.
     final showReach = widget.training || settings.showsLayer(MapLayer.reach);
@@ -2520,8 +2577,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         interactionOptions: const InteractionOptions(
                           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                         ),
-                        onPositionChanged: (_, hasGesture) {
+                        onPositionChanged: (camera, hasGesture) {
                           _cameraMoved.value++;
+                          if (hasGesture && camera.zoom < _lastZoom) _onZoomedOut(camera.zoom);
+                          _lastZoom = camera.zoom;
                           // Moving the map yourself while guiding: look around;
                           // Re-centre brings the camera back.
                           if (hasGesture) _openedOn = null;
@@ -2692,6 +2751,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             onTap: _focusPoi,
                           ),
                         ),
+                        if (widget.link case final link? when !driving)
+                          WorldOnMap(
+                            link: link,
+                            drawn: [for (final h in hazards) h.hazard],
+                            zoom: _zoom,
+                            night: nightVision,
+                          ),
                         // Last, so your own position is never hidden under a pin.
                         // While guiding, the arrow replaces the dot.
                         if (!driving) ...locationLayers(_locator.last, colors.map),
@@ -3199,6 +3265,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           outlook: outlook,
                           place: place.at,
                           here: place.here,
+                          away: world != null,
+                          worldNear: worldNear == null
+                              ? null
+                              : (title: worldNear.event.title, meters: worldNear.meters),
                           dial: dial,
                           onDial: _onDial,
                           air: airQuality?.forecastFor(place.at),
