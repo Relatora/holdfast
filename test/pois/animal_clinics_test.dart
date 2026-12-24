@@ -52,6 +52,27 @@ void main() {
     expect(index.search('hospital', limit: 1), hasLength(1));
   });
 
+  test('finds a hospital that is not called one, on maps that say what it is', () {
+    final index = PoiIndex([
+      _clinic('General Hospital', 42.99, {'amenity': 'hospital'}),
+      _clinic('Bluewater Health', 42.985, {'amenity': 'hospital'}),
+      _clinic('Hospital Road Pharmacy', 42.981, {'amenity': 'pharmacy'}),
+      _clinic('Animal Hospital', 42.98, {'amenity': 'veterinary'}),
+      _clinic('Lakeshore Clinic', 42.98, {'amenity': 'clinic'}),
+    ]);
+    expect(index.search('Hospital', near: _me).map((p) => p.name), [
+      'Bluewater Health',
+      'General Hospital',
+      'Hospital Road Pharmacy',
+      'Animal Hospital',
+    ]);
+    final hospital = index.search('hosp', near: _me).first;
+    expect((hospital.name, hospital.kind, hospital.shortKind), ('Bluewater Health', 'Hospital', 'Hospital'));
+    expect(index.search('vet').single.name, 'Animal Hospital');
+    final names = index.search('ho').map((p) => p.name);
+    expect(names, isNot(contains('Bluewater Health')), reason: 'two letters are not a kind of place yet');
+  });
+
   test('a vet next door is never the nearest medical help, and is still listed', () {
     final here = (
       region: const Region(
