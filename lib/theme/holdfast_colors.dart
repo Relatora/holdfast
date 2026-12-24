@@ -42,6 +42,22 @@ class HoldfastColors extends ThemeExtension<HoldfastColors> {
   /// are too close to black to read, and black itself is right.
   Color onAction(OutlookState state) => onField == night.onField ? Colors.black : field(state);
 
+  /// The same look with the panel in the colour of the controls on the map.
+  /// For a panel full of hazard pictures: those are small scenes, dark with
+  /// a bright rim, and on a warning colour they look stuck on. Night vision
+  /// is dark all over already.
+  HoldfastColors get forPictures => onField == night.onField
+      ? this
+      : HoldfastColors(
+          chrome: chrome,
+          onChrome: onChrome,
+          clear: chrome,
+          soon: chrome,
+          now: chrome,
+          onField: onChrome,
+          map: map,
+        );
+
   static HoldfastColors of(BuildContext context) => Theme.of(context).extension<HoldfastColors>() ?? dusk;
 
   static const dusk = HoldfastColors(
