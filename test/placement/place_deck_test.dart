@@ -18,6 +18,7 @@ import 'package:holdfast/placement/wind_ring.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/theme/holdfast_colors.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -310,6 +311,50 @@ void main() {
       expect(said, isEmpty);
       await tester.tap(find.text('Report now'));
       expect(said, ['report']);
+    });
+
+    testWidgets('the pictures sit on the colour of the controls, and the rest on amber', (tester) async {
+      for (final (theme, look) in [(AppTheme.light(), HoldfastColors.day), (AppTheme.dark(), HoldfastColors.dusk)]) {
+        final draft = ReportDraft(at: _pin);
+        Color field() => tester
+            .widgetList<DecoratedBox>(find.descendant(of: find.byType(AnswerDeck), matching: find.byType(DecoratedBox)))
+            .map((box) => (box.decoration as BoxDecoration).color)
+            .nonNulls
+            .first;
+        await show(tester, draft, step: PlaceStep.kind, theme: theme);
+        expect(field(), look.chrome);
+        await tester.tap(find.text('Fire'));
+        await tester.pumpAndSettle();
+        expect(field(), look.soon);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('no name is cut off, however large the text', (tester) async {
+      // In the app's own letters: those tests use otherwise are much wider.
+      await tester.runAsync(() async {
+        final letters = FontLoader('Barlow');
+        for (final weight in ['Regular', 'SemiBold']) {
+          final file = File('assets/fonts/Barlow-$weight.ttf').readAsBytes();
+          letters.addFont(file.then(ByteData.sublistView));
+        }
+        await letters.load();
+      });
+      for (final text in [1.0, 1.3, 2.0]) {
+        for (final width in [320.0, 360.0, 412.0]) {
+          await show(tester, ReportDraft(at: _pin), step: PlaceStep.kind, text: text, size: Size(width, 850));
+          for (final kind in everydayKinds) {
+            final words = tester.renderObject<RenderParagraph>(find.text(kind.short));
+            expect(words.didExceedMaxLines, isFalse, reason: '${kind.short} $text $width');
+            expect(
+              words.getMaxIntrinsicHeight(words.size.width),
+              lessThanOrEqualTo(words.size.height + 0.5),
+              reason: '${kind.short} $text $width',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
     });
 
     testWidgets('every kind has a tile; grave and distant ones are looked at first', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -143,6 +145,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
   );
 
   Widget _kind(BuildContext context) {
+    final theme = Theme.of(context);
     // The first tap says where it will go, before the second sends it.
     final where = switch (widget.spot) {
       ReportSpot.you => 'It goes on the map where you are$_giveOrTake.',
@@ -151,7 +154,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
       ReportSpot.pin => 'Move the map to put the pin on it, then pick what it is.',
       ReportSpot.preview => 'It goes where the arrow is. This is a preview: you aren\'t there.',
     };
-    return AnswerDeck(
+    final deck = AnswerDeck(
       state: OutlookState.soon,
       // Room for all twelve of the others at once, on most phones.
       share: 0.8,
@@ -169,6 +172,12 @@ class _PlaceDeckState extends State<PlaceDeck> {
           onMore: _more ? null : () => setState(() => _more = true),
         ),
       ],
+    );
+    return Theme(
+      data: theme.copyWith(
+        extensions: [...theme.extensions.values.where((e) => e is! HoldfastColors), HoldfastColors.of(context).forPictures],
+      ),
+      child: deck,
     );
   }
 
@@ -338,6 +347,9 @@ class _Tiles extends StatelessWidget {
     builder: (context, box) {
       const gap = 8.0;
       final width = ((box.maxWidth - gap * 2) / 3).floorToDouble();
+      // All as tall as the picture and two lines of words, however large.
+      final line = _Tile.words(context).scale(_Tile.size) * _Tile.leading;
+      final height = math.max(86.0, 36 + 4 + 12 + 2 * line.ceilToDouble());
       return Wrap(
         spacing: gap,
         runSpacing: gap,
@@ -345,6 +357,7 @@ class _Tiles extends StatelessWidget {
           for (final kind in kinds)
             SizedBox(
               width: width,
+              height: height,
               child: Tooltip(
                 message: kind.hint,
                 child: CoachTarget(
@@ -361,6 +374,7 @@ class _Tiles extends StatelessWidget {
           if (onMore case final onMore?)
             SizedBox(
               width: width,
+              height: height,
               child: Tooltip(
                 message: 'Every other kind of hazard',
                 child: CoachTarget(
@@ -385,15 +399,21 @@ class _Tile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  static const size = 16.0, leading = 1.1;
+
+  /// How large its words get, at most: the tiles stay three to a row.
+  static TextScaler words(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+
   @override
   Widget build(BuildContext context) {
     final on = HoldfastColors.of(context).onField;
     final ink = selected ? DeckScope.of(context).onAction : on;
-    final words = Text(
+    final name = Text(
       label,
       textAlign: TextAlign.center,
       maxLines: 2,
-      style: TextStyle(color: ink, fontSize: 16, height: 1.1, fontWeight: FontWeight.w600),
+      textScaler: words(context),
+      style: TextStyle(color: ink, fontSize: size, height: leading, fontWeight: FontWeight.w600),
     );
     return Semantics(
       button: true,
@@ -404,8 +424,7 @@ class _Tile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Container(
-            height: 86,
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -413,11 +432,8 @@ class _Tile extends StatelessWidget {
                 picture ?? Icon(icon, size: 30, color: ink),
                 const SizedBox(height: 4),
                 Flexible(
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.3,
-                    // One word can't wrap, so it shrinks to fit instead.
-                    child: label.contains(' ') ? words : FittedBox(fit: BoxFit.scaleDown, child: words),
-                  ),
+                  // One word can't wrap, so it shrinks to fit instead.
+                  child: label.contains(' ') ? name : FittedBox(fit: BoxFit.scaleDown, child: name),
                 ),
               ],
             ),
