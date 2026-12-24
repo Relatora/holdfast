@@ -6,6 +6,8 @@ import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../routing/router_test.dart' show ne, routerFor, se, sw, town;
+import 'package:holdfast/routing/directions.dart' show avoidAreas;
+import 'package:holdfast/outlook/outlook.dart';
 
 /// Walking from SW to NE: 1.1 km east along South St, then left and
 /// 1.1 km north up East Ave.
@@ -135,6 +137,23 @@ void main() {
     expect(hazardsAhead(track, 550, hazards, lookAhead: 150), isEmpty, reason: 'beyond the look-ahead');
     // Inside the flood already, it is zero metres ahead.
     expect(hazardsAhead(track, 1000, hazards).first.aheadMeters, 0);
+  });
+
+  test('traffic is told of on the road itself, to those on wheels, and never avoided', () {
+    final router = routerFor(town());
+    final drive = RouteTrack(router.plan(sw, ne, TravelMode.car));
+    final crash = _hazard('crash', HazardType.crash, const LatLng(45.0, -74.991));
+    // 110 m to the side: another road's trouble, though a hazard would count.
+    final elsewhere = _hazard('elsewhere', HazardType.trafficJam, const LatLng(44.999, -74.991));
+    final ahead = hazardsAhead(drive, 0, [crash, elsewhere]);
+    expect(ahead.single.hazard, crash);
+    expect(ahead.single.title, 'Crash ahead');
+    expect(ahead.single.asks, isTrue);
+    expect(hazardsAhead(RouteTrack(_walk()), 0, [crash]), isEmpty, reason: 'nobody on foot is held up by it');
+    for (final type in HazardType.values.where((t) => t.isTraffic)) {
+      expect(avoidAreas([_hazard('t', type, ne)]), isEmpty, reason: '$type is no reason to go another way');
+      expect(outlookFor(ne, [_hazard('t', type, ne)], now: DateTime.now()).threats, isEmpty);
+    }
   });
 
   test('a hazard beside the road goes once you have passed it', () {

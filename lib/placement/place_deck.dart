@@ -67,6 +67,7 @@ class PlaceDeck extends StatefulWidget {
     this.onTakeBack,
     this.fetchingWind = false,
     this.practice = false,
+    this.driving = false,
   });
 
   final ReportDraft draft;
@@ -99,13 +100,19 @@ class PlaceDeck extends StatefulWidget {
   /// In a drill: the report goes nowhere.
   final bool practice;
 
+  /// Asked on the way somewhere by car or bike: first what drivers run into.
+  final bool driving;
+
   @override
   State<PlaceDeck> createState() => _PlaceDeckState();
 }
 
 class _PlaceDeckState extends State<PlaceDeck> {
-  /// The tiles past the everyday ones are showing.
-  late bool _more = otherKinds.any((k) => k.type == draft.type);
+  late final List<List<ReportKind>> _pages = reportPages(driving: widget.driving);
+
+  /// Which of the [_pages] of tiles is showing: at first the one with what
+  /// was picked before.
+  late int _page = math.max(0, _pages.indexWhere((page) => page.any((k) => k.type == draft.type)));
 
   ReportDraft get draft => widget.draft;
 
@@ -160,16 +167,18 @@ class _PlaceDeckState extends State<PlaceDeck> {
       share: 0.8,
       footer: DeckActions([
         _cancel,
-        if (_more) DeckButton(label: 'Back', onPressed: () => setState(() => _more = false)),
+        if (_page > 0) DeckButton(label: 'Back', onPressed: () => setState(() => _page--)),
       ]),
       children: [
         DeckSentence('What do you see?', detail: where, small: true),
         const SizedBox(height: 12),
         _Tiles(
-          kinds: _more ? otherKinds : everydayKinds,
+          kinds: _pages[_page],
           chosen: draft.type,
           onTap: _choose,
-          onMore: _more ? null : () => setState(() => _more = true),
+          // From the road, what is one tap further is of another order.
+          more: widget.driving && _page == 0 ? 'Disaster' : 'More',
+          onMore: _page == _pages.length - 1 ? null : () => setState(() => _page++),
         ),
       ],
     );
@@ -333,14 +342,15 @@ class _PlaceDeckState extends State<PlaceDeck> {
 /// The kinds as large tiles, three across: to be hit with a glove on, or in
 /// a glance from the road.
 class _Tiles extends StatelessWidget {
-  const _Tiles({required this.kinds, required this.chosen, required this.onTap, this.onMore});
+  const _Tiles({required this.kinds, required this.chosen, required this.onTap, required this.more, this.onMore});
 
   final List<ReportKind> kinds;
   final HazardType? chosen;
   final ValueChanged<HazardType> onTap;
 
-  /// The last tile, for what isn't here.
+  /// The last tile, for what isn't here, and its name.
   final VoidCallback? onMore;
+  final String more;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -379,7 +389,12 @@ class _Tiles extends StatelessWidget {
                 message: 'Every other kind of hazard',
                 child: CoachTarget(
                   'tile.more',
-                  child: _Tile(icon: Icons.more_horiz_rounded, label: 'More', selected: false, onTap: onMore),
+                  child: _Tile(
+                    icon: more == 'More' ? Icons.more_horiz_rounded : Icons.warning_amber_rounded,
+                    label: more,
+                    selected: false,
+                    onTap: onMore,
+                  ),
                 ),
               ),
             ),

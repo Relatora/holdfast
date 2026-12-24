@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   for (final mode in AppThemeMode.values.where((m) => m != AppThemeMode.system)) {
     test('scenes, ${mode.name}', () async {
-      const cell = 104.0, across = 8, rows = 11;
+      const cell = 104.0, across = 8, rows = 14;
       final palette = MapPalette.of(mode), night = mode == AppThemeMode.nightVision;
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..drawColor(palette.land, BlendMode.src);

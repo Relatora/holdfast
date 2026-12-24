@@ -67,6 +67,12 @@ String adviceFor(HazardType type) => switch (type) {
   HazardType.peopleHurt => 'Help only if it is safe, and call an ambulance if you can.',
   HazardType.contaminatedWater => 'Don\'t drink the tap water, even boiled, until you know what is in it.',
   HazardType.emp => 'Fill containers with water while it runs. Power and phones may be out for a long time.',
+  HazardType.trafficJam => 'Slow down early, and keep your distance.',
+  HazardType.crash => 'Slow down, and leave room for those who help. First there? Call for help.',
+  HazardType.stoppedVehicle => 'Slow down and move over. Someone may be standing beside it.',
+  HazardType.roadObject => 'Slow down and watch the road.',
+  HazardType.roadworks => 'Slow down, and watch for workers and closed lanes.',
+  HazardType.roadWeather => 'Slow down, keep your distance and brake gently.',
   HazardType.other => 'Keep clear.',
 };
 

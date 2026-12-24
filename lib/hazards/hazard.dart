@@ -70,6 +70,14 @@ enum HazardType {
   /// what it leaves is no power, no phones and no pumps.
   emp('Electromagnetic pulse', Duration(days: 7), HazardCategory.utilities),
 
+  // What drivers tell each other about. See [isTraffic].
+  trafficJam('Traffic jam', Duration(hours: 1), HazardCategory.transport),
+  crash('Crash', Duration(hours: 2), HazardCategory.transport),
+  stoppedVehicle('Stopped vehicle', Duration(hours: 2), HazardCategory.transport),
+  roadObject('Object on the road', Duration(hours: 4), HazardCategory.transport),
+  roadworks('Roadworks', Duration(days: 3), HazardCategory.transport),
+  roadWeather('Bad road weather', Duration(hours: 3), HazardCategory.transport),
+
   /// A type this version of the app doesn't know (sent by a newer one).
   /// Shown as a generic hazard rather than mislabelled.
   other('Other hazard', Duration(hours: 12), HazardCategory.other);
@@ -79,6 +87,20 @@ enum HazardType {
   final String label;
   final Duration lifetime;
   final HazardCategory category;
+
+  /// A matter for whoever drives there and nobody else: told of on the way
+  /// up to it, and never a reason to stay in, leave or take another road.
+  /// What closes a road is [roadBlocked].
+  bool get isTraffic => switch (this) {
+        HazardType.trafficJam ||
+        HazardType.crash ||
+        HazardType.stoppedVehicle ||
+        HazardType.roadObject ||
+        HazardType.roadworks ||
+        HazardType.roadWeather =>
+          true,
+        _ => false,
+      };
 
   /// Hazards whose danger drifts with the wind, for which a report can
   /// include wind and the map can draw a spread pattern.
