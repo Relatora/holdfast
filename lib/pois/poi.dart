@@ -81,11 +81,27 @@ class Poi {
     caseSensitive: false,
   );
 
+  /// Whether the map says this is a hospital, whatever it is called: many
+  /// are a "Health Centre". Only maps built since 0.18 say so.
+  bool get isHospital => category == PoiCategory.medical && tags['amenity'] == 'hospital';
+
   /// What it is, under its name in a list.
-  String get kind => forAnimals ? 'Vet for animals' : category.label;
+  String get kind => forAnimals
+      ? 'Vet for animals'
+      : isHospital
+      ? 'Hospital'
+      : category.label;
 
   /// The same, short enough to go before how far it is.
-  String get shortKind => forAnimals ? 'Vet' : category.shortLabel;
+  String get shortKind => forAnimals
+      ? 'Vet'
+      : isHospital
+      ? 'Hospital'
+      : category.shortLabel;
+
+  /// Whether [words], in lower case, begin what the map calls this kind of
+  /// place: "hospital", "fire station".
+  bool isKind(String words) => words.length >= 3 && (tags['amenity']?.replaceAll('_', ' ').startsWith(words) ?? false);
 
   IconData get icon => forAnimals ? Icons.pets_rounded : category.icon;
 

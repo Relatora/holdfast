@@ -525,13 +525,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.training || _tourTaken || !IntroOverlay.wantsTour(context)) return;
-    _tourTaken = true;
+    _tourTaken = _touring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeTour());
   }
 
+  /// The tour is up, or comes up after this frame: a warning waits for it.
+  bool _touring = false;
+
   Future<void> _takeTour() async {
     if (!mounted) return;
+    _touring = true;
     final result = await showOnboarding(context);
+    if (mounted) setState(() => _touring = false);
     if (result == OnboardingResult.chooseMaps && mounted) _openRegions();
   }
 
@@ -1655,6 +1660,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // the way, and with the menu open its line is covered.
     final state = WidgetsBinding.instance.lifecycleState;
     if (IntroOverlay.covers(context) ||
+        _touring ||
         !(ModalRoute.isCurrentOf(context) ?? true) ||
         (state != null && state != AppLifecycleState.resumed) ||
         _draft != null ||

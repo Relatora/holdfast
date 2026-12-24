@@ -61,6 +61,10 @@ class PlaceSearchBar extends StatelessWidget {
         textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 17, color: colors.onChrome)),
         hintStyle: WidgetStatePropertyAll(TextStyle(fontSize: 17, color: colors.onChrome.withValues(alpha: 0.75))),
         elevation: const WidgetStatePropertyAll(2),
+        // The page it opens has a keyboard of its own. The bar gets the focus
+        // back whenever a sheet over the map closes, and would raise one over
+        // the directions.
+        keyboardType: TextInputType.none,
         onTap: controller.openView,
         onChanged: (_) => controller.openView(),
         trailing: [menu],

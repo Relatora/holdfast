@@ -54,6 +54,20 @@ void main() {
     expect(find.text('No favourites yet'), findsOneWidget);
   });
 
+  testWidgets('the bar raises no keyboard once a sheet over the map has closed', (tester) async {
+    await openSearch(tester);
+    expect(tester.testTextInput.isVisible, isTrue, reason: 'to type a search');
+    await tester.enterText(find.byType(TextField).last, 'pharm');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile).last);
+    await tester.pumpAndSettle();
+    expect(selected, hasLength(1));
+
+    // What the focus does when the place's sheet closes.
+    await tester.showKeyboard(find.byType(TextField));
+    expect(tester.testTextInput.setClientArgs!['inputType'], containsPair('name', 'TextInputType.none'));
+  });
+
   testWidgets('a star fills in immediately, without another keystroke', (tester) async {
     await openSearch(tester);
     await tester.enterText(find.byType(TextField).last, 'pharm');

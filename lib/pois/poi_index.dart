@@ -41,7 +41,7 @@ class PoiIndex {
   Poi? byId(String id) => _byId[id];
 
   /// Places of the given [categories] (all when empty) whose title contains
-  /// [query], case-insensitively.
+  /// [query], case-insensitively, or that are what [query] asks for.
   List<Poi> filter({Set<PoiCategory> categories = const {}, String query = ''}) {
     final needle = query.trim().toLowerCase();
     return [
@@ -49,14 +49,16 @@ class PoiIndex {
         if ((categories.isEmpty || categories.contains(poi.category)) &&
             (needle.isEmpty ||
                 poi.title.toLowerCase().contains(needle) ||
+                poi.isKind(needle) ||
                 (poi.tags['brand']?.toLowerCase().contains(needle) ?? false)))
           poi,
     ];
   }
 
-  /// Places matching [query] for the search bar, the likeliest first: a name
-  /// with a word that starts that way before one that only has it somewhere
-  /// inside, and of those the closest to [near]. Clinics for animals come
+  /// Places matching [query] for the search bar, the likeliest first: what is
+  /// that kind of place, whatever its name, then a name with a word that
+  /// starts that way, then one that only has it somewhere inside. Of those
+  /// the closest to [near]. Clinics for animals come
   /// last, unless they are what was asked for: whoever looks up "hospital"
   /// in a hurry has a person to take there.
   List<Poi> search(String query, {LatLng? near, int limit = 30}) {
@@ -68,7 +70,13 @@ class PoiIndex {
         (
           poi: poi,
           order: order,
-          rank: (poi.forAnimals && !forAnimals ? 2 : 0) + (word.hasMatch(poi.title.toLowerCase()) ? 0 : 1),
+          rank:
+              (poi.forAnimals && !forAnimals ? 3 : 0) +
+              (poi.isKind(needle)
+                  ? 0
+                  : word.hasMatch(poi.title.toLowerCase())
+                  ? 1
+                  : 2),
           meters: near == null
               ? 0.0
               : distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude),
