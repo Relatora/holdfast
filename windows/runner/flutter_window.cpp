@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   location_channel_ = std::make_unique<LocationChannel>(
       flutter_controller_->engine()->messenger(), GetHandle());
+  voice_channel_ = std::make_unique<VoiceChannel>(
+      flutter_controller_->engine()->messenger());
   screen_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "holdfast/screen",
       &flutter::StandardMethodCodec::GetInstance());
@@ -58,6 +60,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   location_channel_ = nullptr;
+  voice_channel_ = nullptr;
   screen_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

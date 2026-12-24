@@ -118,6 +118,13 @@ class SettingsScreen extends StatelessWidget {
             onChanged: settings.batterySaver ? null : (value) => settings.tiltedDriving = value,
           ),
           SwitchListTile(
+            secondary: const Icon(Icons.record_voice_over_rounded),
+            title: const Text('Spoken directions'),
+            subtitle: const Text('Says turns and hazards ahead, in the voice of this device. Works offline.'),
+            value: settings.spokenDirections,
+            onChanged: (value) => settings.spokenDirections = value,
+          ),
+          SwitchListTile(
             secondary: const Icon(Icons.zoom_in_rounded),
             title: const Text('Zoom buttons on the map'),
             subtitle: const Text('Handy with gloves. Without them, pinch or double-tap to zoom.'),

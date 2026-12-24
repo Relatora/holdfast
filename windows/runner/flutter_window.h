@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "location_channel.h"
+#include "voice_channel.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -34,6 +35,9 @@ class FlutterWindow : public Win32Window {
 
   // The Windows location service for "Go to my location".
   std::unique_ptr<LocationChannel> location_channel_;
+
+  // Spoken directions.
+  std::unique_ptr<VoiceChannel> voice_channel_;
 
   // `holdfast/screen`, `keepOn(bool)`: keeps the display awake while
   // turn-by-turn guidance runs.
