@@ -1,3 +1,8 @@
+import 'package:flutter_map/flutter_map.dart' show MapCamera;
+import 'package:holdfast/centre/globe/globe_controller.dart';
+import 'package:holdfast/centre/home_link.dart';
+import 'package:holdfast/centre/world_on_map.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,16 +151,119 @@ void main() {
     });
   });
 
-  testWidgets('turning the wheel far enough lands on the map', (tester) async {
-    await showCentre(tester);
-    final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(world));
-    for (var i = 0; i < 30 && map.evaluate().isEmpty; i++) {
-      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
-      await settle(tester, 3);
+  group('further into the world than the globe goes', () {
+    HomeSide home(WidgetTester tester) => tester.state<State<HomeScreen>>(find.byType(HomeScreen, skipOffstage: false)) as HomeSide;
+    MapCamera camera(WidgetTester tester) =>
+        MapCamera.of(tester.element(find.byType(WorldOnMap, skipOffstage: false)));
+    bool lit(WidgetTester tester) => tester.widget<CentreBar>(bar).world;
+
+    /// Turns the wheel over the middle until [done].
+    Future<void> wheel(WidgetTester tester, double by, bool Function() done) async {
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(const Offset(720, 450));
+      for (var i = 0; i < 40 && !done(); i++) {
+        await tester.sendEventToBinding(mouse.scroll(Offset(0, by)));
+        await settle(tester, 3);
+      }
+      await settle(tester);
     }
-    await settle(tester);
-    expect(map, findsOneWidget);
-    await putAway(tester);
+
+    testWidgets('the wheel lands on the map, still in the world, and leads back to the globe', (tester) async {
+      await showCentre(tester, home: true);
+      final globe = tester.widget<WorldView>(world).globe;
+      final before = camera(tester).center;
+      globe.show(const LatLng(-18, 36), 6);
+      await settle(tester, 3);
+
+      await wheel(tester, -100, () => map.evaluate().isNotEmpty);
+      expect(map, findsOneWidget);
+      expect(camera(tester).center.latitude, closeTo(-18, 4));
+      expect(camera(tester).center.longitude, closeTo(36, 4));
+      expect(lit(tester), isTrue, reason: 'this is not where the person is');
+
+      await wheel(tester, 100, () => map.evaluate().isEmpty);
+      expect(world, findsOneWidget);
+      expect(globe.lat, closeTo(-18, 5));
+      expect(globe.lon, closeTo(36, 5));
+      expect(globe.zoom, lessThan(GlobeController.maxZoom));
+
+      // Out of sight, the map went home.
+      expect(camera(tester).center.latitude, closeTo(before.latitude, 0.01));
+      await tester.tap(tool('My area'));
+      await settle(tester);
+      expect(lit(tester), isFalse);
+      expect(camera(tester).center.longitude, closeTo(before.longitude, 0.01));
+      await putAway(tester);
+    });
+
+    testWidgets('it is there at once, and not by way of the person\'s own area', (tester) async {
+      await showCentre(tester, home: true);
+      tester.widget<WorldView>(world).onMap(const LatLng(-18, 36), 7);
+      await tester.pump();
+      expect(camera(tester).center.latitude, closeTo(-18, 1));
+      await settle(tester);
+      expect(camera(tester).zoom, 7);
+      home(tester).flyTo(const LatLng(-40, -120), 7);
+      await settle(tester, 20);
+      expect(find.text('No reports around this spot'), findsOneWidget);
+      await putAway(tester);
+    });
+
+    testWidgets('My area means it, from there too', (tester) async {
+      await showCentre(tester, home: true);
+      final before = camera(tester).center;
+      tester.widget<WorldView>(world).onMap(const LatLng(-18, 36), 7);
+      await settle(tester);
+      await tester.tap(tool('My area'));
+      await settle(tester, 20);
+      expect(map, findsOneWidget);
+      expect(lit(tester), isFalse);
+      expect(camera(tester).center.latitude, closeTo(before.latitude, 0.01));
+
+      // At home, zooming out is only zooming out.
+      await wheel(tester, 100, () => camera(tester).zoom <= 2.1);
+      expect(map, findsOneWidget);
+      await putAway(tester);
+    });
+
+    testWidgets('the event that was looked at is on the map, and leads back', (tester) async {
+      await showCentre(tester, home: true);
+      final events = model(tester);
+      final flood = events.events.firstWhere((e) => e.id == 'f1');
+      tester.widget<WorldView>(world).onMap(LatLng(flood.lat, flood.lon), 7);
+      await settle(tester);
+      final mark = find.descendant(of: find.byType(WorldOnMap), matching: find.byIcon(WorldKind.flood.icon));
+      expect(mark, findsOneWidget);
+      expect(find.textContaining('All clear').hitTestable(), findsNothing);
+      expect(find.textContaining('from this spot'), findsOneWidget);
+      expect(find.descendant(of: find.byType(WorldOnMap), matching: find.text(flood.title)), findsOneWidget);
+
+      await tester.tap(mark);
+      await settle(tester);
+      expect(world, findsOneWidget);
+      expect(events.chosen?.id, 'f1');
+
+      // At home there are only the map's own hazards.
+      await tester.tap(tool('My area'));
+      await settle(tester);
+      expect(find.byTooltip(flood.title), findsNothing);
+      expect(mark, findsNothing);
+      await putAway(tester);
+    });
+
+    testWidgets('a report begun there is not taken away', (tester) async {
+      await showCentre(tester, home: true);
+      tester.widget<WorldView>(world).onMap(const LatLng(-18, 36), 7);
+      await settle(tester);
+      home(tester).act(HomeAction.report);
+      await settle(tester);
+      expect(home(tester).comeHome(), isFalse);
+      final there = camera(tester).center;
+      await tester.tap(tool('My area'));
+      await settle(tester);
+      expect(find.text('Finish or cancel what is open here first.'), findsOneWidget);
+      expect(camera(tester).center.latitude, closeTo(there.latitude, 0.01));
+      await putAway(tester);
+    });
   });
 
   group('a danger where you are', () {

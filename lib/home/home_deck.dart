@@ -32,6 +32,8 @@ class HomeDeck extends StatelessWidget {
     required this.outlook,
     required this.place,
     required this.here,
+    this.away = false,
+    this.worldNear,
     required this.dial,
     required this.onDial,
     required this.hasMap,
@@ -63,6 +65,11 @@ class HomeDeck extends StatelessWidget {
 
   /// [place] is where you are, rather than the middle of the map.
   final bool here;
+
+  /// The globe sent the map here, far from what the person's reports and
+  /// warnings are about, and [worldNear] is going on close by.
+  final bool away;
+  final ({String title, double meters})? worldNear;
 
   final double dial;
   final ValueChanged<double> onDial;
@@ -104,7 +111,15 @@ class HomeDeck extends StatelessWidget {
 
     final at = outlook.now.add(dialTime(dial));
     String clock(DateTime t) => formatClock(context, t);
-    final (:reported, :lead, :says) = homeStatement(outlook, at, here: here, clock: clock, air: air, weather: weather);
+    var (:reported, :lead, :says) = homeStatement(outlook, at, here: here, clock: clock, air: air, weather: weather);
+    final beside = away && !here && says.state == OutlookState.clear;
+    if (beside) {
+      // No reports from the other side of the world don't make it safe there.
+      says = switch (worldNear) {
+        final near? => Statement(near.title, '${formatDistance(near.meters)} from this spot.', says.state),
+        null => Statement('No reports around this spot', 'That doesn’t mean it is safe here.', says.state),
+      };
+    }
     final inHeadline = alertLeads(lead, reported, at);
     // Clear of hazards, but not of the air or the weather: there is nowhere
     // to run to.
@@ -116,7 +131,7 @@ class HomeDeck extends StatelessWidget {
         outlook.uncertain == null &&
         (outlook.quake(at) != null || outlook.pulse(at) != null);
     var detail = says.detail;
-    if (says.state == OutlookState.clear && !isDark(place, at)) {
+    if (says.state == OutlookState.clear && !beside && !isDark(place, at)) {
       // How much daylight is left is half of any plan without power.
       final sunset = nextSunset(place, outlook.now);
       if (sunset != null) detail += ' It gets dark at ${formatClock(context, sunset)}.';
@@ -137,7 +152,7 @@ class HomeDeck extends StatelessWidget {
     final alertWarned = warning?.alert;
     final headlineWarned = warning != null && (alertWarned == null || (inHeadline && lead?.key == alertWarned.key));
     return AnswerDeck(
-      state: says.state,
+      state: beside && worldNear != null ? OutlookState.soon : says.state,
       asks: warning?.key,
       dial: (field) => OutlookDial(
         outlook: outlook,
