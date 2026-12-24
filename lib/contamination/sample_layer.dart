@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routing/router.dart' show Avoid;
+import '../coach/coach_target.dart';
 import 'contaminants.dart';
 import 'interpolation.dart';
 import 'sample.dart';
@@ -102,7 +103,7 @@ Widget sampleDotLayer(
           point: LatLng(sample.latitude, sample.longitude),
           width: 30,
           height: 30,
-          child: GestureDetector(
+          child: CoachTarget('sample', child: GestureDetector(
             onTap: () => onTap(sample),
             child: Semantics(
               button: true,
@@ -114,7 +115,7 @@ Widget sampleDotLayer(
                 child: _SampleDot(level: sample.level, icon: sample.contaminant.icon),
               ),
             ),
-          ),
+          )),
         ),
     ],
   );

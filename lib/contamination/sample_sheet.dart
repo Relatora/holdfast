@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard.dart' show VoteKind;
+import '../coach/coach_target.dart';
 import '../hazards/hazard_repository.dart';
 import '../location/locator.dart';
 import '../reputation/achievement_badge.dart';
@@ -19,6 +20,7 @@ Future<void> showAddSampleSheet(BuildContext context, {required double latitude,
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (_) => _AddSampleSheet(latitude: latitude, longitude: longitude),
     );
@@ -161,7 +163,7 @@ class _AddSampleSheetState extends State<_AddSampleSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            TextField(
+            CoachTarget('sample.value', child: TextField(
               controller: _value,
               autofocus: false,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -172,7 +174,7 @@ class _AddSampleSheetState extends State<_AddSampleSheet> {
                 helperText: _contaminant.unit.label,
                 border: const OutlineInputBorder(),
               ),
-            ),
+            )),
             // The verdict appears as the number is typed: people see what
             // their reading means before they share it.
             if (level != null) ...[
@@ -255,6 +257,7 @@ Future<void> showSampleDetailsSheet(BuildContext context, String sampleId) {
   return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (_) => ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
@@ -315,7 +318,7 @@ class _SampleDetails extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          _LevelCard(contaminant: sample.contaminant, level: sample.level),
+          CoachTarget('sample.level', child: _LevelCard(contaminant: sample.contaminant, level: sample.level)),
           if (sample.note.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('"${sample.note}"', style: theme.textTheme.bodyMedium),

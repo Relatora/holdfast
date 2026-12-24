@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import '../coach/coach_target.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme_mode.dart';
 import '../theme/holdfast_colors.dart';
@@ -111,24 +112,27 @@ class MapMenuButton extends StatelessWidget {
       // The home screen decides what Back means, and closes [controller].
       builder: (context, menu, _) => PopScope(
         canPop: !menu.isOpen,
-        child: IconButton(
+        child: CoachTarget('menu', child: IconButton(
           tooltip: waiting ? 'Menu, something is waiting' : 'Menu',
           iconSize: 26,
           color: colors.onChrome,
           constraints: const BoxConstraints.tightFor(width: 52, height: 52),
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           icon: Badge(isLabelVisible: waiting, smallSize: 9, child: const Icon(Icons.menu_rounded)),
-        ),
+        )),
       ),
       menuChildren: [
         const _Looks(),
         item(mapStatus.$1, 'My maps', mapStatus.$2, onMyMaps),
         item(Icons.layers_rounded, 'Get and update maps', null, onMaps),
-        item(
-          Icons.warning_amber_rounded,
-          filtered ? 'Hazards (filtered)' : 'Hazards',
-          hazardCount(hazards, distant),
-          onHazards,
+        CoachTarget(
+          'menu.hazards',
+          child: item(
+            Icons.warning_amber_rounded,
+            filtered ? 'Hazards (filtered)' : 'Hazards',
+            hazardCount(hazards, distant),
+            onHazards,
+          ),
         ),
         if (onTraining != null) item(Icons.school_rounded, 'Training', 'Practise with pretend emergencies', onTraining),
         item(Icons.tune_rounded, 'Settings', null, onSettings),

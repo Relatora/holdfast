@@ -7,9 +7,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' show IconData;
 
+import '../coach/coach_step.dart';
 import '../contamination/contaminants.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
+import '../placement/place_flow.dart';
+import '../platform/pointer.dart';
 import '../pois/poi.dart';
 import 'training_hooks.dart';
 
@@ -36,6 +39,7 @@ class ScriptedReport extends ScriptedEvent {
     required this.meters,
     this.severity = HazardSeverity.high,
     this.details = const {},
+    this.says = '',
   }) : super(at, notice);
 
   final String ref;
@@ -43,6 +47,10 @@ class ScriptedReport extends ScriptedEvent {
   final double bearing, meters;
   final HazardSeverity severity;
   final Map<String, Object?> details;
+
+  /// What the neighbour wrote. It is quoted on the report's page, and is how
+  /// a true report is told from a doubtful one.
+  final String says;
 }
 
 /// [count] pretend neighbours vote on the report named [ref].
@@ -82,27 +90,190 @@ class ScriptedNotice extends ScriptedEvent {
   const ScriptedNotice({required Duration at, required String notice}) : super(at, notice);
 }
 
-/// Something the player is asked to do, and how to recognise it.
+/// The kinds of task there are. A demo teaches a kind once: whoever has
+/// opened one report can open the next.
+enum TaskKind {
+  open('Read a report'),
+  confirm('Confirm a report'),
+  clear('Doubt a report'),
+  report('Report something'),
+  find('Find a place you need'),
+  filter('Show only one kind'),
+  route('Get to safety'),
+  rings('Read the rings'),
+  locate('Find yourself'),
+  openReading('Read a soil test'),
+  addReading('Add a soil test');
+
+  const TaskKind(this.label);
+
+  /// What the demo calls it.
+  final String label;
+}
+
+/// Something the player is asked to do, how to recognise it, and how it is
+/// done.
 class Objective {
-  const Objective(this.text, this.done, {this.points = 100});
+  const Objective(this.text, this.done, {required this.kind, required this.steps, this.points = 100});
 
   final String text;
   final bool Function(TrainingAction action) done;
   final int points;
+  final TaskKind kind;
+
+  /// Every touch it takes, in order, on the real screen. The demo plays them
+  /// and "Show me" points at the next one.
+  final List<CoachStep> steps;
 }
 
+/// "Tap" with a finger, "Click" with a mouse.
+String get tapWord => isDesktop ? 'Click' : 'Tap';
+
+/// The report a step is about: any of [type], or the one the script calls
+/// [ref].
+String _marker(HazardType type, String? ref) => ref == null ? 'hazard.${type.name}' : 'hazard.@$ref';
+
+String _lower(HazardType type) => type.label.toLowerCase();
+
 // Common objectives, so scenarios read like a checklist.
-Objective reportA(HazardType type, String text) => Objective(text, (a) => a is ReportedHazard && a.type == type);
-Objective placeA(HazardType type, String text) => Objective(text, (a) => a is PlacedIncident && a.type == type);
-Objective confirmA(HazardType type, String text) =>
-    Objective(text, (a) => a is VotedOnHazard && a.type == type && a.kind == VoteKind.confirm);
-Objective clearA(HazardType type, String text) =>
-    Objective(text, (a) => a is VotedOnHazard && a.type == type && a.kind == VoteKind.clear);
-Objective open(HazardType type, String text) => Objective(text, (a) => a is OpenedHazard && a.type == type);
-Objective findA(PoiCategory category, String text) =>
-    Objective(text, (a) => a is OpenedPlace && a.category == category);
-Objective filterTo(HazardCategory category, String text) =>
-    Objective(text, (a) => a is FilteredHazards && a.shown.contains(category));
+
+/// Reports of [type], sent with the Report button.
+Objective reportA(HazardType type, String text) =>
+    Objective(text, (a) => a is ReportedHazard && a.type == type, kind: TaskKind.report, steps: _reporting(type));
+
+/// The same with the pin or the countdown, which is what is practised where
+/// a cloud or a wave is drawn from it.
+Objective placeA(HazardType type, String text) =>
+    Objective(text, (a) => a is PlacedIncident && a.type == type, kind: TaskKind.report, steps: _reporting(type));
+
+List<CoachStep> _reporting(HazardType type) {
+  final everyday = everydayKinds.where((k) => k.type == type).firstOrNull;
+  final kind = everyday ?? otherKinds.firstWhere((k) => k.type == type);
+  return [
+    CoachStep('report', '$tapWord Report. It is always at the bottom of the map.'),
+    if (everyday == null)
+      CoachStep('tile.more', 'It isn\'t one of the everyday ones, so ${tapWord.toLowerCase()} More.'),
+    CoachStep('tile.${type.name}', '$tapWord what you see: ${kind.short}.'),
+    if (needsPin(type)) ...[
+      if (type == HazardType.nuclearDetonation)
+        const CoachStep(
+          'place.details',
+          'Bomb is where you pick the kind and its size. You can leave it as it is.',
+          act: CoachAct.look,
+        ),
+      CoachStep(
+        'map.middle',
+        'Something this serious is checked first. Drag the map until the pin is on the right spot.',
+        act: CoachAct.drag,
+      ),
+      CoachStep('place.report', 'When the pin is on the right spot, ${tapWord.toLowerCase()} Report it here.'),
+    ] else ...[
+      // Where you are is known: it sends itself.
+      CoachStep(
+        'place.now',
+        'It goes by itself when the ring runs out, or ${tapWord.toLowerCase()} Report now. Cancel stops it.',
+        unless: 'place.report',
+      ),
+      // It isn't: the pin says where.
+      CoachStep(
+        'place.report',
+        'The pin shows where it goes. Drag the map to move it, then ${tapWord.toLowerCase()} Report it here.',
+        optional: true,
+      ),
+    ],
+  ];
+}
+
+Objective confirmA(HazardType type, String text, {String? ref}) => Objective(
+  text,
+  (a) => a is VotedOnHazard && a.type == type && a.kind == VoteKind.confirm && _isAbout(a, ref),
+  kind: TaskKind.confirm,
+  steps: [
+    CoachStep(_marker(type, ref), 'This is the report. $tapWord it to open it.'),
+    const CoachStep(
+      'report.quote',
+      'Read what they saw, and check it is what you see.',
+      act: CoachAct.look,
+      optional: true,
+    ),
+    CoachStep('report.still${ref == null ? '' : '.@$ref'}', 'You see it too, so ${tapWord.toLowerCase()} Still there.'),
+  ],
+);
+
+Objective clearA(HazardType type, String text, {String? ref}) => Objective(
+  text,
+  (a) => a is VotedOnHazard && a.type == type && a.kind == VoteKind.clear && _isAbout(a, ref),
+  kind: TaskKind.clear,
+  steps: [
+    CoachStep(_marker(type, ref), '$tapWord the report you doubt to open it.'),
+    const CoachStep(
+      'report.quote',
+      'Read what they wrote. Does it match what you see?',
+      act: CoachAct.look,
+      optional: true,
+    ),
+    CoachStep(
+      'report.gone${ref == null ? '' : '.@$ref'}',
+      'It isn\'t there, so ${tapWord.toLowerCase()} It\'s gone. That warns others not to trust it.',
+    ),
+  ],
+);
+
+bool _isAbout(VotedOnHazard vote, String? ref) => ref == null || (vote.id?.endsWith('-$ref') ?? false);
+
+Objective open(HazardType type, String text) => Objective(
+  text,
+  (a) => a is OpenedHazard && a.type == type,
+  kind: TaskKind.open,
+  steps: [
+    CoachStep(
+      _marker(type, null),
+      'The moving picture on the map is the ${_lower(type)}. $tapWord it to read the report.',
+    ),
+    const CoachStep(
+      'report.spread',
+      'How far it could drift, which way, and how soon. Is that towards you?',
+      act: CoachAct.look,
+      optional: true,
+    ),
+    const CoachStep(
+      'report.status',
+      'Whether others have confirmed it, or it is only one person\'s word so far.',
+      act: CoachAct.look,
+      optional: true,
+    ),
+    const CoachStep(
+      'report.still',
+      'If you can see it yourself, say so here. It helps everybody nearby.',
+      act: CoachAct.look,
+      optional: true,
+    ),
+  ],
+);
+
+Objective findA(PoiCategory category, String text) => Objective(
+  text,
+  (a) => a is OpenedPlace && a.category == category,
+  kind: TaskKind.find,
+  steps: [
+    CoachStep('nearest', '$tapWord Nearest to see what is close by.'),
+    CoachStep(
+      'near.${category.name}',
+      'The closest of each kind. $tapWord the one you need: ${category.label.toLowerCase()}.',
+    ),
+  ],
+);
+
+Objective filterTo(HazardCategory category, String text) => Objective(
+  text,
+  (a) => a is FilteredHazards && a.shown.contains(category),
+  kind: TaskKind.filter,
+  steps: [
+    CoachStep('menu', '$tapWord the menu.'),
+    CoachStep('menu.hazards', '$tapWord Hazards for the list of every report.'),
+    CoachStep('filter.${category.name}', '$tapWord ${category.label}. The map then shows only those.'),
+  ],
+);
 
 /// A route that keeps clear of the hazards, or gets you out of one you are
 /// already in. Most plumes blow over the middle of the map, where the
@@ -110,12 +281,73 @@ Objective filterTo(HazardCategory category, String text) =>
 Objective routeAround(String text) => Objective(
   text,
   (a) => a is PlannedRoute && ((a.plan.avoided > 0 && !a.plan.throughHazard) || a.wayOut),
+  kind: TaskKind.route,
+  steps: [
+    CoachStep('nearest', '$tapWord Nearest to choose somewhere to go.', unless: 'wayout'),
+    CoachStep('near', '$tapWord a place. Those a hazard would reach before you are left out.', unless: 'wayout'),
+    CoachStep('place.directions', '$tapWord Directions.', unless: 'wayout'),
+    CoachStep(
+      'wayout',
+      'You are in its path, so there is a shortcut. $tapWord Way out for a route to the closest place that stays clear.',
+      optional: true,
+    ),
+    const CoachStep('route', 'How long it takes, and whether it keeps clear of the danger.', act: CoachAct.look),
+  ],
 );
-Objective readRings(String text) => Objective(text, (a) => a is ViewedNuclearRings);
-Objective findMe(String text) => Objective(text, (a) => a is FoundMyLocation);
-Objective openReading(String text) => Objective(text, (a) => a is OpenedSample);
-Objective addReading(Contaminant contaminant, String text) =>
-    Objective(text, (a) => a is AddedSample && a.contaminant == contaminant);
+
+Objective readRings(String text) => Objective(
+  text,
+  (a) => a is ViewedNuclearRings,
+  kind: TaskKind.rings,
+  steps: [
+    CoachStep(_marker(HazardType.nuclearDetonation, null), '$tapWord the detonation to open it.'),
+    CoachStep(
+      'rings.view',
+      'What it does to people, or to buildings. $tapWord to switch. Each ring is explained below.',
+    ),
+  ],
+);
+
+Objective findMe(String text) => Objective(
+  text,
+  (a) => a is FoundMyLocation,
+  kind: TaskKind.locate,
+  steps: [
+    const CoachStep(
+      'map.middle',
+      'Drag the map a little. Once it has moved off you, a button to come back shows up.',
+      act: CoachAct.drag,
+    ),
+    // Only shown in a demo: the first press may ask to use your location, and
+    // that question is yours to answer.
+    CoachStep('locate', '$tapWord this round button to bring the map back to you.', act: CoachAct.look),
+  ],
+);
+
+Objective openReading(String text) => Objective(
+  text,
+  (a) => a is OpenedSample,
+  kind: TaskKind.openReading,
+  steps: [
+    CoachStep('sample', 'The small squares are soil readings, coloured by how bad they are. $tapWord one.'),
+    const CoachStep('sample.level', 'What the number means, and what to do about it.', act: CoachAct.look),
+  ],
+);
+
+Objective addReading(Contaminant contaminant, String text) => Objective(
+  text,
+  (a) => a is AddedSample && a.contaminant == contaminant,
+  kind: TaskKind.addReading,
+  steps: [
+    CoachStep(
+      'map.middle',
+      isDesktop ? 'Right-click the spot on the map.' : 'Hold your finger on the spot on the map.',
+      act: CoachAct.press,
+    ),
+    CoachStep('spot.reading', '$tapWord Add a reading.'),
+    const CoachStep('sample.value', 'Type the number from your test here, then add it below.', act: CoachAct.look),
+  ],
+);
 
 class Scenario {
   const Scenario({

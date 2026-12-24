@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,17 +10,47 @@ import 'package:provider/provider.dart';
 import '../deck/answer_deck.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_repository.dart';
-import '../home/home_screen.dart';
+import '../location/locator.dart';
 import '../outlook/outlook.dart';
+import '../regions/region.dart';
 import '../regions/region_store.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
+import 'blast_lab.dart';
+import 'drill_demo.dart';
+import 'drill_hint.dart';
 import 'drill_look.dart';
+import 'drill_map.dart';
 import 'scenario.dart';
 import 'scenarios.dart';
 import 'training_controller.dart';
+
+/// Asks before throwing away what somebody earned. True to go ahead.
+Future<bool> _confirmReset(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String action,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Where a drill on [region] is set: around you, so that what happens in it
+/// happens to you, or in the middle of the map when you aren't on it.
+LatLng drillCenter(Region region, LatLng? you) =>
+    you != null && region.contains(you.latitude, you.longitude) ? you : region.center;
 
 /// The training hub: every scenario, the player's best stars, and a start
 /// button. Practice before you need it.
@@ -44,7 +77,7 @@ class TrainingScreen extends StatelessWidget {
               Text('Practise before you need it', style: theme.textTheme.headlineMedium),
               const SizedBox(height: 8),
               Text(
-                'Each drill plays out on your own map, with pretend reports from pretend neighbours. '
+                'Each drill plays out around you on your own map, with pretend reports from pretend neighbours. '
                 'Nothing you do in one is real, and nothing is sent anywhere.',
                 style: theme.textTheme.bodyLarge,
               ),
@@ -62,9 +95,21 @@ class TrainingScreen extends StatelessWidget {
                   child: ListTile(
                     leading: Icon(Icons.map_outlined),
                     title: Text('Download a map first'),
-                    subtitle: Text('Drills are set on your map, around its centre.'),
+                    subtitle: Text('Drills are set on your own map.'),
                   ),
                 ),
+              const SizedBox(height: 16),
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: Icon(Icons.brightness_7_rounded, color: theme.colorScheme.primary),
+                  title: const Text('Would you survive a nuclear bomb?'),
+                  subtitle: const Text('Pick a bomb and where it goes off, and see your chances.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => openBlastLab(context),
+                ),
+              ),
               const SizedBox(height: 12),
               for (final scenario in scenarios)
                 _ScenarioRow(
@@ -76,18 +121,43 @@ class TrainingScreen extends StatelessWidget {
                           MaterialPageRoute(
                             builder: (_) => TrainingRunScreen(
                               scenario: scenario,
-                              center: region.center,
-                              closestZoom: region.fitZoom + 1.5,
+                              center: drillCenter(region, context.read<DeviceLocator?>()?.last?.at),
+                              // Close enough to tell reports a few streets
+                              // apart, however big the map is.
+                              closestZoom: math.max(region.fitZoom + 1.5, 12.5),
                             ),
                           ),
                         ),
                 ),
+              if (stars.isNotEmpty || settings.tasksShown.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _resetAll(context, settings),
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    label: const Text('Reset all drills'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+Future<void> _resetAll(BuildContext context, AppSettings settings) async {
+  final sure = await _confirmReset(
+    context,
+    title: 'Reset all drills?',
+    text:
+        'This clears your stars in every drill and offers the demos first again. It can\'t be undone. '
+        'If you have earned "Trained responder", you keep it.',
+    action: 'Reset all',
+  );
+  if (sure) settings.resetAllTraining();
 }
 
 /// A drill in the list: what it is about, and your best stars.
@@ -173,13 +243,22 @@ class DrillStars extends StatelessWidget {
 /// One scenario in progress: the normal map, running on a sandbox, inside
 /// tape that never lets you forget it's practice.
 class TrainingRunScreen extends StatefulWidget {
-  const TrainingRunScreen({super.key, required this.scenario, required this.center, required this.closestZoom});
+  const TrainingRunScreen({
+    super.key,
+    required this.scenario,
+    required this.center,
+    required this.closestZoom,
+    this.startNow = false,
+  });
 
   final Scenario scenario;
   final LatLng center;
 
   /// The map's usual opening zoom; a scenario may start further out.
   final double closestZoom;
+
+  /// Straight into the drill: you have just read the briefing.
+  final bool startNow;
 
   @override
   State<TrainingRunScreen> createState() => _TrainingRunScreenState();
@@ -192,6 +271,12 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   /// Kept, because [dispose] can no longer look it up.
   late final AppSettings _settings;
   bool _started = false;
+
+  /// The tasks being shown before the drill; null when no demo is playing.
+  List<Objective>? _demo;
+
+  /// "Show me" is on for the task with this number.
+  int? _helping;
   bool _reportedResult = false;
 
   /// The list of every task is open over the map. The current one is always
@@ -209,6 +294,7 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     _filterBefore = settings.hazardCategories;
     _controller = TrainingController(scenario: widget.scenario, center: widget.center, playerId: settings.deviceId);
     _controller.addListener(_onProgress);
+    if (widget.startNow) unawaited(_start());
   }
 
   @override
@@ -249,8 +335,44 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   }
 
   Future<void> _start() async {
-    setState(() => _started = true);
+    _started = true;
     await _controller.start();
+    if (mounted) setState(() => _demo = null);
+  }
+
+  void _watch() => setState(() => _demo = demoTasks(widget.scenario, seen: _settings.tasksShown));
+
+  void _run({required bool startNow}) => Navigator.of(context).pushReplacement(
+    MaterialPageRoute(
+      builder: (_) => TrainingRunScreen(
+        scenario: widget.scenario,
+        center: widget.center,
+        closestZoom: widget.closestZoom,
+        startNow: startNow,
+      ),
+    ),
+  );
+
+  Future<void> _startOver() async {
+    _closeList();
+    final sure = await _confirmReset(
+      context,
+      title: 'Start this drill over?',
+      text: 'The clock goes back to zero, and what you have done in this run is lost. Your best stars stay.',
+      action: 'Start over',
+    );
+    // It may have been finished while that was asked.
+    if (sure && mounted && !_controller.finished) _run(startNow: true);
+  }
+
+  Future<void> _resetStars() async {
+    final sure = await _confirmReset(
+      context,
+      title: 'Reset this drill?',
+      text: 'This clears your stars for "${widget.scenario.title}". It can\'t be undone, but you can earn them again.',
+      action: 'Reset',
+    );
+    if (sure) _settings.resetTraining(widget.scenario.id);
   }
 
   Future<void> _showResult() async {
@@ -266,12 +388,7 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
     );
     if (!mounted) return;
     if (again == true) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) =>
-              TrainingRunScreen(scenario: widget.scenario, center: widget.center, closestZoom: widget.closestZoom),
-        ),
-      );
+      _run(startNow: false);
     } else {
       Navigator.of(context).pop();
     }
@@ -280,14 +397,36 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    if (!_started) return _Briefing(scenario: widget.scenario, onStart: _start);
+    if (_demo case final tasks?) {
+      return DrillDemo(
+        scenario: widget.scenario,
+        tasks: tasks,
+        center: widget.center,
+        closestZoom: widget.closestZoom,
+        onStart: _start,
+        onClose: () => setState(() => _demo = null),
+      );
+    }
+    if (!_started) {
+      final settings = context.watch<AppSettings>();
+      final seen = settings.tasksShown;
+      return _Briefing(
+        scenario: widget.scenario,
+        stars: settings.trainingStars[widget.scenario.id] ?? 0,
+        showFirst: widget.scenario.objectives.any((o) => !seen.contains(o.kind.name)),
+        onWatch: _watch,
+        onStart: _start,
+        onReset: _resetStars,
+      );
+    }
 
     final objectives = widget.scenario.objectives;
     final done = _controller.done;
     final next = [
-      for (final (i, o) in objectives.indexed)
-        if (!done.contains(i)) o.text,
+      for (var i = 0; i < objectives.length; i++)
+        if (!done.contains(i)) i,
     ].firstOrNull;
+    final helping = next != null && _helping == next && !_controller.finished;
     final wide = isWideLayout(context);
     // Everything over the map lines up with its search bar.
     Widget onTop({required double top, required Widget child}) => Positioned(
@@ -301,54 +440,47 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          // The real map screen, fed by the sandbox and pushed down below
-          // the bar. It gets its own Navigator *under* the sandbox
-          // provider: bottom sheets (report, details, hazards list) open on
-          // the nearest Navigator and inherit from its context, so with the
-          // app's root Navigator they would read the real repository, and
-          // practice reports would land on the real map.
-          MediaQuery(
-            data: media.copyWith(padding: media.padding.copyWith(top: media.padding.top + _barTop + DrillBar.height)),
-            child: ChangeNotifierProvider<HazardRepository>.value(
-              value: _controller.sandbox,
-              child: DrillScope(
-                task: next,
-                done: done.length,
-                total: objectives.length,
-                onTap: _toggleList,
-                child: BackInside(
-                  navigator: _mapNavigator,
-                  child: Navigator(
-                    key: _mapNavigator,
-                    observers: [_overlays],
-                    onGenerateRoute: (_) => MaterialPageRoute(
-                      builder: (_) => HomeScreen(
-                        training: true,
-                        openingZoom: widget.scenario.openingZoom(
-                          latitude: widget.center.latitude,
-                          halfScreen: media.size.shortestSide / 2,
-                          closest: widget.closestZoom,
-                        ),
-                        onFocusMode: (_) => _closeList(),
-                      ),
-                    ),
-                  ),
-                ),
+          DrillScope(
+            task: next == null ? null : objectives[next].text,
+            done: done.length,
+            total: objectives.length,
+            onTap: _toggleList,
+            onShow: () => setState(() => _helping = helping ? null : next),
+            showing: helping,
+            child: BackInside(
+              navigator: _mapNavigator,
+              child: DrillMap(
+                controller: _controller,
+                navigator: _mapNavigator,
+                observers: [_overlays],
+                center: widget.center,
+                closestZoom: widget.closestZoom,
+                onFocusMode: (_) => _closeList(),
               ),
             ),
           ),
+          if (helping && !_listOpen)
+            Positioned.fill(
+              child: MediaQuery(
+                data: media.copyWith(
+                  padding: media.padding.copyWith(top: media.padding.top + drillBarTop + DrillBar.height),
+                ),
+                child: DrillHint(objective: objectives[next], controller: _controller, navigator: _mapNavigator),
+              ),
+            ),
           if (_listOpen)
             onTop(
-              top: _barTop + DrillBar.height + 8,
+              top: drillBarTop + DrillBar.height + 8,
               child: _TaskList(
                 objectives: objectives,
                 done: done,
                 said: _controller.notices.value,
                 maxHeight: media.size.height * 0.6,
+                onStartOver: _startOver,
               ),
             ),
           onTop(
-            top: _barTop,
+            top: drillBarTop,
             child: DrillBar(
               title: widget.scenario.title,
               elapsed: _controller.elapsed,
@@ -365,9 +497,6 @@ class _TrainingRunScreenState extends State<TrainingRunScreen> {
       ),
     );
   }
-
-  /// Below the status bar, clear of the tape.
-  static const _barTop = 10.0;
 }
 
 /// Sends the system Back button to [navigator] first. A nested Navigator
@@ -413,11 +542,18 @@ class _OverlayObserver extends NavigatorObserver {
 
 /// Every task of the drill, in order, and the last thing a neighbour said.
 class _TaskList extends StatelessWidget {
-  const _TaskList({required this.objectives, required this.done, required this.said, required this.maxHeight});
+  const _TaskList({
+    required this.objectives,
+    required this.done,
+    required this.said,
+    required this.maxHeight,
+    required this.onStartOver,
+  });
   final List<Objective> objectives;
   final Set<int> done;
   final String? said;
   final double maxHeight;
+  final VoidCallback onStartOver;
 
   @override
   Widget build(BuildContext context) {
@@ -442,6 +578,17 @@ class _TaskList extends StatelessWidget {
                 Divider(color: ink.withValues(alpha: 0.25), height: 24),
                 Text('Last heard: $said', style: TextStyle(color: ink, fontSize: 15, height: 1.3)),
               ],
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: onStartOver,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: ink,
+                  side: BorderSide(color: ink, width: 2),
+                  minimumSize: const Size(0, 48),
+                ),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Start this drill over'),
+              ),
             ],
           ),
         ),
@@ -486,9 +633,23 @@ class _ObjectiveRow extends StatelessWidget {
 
 /// The situation and what will be asked, before the clock starts.
 class _Briefing extends StatelessWidget {
-  const _Briefing({required this.scenario, required this.onStart});
+  const _Briefing({
+    required this.scenario,
+    required this.stars,
+    required this.showFirst,
+    required this.onWatch,
+    required this.onStart,
+    required this.onReset,
+  });
   final Scenario scenario;
-  final VoidCallback onStart;
+
+  /// Your best so far.
+  final int stars;
+
+  /// One of its tasks is of a kind you haven't been shown: watching is then
+  /// the first thing offered.
+  final bool showFirst;
+  final VoidCallback onWatch, onStart, onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -497,7 +658,22 @@ class _Briefing extends StatelessWidget {
     final seconds = scenario.par.inSeconds % 60;
     return Scaffold(
       backgroundColor: colors.map.land,
-      appBar: AppBar(title: const Text('Drill'), backgroundColor: Colors.transparent),
+      appBar: AppBar(
+        title: const Text('Drill'),
+        backgroundColor: Colors.transparent,
+        actions: [
+          if (stars > 0)
+            Padding(
+              // Clear of the tape.
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: onReset,
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Reset drill'),
+              ),
+            ),
+        ],
+      ),
       body: Stack(
         children: [
           Column(
@@ -517,7 +693,13 @@ class _Briefing extends StatelessWidget {
                   child: AnswerDeck(
                     state: OutlookState.soon,
                     footer: DeckActions([
-                      DeckButton(label: 'Start', icon: Icons.play_arrow_rounded, main: true, onPressed: onStart),
+                      DeckButton(
+                        label: 'Watch how',
+                        icon: Icons.touch_app_rounded,
+                        main: showFirst,
+                        onPressed: onWatch,
+                      ),
+                      DeckButton(label: 'Start', icon: Icons.play_arrow_rounded, main: !showFirst, onPressed: onStart),
                     ]),
                     children: [
                       DeckSentence(scenario.title, detail: scenario.briefing),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../favorites/favorites_store.dart';
+import '../coach/coach_target.dart';
 import '../favorites/star_button.dart';
 import '../hazards/hazard_repository.dart';
 import '../pois/poi.dart';
@@ -263,7 +264,7 @@ class MyLocationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
-    return FloatingActionButton(
+    return CoachTarget('locate', child: FloatingActionButton(
       heroTag: 'myLocation',
       elevation: 2,
       backgroundColor: colors.chrome,
@@ -279,7 +280,7 @@ class MyLocationButton extends StatelessWidget {
               ),
             )
           : Icon(located ? Icons.my_location_rounded : Icons.location_searching_rounded),
-    );
+    ));
   }
 }
 

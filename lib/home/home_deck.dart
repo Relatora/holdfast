@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../air/air_quality.dart';
+import '../coach/coach_target.dart';
 import '../air/air_view.dart';
 import '../deck/answer_deck.dart';
 import '../deck/outlook_dial.dart';
@@ -80,6 +81,7 @@ class HomeDeck extends StatelessWidget {
   Widget build(BuildContext context) {
     DeckButton report({bool icon = true}) => DeckButton(
       label: 'Report',
+      coach: 'report',
       icon: icon ? Icons.add_alert_rounded : null,
       tooltip: reportHint ?? 'Report a hazard',
       onPressed: onReport,
@@ -124,7 +126,12 @@ class HomeDeck extends StatelessWidget {
     final wayOut = says.state != OutlookState.clear && !badSky && !onlyShaken && hasPlaces;
     // Three words fit in a row on a phone; three words and three icons don't.
     final nearest = hasPlaces
-        ? DeckButton(label: 'Nearest', icon: wayOut ? null : Icons.radar_rounded, onPressed: onNearest)
+        ? DeckButton(
+            label: 'Nearest',
+            coach: 'nearest',
+            icon: wayOut ? null : Icons.radar_rounded,
+            onPressed: onNearest,
+          )
         : DeckButton(label: 'Get a map', icon: Icons.download_rounded, onPressed: onGetMap);
     // The warning on the screen, if there is one, points at the line that is
     // about the same thing.
@@ -164,7 +171,14 @@ class HomeDeck extends StatelessWidget {
         if (air case final air?) AirNote(forecast: air, at: at),
         ...notes,
         DeckActions([
-          if (wayOut) DeckButton(label: 'Way out', icon: Icons.directions_run_rounded, main: true, onPressed: onWayOut),
+          if (wayOut)
+            DeckButton(
+              label: 'Way out',
+              coach: 'wayout',
+              icon: Icons.directions_run_rounded,
+              main: true,
+              onPressed: onWayOut,
+            ),
           nearest,
           report(icon: !wayOut),
         ]),
@@ -248,47 +262,54 @@ class NearestDeck extends StatelessWidget {
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              children: [
-                for (final (:hit, :arrives) in reachable)
-                  DeckRow(
-                    icon: hit.poi.category.icon,
-                    title: hit.poi.title,
-                    subtitle:
-                        '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
-                        '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
-                        '${hazards.isEmpty
-                            ? ''
+            // Ten rows at the most, so all of them are built: a drill can then
+            // scroll to one that is out of sight.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (:hit, :arrives) in reachable)
+                    CoachTarget.named(
+                      ['near', 'near.${hit.poi.category.name}'],
+                      child: DeckRow(
+                        icon: hit.poi.category.icon,
+                        title: hit.poi.title,
+                        subtitle:
+                            '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
+                            '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
+                            '${hazards.isEmpty
+                                ? ''
+                                : arrives == null
+                                ? ', stays clear'
+                                : ', clear until'}',
+                        figure: hazards.isEmpty
+                            ? null
                             : arrives == null
-                            ? ', stays clear'
-                            : ', clear until'}',
-                    figure: hazards.isEmpty
-                        ? null
-                        : arrives == null
-                        ? 'Clear'
-                        : formatClock(context, arrives),
-                    onTap: () => onOpen(hit.poi),
-                  ),
-                if (reachable.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      hits.isEmpty
-                          ? 'No places of this kind on your maps near here.'
-                          : 'The nearest ones are in the danger area. Go indoors where you are, or take the way out.',
-                      style: const TextStyle(fontSize: 16),
+                            ? 'Clear'
+                            : formatClock(context, arrives),
+                        onTap: () => onOpen(hit.poi),
+                      ),
                     ),
-                  ),
-              ],
+                  if (reachable.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        hits.isEmpty
+                            ? 'No places of this kind on your maps near here.'
+                            : 'The nearest ones are in the danger area. Go indoors where you are, or take the way out.',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
         DeckActions([
           if (!covered && !looking)
             DeckButton(label: 'Get a map', icon: Icons.download_rounded, main: true, onPressed: onGetMap),
-          DeckButton(label: 'Back', icon: Icons.arrow_back_rounded, onPressed: onBack),
+          DeckButton(label: 'Back', coach: 'back', icon: Icons.arrow_back_rounded, onPressed: onBack),
         ]),
       ],
     );

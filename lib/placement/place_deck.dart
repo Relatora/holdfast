@@ -2,9 +2,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
+import '../coach/coach_target.dart';
 import '../deck/outlook_dial.dart';
 import '../deck/time_dial.dart';
 import '../hazards/hazard.dart';
+import '../hazards/hazard_details.dart';
 import '../hazards/report_draft.dart';
 import '../hazards/report_form.dart';
 import '../map/hazard_marker.dart';
@@ -131,10 +133,11 @@ class _PlaceDeckState extends State<PlaceDeck> {
   );
 
   /// First in the row on every step, so it is always in the same place.
-  DeckButton get _cancel => DeckButton(label: 'Cancel', onPressed: widget.onCancel);
+  DeckButton get _cancel => DeckButton(label: 'Cancel', coach: 'place.cancel', onPressed: widget.onCancel);
 
   DeckButton get _report => DeckButton(
     label: 'Report it here',
+    coach: 'place.report',
     main: true,
     onPressed: draft.ready && !draft.sending ? widget.onReport : null,
   );
@@ -191,7 +194,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
       footer: DeckActions([
         _cancel,
         DeckButton(label: 'Adjust', onPressed: () => widget.onStep(PlaceStep.pin)),
-        DeckButton(label: 'Report now', main: true, onPressed: draft.sending ? null : widget.onReport),
+        DeckButton(label: 'Report now', coach: 'place.now', main: true, onPressed: draft.sending ? null : widget.onReport),
       ]),
       children: [
         Row(
@@ -246,13 +249,21 @@ class _PlaceDeckState extends State<PlaceDeck> {
       ),
       footer: DeckActions([
         _cancel,
-        DeckButton(label: 'Details', onPressed: () => widget.onStep(PlaceStep.details)),
+        DeckButton(
+          // What people look for there.
+          label: hazard.type == HazardType.nuclearDetonation ? 'Bomb' : 'Details',
+          coach: 'place.details',
+          onPressed: () => widget.onStep(PlaceStep.details),
+        ),
         _report,
       ]),
       children: [
         DeckNote(
           icon: hazard.type.icon,
-          text: hazard.type.label,
+          text: switch (hazard.nuclear) {
+            final bomb? => '${hazard.type.label}, ${bomb.yieldLabel}',
+            null => hazard.type.label,
+          },
           action: 'Change',
           onAction: () => widget.onStep(PlaceStep.kind),
         ),
@@ -336,11 +347,14 @@ class _Tiles extends StatelessWidget {
               width: width,
               child: Tooltip(
                 message: kind.hint,
-                child: _Tile(
-                  picture: HazardScene(kind.type, size: 36, night: isNightVision(context)),
-                  label: kind.short,
-                  selected: kind.type == chosen,
-                  onTap: () => onTap(kind.type),
+                child: CoachTarget(
+                  'tile.${kind.type.name}',
+                  child: _Tile(
+                    picture: HazardScene(kind.type, size: 36, night: isNightVision(context)),
+                    label: kind.short,
+                    selected: kind.type == chosen,
+                    onTap: () => onTap(kind.type),
+                  ),
                 ),
               ),
             ),
@@ -349,7 +363,10 @@ class _Tiles extends StatelessWidget {
               width: width,
               child: Tooltip(
                 message: 'Every other kind of hazard',
-                child: _Tile(icon: Icons.more_horiz_rounded, label: 'More', selected: false, onTap: onMore),
+                child: CoachTarget(
+                  'tile.more',
+                  child: _Tile(icon: Icons.more_horiz_rounded, label: 'More', selected: false, onTap: onMore),
+                ),
               ),
             ),
         ],

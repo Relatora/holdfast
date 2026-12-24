@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../location/locator.dart';
+import '../coach/coach_target.dart';
 import '../map/hazard_marker.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../pois/known_airports.dart';
@@ -63,17 +64,18 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
         ),
       ),
     if (spreadPlumes(hazard) case final plumes when plumes.isNotEmpty)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.blur_on_rounded),
-        title: Text(
-          'Likely spread: ${[for (final p in plumes) '${p.hours.round()} h → ${(p.lengthMeters / 1000).toStringAsFixed(p.lengthMeters < 10000 ? 1 : 0)} km'].join(', ')}',
-        ),
-        subtitle: Text(
-          hazard.type == HazardType.leadDust
-              ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '
-                    'test before children play outside. An estimate: terrain and weather change it.'
-              : 'Downwind, widening as it goes. An estimate: terrain and weather change it.',
+      CoachTarget(
+        'report.spread',
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.blur_on_rounded),
+          title: Text(spreadInWords([for (final p in plumes) (hours: p.hours, meters: p.lengthMeters)], wind)),
+          subtitle: Text(
+            hazard.type == HazardType.leadDust
+                ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '
+                      'test before children play outside. An estimate: terrain and weather change it.'
+                : 'It widens as it goes. An estimate: terrain and weather change it.',
+          ),
         ),
       ),
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
@@ -269,6 +271,7 @@ Future<void> showHazardDetailsSheet(BuildContext context, String hazardId) {
     context: context,
     // Scroll-controlled: a nuclear report's ring legend runs long.
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) => ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
       child: SingleChildScrollView(child: _HazardDetailsSheet(hazardId: hazardId)),
@@ -344,26 +347,34 @@ class _HazardDetailsSheet extends StatelessWidget {
           ),
           // A feed's words are for apps that can't read its numbers: the rows
           // below say the same, better.
-          if (hazard.description.isNotEmpty && !(hazard.official && (hazard.quake != null || hazard.wildfire != null))) ...[
+          if (hazard.description.isNotEmpty &&
+              !(hazard.official && (hazard.quake != null || hazard.wildfire != null))) ...[
             const SizedBox(height: 14),
-            Text('"${hazard.description}"', style: theme.textTheme.bodyLarge),
+            CoachTarget('report.quote', child: Text('"${hazard.description}"', style: theme.textTheme.bodyLarge)),
           ],
           if (hazard.source case final source?) _SourceRow(source: source, official: hazard.official),
           ..._detailRows(context, hazard, theme),
           if (hazard.nuclear case final nuclear?) NuclearEffectsPanel(hazard: hazard, details: nuclear),
           _AffectedAirports(hazard: hazard),
           const SizedBox(height: 16),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(statusIcon),
-            title: Text(statusLabel),
-            subtitle: Text(
-              onRecord
-                  ? hazard.wildfire == null
-                        ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
-                        : 'Leaves the map when it is under control, or in '
-                              '${_left(assessment.remaining(repo.now))} without news of it'
-                  : '${describeVotes(assessment)}. Expires in ${_left(assessment.remaining(repo.now))} unless confirmed',
+          CoachTarget(
+            'report.status',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(statusIcon),
+              title: Text(statusLabel),
+              subtitle: Text(
+                onRecord
+                    ? hazard.wildfire == null
+                          ? 'Leaves the map in ${_left(assessment.remaining(repo.now))}'
+                          : 'Leaves the map when it is under control, or in '
+                                '${_left(assessment.remaining(repo.now))} without news of it'
+                    // Once it is confirmed, the row of people below says by whom.
+                    : assessment.status == HazardStatus.verified
+                    ? 'Stays on the map for ${_left(assessment.remaining(repo.now))}, longer if more people confirm it'
+                    : '${describeVotes(assessment)}. Leaves the map in ${_left(assessment.remaining(repo.now))} '
+                          'unless somebody confirms it',
+              ),
             ),
           ),
           // Linear timer showing how much of the lifetime is left.
@@ -383,26 +394,32 @@ class _HazardDetailsSheet extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
-                    },
-                    icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
-                    label: Text(felt ? 'I felt it too' : 'Still there'),
+                  child: CoachTarget.named(
+                    ['report.still', 'report.still.${hazard.id}'],
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
+                      },
+                      icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
+                      label: Text(felt ? 'I felt it too' : 'Still there'),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      repo.vote(hazard.id, VoteKind.clear, distanceMeters: _myDistance(context, repo, hazard));
-                    },
-                    icon: Icon(
-                      myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+                  child: CoachTarget.named(
+                    ['report.gone', 'report.gone.${hazard.id}'],
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        repo.vote(hazard.id, VoteKind.clear, distanceMeters: _myDistance(context, repo, hazard));
+                      },
+                      icon: Icon(
+                        myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+                      ),
+                      label: Text(felt ? 'I felt nothing' : "It's gone"),
                     ),
-                    label: Text(felt ? 'I felt nothing' : "It's gone"),
                   ),
                 ),
               ],
@@ -626,7 +643,11 @@ class _ReporterRow extends StatelessWidget {
           [
             if (reporterDistance(hazard) case final meters?) '${describeRough(meters)} when reporting',
             if (record.goodReports > 0) '${record.goodReports} report${record.goodReports == 1 ? '' : 's'} held up',
-            'counts ${record.multiplier.toStringAsFixed(1)}×',
+            // Only worth a word when it isn't one person, one say.
+            if (record.multiplier.toStringAsFixed(1) != '1.0')
+              'their word counts ${record.multiplier.toStringAsFixed(1)} times'
+            else if (record.goodReports == 0)
+              'none of their reports has been settled yet',
           ].join(' · '),
         ),
       ),

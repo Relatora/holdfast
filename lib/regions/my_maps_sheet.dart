@@ -25,6 +25,7 @@ class ManageMaps extends MyMapsChoice {
 Future<MyMapsChoice?> showMyMaps(BuildContext context) => showModalBottomSheet<MyMapsChoice>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => const _MyMapsSheet(),
     );
 

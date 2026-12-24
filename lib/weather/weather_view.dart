@@ -144,6 +144,7 @@ String weatherStatus(WeatherAlerts weather, LatLng place, DateTime now) {
 Future<void> showWeatherSheet(BuildContext context, WeatherAlerts weather, LatLng place) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (context) => ConstrainedBox(
     constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
     child: ListenableBuilder(

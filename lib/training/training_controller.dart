@@ -23,15 +23,21 @@ class TrainingController extends ChangeNotifier {
     required String playerId,
     DateTime Function()? clock,
     this.tick = const Duration(seconds: 1),
-  })  : _clock = clock ?? DateTime.now,
-        sandbox = HazardRepository.sandbox(deviceId: playerId, clock: clock, wind: scenario.wind);
+    this.demo = false,
+  }) : _clock = clock ?? DateTime.now,
+       sandbox = HazardRepository.sandbox(deviceId: playerId, clock: clock, wind: scenario.wind);
 
   final Scenario scenario;
 
-  /// Where the scenario is set: the middle of the player's map.
+  /// Where the scenario is set: where the player is, or the middle of the
+  /// map if that isn't on it.
   final LatLng center;
   final DateTime Function() _clock;
   final Duration tick;
+
+  /// Shows how the tasks are done, before the drill: everything the script
+  /// has is on the map at once, and nothing is timed, ticked off or scored.
+  final bool demo;
   final HazardRepository sandbox;
 
   /// Objectives done, by index.
@@ -55,6 +61,10 @@ class TrainingController extends ChangeNotifier {
     sandbox.onRecorded = _onRecorded;
     TrainingHooks.listener = _onAction;
     _startedAt = _clock();
+    if (demo) {
+      scenario.events.forEach(_fire);
+      return;
+    }
     _timer = Timer.periodic(tick, (_) => advance());
     advance();
   }
@@ -88,6 +98,7 @@ class TrainingController extends ChangeNotifier {
           reportedBy: 'neighbour-${_neighbour++}',
           reportedAt: now,
           details: event.details,
+          description: event.says,
         );
         sandbox.receive([HazardEvent.report('$id-report', hazard)]);
       case ScriptedVotes():
@@ -116,13 +127,29 @@ class TrainingController extends ChangeNotifier {
           depthCm: 2,
         );
         sandbox.receive([
-          HazardEvent.sample('${sample.id}-event',
-              sampleId: sample.id, deviceId: neighbour, at: now, payload: sample.toJson()),
+          HazardEvent.sample(
+            '${sample.id}-event',
+            sampleId: sample.id,
+            deviceId: neighbour,
+            at: now,
+            payload: sample.toJson(),
+          ),
         ]);
       case ScriptedNotice():
         break;
     }
     notices.value = event.notice;
+  }
+
+  /// What the script calls its report of this id: `hazard.@flood` in a step
+  /// is about `hazard.training-springFlood-flood`.
+  String resolve(String target) => target.replaceFirst('@', 'training-${scenario.id}-');
+
+  /// Whether the report a step points at has come in: `hazard.fire` is any
+  /// fire, `hazard.@flood` the one the script calls that.
+  bool isOnMap(String target) {
+    final id = resolve(target).replaceFirst('hazard.', '');
+    return sandbox.hazards.any((h) => h.id == id || h.type.name == id);
   }
 
   /// Reports and votes the player makes in the sandbox.
@@ -134,7 +161,9 @@ class TrainingController extends ChangeNotifier {
         final hazard = sandbox.byId(event.hazardId);
         // Taking your own practice report back isn't the vote a drill asks for.
         if (hazard != null && !sandbox.isMine(hazard)) {
-          _onAction(VotedOnHazard(hazard.type, VoteKind.values.byName(event.payload['kind']! as String)));
+          _onAction(
+            VotedOnHazard(hazard.type, VoteKind.values.byName(event.payload['kind']! as String), id: hazard.id),
+          );
         }
       case HazardEventKind.sample:
         if (Contaminant.parse(event.payload['contaminant']) case final contaminant?) {
@@ -146,7 +175,7 @@ class TrainingController extends ChangeNotifier {
   }
 
   void _onAction(TrainingAction action) {
-    if (finished) return;
+    if (finished || demo) return;
     var changed = false;
     for (final (i, objective) in scenario.objectives.indexed) {
       if (!done.contains(i) && objective.done(action)) {

@@ -48,6 +48,7 @@ class AppSettings extends ChangeNotifier {
   static const _kLastUpdateNotice = 'lastUpdateNotice';
   static const _kNotificationPermissionAsked = 'notificationPermissionAsked';
   static const _kTrainingStars = 'trainingStars';
+  static const _kTasksShown = 'trainingTasksShown';
   static const _kCelebrated = 'celebratedAchievements';
   static const _kDeviceId = 'deviceId';
 
@@ -212,6 +213,28 @@ class AppSettings extends ChangeNotifier {
     if ((all[scenarioId] ?? 0) >= stars) return;
     all[scenarioId] = stars;
     _prefs.setString(_kTrainingStars, jsonEncode(all));
+    notifyListeners();
+  }
+
+  /// Forgets the stars of one drill, so it can be earned again.
+  void resetTraining(String scenarioId) {
+    _prefs.setString(_kTrainingStars, jsonEncode(trainingStars..remove(scenarioId)));
+    notifyListeners();
+  }
+
+  /// Every drill as if none had been played: no stars, and each demo offered
+  /// first again.
+  void resetAllTraining() {
+    _prefs
+      ..remove(_kTrainingStars)
+      ..remove(_kTasksShown);
+    notifyListeners();
+  }
+
+  /// The kinds of drill task whose demo has played to the end, by name.
+  Set<String> get tasksShown => (_prefs.getStringList(_kTasksShown) ?? const []).toSet();
+  void markTaskShown(String kind) {
+    _prefs.setStringList(_kTasksShown, {...tasksShown, kind}.toList());
     notifyListeners();
   }
 

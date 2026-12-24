@@ -52,6 +52,7 @@ class AirNote extends StatelessWidget {
 Future<void> showAirSheet(BuildContext context, AirForecast forecast, DateTime at) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (context) => ConstrainedBox(
     constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
     child: SingleChildScrollView(
