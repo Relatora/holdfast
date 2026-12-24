@@ -174,9 +174,23 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       leading: const Icon(Icons.thunderstorm_rounded),
                       title: const Text('Weather alerts'),
                       subtitle: Text(weatherStatus(alerts, place, DateTime.now())),
-                      trailing: alerts.at(place).isEmpty ? null : const Icon(Icons.chevron_right_rounded),
-                      onTap: alerts.at(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
+                      trailing: alerts.weatherAt(place).isEmpty ? null : const Icon(Icons.chevron_right_rounded),
+                      onTap: alerts.weatherAt(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
                     ),
+                  ),
+                if (widget.weather case (WeatherAlerts(:final solar?) && final alerts, final place))
+                  ListenableBuilder(
+                    listenable: alerts,
+                    builder: (context, _) {
+                      final here = solar.at(place).isNotEmpty;
+                      return ListTile(
+                        leading: const Icon(Icons.flare_rounded),
+                        title: const Text('Solar storms'),
+                        subtitle: Text(sunStatus(solar, place, DateTime.now())),
+                        trailing: here ? const Icon(Icons.chevron_right_rounded) : null,
+                        onTap: here ? () => showWeatherSheet(context, alerts, place) : null,
+                      );
+                    },
                   ),
                 if (far.isNotEmpty)
                   FeltSwitchTile(

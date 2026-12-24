@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../deck/answer_deck.dart';
+import '../coach/coach_target.dart';
+import 'solar_storm.dart';
+import 'solar_service.dart';
 import '../hazards/hazard_details.dart' show sentenceCase;
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook_text.dart' show formatSince;
@@ -16,6 +19,9 @@ IconData alertIcon(WeatherAlert alert) {
   final name = alert.name.toLowerCase();
   bool about(List<String> words) => words.any(name.contains);
   return switch (null) {
+    _ when alert.solar => Icons.flare_rounded,
+    _ when about(['civil', 'emergency', 'evacuation', 'shelter in place', 'nuclear', 'radiolog', 'outage']) =>
+      Icons.campaign_rounded,
     _ when about(['tornado', 'hurricane', 'tropical']) => Icons.tornado_rounded,
     _ when about(['flood', 'surf', 'surge', 'tsunami', 'rip current']) => Icons.flood_rounded,
     _ when about(['fire', 'red flag']) => Icons.local_fire_department_rounded,
@@ -76,13 +82,13 @@ class WeatherNotes extends StatelessWidget {
             on: warned != null && listed.every((a) => a.key != warned?.key),
             child: DeckNote(
               icon: Icons.campaign_rounded,
-              text: '${rest.length - listed.length} more weather alerts',
+              text: '${rest.length - listed.length} more official alerts',
               action: 'See all',
               onAction: onOpen,
             ),
           ),
         if (age case final age? when alerts.isNotEmpty)
-          DeckNote(icon: Icons.history_rounded, text: 'Weather alerts last checked ${formatSince(age)}'),
+          DeckNote(icon: Icons.history_rounded, text: 'Official alerts last checked ${formatSince(age)}'),
       ],
     );
   }
@@ -124,7 +130,7 @@ String weatherStatus(WeatherAlerts weather, LatLng place, DateTime now) {
   if (!weather.settings.weatherAlerts) return 'Off in Settings.';
   final (:check, :at) = weather.checkedAt(place);
   if (check == AlertCheck.outside) return 'Only for Canada and the United States so far.';
-  final found = weather.at(place);
+  final found = weather.weatherAt(place);
   final what = switch (found.length) {
     0 when check == AlertCheck.known => 'None here.',
     0 => null,
@@ -138,6 +144,17 @@ String weatherStatus(WeatherAlerts weather, LatLng place, DateTime now) {
     else
       'Not checked yet.',
     if (check == AlertCheck.unknown && !weather.gate.online) 'That needs a connection.',
+  ].join(' ');
+}
+
+/// The same about the sun: "Quiet for the next three days. Checked 4 min ago."
+String sunStatus(SolarStorms solar, LatLng place, DateTime now) {
+  if (!solar.settings.solarAlerts) return 'Off in Settings.';
+  final forecast = solar.forecast, at = solar.checkedAt;
+  return [
+    solarStatus(forecast, solar.at(place)),
+    if (forecast != null && at != null) 'Checked ${formatSince(now.difference(at))}.',
+    if (forecast == null && !solar.gate.online) 'That needs a connection.',
   ].join(' ');
 }
 
@@ -174,18 +191,24 @@ class WeatherSheet extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text('Weather alerts', style: theme.textTheme.titleLarge),
+          child: Text('Official alerts', style: theme.textTheme.titleLarge),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(weatherStatus(weather, place, now), style: quiet),
+          child: Text(
+            [
+              'Weather: ${weatherStatus(weather, place, now)}',
+              if (weather.solar case final solar?) 'Solar storms: ${sunStatus(solar, place, now)}',
+            ].join('\n'),
+            style: quiet,
+          ),
         ),
         for (final (i, alert) in alerts.indexed)
           _AlertTile(key: ValueKey('${alert.key}${alert.from}'), alert: alert, now: now, open: i == 0),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Text(
-            'An alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
+            'A weather alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
             'while it is open: leave your phone\'s own emergency alerts on.',
             style: quiet,
           ),
@@ -249,9 +272,17 @@ class _AlertTile extends StatelessWidget {
       ),
       children: [
         if (alert.advice.isNotEmpty) ...[
-          Text('What to do', style: heading),
-          const SizedBox(height: 2),
-          SelectableText(alert.advice),
+          CoachTarget(
+            'alert.advice',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('What to do', style: heading),
+                const SizedBox(height: 2),
+                SelectableText(alert.advice),
+              ],
+            ),
+          ),
           const SizedBox(height: 10),
         ],
         if (alert.text.isNotEmpty) ...[

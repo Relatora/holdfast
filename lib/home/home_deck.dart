@@ -157,6 +157,7 @@ class HomeDeck extends StatelessWidget {
           detail: detail,
           onTap: inHeadline ? onWeather : onHazards,
           tapHint: inHeadline ? 'Shows the alert' : 'Shows the reports behind this',
+          coach: inHeadline ? 'alert' : null,
           warned: headlineWarned,
         ),
         if (weather.isNotEmpty)

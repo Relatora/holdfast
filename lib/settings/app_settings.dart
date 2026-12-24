@@ -55,6 +55,7 @@ class AppSettings extends ChangeNotifier {
   static const _kFetchWind = 'fetchWind';
   static const _kFetchAir = 'fetchAir';
   static const _kWeatherAlerts = 'weatherAlertsOn';
+  static const _kSolarAlerts = 'solarAlertsOn';
   static const _kOfflineMode = 'offlineMode';
   static const _kStreamWorld = 'streamWorld';
   static const _kUpdateNotices = 'updateNotices';
@@ -265,6 +266,14 @@ class AppSettings extends ChangeNotifier {
   bool get weatherAlerts => _prefs.getBool(_kWeatherAlerts) ?? true;
   set weatherAlerts(bool value) {
     _prefs.setBool(_kWeatherAlerts, value);
+    notifyListeners();
+  }
+
+  /// Whether to ask NOAA about storms from the sun. Nothing about where you
+  /// are goes with it.
+  bool get solarAlerts => _prefs.getBool(_kSolarAlerts) ?? true;
+  set solarAlerts(bool value) {
+    _prefs.setBool(_kSolarAlerts, value);
     notifyListeners();
   }
 

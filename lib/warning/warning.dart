@@ -90,7 +90,8 @@ List<Warning> warningsFor(
     for (final threat in outlook.threats)
       if (!isMine(threat.hazard)) ?_aboutHazard(threat, now, direction, clock),
     for (final alert in alerts)
-      if (alert.until.isAfter(now)) _aboutWeather(alert, now, clock),
+      // A weak solar storm is a nice evening for the northern lights.
+      if (alert.until.isAfter(now) && !(alert.solar && !alert.level.turnsPanel)) _aboutWeather(alert, now, clock),
   ];
   // The threats came soonest first and the alerts gravest first. Keep that
   // within a level, which sort() doesn't promise to.

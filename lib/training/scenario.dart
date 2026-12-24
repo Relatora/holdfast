@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart' show IconData;
 
 import '../coach/coach_step.dart';
+import '../weather/solar_storm.dart';
 import '../contamination/contaminants.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
@@ -90,6 +91,20 @@ class ScriptedNotice extends ScriptedEvent {
   const ScriptedNotice({required Duration at, required String notice}) : super(at, notice);
 }
 
+/// The authorities put out an alert about a solar storm: [level] on NOAA's
+/// scale, for the coming [lasts].
+class ScriptedStorm extends ScriptedEvent {
+  const ScriptedStorm({
+    required Duration at,
+    required String notice,
+    required this.level,
+    this.lasts = const Duration(hours: 9),
+  }) : super(at, notice);
+
+  final StormLevel level;
+  final Duration lasts;
+}
+
 /// The kinds of task there are. A demo teaches a kind once: whoever has
 /// opened one report can open the next.
 enum TaskKind {
@@ -103,7 +118,8 @@ enum TaskKind {
   rings('Read the rings'),
   locate('Find yourself'),
   openReading('Read a soil test'),
-  addReading('Add a soil test');
+  addReading('Add a soil test'),
+  alert('Read an official alert');
 
   const TaskKind(this.label);
 
@@ -321,6 +337,17 @@ Objective findMe(String text) => Objective(
     // Only shown in a demo: the first press may ask to use your location, and
     // that question is yours to answer.
     CoachStep('locate', '$tapWord this round button to bring the map back to you.', act: CoachAct.look),
+  ],
+);
+
+/// The official alert on the panel at the bottom of the map.
+Objective readAlert(String text) => Objective(
+  text,
+  (a) => a is OpenedAlerts,
+  kind: TaskKind.alert,
+  steps: [
+    CoachStep('alert', 'An official alert is written at the top of this panel. $tapWord it to read all of it.'),
+    const CoachStep('alert.advice', 'What to do comes first, and why comes after it.', act: CoachAct.look),
   ],
 );
 

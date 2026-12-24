@@ -35,7 +35,14 @@ enum AlertLevel {
 /// Who issued it.
 enum AlertSource {
   nws('the US National Weather Service', 'weather.gov', 'https://www.weather.gov/alerts'),
-  canada('Environment and Climate Change Canada', 'weather.gc.ca', 'https://weather.gc.ca/index_e.html');
+  canada('Environment and Climate Change Canada', 'weather.gc.ca', 'https://weather.gc.ca/index_e.html'),
+
+  /// Storms from the sun (solar_storm.dart), for the whole planet.
+  swpc(
+    'the NOAA Space Weather Prediction Center',
+    'swpc.noaa.gov',
+    'https://www.swpc.noaa.gov/communities/space-weather-enthusiasts-dashboard',
+  );
 
   const AlertSource(this.credit, this.site, this.url);
 
@@ -81,6 +88,9 @@ class WeatherAlert {
   /// The outlines of where it holds. Empty for the many US alerts that name
   /// zones instead: those hold for the place that was asked about.
   final List<List<LatLng>> rings;
+
+  /// From the sun, and not about the weather.
+  bool get solar => source == AlertSource.swpc;
 
   bool activeAt(DateTime at) => !from.isAfter(at) && until.isAfter(at);
 
@@ -166,6 +176,8 @@ bool _nearEdge(List<LatLng> ring, LatLng p) {
 /// Warnings about gardens. Graded "severe" by the US service all the same.
 const _aboutCrops = {'Freeze Warning', 'Frost Advisory', 'Hard Freeze Warning'};
 
+const _civil = {'Civil Emergency Message', 'Local Area Emergency', '911 Telephone Outage'};
+
 /// The alerts in an answer of the US service, leaving out what is over.
 List<WeatherAlert> parseNws(Map<String, dynamic> body) => [
   for (final feature in body['features'] as List) ?_nws(feature as Map<String, dynamic>),
@@ -203,6 +215,10 @@ WeatherAlert? _nws(Map<String, dynamic> feature) {
     _ when _aboutCrops.contains(event) => AlertLevel.note,
     _ when warning && (severity == 'Severe' || severity == 'Extreme') => AlertLevel.serious,
     _ when event == 'Tornado Watch' => AlertLevel.serious,
+    // Not about the weather at all: how the authorities would speak of an
+    // attack, a blackout or an electromagnetic pulse. No "warning" in its
+    // name, and more grave than most that have it.
+    _ when _civil.contains(event) && (severity == 'Severe' || severity == 'Extreme') => AlertLevel.serious,
     _ => AlertLevel.note,
   };
 

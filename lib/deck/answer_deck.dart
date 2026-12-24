@@ -173,8 +173,12 @@ class DeckSentence extends StatelessWidget {
     this.small = false,
     this.onTap,
     this.tapHint,
+    this.coach,
     this.warned = false,
   });
+
+  /// Its name when a drill points at it.
+  final String? coach;
 
   /// The warning on the screen is about this (see lib/warning/).
   final bool warned;
@@ -221,7 +225,7 @@ class DeckSentence extends StatelessWidget {
           ),
       ],
     );
-    return WarnedLine(
+    final line = WarnedLine(
       on: warned,
       child: Semantics(
         liveRegion: true,
@@ -230,6 +234,7 @@ class DeckSentence extends StatelessWidget {
         child: onTap == null ? words : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: words),
       ),
     );
+    return coach == null ? line : CoachTarget(coach!, child: line);
   }
 }
 

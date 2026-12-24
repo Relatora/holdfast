@@ -423,7 +423,7 @@ class _AttributionChipState extends State<AttributionChip> {
               'Copernicus Atmosphere Monitoring Service data.\n\n'
               'Wildfires: Canadian Wildland Fire Information System, Natural Resources Canada (Open '
               'Government Licence - Canada), and the US National Interagency Fire Center. Earthquakes: US '
-              'Geological Survey.\n\n'
+              'Geological Survey. Solar storms: NOAA Space Weather Prediction Center.\n\n'
               'Hills and heights: Terrain Tiles by Mapzen, with data from the U.S. Geological Survey '
               '(3DEP, SRTM, GMTED2010), NOAA (ETOPO1) and the Open Government Licence - Canada; ArcticDEM '
               '(DigitalGlobe, Inc., funded under National Science Foundation awards 1043681, 1559691 and '

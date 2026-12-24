@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../net/network_gate.dart';
 import '../settings/app_settings.dart';
+import 'solar_service.dart';
 import 'weather_alert.dart';
 
 /// Asks the two services about one place: free, with no account and no key.
@@ -51,6 +52,8 @@ class WeatherService {
     final lat = at.latitude.toStringAsFixed(2), lon = at.longitude.toStringAsFixed(2);
     String off(double v, double by) => (v + by).toStringAsFixed(2);
     final url = switch (source) {
+      // The sun has its own service: solar_service.dart.
+      AlertSource.swpc => throw ArgumentError.value(source),
       AlertSource.nws => Uri.https('api.weather.gov', '/alerts/active', {'status': 'actual', 'point': '$lat,$lon'}),
       AlertSource.canada => Uri.https('api.weather.gc.ca', '/collections/weather-alerts/items', {
         'f': 'json',
@@ -109,10 +112,12 @@ class WeatherAlerts extends ChangeNotifier {
     required this._prefs,
     required this.settings,
     required this.gate,
+    this.solar,
     WeatherService? service,
     DateTime Function()? clock,
   }) : _service = service ?? WeatherService(client: GatedClient(gate)),
        _clock = clock ?? DateTime.now {
+    solar?.addListener(notifyListeners);
     try {
       if (_prefs.getString(_key) case final saved?) {
         for (final MapEntry(:key, :value) in (jsonDecode(saved) as Map<String, dynamic>).entries) {
@@ -143,6 +148,9 @@ class WeatherAlerts extends ChangeNotifier {
   final SharedPreferences _prefs;
   final AppSettings settings;
   final NetworkGate gate;
+
+  /// The storms from the sun, told of along with those from the sky.
+  final SolarStorms? solar;
   final WeatherService _service;
   final DateTime Function() _clock;
 
@@ -160,8 +168,11 @@ class WeatherAlerts extends ChangeNotifier {
       if (_answers[source] case final a? when _apart(a.place, place) <= _reachMeters) a,
   ];
 
-  /// The alerts that hold at [place] now or later, gravest first.
-  List<WeatherAlert> at(LatLng place) {
+  /// Everything official that holds at [place] now or later, gravest first.
+  List<WeatherAlert> at(LatLng place) => [...weatherAt(place), ...?solar?.at(place)]..sort(_gravestFirst);
+
+  /// The part of it about the weather.
+  List<WeatherAlert> weatherAt(LatLng place) {
     if (!settings.weatherAlerts) return const [];
     final now = _clock();
     // Two forecast offices, or two updates, can say the same thing.
@@ -171,14 +182,16 @@ class WeatherAlerts extends ChangeNotifier {
           for (final alert in answer.alerts)
             if (alert.until.isAfter(now) && alert.covers(place)) alert,
       ]
-      ..sort((a, b) {
-        final byLevel = b.level.index.compareTo(a.level.index);
-        return byLevel != 0 ? byLevel : a.from.compareTo(b.from);
-      })
+      ..sort(_gravestFirst)
       ..retainWhere((a) => seen.add('${a.name}|${a.from}|${a.until}'));
   }
 
-  /// Whether the alerts at [place] are known, and since when. With two
+  static int _gravestFirst(WeatherAlert a, WeatherAlert b) {
+    final byLevel = b.level.index.compareTo(a.level.index);
+    return byLevel != 0 ? byLevel : a.from.compareTo(b.from);
+  }
+
+  /// Whether the weather alerts at [place] are known, and since when. With two
   /// services to ask, both have to have answered.
   ({AlertCheck check, DateTime? at}) checkedAt(LatLng place) {
     final sources = WeatherService.sourcesFor(place);
@@ -193,6 +206,7 @@ class WeatherAlerts extends ChangeNotifier {
   /// Says the panel is looking at [place]. Waits for the map to come to
   /// rest, then asks if what is known is old or about somewhere else.
   void want(LatLng place) {
+    unawaited(solar?.want());
     if (_busy || _due(place).isEmpty) return;
     // On the road every call is about a new place. Restarting the wait each
     // time would mean never asking.
@@ -288,6 +302,7 @@ class WeatherAlerts extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    solar?.removeListener(notifyListeners);
     _settle?.cancel();
     super.dispose();
   }

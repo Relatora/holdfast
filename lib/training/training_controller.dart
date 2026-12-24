@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../contamination/contaminants.dart';
+import '../weather/weather_alert.dart';
+import '../weather/solar_storm.dart';
 import '../contamination/sample.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_events.dart';
@@ -42,6 +44,9 @@ class TrainingController extends ChangeNotifier {
 
   /// Objectives done, by index.
   final done = <int>{};
+
+  /// The official alerts put out so far.
+  final alerts = ValueNotifier<List<WeatherAlert>>(const []);
 
   /// The latest scripted notice, shown like a notification.
   final notices = ValueNotifier<String?>(null);
@@ -135,6 +140,11 @@ class TrainingController extends ChangeNotifier {
             payload: sample.toJson(),
           ),
         ]);
+      case ScriptedStorm():
+        alerts.value = [
+          ...alerts.value,
+          stormAlert(event.level, from: now, until: now.add(event.lasts)),
+        ];
       case ScriptedNotice():
         break;
     }
@@ -209,6 +219,7 @@ class TrainingController extends ChangeNotifier {
     sandbox.onRecorded = null;
     sandbox.dispose();
     notices.dispose();
+    alerts.dispose();
     super.dispose();
   }
 }

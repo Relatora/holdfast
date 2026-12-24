@@ -167,6 +167,7 @@ String _carAdviceForWeather(WeatherAlert alert) {
   final name = alert.name.toLowerCase();
   bool about(List<String> words) => words.any(name.contains);
   return switch (null) {
+    _ when alert.solar => 'GPS may be off. Trust the signs.',
     _ when about(['tsunami', 'surge']) => 'Get to high ground.',
     _ when about(['evacuation']) => 'Leave the area now.',
     _ when about(['flood']) => 'Don\'t drive into water.',
@@ -186,6 +187,13 @@ Statement withWeatherForCar(
 }) {
   if (lead == null || !alertLeads(lead, says, now)) return says;
   final hours = _capital(alertHours(lead, now, clock)), advice = _carAdviceForWeather(lead);
+  // A forecast of the sun is good to the day, not the hour. What it does to
+  // the map on this screen matters more.
+  if (lead.solar) {
+    final name = lead.name.replaceFirst(RegExp(r' \(G\d\)'), '');
+    final short = name.length <= carLineLength ? name : 'Solar storm expected';
+    return Statement(short, _fit([advice, '$hours.']), alertState(lead, now));
+  }
   if (lead.name.length <= carLineLength) return Statement(lead.name, _fit(['$hours.', advice]), alertState(lead, now));
   // "Severe thunderstorm", and the rest underneath.
   final short = lead.name.replaceFirst(RegExp(r' (warning|emergency)$'), '');

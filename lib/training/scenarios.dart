@@ -5,6 +5,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../contamination/contaminants.dart';
+import '../weather/solar_storm.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../platform/pointer.dart';
@@ -432,6 +433,37 @@ final scenarios = <Scenario>[
       ),
       openReading("$tapWord a neighbour's soil reading, a small square on the map, and read what it means."),
       addReading(Contaminant.lead, 'Test your own yard. $_pressWord the map where you are, and add a lead reading.'),
+    ],
+  ),
+  Scenario(
+    id: 'solarStorm',
+    title: 'Solar storm',
+    icon: Icons.flare_rounded,
+    briefing:
+        'The sun has thrown a cloud of charged gas at the Earth, a coronal mass ejection (CME). In March 1989 '
+        'one of these blacked out Quebec for nine hours. A bigger one arrives tonight.',
+    lesson:
+        'A solar storm can\'t hurt you, but it can take the power with it, and then water, heat, cards and phones. '
+        'Forecasters see one coming a day or two ahead: charge everything, fill containers with water, take out '
+        'some cash, and download the maps you need while there is still a network.',
+    par: _s(150),
+    events: [
+      ScriptedStorm(at: _s(3), notice: 'Official: extreme solar storm. Get ready for a power cut.', level: StormLevel.g5),
+      ScriptedNotice(at: _s(30), notice: 'The power is out across the city. GPS jumps about.'),
+      ScriptedReport(
+        at: _s(40),
+        notice: 'New report: a crash where the traffic lights are out.',
+        ref: 'crash',
+        says: 'Lights are out and two cars have hit each other. The crossing is blocked.',
+        type: HazardType.roadBlocked,
+        bearing: 60,
+        meters: 500,
+      ),
+    ],
+    objectives: [
+      readAlert('An official alert has come in. Open it from the panel and read what to do.'),
+      findA(PoiCategory.water, 'The pumps stop when the power does. Find drinking water with the Nearest button.'),
+      confirmA(HazardType.roadBlocked, 'You can see the crash at the dark traffic lights. Open that report and confirm it.'),
     ],
   ),
   Scenario(
