@@ -44,6 +44,7 @@ class DriveController extends ChangeNotifier {
 
   NavProgress? _progress;
   double? _speedMps;
+  double _speedUp = 1;
   double _accuracy = 0;
   bool _following = true;
   bool _headingUp = true;
@@ -66,6 +67,21 @@ class DriveController extends ChangeNotifier {
 
   /// Ground speed when known: measured by GPS, or the preview's planned pace.
   double? get speedMps => _speedMps;
+
+  /// How fast the road goes by on the screen, in metres a second: a preview
+  /// plays faster than anybody drives. Before the first measured speed, the
+  /// usual one for the way you travel.
+  double get pace {
+    final speed =
+        _speedMps ??
+        switch (_track?.plan.mode) {
+          TravelMode.car => 12,
+          TravelMode.train => 25,
+          TravelMode.bike => 4.5,
+          _ => 1.3,
+        };
+    return preview ? speed * _speedUp : speed;
+  }
 
   /// How rough the last live position was, in metres.
   double get accuracyMeters => _accuracy;
@@ -128,6 +144,7 @@ class DriveController extends ChangeNotifier {
     _stopFeeds();
     _setTrack(plan);
     _source = source;
+    _speedUp = speedUp;
     _following = true;
     _peek = null;
     _startedAt = DateTime.now();

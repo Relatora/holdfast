@@ -35,6 +35,7 @@ class AppSettings extends ChangeNotifier {
   static const _kWarningsGiven = 'warningsGiven';
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
+  static const _kSpokenDirections = 'spokenDirections';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
   static const _kHiddenLayers = 'hiddenLayers';
@@ -86,6 +87,13 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// Turns, hazards ahead and the arrival are said out loud while driving.
+  bool get spokenDirections => _prefs.getBool(_kSpokenDirections) ?? true;
+  set spokenDirections(bool value) {
+    _prefs.setBool(_kSpokenDirections, value);
     notifyListeners();
   }
 

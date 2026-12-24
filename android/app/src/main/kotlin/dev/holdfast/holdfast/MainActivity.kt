@@ -19,6 +19,7 @@ import android.telephony.CellInfoWcdma
 import android.telephony.TelephonyManager
 import android.view.WindowManager
 import dev.holdfast.holdfast.car.CarLink
+import dev.holdfast.holdfast.voice.Voice
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +35,8 @@ import java.util.concurrent.Executors
  * often report only a physical id) are left out: they can't be looked up.
  */
 class MainActivity : FlutterActivity() {
+    private var voice: Voice? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Android 12+ fades its splash out over Flutter's first frame, which
@@ -47,6 +50,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         CarLink.attach(flutterEngine.dartExecutor.binaryMessenger)
+        voice = Voice(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // `holdfast/screen`, `keepOn(bool)`: the screen stays on while
         // turn-by-turn guidance runs, as it would in a car mount.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "holdfast/screen").setMethodCallHandler { call, result ->
@@ -82,6 +86,8 @@ class MainActivity : FlutterActivity() {
     /** The app is closing: a car that is connected says to open it again. */
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         CarLink.detach()
+        voice?.close()
+        voice = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

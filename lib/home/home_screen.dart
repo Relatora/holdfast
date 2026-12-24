@@ -101,6 +101,7 @@ import 'mode_switcher.dart';
 import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
+import '../voice/announcer.dart';
 import '../warning/warning.dart';
 import '../warning/warning_view.dart';
 import '../weather/weather_alert.dart';
@@ -301,6 +302,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ..reroute = _directions.rerouteFrom
     ..addListener(_onDriveChanged);
 
+  /// Says the directions out loud, for a trip on the phone or in the car.
+  late final Announcer _announcer;
+
   /// Moves the camera and your arrow every frame while guiding, easing
   /// between positions (which come once a second from a GPS) so the map
   /// glides rather than jumps.
@@ -344,6 +348,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
     _fold.addListener(_onFold);
+    _announcer = Announcer(
+      drive: _drive,
+      destination: () => _directions.destinationLabel,
+      on: () => context.read<AppSettings>().spokenDirections,
+    );
     _warningShow.addListener(_onWarningShow);
     // What came in while the app was away is looked for on coming back.
     _comeBack = AppLifecycleListener(
@@ -384,6 +393,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _weather?.removeListener(_onWeather);
     _locator.removeListener(_onLocatorChanged);
     if (_drive.active) ScreenAwake.keepOn(false);
+    _announcer.dispose();
     _driveTicker?.dispose();
     _tilt.dispose();
     _cameraMoved.dispose();
@@ -2644,7 +2654,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 // up, and the way back after looking around. A long list of
                 // steps can leave no room for them under the sign; in a
                 // drill there is a second bar up there as well.
-                if (driving && !wide && _mapRoom < (_hazardRepo.isSandbox ? 370 : 310))
+                if (driving && !wide && _mapRoom < (_hazardRepo.isSandbox ? 438 : 378))
                   const SizedBox.shrink()
                 else if (driving)
                   Positioned(
@@ -2657,9 +2667,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         builder: (context, _) {
                           final speed = _drive.speedMps;
                           final walking = _drive.track?.plan.mode == TravelMode.walk;
+                          final spoken = settings.spokenDirections;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              FloatingActionButton(
+                                heroTag: 'voice',
+                                elevation: 2,
+                                tooltip: spoken ? 'Mute directions' : 'Say directions out loud',
+                                backgroundColor: colors.chrome,
+                                foregroundColor: colors.onChrome,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                onPressed: () {
+                                  settings.spokenDirections = !spoken;
+                                  if (spoken) _announcer.hush();
+                                },
+                                child: Icon(spoken ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+                              ),
+                              const SizedBox(height: 12),
                               FloatingActionButton(
                                 heroTag: 'compass',
                                 elevation: 2,
