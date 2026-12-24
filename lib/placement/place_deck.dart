@@ -68,6 +68,8 @@ class PlaceDeck extends StatefulWidget {
     this.fetchingWind = false,
     this.practice = false,
     this.driving = false,
+    this.order = const [],
+    this.onArrange,
   });
 
   final ReportDraft draft;
@@ -103,12 +105,18 @@ class PlaceDeck extends StatefulWidget {
   /// Asked on the way somewhere by car or bike: first what drivers run into.
   final bool driving;
 
+  /// The person's own order of the kinds, by name; empty for the usual one.
+  final List<String> order;
+
+  /// Opens the screen to change it. Null where this is no time for that.
+  final VoidCallback? onArrange;
+
   @override
   State<PlaceDeck> createState() => _PlaceDeckState();
 }
 
 class _PlaceDeckState extends State<PlaceDeck> {
-  late final List<List<ReportKind>> _pages = reportPages(driving: widget.driving);
+  List<List<ReportKind>> get _pages => reportPages(driving: widget.driving, order: widget.order);
 
   /// Which of the [_pages] of tiles is showing: at first the one with what
   /// was picked before.
@@ -168,6 +176,15 @@ class _PlaceDeckState extends State<PlaceDeck> {
       footer: DeckActions([
         _cancel,
         if (_page > 0) DeckButton(label: 'Back', onPressed: () => setState(() => _page--)),
+        if (widget.onArrange case final arrange?)
+          DeckButton(
+            label: 'Arrange',
+            onPressed: () {
+              // What is moved to the front is looked for there.
+              setState(() => _page = 0);
+              arrange();
+            },
+          ),
       ]),
       children: [
         DeckSentence('What do you see?', detail: where, small: true),
@@ -177,7 +194,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
           chosen: draft.type,
           onTap: _choose,
           // From the road, what is one tap further is of another order.
-          more: widget.driving && _page == 0 ? 'Disaster' : 'More',
+          more: widget.driving && _page == 0 && widget.order.isEmpty ? 'Disaster' : 'More',
           onMore: _page == _pages.length - 1 ? null : () => setState(() => _page++),
         ),
       ],

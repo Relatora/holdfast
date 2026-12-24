@@ -43,6 +43,9 @@ const everydayKinds = <ReportKind>[
   (type: HazardType.chemicalSpill, short: 'Chemical', hint: 'Chemical leak: a toxic plume downwind'),
 ];
 
+/// How many tiles the first screen has, beside the one for more.
+const firstTiles = 8;
+
 /// What drivers run into, on the first screen of tiles while driving or
 /// cycling. The two that are hazards for everyone come first in the words
 /// drivers use for them.
@@ -57,9 +60,20 @@ const drivingKinds = <ReportKind>[
   (type: HazardType.roadWeather, short: 'Bad weather', hint: 'Ice, snow, fog or heavy rain on the road'),
 ];
 
+/// Every kind once, in the person's own [order] of names and in the usual
+/// one after that.
+List<ReportKind> reportKinds({required bool driving, List<String> order = const []}) {
+  final usual = {for (final page in reportPages(driving: driving)) for (final kind in page) kind.type.name: kind};
+  return {for (final name in order) ?usual[name], ...usual.values}.toList();
+}
+
 /// The screens of tiles, each one tap further than the last. Together they
-/// always hold every kind once.
-List<List<ReportKind>> reportPages({required bool driving}) {
+/// always hold every kind once, whatever the person's own [order].
+List<List<ReportKind>> reportPages({required bool driving, List<String> order = const []}) {
+  if (order.isNotEmpty) {
+    final kinds = reportKinds(driving: driving, order: order);
+    return [kinds.sublist(0, firstTiles), kinds.sublist(firstTiles)];
+  }
   if (!driving) {
     return [
       everydayKinds,

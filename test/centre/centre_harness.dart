@@ -111,7 +111,7 @@ var _lettered = false;
 
 /// The app's own letters. The stand-ins of a test are far wider, and nothing
 /// would fit as it does.
-Future<void> _fonts() async {
+Future<void> loadAppFonts() async {
   if (_lettered) return;
   _lettered = true;
   const files = {
@@ -152,7 +152,7 @@ Future<Centre> showCentre(
   TargetPlatform platform = TargetPlatform.windows,
   double textScale = 1,
 }) async {
-  await tester.runAsync(_fonts);
+  await tester.runAsync(loadAppFonts);
   debugDefaultTargetPlatformOverride = platform;
   tester.view
     ..devicePixelRatio = 1

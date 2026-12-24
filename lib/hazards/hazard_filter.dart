@@ -13,7 +13,10 @@ bool passesFilter(Hazard hazard, Set<HazardCategory> shown) =>
 enum HazardSort {
   nearest('Nearest'),
   severity('Most serious'),
-  newest('Newest');
+  newest('Newest'),
+
+  /// The kinds in the person's own order, and the nearest first in each.
+  mine('My order');
 
   const HazardSort(this.label);
   final String label;
@@ -26,6 +29,7 @@ List<Hazard> sortHazards(
   HazardSort sort, {
   required double latitude,
   required double longitude,
+  List<HazardCategory> order = HazardCategory.values,
 }) {
   double away(Hazard h) => distanceMeters(latitude, longitude, h.latitude, h.longitude);
   final list = hazards.toList();
@@ -34,6 +38,7 @@ List<Hazard> sortHazards(
       HazardSort.nearest => 0,
       HazardSort.severity => b.severity.index.compareTo(a.severity.index),
       HazardSort.newest => b.reportedAt.compareTo(a.reportedAt),
+      HazardSort.mine => order.indexOf(a.type.category).compareTo(order.indexOf(b.type.category)),
     };
     return primary != 0 ? primary : away(a).compareTo(away(b));
   });

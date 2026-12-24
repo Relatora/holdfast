@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../hazards/hazard.dart';
+import '../hazards/hazard_filter.dart';
 import '../platform/feel.dart';
 import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
@@ -71,6 +72,10 @@ class AppSettings extends ChangeNotifier {
   static const _kWatchHidden = 'watchHidden';
   static const _kPanelOrder = 'centrePanels';
   static const _kGlobeOff = 'globeOff';
+  static const _kReportOrder = 'reportOrder';
+  static const _kDrivingOrder = 'drivingReportOrder';
+  static const _kHazardOrder = 'hazardOrder';
+  static const _kHazardSort = 'hazardSort';
 
   final SharedPreferences _prefs;
 
@@ -152,6 +157,23 @@ class AppSettings extends ChangeNotifier {
   set watchOrder(List<String> value) => _setNames(_kWatchOrder, value);
   List<String> get panelOrder => _prefs.getStringList(_kPanelOrder) ?? const [];
   set panelOrder(List<String> value) => _setNames(_kPanelOrder, value);
+
+  /// The report buttons as the person likes them, usually and while driving:
+  /// names of kinds of hazard, the first ones first. Empty for the usual order.
+  List<String> get reportOrder => _prefs.getStringList(_kReportOrder) ?? const [];
+  set reportOrder(List<String> value) => _setNames(_kReportOrder, value);
+  List<String> get drivingReportOrder => _prefs.getStringList(_kDrivingOrder) ?? const [];
+  set drivingReportOrder(List<String> value) => _setNames(_kDrivingOrder, value);
+
+  /// The same for the groups in the Hazards list, and how that list is sorted.
+  List<String> get hazardOrder => _prefs.getStringList(_kHazardOrder) ?? const [];
+  set hazardOrder(List<String> value) => _setNames(_kHazardOrder, value);
+  HazardSort get hazardSort =>
+      HazardSort.values.asNameMap()[_prefs.getString(_kHazardSort)] ?? HazardSort.nearest;
+  set hazardSort(HazardSort value) {
+    _prefs.setString(_kHazardSort, value.name);
+    notifyListeners();
+  }
 
   /// The kinds of events not watched, and what is switched off on the globe.
   Set<String> get watchHidden => {...?_prefs.getStringList(_kWatchHidden)};

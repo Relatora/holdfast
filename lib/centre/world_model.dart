@@ -4,18 +4,13 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../arrange/arrange.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart';
 import '../hazards/hazard_repository.dart';
 import '../settings/app_settings.dart';
 import 'world_event.dart';
 import 'world_feed.dart';
-
-/// [all] in the order of [names], and what isn't in there after it.
-List<T> arranged<T extends Enum>(List<T> all, List<String> names) {
-  final known = all.asNameMap();
-  return {for (final name in names) ?known[name], ...all}.toList();
-}
 
 class WorldModel extends ChangeNotifier {
   WorldModel({required this.feed, required this.reports, required this.settings, DateTime Function()? clock})
@@ -77,11 +72,7 @@ class WorldModel extends ChangeNotifier {
     settings.watchHidden = hidden;
   }
 
-  void moveKind(int from, int to) {
-    final order = kinds;
-    order.insert(to, order.removeAt(from));
-    settings.watchOrder = [for (final k in order) k.name];
-  }
+  void moveKind(int from, int to) => settings.watchOrder = moved(kinds, from, to);
 
   /// The one looked at closely. It goes when it is no longer going on.
   WorldEvent? get chosen => _events.where((e) => e.id == _chosen).firstOrNull;

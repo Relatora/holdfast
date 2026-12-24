@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../arrange/arrange_screens.dart';
 import '../contamination/interpolation.dart';
 import '../map/place_dots.dart';
 import '../terrain/relief_layer.dart';
@@ -3110,6 +3111,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           fetchingWind: _fetchingPlaceWind,
                           practice: widget.training,
                           driving: _reportsTraffic,
+                          // Drills point at the buttons where they usually are.
+                          order: widget.training
+                              ? const []
+                              : _reportsTraffic
+                              ? settings.drivingReportOrder
+                              : settings.reportOrder,
+                          onArrange: widget.training || _reportsTraffic
+                              ? null
+                              : () => openScreen(context, const ArrangeReportsScreen()),
                           onStep: _onPlaceStep,
                           onReport: _reportPlaced,
                           onAnother: _report,

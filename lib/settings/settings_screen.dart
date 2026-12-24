@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../arrange/arrange_screens.dart';
 import '../hazards/hazard_repository.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../hazards/demo_hazards.dart';
@@ -222,6 +223,20 @@ class SettingsScreen extends StatelessWidget {
             subtitle: const Text('Other people\'s reports that nobody has confirmed yet. Your own always show.'),
             value: settings.showUnverifiedHazards,
             onChanged: (value) => settings.showUnverifiedHazards = value,
+          ),
+          ListTile(
+            leading: const Icon(Icons.dashboard_customize_rounded),
+            title: const Text('Report buttons'),
+            subtitle: const Text('Put what you report most on the first screen, usually and while driving.'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openScreen(context, const ArrangeReportsScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.swap_vert_rounded),
+            title: const Text('Order of hazards'),
+            subtitle: const Text('Which kinds come first in the Hazards list.'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openScreen(context, const ArrangeHazardsScreen()),
           ),
           DemoHazardTiles(mapCenter: mapCenter, openMap: openMap),
           const _Header('Help'),
