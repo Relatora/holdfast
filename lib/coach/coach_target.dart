@@ -85,14 +85,23 @@ CoachSpot? findCoachSpot(String id) {
   return null;
 }
 
+/// Whether something marked [id] is on the page in front, in sight or a
+/// scroll away.
+bool onCoachPage(String id) =>
+    findCoachSpot(id) != null || _CoachTargetState._mounted.any((state) => _scrollsIntoView(state, id));
+
+bool _scrollsIntoView(_CoachTargetState state, String id) =>
+    state.widget.ids.contains(id) &&
+    _rectOf(state) != null &&
+    Scrollable.maybeOf(state.context) != null &&
+    (ModalRoute.of(state.context)?.isCurrent ?? true);
+
 /// Scrolls what is marked [id] into view, if it is on the page in front and
 /// in something that scrolls. False when there is nothing to scroll to.
 bool bringCoachSpot(String id, {Duration duration = const Duration(milliseconds: 300)}) {
   for (final state in _CoachTargetState._mounted.toList()) {
-    if (!state.widget.ids.contains(id) || _rectOf(state) == null) continue;
-    final context = state.context;
-    if (Scrollable.maybeOf(context) == null || !(ModalRoute.of(context)?.isCurrent ?? true)) continue;
-    unawaited(Scrollable.ensureVisible(context, alignment: 0.5, duration: duration, curve: Curves.easeOutCubic));
+    if (!_scrollsIntoView(state, id)) continue;
+    unawaited(Scrollable.ensureVisible(state.context, alignment: 0.5, duration: duration, curve: Curves.easeOutCubic));
     return true;
   }
   return false;

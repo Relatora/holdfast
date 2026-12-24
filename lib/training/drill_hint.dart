@@ -63,7 +63,7 @@ class _DrillHintState extends State<DrillHint> {
     final steps = widget.objective.steps;
     String target(CoachStep step) => widget.controller.resolve(step.target);
     for (final step in steps.reversed) {
-      if (step.unless case final other? when findCoachSpot(other) != null) continue;
+      if (step.unless case final other? when onCoachPage(other)) continue;
       final id = target(step);
       if (findCoachSpot(id) case final spot?) return (spot: spot, step: step);
       if (!_brought.contains(id) && bringCoachSpot(id)) _brought.add(id);
