@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../hazards/hazard.dart';
+import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
 import '../theme/app_theme_mode.dart';
@@ -35,6 +36,9 @@ class AppSettings extends ChangeNotifier {
   static const _kWarningsGiven = 'warningsGiven';
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
+  static const _kVehicle = 'vehicle';
+  static const _kVehicleColor = 'vehicleColor';
+  static const _kSawVehicleHint = 'sawVehicleHint';
   static const _kSpokenDirections = 'spokenDirections';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
@@ -89,6 +93,24 @@ class AppSettings extends ChangeNotifier {
     _prefs.setBool(_kTiltedDriving, value);
     notifyListeners();
   }
+
+  /// What you are on the road, for a trip by car.
+  Vehicle get vehicle => Vehicle.values.asNameMap()[_prefs.getString(_kVehicle)] ?? Vehicle.car;
+  set vehicle(Vehicle value) {
+    _prefs.setString(_kVehicle, value.name);
+    notifyListeners();
+  }
+
+  VehicleColor get vehicleColor =>
+      VehicleColor.values.asNameMap()[_prefs.getString(_kVehicleColor)] ?? VehicleColor.amber;
+  set vehicleColor(VehicleColor value) {
+    _prefs.setString(_kVehicleColor, value.name);
+    notifyListeners();
+  }
+
+  /// Told once that a tap on yourself changes your vehicle.
+  bool get sawVehicleHint => _prefs.getBool(_kSawVehicleHint) ?? false;
+  set sawVehicleHint(bool value) => _prefs.setBool(_kSawVehicleHint, value);
 
   /// Turns, hazards ahead and the arrival are said out loud while driving.
   bool get spokenDirections => _prefs.getBool(_kSpokenDirections) ?? true;

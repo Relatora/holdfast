@@ -85,6 +85,16 @@ class RouteTrack {
   final List<double> _seconds;
   final List<TrackStep> steps;
 
+  /// How you travel at [along] metres: a trip by train starts on foot.
+  LegKind kindAt(double along) {
+    var kind = plan.legs.first.kind;
+    for (final s in steps) {
+      if (s.alongMeters > along + 1) break;
+      kind = s.kind;
+    }
+    return kind;
+  }
+
   double get length => _along.isEmpty ? 0 : _along.last;
 
   /// The index of the segment containing [meters] along the route.

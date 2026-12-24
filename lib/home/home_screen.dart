@@ -101,6 +101,8 @@ import 'mode_switcher.dart';
 import 'spot_sheet.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
+import '../vehicle/vehicle.dart';
+import '../vehicle/vehicle_sheet.dart';
 import '../voice/announcer.dart';
 import '../warning/warning.dart';
 import '../warning/warning_view.dart';
@@ -1901,6 +1903,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _driveZoomNow = math.max(_map.camera.zoom, driveZoom(plan.mode, null) - 1.5);
     _drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
     ScreenAwake.keepOn(true);
+    final settings = context.read<AppSettings>();
+    if (!settings.sawVehicleHint && !widget.training) {
+      settings.sawVehicleHint = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('This is you. Pick your own vehicle and colour.'),
+          duration: const Duration(seconds: 6),
+          persist: false,
+          action: SnackBarAction(label: 'Pick', onPressed: () => showVehicleSheet(context)),
+        ),
+      );
+    }
     _lastDriveTick = Duration.zero;
     (_driveTicker ??= createTicker(_onDriveTick))
       ..stop()
@@ -2492,11 +2506,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   at: puck.at,
                                   size: const Size.square(DrivePuck.size),
                                   onGround: true,
-                                  child: DrivePuck(
-                                    turn: puck.heading + _map.camera.rotation,
-                                    animate: animate,
-                                    lean: geometry.lean,
-                                    lost: _drive.progress?.state == NavState.offRoute,
+                                  child: GestureDetector(
+                                    onTap: () => showVehicleSheet(context),
+                                    child: DrivePuck(
+                                      turn: puck.heading + _map.camera.rotation,
+                                      animate: animate,
+                                      vehicle: Vehicle.on(
+                                        _drive.track?.kindAt(_drive.progress?.alongMeters ?? 0) ?? LegKind.car,
+                                        settings.vehicle,
+                                      ),
+                                      paint: settings.vehicleColor.color,
+                                      moving: !_drive.paused && _drive.progress?.state == NavState.guiding,
+                                      lean: geometry.lean,
+                                      night: nightVision,
+                                      lost: _drive.progress?.state == NavState.offRoute,
+                                    ),
                                   ),
                                 ),
                             ],
