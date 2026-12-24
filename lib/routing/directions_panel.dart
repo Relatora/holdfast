@@ -12,7 +12,7 @@ import '../map/map_palette.dart';
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
-import '../pois/poi.dart' show formatDistance;
+import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
 import 'route_answer.dart';
 import 'router.dart';
@@ -122,7 +122,18 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             // where you stand.
             widget.outlook?.stateAt(start) ?? OutlookState.clear,
           )
-        : describeRoute(plan, d.destinationLabel, leave, now: now, start: start, clock: (t) => formatClock(context, t));
+        : describeRoute(
+            plan,
+            d.destinationLabel,
+            leave,
+            now: now,
+            start: start,
+            clock: (t) => formatClock(context, t),
+            setBack: switch ((plan.points.lastOrNull, d.destination)) {
+              (final end?, final to?) => distanceMeters(end.latitude, end.longitude, to.latitude, to.longitude),
+              _ => 0,
+            },
+          );
     final outlook = widget.outlook, place = widget.place;
     final tooLate = leave.tooLate(start);
     return AnswerDeck(

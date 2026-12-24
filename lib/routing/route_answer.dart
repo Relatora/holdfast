@@ -50,7 +50,8 @@ String tripLength(Duration d) {
 }
 
 /// The panel's words for [plan] to [label], setting out at [start] (the
-/// time on the dial).
+/// time on the dial). [setBack] is how far the place is from where the route
+/// ends, in metres.
 Statement describeRoute(
   RoutePlan plan,
   String label,
@@ -58,6 +59,7 @@ Statement describeRoute(
   required DateTime now,
   required DateTime start,
   required String Function(DateTime) clock,
+  double setBack = 0,
 }) {
   final ahead = start.difference(now) >= const Duration(minutes: 1);
   final by = leave.at;
@@ -74,7 +76,8 @@ Statement describeRoute(
   }
   final facts =
       '${formatDistance(plan.meters)}, arrive ${clock(start.add(plan.duration))}'
-      '${ahead ? ' if you leave at ${clock(start)}' : ''}.';
+      '${ahead ? ' if you leave at ${clock(start)}' : ''}.'
+      '${setBack > Router.setBackMeters ? ' The road ends about ${formatDistance(setBack)} from it.' : ''}';
   final headline = '$label, ${tripLength(plan.duration)} ${byMode(plan.mode)}';
   final from = leave.startsIn;
   if (from != null && !leave.leadsOut) {

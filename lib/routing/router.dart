@@ -126,6 +126,10 @@ class Router {
   /// Furthest a start or end point may be from the network.
   static const maxSnapMeters = 2000.0;
 
+  /// A place further from the road than this isn't at the end of a driveway:
+  /// a drive to it ends on the road, and says how far there is to go.
+  static const setBackMeters = 150.0;
+
   // ---- Public API ----------------------------------------------------------
 
   /// Whether [point] is close enough to this map's paths to start a route
@@ -281,17 +285,127 @@ class Router {
   // ---- Single-mode legs ----------------------------------------------------
 
   RouteLeg _leg(LatLng from, LatLng to, _Profile profile, Uint8List? blocked) {
-    final start = _nearestVertex(from, profile);
-    final end = _nearestVertex(to, profile);
+    var start = _nearestVertex(from, profile);
+    var end = _nearestVertex(to, profile, stopping: true);
     if (start == null || end == null) {
       throw NoRouteException('No ${profile.noun} within ${maxSnapMeters ~/ 1000} km of the '
           '${start == null ? 'start' : 'destination'}.');
     }
-    final path = _astar(start, end, profile, blocked);
+    var path = _astar(start, end, profile, blocked);
+    if (path == null) {
+      final ends = _connectedEnds(start, end, from, to, profile);
+      if (ends != null) {
+        (start, end) = ends;
+        path = _astar(start, end, profile, blocked);
+      }
+    }
     if (path == null) {
       throw NoRouteException('No ${profile.noun} connects these two points in this map.');
     }
     return _toLeg(path, profile, from, to);
+  }
+
+  /// Where to join and leave the roads when the ones nearest to [from] and
+  /// [to] have nothing to do with each other. The pin of an airport is among
+  /// its runways, where the nearest road is a service road behind the fence;
+  /// the way there is the nearest road that can be reached.
+  ///
+  /// Null when [start] and [end] are connected after all, and only a hazard
+  /// or a border is in the way: stopping short of that would be no answer.
+  /// Null as well when so much of the way would be off the road that there
+  /// is nothing left to travel.
+  (int, int)? _connectedEnds(int start, int end, LatLng from, LatLng to, _Profile profile) {
+    final networks = _networksOf(profile);
+    if (networks[start] == networks[end]) return null;
+    final closed = _closed;
+    _closed = null;
+    try {
+      // One-way roads: apart, and still a way from the one to the other.
+      if (_astar(start, end, profile, null) != null) return null;
+    } finally {
+      _closed = closed;
+    }
+    Map<int, (int, double)> nearest(LatLng point, {bool stopping = false}) {
+      final best = <int, (int, double)>{};
+      for (final v in _verticesNear(point, profile, maxSnapMeters)) {
+        if (stopping && !_canStop(v, profile)) continue;
+        final m = _metresV(v, point);
+        if (m < (best[networks[v]]?.$2 ?? maxSnapMeters)) best[networks[v]] = (v, m);
+      }
+      return best;
+    }
+
+    final joins = nearest(from), leaves = nearest(to, stopping: true);
+    var least = _metres(from, to);
+    (int, int)? ends;
+    for (final MapEntry(key: network, value: (v, m)) in joins.entries) {
+      final leave = leaves[network];
+      if (leave == null || m + leave.$2 >= least) continue;
+      least = m + leave.$2;
+      ends = (v, leave.$1);
+    }
+    return ends;
+  }
+
+  final Map<_Profile, Int32List> _connected = {};
+
+  /// Labels each vertex with its network: a set of places from each of which
+  /// every other can be reached, one-way streets included. This is Tarjan's
+  /// algorithm, with a stack of its own because a province is far too deep
+  /// for the call stack. Worked out once, the first time a route needs it.
+  Int32List _networksOf(_Profile profile) => _connected.putIfAbsent(profile, () {
+    final n = graph.vertexCount;
+    final label = Int32List(n)..fillRange(0, n, -1);
+    final found = Int32List(n), low = Int32List(n); // Found: 0 is not yet.
+    final at = Int32List.fromList(Int32List.sublistView(graph.adjacencyStart, 0, n));
+    final open = <int>[], trail = <int>[];
+    var count = 0, networks = 0;
+    for (var root = 0; root < n; root++) {
+      if (found[root] != 0) continue;
+      trail.add(root);
+      open.add(root);
+      found[root] = low[root] = ++count;
+      while (trail.isNotEmpty) {
+        final v = trail.last;
+        if (at[v] < graph.adjacencyStart[v + 1]) {
+          final half = graph.adjacency[at[v]++];
+          final edge = half >> 1, backwards = (half & 1) == 1;
+          if (!profile.allows(graph, edge, backwards)) continue;
+          final w = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];
+          if (found[w] == 0) {
+            trail.add(w);
+            open.add(w);
+            found[w] = low[w] = ++count;
+          } else if (label[w] == -1) {
+            low[v] = math.min(low[v], found[w]);
+          }
+          continue;
+        }
+        trail.removeLast();
+        if (trail.isNotEmpty) low[trail.last] = math.min(low[trail.last], low[v]);
+        if (low[v] != found[v]) continue;
+        int w;
+        do {
+          w = open.removeLast();
+          label[w] = networks;
+        } while (w != v);
+        networks++;
+      }
+    }
+    return label;
+  });
+
+  /// Whether a trip can end here: not on a motorway or a ramp, however near
+  /// it passes.
+  bool _canStop(int v, _Profile profile) {
+    if (profile != _Profile.car) return true;
+    for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
+      final edge = graph.adjacency[i] >> 1;
+      if (graph.edgeModes[edge] & ModeBits.car == 0) continue;
+      final road = graph.classOf(edge);
+      if (road != RoadClass.motorway && road != RoadClass.motorwayLink && road != RoadClass.trunkLink) return true;
+    }
+    return false;
   }
 
   // ---- Train ---------------------------------------------------------------
@@ -508,12 +622,13 @@ class Router {
   static const _cell = 0.01;
   static int _key(double lat, double lon) => ((lat / _cell).floor() << 16) ^ ((lon / _cell).floor() & 0xffff);
 
-  int? _nearestVertex(LatLng point, _Profile profile, {double within = maxSnapMeters}) {
+  /// The nearest place to join the network, or with [stopping] to end a trip.
+  int? _nearestVertex(LatLng point, _Profile profile, {double within = maxSnapMeters, bool stopping = false}) {
     int? best;
     var bestMetres = within;
     for (final v in _verticesNear(point, profile, within)) {
       final m = _metresV(v, point);
-      if (m < bestMetres) {
+      if (m < bestMetres && (!stopping || _canStop(v, profile))) {
         bestMetres = m;
         best = v;
       }
@@ -596,11 +711,17 @@ class Router {
         groups.add(_Group(label, graph.nameOf(edge) != null, length, shape, shape));
       }
     }
-    points.add(to);
+    // A car stops where the road does. A line on from there, over a runway
+    // or a lake, would be one to follow that nobody can.
+    final short = profile == _Profile.car && path.isNotEmpty && _metres(points.last, to) > setBackMeters;
+    final arrive = short ? points.last : to;
+    if (!short) points.add(to);
 
     // The walk from the exact start point to the network, and from the
     // network to the exact destination, at the profile's speed.
-    final snap = (path.isEmpty ? _metres(from, to) : _metres(from, points[1]) + _metres(points[points.length - 2], to));
+    final snap = path.isEmpty
+        ? _metres(from, to)
+        : _metres(from, points[1]) + (short ? 0 : _metres(points[points.length - 2], to));
     meters += snap;
     seconds += snap / profile.snapSpeed;
 
@@ -616,7 +737,7 @@ class Router {
             ),
             RouteStep(instruction: 'Get off at ${alightAt.name}', meters: 0, turn: Turn.arrive, at: alightAt.position),
           ]
-        : _steps(groups, to);
+        : _steps(groups, arrive);
 
     var duration = Duration(seconds: seconds.round());
     if (boardAt != null) duration += boardingWait;

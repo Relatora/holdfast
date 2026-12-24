@@ -3,6 +3,7 @@
 library;
 
 import 'dart:math' as math;
+import 'package:latlong2/latlong.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -55,6 +56,7 @@ class Poi {
     required this.latitude,
     required this.longitude,
     this.tags = const {},
+    this.door,
   });
 
   /// OpenStreetMap element id, e.g. `n123` (node) or `w456` (way).
@@ -66,6 +68,13 @@ class Poi {
 
   /// The handful of OSM tags the import keeps: brand, hours, phone, address.
   final Map<String, String> tags;
+
+  /// Where people go in, when that isn't at the pin: the terminal of an
+  /// airport, whose pin is among the runways.
+  final LatLng? door;
+
+  /// Where directions lead to.
+  LatLng get wayIn => door ?? LatLng(latitude, longitude);
 
   /// What to show as a title: the name, else the brand, else the category.
   String get title => name.isNotEmpty ? name : (tags['brand'] ?? category.label);
@@ -124,6 +133,10 @@ class Poi {
       latitude: (json['lat']! as num).toDouble(),
       longitude: (json['lon']! as num).toDouble(),
       tags: ((json['tags'] as Map?) ?? const {}).cast<String, String>(),
+      door: switch (json['door']) {
+        [final num lat, final num lon] => LatLng(lat.toDouble(), lon.toDouble()),
+        _ => null,
+      },
     );
   }
 
@@ -136,6 +149,7 @@ class Poi {
         'lat': latitude,
         'lon': longitude,
         if (tags.isNotEmpty) 'tags': tags,
+        if (door case final door?) 'door': [door.latitude, door.longitude],
       };
 }
 

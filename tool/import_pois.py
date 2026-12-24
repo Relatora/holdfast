@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 import urllib.parse
@@ -67,14 +68,15 @@ BIGBOX_BRANDS = {
     "giant tiger", "target", "meijer", "sam's club", "fred meyer",
 }
 
-# Only these tags are kept in the pack: enough for the place sheet, small
-# enough that a province fits in a few megabytes.
 # Goes up when the lists written here say more than before, so that a server
 # rebuilds those written in an older format (poisFormat in server/prepare.go).
 #   1  up to 0.17
-#   2  "amenity": which medical places are hospitals, and which are vets
+#   2  "amenity": which medical places are hospitals, and which are vets;
+#      "door": the terminal of an airport, whose own point is on the runways
 FORMAT = 2
 
+# Only these tags are kept in the pack: enough for the place sheet, small
+# enough that a province fits in a few megabytes.
 KEPT_TAGS = ("amenity", "brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
              "addr:city", "website", "generator:source", "drinking_water")
 
@@ -86,6 +88,8 @@ def overpass_query(bbox: list[float]) -> str:
     for _category, key, values in TAG_RULES:
         pattern = "|".join(sorted(values))
         selectors.append(f'  nwr["{key}"~"^({pattern})$"]{area};')
+    # Not places of their own: where people go into an airport.
+    selectors.append(f'  nwr["aeroway"="terminal"]{area};')
     body = "\n".join(selectors)
     # "out center" gives ways and relations (big store buildings) one point.
     return f"[out:json][timeout:180];\n(\n{body}\n);\nout center tags;"
@@ -141,6 +145,38 @@ def to_poi(element: dict) -> dict | None:
     return poi
 
 
+# The furthest a terminal may be from the middle of its airport. The largest
+# airports are about 10 km across.
+MAX_DOOR_METRES = 5000
+
+
+def add_doors(pois: list[dict], elements: list[dict]) -> None:
+    """Gives each airport with a passenger terminal a way in.
+
+    A terminal belongs to the nearest airport, and of several the one nearest
+    the middle counts: directions have to lead to one of them.
+    """
+    airports = [p for p in pois if p["cat"] == "airport"]
+    nearest: dict[str, float] = {}
+    for element in elements:
+        if element.get("tags", {}).get("aeroway") != "terminal":
+            continue
+        lat = element.get("lat") or element.get("center", {}).get("lat")
+        lon = element.get("lon") or element.get("center", {}).get("lon")
+        if lat is None or lon is None or not airports:
+            continue
+
+        def metres(airport: dict) -> float:
+            across = (airport["lon"] - lon) * math.cos(math.radians(lat))
+            return 111_320 * math.hypot(airport["lat"] - lat, across)
+
+        airport = min(airports, key=metres)
+        away = metres(airport)
+        if away < nearest.get(airport["id"], MAX_DOOR_METRES):
+            nearest[airport["id"]] = away
+            airport["door"] = [round(lat, 6), round(lon, 6)]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("region", help="region id from assets/regions/catalog.json")
@@ -157,6 +193,7 @@ def main() -> None:
 
     elements = fetch(overpass_query(region["bbox"]))
     pois = [p for p in (to_poi(e) for e in elements) if p]
+    add_doors(pois, elements)
     pois.sort(key=lambda p: (p["cat"], p["name"]))
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
