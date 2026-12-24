@@ -14,6 +14,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pois/poi.dart' show distanceMeters, formatDistance;
+import 'package:provider/provider.dart';
+import '../terrain/heights.dart';
 import '../coach/coach_target.dart';
 import '../theme/motion.dart';
 
@@ -82,6 +84,7 @@ class _SpotSheet extends StatelessWidget {
                         away == null ? coordinates : '$coordinates  ·  $away from you',
                         style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
+                      _HeightLine(point),
                     ],
                   ),
                 ),
@@ -168,4 +171,32 @@ class _ActionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How high the ground is there: what a flood or a tsunami comes down to.
+class _HeightLine extends StatefulWidget {
+  const _HeightLine(this.point);
+  final LatLng point;
+
+  @override
+  State<_HeightLine> createState() => _HeightLineState();
+}
+
+class _HeightLineState extends State<_HeightLine> {
+  late final Future<double?>? _height = context.read<Heights?>()?.at(widget.point);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<double?>(
+    future: _height,
+    builder: (context, snapshot) {
+      final height = snapshot.data;
+      if (height == null) return const SizedBox.shrink();
+      final theme = Theme.of(context);
+      final meters = height.round();
+      return Text(
+        meters < 0 ? '${-meters} m below sea level' : '$meters m above sea level',
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      );
+    },
+  );
 }

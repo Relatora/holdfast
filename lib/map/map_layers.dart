@@ -11,11 +11,16 @@ enum MapLayer {
   reach('How far hazards reach', 'Clouds, rings and waves, with the times they arrive', Icons.blur_on_rounded),
   alertAreas('Weather alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
   readings('Readings', 'Soil and radiation measurements people took', Icons.science_rounded),
-  savedAreas('Edges of your maps', 'Where the maps on this device end', Icons.crop_free_rounded);
+  savedAreas('Edges of your maps', 'Where the maps on this device end', Icons.crop_free_rounded),
+  terrain('Hills and height lines', 'Shaded slopes, and lines with their metres above the sea', Icons.terrain_rounded, atFirst: false);
 
-  const MapLayer(this.label, this.description, this.icon);
+  const MapLayer(this.label, this.description, this.icon, {this.atFirst = true});
   final String label, description;
   final IconData icon;
+
+  /// Whether it shows until you say otherwise. Hills don't: in a city they
+  /// are one more thing to look past.
+  final bool atFirst;
 }
 
 /// Where the layers sheet leads.

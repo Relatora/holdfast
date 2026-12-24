@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
+import '../terrain/climb_note.dart';
 import '../coach/coach_target.dart';
 import '../deck/outlook_dial.dart';
 import '../deck/time_dial.dart';
@@ -148,6 +149,8 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           note
         else if (plan?.crossesBorder ?? false)
           const DeckNote(icon: Icons.flag_rounded, text: 'This route crosses a border. Check that you can.'),
+        if (plan != null && (plan.mode == TravelMode.walk || plan.mode == TravelMode.bike))
+          ClimbNote(plan: plan),
         if (_steps && plan != null)
           _StepList(plan: plan, onTap: widget.onStepTap)
         else ...[

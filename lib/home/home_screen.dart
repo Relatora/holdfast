@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import '../terrain/relief_layer.dart';
+import '../terrain/heights.dart';
 import '../platform/feel.dart';
 import 'map_tools.dart';
 import '../map/map_layers.dart';
@@ -1909,6 +1911,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       settings.sawVehicleHint = true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          // Above the panel: End and Report are what you may need right now.
+          margin: isWideLayout(context) ? null : EdgeInsets.fromLTRB(12, 0, 12, _deckHeight.value + 8),
           content: const Text('This is you. Pick your own vehicle and colour.'),
           duration: const Duration(seconds: 6),
           persist: false,
@@ -2300,6 +2304,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         TopoBackground(animate: animate)
                       else
                         BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
+                      // Not while driving: the road is what matters then.
+                      if (!driving && settings.showsLayer(MapLayer.terrain))
+                        if (context.read<Heights?>() case final heights?)
+                          ReliefLayer(heights: heights, mode: mode, animate: animate),
                       // Streaming blurs where the device's maps end, so draw it.
                       if (streaming && settings.showsLayer(MapLayer.savedAreas))
                         ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),

@@ -6,6 +6,8 @@
 /// changes.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +33,7 @@ import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
 import 'platform/frame_log.dart';
 import 'pois/known_airports.dart';
+import 'terrain/heights.dart';
 import 'weather/weather_service.dart';
 
 Future<void> main() async {
@@ -107,6 +110,9 @@ Future<void> main() async {
   // Regions finish loading in the background (the server check can be
   // slow); the home screen shows the map as soon as local state is ready.
   regions.load();
+  // The hills under each downloaded map, for when there is no signal.
+  final heights = Heights(gate: network);
+  regions.addListener(() => unawaited(heights.keep(regions.readyRegions)));
   await hazards.load();
   UpdateWatcher(regions: regions, settings: settings, notifications: notifications).start();
 
@@ -126,6 +132,7 @@ Future<void> main() async {
         ),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),
+        Provider<Heights?>.value(value: heights),
         // The active map's airports, for the hazard sheets.
         ChangeNotifierProvider(create: (_) => KnownAirports()),
         Provider<Notifications>.value(value: notifications),
