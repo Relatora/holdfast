@@ -124,7 +124,7 @@ List<Map<String, Object?>> carHazards(
   for (final h in hazards)
     {
       'id': h.id,
-      'label': unconfirmed.contains(h.id) ? '${h.type.label}, not confirmed' : h.type.label,
+      'label': h.isDemo || !unconfirmed.contains(h.id) ? h.kindLabel : '${h.type.label}, not confirmed',
       'confirmed': !unconfirmed.contains(h.id),
       'lat': h.latitude,
       'lon': h.longitude,

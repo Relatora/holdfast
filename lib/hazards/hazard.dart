@@ -162,6 +162,9 @@ class HazardVote {
 /// is *not* stored here: it depends on the current time, so it is computed
 /// on demand by `assessHazard` in `hazard_engine.dart`.
 class Hazard {
+  /// Who the demo hazards come from, with a number after it.
+  static const demoReporter = 'demo-reporter-';
+
   const Hazard({
     required this.id,
     required this.type,
@@ -198,6 +201,13 @@ class Hazard {
   /// level, the wind. Kept as JSON here and read through the typed views in
   /// `hazard_details.dart`, so unknown keys from newer apps survive a sync.
   final Map<String, Object?> details;
+
+  /// One of the pretend hazards from Settings: only on this device, and
+  /// never a reason to worry.
+  bool get isDemo => reportedBy.startsWith(demoReporter);
+
+  /// What it is, and always whether it is a demo.
+  String get kindLabel => isDemo ? 'Demo ${type.label.toLowerCase()}' : type.label;
 
   Hazard withVote(HazardVote vote) => Hazard(
         id: id,

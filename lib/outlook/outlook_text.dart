@@ -103,7 +103,11 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
   final you = here ? 'you' : 'this spot';
   final first = outlook.first;
 
-  String sure(Threat threat, String text) => threat.confirmed ? text : '$text This is one report, not confirmed yet.';
+  String sure(Threat threat, String text) => threat.hazard.isDemo
+      ? '$text This is a demo, not a real hazard.'
+      : threat.confirmed
+      ? text
+      : '$text This is one report, not confirmed yet.';
 
   if (state == OutlookState.now) {
     final inside = outlook.here(at);
@@ -243,7 +247,7 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
   } else {
     final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
     detail =
-        'Nearest: ${nearest.hazard.type.label.toLowerCase()}, ${formatDistance(nearest.metersAway)} away'
+        'Nearest: ${nearest.hazard.kindLabel.toLowerCase()}, ${formatDistance(nearest.metersAway)} away'
         '${passes ? ', drifting clear of $you' : ''}.';
   }
   // Something close by is not "all clear around you", though it is here.

@@ -423,6 +423,9 @@ class ReportSource {
 
 /// Typed access to a hazard's details.
 extension HazardDetailsX on Hazard {
+  /// What to call it: a wildfire by its name.
+  String get label => wildfire?.label ?? kindLabel;
+
   Wind? get wind => Wind.fromJson(details['wind']);
 
   /// When a planned release happens (a controlled detonation, a burn), if

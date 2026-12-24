@@ -106,6 +106,7 @@ Statement describeDrive(
       if (p.along > along) p,
   ];
 
+  String demo(Hazard hazard) => hazard.isDemo ? 'Only a demo. ' : '';
   final here = road.at(along);
   if (here.arrives != null && !here.arrives!.isAfter(now)) {
     final out = ahead.where((p) => p.arrives == null || p.arrives!.isAfter(now.add(to(p.along)))).firstOrNull;
@@ -113,8 +114,8 @@ Statement describeDrive(
     return Statement(
       travels(type) ? 'You are in ${driftInSentence(type)}' : '${type.label} where you are',
       out == null
-          ? 'This road stays in it. Turn round, or get indoors. $facts'
-          : 'Keep going: you are clear of it in ${distance(out.along - along)}. $facts',
+          ? '${demo(here.by!)}This road stays in it. Turn round, or get indoors. $facts'
+          : '${demo(here.by!)}Keep going: you are clear of it in ${distance(out.along - along)}. $facts',
       OutlookState.now,
     );
   }
@@ -127,7 +128,7 @@ Statement describeDrive(
     final there = !caught.arrives!.isAfter(now);
     return Statement(
       there ? '${driftName(type)} on this road' : '${driftName(type)} gets to this road before you',
-      '${distance(caught.along - along)} ahead${there ? '' : ', from about ${clock(caught.arrives!)}'}. '
+      '${demo(caught.by!)}${distance(caught.along - along)} ahead${there ? '' : ', from about ${clock(caught.arrives!)}'}. '
       'Take another way, or get indoors. $facts',
       OutlookState.now,
     );

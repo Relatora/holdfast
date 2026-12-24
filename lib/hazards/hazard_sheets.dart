@@ -374,7 +374,7 @@ class _HazardDetailsSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(hazard.wildfire?.label ?? hazard.type.label, style: theme.textTheme.titleLarge),
+                    Text(hazard.label, style: theme.textTheme.titleLarge),
                     Text(
                       '${hazard.severity.label} severity · ${hazard.wildfire == null ? 'reported' : 'last word'} ${_ago(repo.now.difference(hazard.reportedAt))}',
                     ),
@@ -383,6 +383,7 @@ class _HazardDetailsSheet extends StatelessWidget {
               ),
             ],
           ),
+          if (hazard.isDemo) const _DemoCard(),
           // A feed's words are for apps that can't read its numbers: the rows
           // below say the same, better.
           if (hazard.description.isNotEmpty &&
@@ -428,7 +429,7 @@ class _HazardDetailsSheet extends StatelessWidget {
           _WitnessRow(hazard: hazard),
           if (mine)
             _MyReport(hazard: hazard, assessment: assessment)
-          else if (!onRecord)
+          else if (!onRecord && !hazard.isDemo)
             Row(
               children: [
                 Expanded(
@@ -478,6 +479,35 @@ class _HazardDetailsSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Says that it isn't real, and takes it and the other demos off the map.
+class _DemoCard extends StatelessWidget {
+  const _DemoCard();
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(top: 14),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('This is a demo, not a real hazard. Only this device shows it.'),
+          TextButton.icon(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: () {
+              Feel.tap();
+              context.read<HazardRepository>().removeDemoHazards();
+              Navigator.pop(context);
+            },
+            icon: const Icon(Icons.layers_clear_rounded),
+            label: const Text('Remove all demo hazards'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The foot of your own report's page: where it stands, and a way to take

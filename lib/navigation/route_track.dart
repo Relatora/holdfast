@@ -267,7 +267,7 @@ class HazardAhead {
   bool get inside => aheadMeters < 15 && clearanceMeters <= 0;
 
   /// "Flood ahead", or "Flood here" once you are in it or beside it.
-  String get title => '${hazard.type.label} ${aheadMeters < 15 ? 'here' : 'ahead'}';
+  String get title => '${hazard.kindLabel} ${aheadMeters < 15 ? 'here' : 'ahead'}';
 
   /// Whether to ask "Still there?". Not about an official fire: its agency
   /// knows, and a driver sees one side of it at most.

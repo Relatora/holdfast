@@ -198,7 +198,7 @@ class CrowdLayer extends StatelessWidget {
   static String _label(Hazard hazard) => switch (hazard) {
     Hazard(:final wildfire?) => sentenceCase(describeFire(wildfire)),
     Hazard(:final quake?) => '${hazard.type.label}, ${quake.label.toLowerCase()}',
-    _ => '${hazard.type.label}, ${hazard.severity.label.toLowerCase()} severity',
+    _ => '${hazard.kindLabel}, ${hazard.severity.label.toLowerCase()} severity',
   };
 }
 

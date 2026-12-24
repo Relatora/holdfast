@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,6 +11,7 @@ import '../contamination/contaminants.dart';
 import '../contamination/sample.dart';
 import '../net/network_gate.dart';
 import '../sync/sync_client.dart';
+import 'demo_hazards.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
 import 'hazard_engine.dart';
@@ -309,51 +311,67 @@ class HazardRepository extends ChangeNotifier {
     return latest?.kind;
   }
 
-  /// Adds a few realistic, already-confirmed hazards around a point so the
-  /// map can be demonstrated without waiting for real reports. Demo events
-  /// stay on this device: they never enter the outbox.
-  Future<void> addDemoHazards(double latitude, double longitude) async {
+  /// The demo hazards on this device's map.
+  List<Hazard> get demoHazards => [
+        for (final h in _hazards.values)
+          if (h.isDemo && assess(h).status.isActive) h,
+      ];
+
+  /// Shows what the map does without waiting for real reports, in place of
+  /// any demos already there. They stay on this device: nothing about them
+  /// enters the outbox.
+  Future<void> addDemoHazards(List<(DemoHazard, LatLng)> placed) async {
+    _forgetDemos();
     final random = math.Random();
-    final samples = [
-      (HazardType.flood, HazardSeverity.high, 'Water over the road, about knee deep.'),
-      (HazardType.fire, HazardSeverity.extreme, 'Smoke visible from the highway.'),
-      (HazardType.roadBlocked, HazardSeverity.moderate, 'Trees down across both lanes.'),
-      (HazardType.powerLines, HazardSeverity.high, 'Lines sparking near the intersection.'),
-      (HazardType.gasLeak, HazardSeverity.moderate, 'Strong smell of gas.'),
-    ];
-    for (final (i, (type, severity, text)) in samples.indexed) {
-      final angle = i * 2 * math.pi / samples.length + random.nextDouble() * 0.5;
-      final distance = 0.012 + random.nextDouble() * 0.03; // ~1–4 km
+    for (final (i, (demo, at)) in placed.indexed) {
       final reportedAt = now.toUtc().subtract(Duration(minutes: 20 + random.nextInt(90)));
       final hazard = Hazard(
         id: _uuid.v4(),
-        type: type,
-        severity: severity,
-        latitude: latitude + math.sin(angle) * distance,
-        longitude: longitude + math.cos(angle) * distance * 1.4,
-        description: text,
-        reportedBy: 'demo-reporter-$i',
+        type: demo.type,
+        severity: demo.severity,
+        latitude: at.latitude,
+        longitude: at.longitude,
+        description: demo.text,
+        reportedBy: '${Hazard.demoReporter}$i',
         reportedAt: reportedAt,
       );
-      await _record(HazardEvent.report(_uuid.v4(), hazard), outbox: false);
-      // The last sample stays unverified so the dashed style shows too.
-      final confirmations = i == samples.length - 1 ? 1 : 2;
-      for (var c = 0; c < confirmations; c++) {
-        await _record(
-          HazardEvent.vote(
-            _uuid.v4(),
-            hazard.id,
-            HazardVote(
-              deviceId: 'demo-witness-$i-$c',
-              kind: VoteKind.confirm,
-              at: reportedAt.add(Duration(minutes: 5 + c * 7)),
-              distanceMeters: 300,
-            ),
-          ),
-          outbox: false,
+      _append(HazardEvent.report(_uuid.v4(), hazard));
+      for (var c = 0; c < (demo.confirmed ? 2 : 1); c++) {
+        final vote = HazardVote(
+          deviceId: 'demo-witness-$i-$c',
+          kind: VoteKind.confirm,
+          at: reportedAt.add(Duration(minutes: 5 + c * 7)),
+          distanceMeters: 300,
         );
+        _append(HazardEvent.vote(_uuid.v4(), hazard.id, vote));
       }
     }
+    _refold();
+    notifyListeners();
+    await _save();
+  }
+
+  /// Takes every demo hazard off the map, and out of the log.
+  Future<void> removeDemoHazards() async {
+    _forgetDemos();
+    _refold();
+    notifyListeners();
+    await _save();
+  }
+
+  /// Drops the demos and all that was said about them, expired ones too.
+  /// Earlier versions let people vote on them, and queued it for the server.
+  void _forgetDemos() {
+    final demos = {
+      for (final h in _hazards.values)
+        if (h.isDemo) h.id,
+    };
+    _log.removeWhere((event) {
+      if (!demos.contains(event.hazardId)) return false;
+      _logIds.remove(event.id);
+      _outbox.remove(event.id);
+      return true;
+    });
   }
 
   /// Pushes the outbox, then pulls everything new. Failures just mark the

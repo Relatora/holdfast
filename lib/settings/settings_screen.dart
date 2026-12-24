@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../hazards/hazard_repository.dart';
+import '../map/resilient_tile_provider.dart' show TileArchive;
+import '../hazards/demo_hazards.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
 import '../vehicle/vehicle_sheet.dart';
@@ -17,10 +19,11 @@ import '../theme/switch_theme.dart';
 import 'app_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.mapCenter, required this.onShowWelcome});
+  const SettingsScreen({super.key, required this.mapCenter, required this.openMap, required this.onShowWelcome});
 
-  /// Where demo hazards are placed.
+  /// Where demo hazards are placed, and the map that says where they can be.
   final LatLng Function() mapCenter;
+  final Future<TileArchive?> Function() openMap;
   final VoidCallback onShowWelcome;
 
   @override
@@ -212,16 +215,7 @@ class SettingsScreen extends StatelessWidget {
             value: settings.showUnverifiedHazards,
             onChanged: (value) => settings.showUnverifiedHazards = value,
           ),
-          ListTile(
-            leading: const Icon(Icons.science_outlined),
-            title: const Text('Add demo hazards'),
-            subtitle: const Text('Places a few sample hazards around the map centre. They stay on this device.'),
-            onTap: () async {
-              final center = mapCenter();
-              await context.read<HazardRepository>().addDemoHazards(center.latitude, center.longitude);
-              if (context.mounted) Navigator.pop(context);
-            },
-          ),
+          DemoHazardTiles(mapCenter: mapCenter, openMap: openMap),
           const _Header('Help'),
           ListTile(
             leading: const Icon(Icons.style_rounded),
@@ -243,6 +237,81 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Puts the demo hazards on the map, and takes them off again.
+class DemoHazardTiles extends StatefulWidget {
+  const DemoHazardTiles({super.key, required this.mapCenter, required this.openMap});
+
+  final LatLng Function() mapCenter;
+  final Future<TileArchive?> Function() openMap;
+
+  @override
+  State<DemoHazardTiles> createState() => _DemoHazardTilesState();
+}
+
+class _DemoHazardTilesState extends State<DemoHazardTiles> {
+  bool _placing = false;
+
+  Future<void> _add() async {
+    final repo = context.read<HazardRepository>();
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    setState(() => _placing = true);
+    var placed = const <(DemoHazard, LatLng)>[];
+    try {
+      final map = await widget.openMap().timeout(_patience);
+      if (map != null) placed = await placeDemoHazards(map, widget.mapCenter()).timeout(_patience);
+    } catch (_) {
+      // The streamed map couldn't be read: the same as none.
+    }
+    if (placed.isNotEmpty) await repo.addDemoHazards(placed);
+    if (!mounted) return;
+    setState(() => _placing = false);
+    if (placed.isNotEmpty) Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 8),
+        content: Text(
+          placed.isEmpty
+              ? 'There are no roads on the map here to put them on. Move the map over a town and try again.'
+              : '${placed.length} demo hazard${placed.length == 1 ? '' : 's'} on the map. They aren\'t real.',
+        ),
+        action: placed.isEmpty ? null : SnackBarAction(label: 'Remove', onPressed: repo.removeDemoHazards),
+      ),
+    );
+  }
+
+  /// A slow connection gets this long to send the few tiles it takes.
+  static const _patience = Duration(seconds: 15);
+
+  @override
+  Widget build(BuildContext context) {
+    final there = context.watch<HazardRepository>().demoHazards.length;
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.science_outlined),
+          title: Text(there == 0 ? 'Add demo hazards' : 'Place the demo hazards again'),
+          subtitle: const Text(
+            'A few pretend hazards on roads around the middle of the map, to see how they look. '
+            'They stay on this device.',
+          ),
+          trailing: _placing ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator()) : null,
+          enabled: !_placing,
+          onTap: _add,
+        ),
+        if (there > 0)
+          ListTile(
+            leading: const Icon(Icons.layers_clear_rounded),
+            title: const Text('Remove demo hazards'),
+            subtitle: Text(there == 1 ? '1 is on your map' : '$there are on your map'),
+            enabled: !_placing,
+            onTap: context.read<HazardRepository>().removeDemoHazards,
+          ),
+      ],
     );
   }
 }

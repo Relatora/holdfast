@@ -589,6 +589,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     MaterialPageRoute(
       builder: (_) => SettingsScreen(
         mapCenter: () => _mapCentre,
+        openMap: _basemap,
         onShowWelcome: _takeTour,
       ),
     ),
@@ -1344,9 +1345,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ---- Borders (see lib/borders/) ---------------------------------------------
 
-  /// The basemap the borders are read from: the downloaded maps, and online
+  /// The basemap to read borders and roads from: the downloaded maps, and online
   /// the streamed world where there is none.
-  Future<TileArchive?> _borderMap() async {
+  Future<TileArchive?> _basemap() async {
     final sources = _localSources;
     final planet = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>()) ? _regions.streamUrl : null;
     if (sources.isEmpty && planet == null) return null;
@@ -1360,7 +1361,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Future<TileArchive>? _borderMapOpen;
   (List<String>, String?)? _borderMapOf;
-  late final BorderWatch _borders = BorderWatch(_borderMap);
+  late final BorderWatch _borders = BorderWatch(_basemap);
 
   BorderChoice get _borderChoice => context.read<AppSettings>().borders;
 

@@ -110,7 +110,7 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
   if (state == OutlookState.clear && !isNearby(threat)) return null;
   final String headline, detail;
   if (state == OutlookState.clear) {
-    headline = '${hazard.type.label} ${formatDistance(threat.metersAway)} ${direction(threat)} of you';
+    headline = '${hazard.kindLabel} ${formatDistance(threat.metersAway)} ${direction(threat)} of you';
     detail = travels(hazard.type) ? 'Drifting clear of you for now.' : 'Keep clear of it.';
   } else {
     final says = describe(alone, now, here: true, clock: clock);
@@ -124,8 +124,8 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
       OutlookState.soon => WarningLevel.soon,
       OutlookState.now => WarningLevel.now,
     },
-    headline: headline,
-    detail: threat.confirmed || detail.contains('not confirmed') ? detail : '$detail Not confirmed yet.'.trim(),
+    headline: hazard.isDemo && !headline.startsWith('Demo') ? 'Demo: $headline' : headline,
+    detail: threat.confirmed || hazard.isDemo || detail.contains('not confirmed') ? detail : '$detail Not confirmed yet.'.trim(),
     forgetAfter: now.add(const Duration(days: 2)),
     hazard: hazard,
   );
