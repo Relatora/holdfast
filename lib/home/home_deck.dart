@@ -115,8 +115,12 @@ class HomeDeck extends StatelessWidget {
     // Clear of hazards, but not of the air or the weather: there is nowhere
     // to run to.
     final badSky = says.state != OutlookState.clear && outlook.stateAt(at) == OutlookState.clear;
-    // Nor from an earthquake: it is over, and aftershocks come everywhere.
-    final onlyShaken = outlook.first == null && outlook.uncertain == null && outlook.quake(at) != null;
+    // Nor from an earthquake or a pulse: it is over, and what follows is
+    // everywhere.
+    final onlyShaken =
+        outlook.first == null &&
+        outlook.uncertain == null &&
+        (outlook.quake(at) != null || outlook.pulse(at) != null);
     var detail = says.detail;
     if (says.state == OutlookState.clear && !isDark(place, at)) {
       // How much daylight is left is half of any plan without power.

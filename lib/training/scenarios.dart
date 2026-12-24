@@ -467,6 +467,42 @@ final scenarios = <Scenario>[
     ],
   ),
   Scenario(
+    id: 'emp',
+    title: 'Electromagnetic pulse',
+    icon: Icons.flash_off_rounded,
+    briefing:
+        'The lights went out, the car in front rolled to a stop and the phones are dead, all in the same second. '
+        'High above the country something has gone off. This phone was in a metal box, so it still works.',
+    lesson:
+        'An electromagnetic pulse (EMP) doesn\'t hurt people, but it can leave a region without power for a long '
+        'time. Keep a spare phone or radio in a sealed metal box (a Faraday cage), with water, food, cash and paper '
+        'copies of what matters. No service can warn you of one: it is over before anyone could.',
+    par: _s(180),
+    events: [
+      ScriptedReport(
+        at: _s(3),
+        notice: 'New report: an electromagnetic pulse.',
+        ref: 'pulse',
+        says: 'Flash high in the sky, then everything stopped: lights, cars, phones.',
+        type: HazardType.emp,
+        bearing: 320,
+        meters: 1500,
+        severity: HazardSeverity.extreme,
+        details: {
+          'emp': {'height': 'edgeOfSpace'},
+        },
+      ),
+      ScriptedVotes(at: _s(15), notice: 'Others say it hit them too.', ref: 'pulse', kind: VoteKind.confirm),
+      ScriptedNotice(at: _s(30), notice: 'Battery radio: fill containers with water, the pumps are stopping.'),
+    ],
+    objectives: [
+      open(HazardType.emp, 'Open the report of the pulse. Read what it does, and what it doesn\'t.'),
+      findA(PoiCategory.water, 'The pumps are stopping. Find drinking water with the Nearest button.'),
+      findA(PoiCategory.medical, 'A neighbour\'s oxygen machine has stopped. Find the nearest medical help.'),
+      reportA(HazardType.roadBlocked, 'Dead cars fill your street. Report a blocked road.'),
+    ],
+  ),
+  Scenario(
     id: 'unrestInjuries',
     title: 'Unrest and injuries',
     icon: Icons.personal_injury_rounded,
@@ -515,6 +551,7 @@ bool scenarioDetailsParse() {
       if (e.details.containsKey('nuclear') && h.nuclear == null) return false;
       if (e.details.containsKey('radiation') && h.radiation == null) return false;
       if (e.details.containsKey('tsunami') && h.tsunami == null) return false;
+      if (e.details.containsKey('emp') && h.emp == null) return false;
     }
   }
   return true;

@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/danger_zone.dart';
+import '../hazards/effects/pulse.dart';
 import '../hazards/effects/distant.dart';
 import '../hazards/effects/shaking.dart';
 import '../hazards/effects/spread.dart';
@@ -44,6 +45,7 @@ class Threat {
     this.driftUnknown = false,
     this.confirmed = true,
     this.shaken,
+    this.pulsedUntil,
   });
 
   final Hazard hazard;
@@ -64,6 +66,10 @@ class Threat {
 
   /// How it shook the place, for an earthquake that was felt there.
   final Shaken? shaken;
+
+  /// For an electromagnetic pulse that reached the place: until when that is
+  /// worth speaking of.
+  final DateTime? pulsedUntil;
 
   bool reachedBy(DateTime at) => arrives != null && !arrives!.isAfter(at);
 }
@@ -97,6 +103,23 @@ class Outlook {
     return hardest;
   }
 
+  /// The nearest electromagnetic pulse that reached here, while it is worth
+  /// speaking of at [at].
+  Threat? pulse(DateTime at) {
+    Threat? nearest;
+    for (final t in threats) {
+      if (!(t.pulsedUntil?.isAfter(at) ?? false)) continue;
+      if (nearest == null || t.metersAway < nearest.metersAway) nearest = t;
+    }
+    return nearest;
+  }
+
+  /// Until when something that is already over still matters here.
+  DateTime? get aftermathUntil {
+    final until = [quake(now)?.shaken?.until, pulse(now)?.pulsedUntil].nonNulls;
+    return until.isEmpty ? null : until.reduce((a, b) => a.isAfter(b) ? a : b);
+  }
+
   /// The nearest hazard of any kind.
   Threat? get nearest => threats.isEmpty ? null : threats.reduce((a, b) => b.metersAway < a.metersAway ? b : a);
 
@@ -109,7 +132,7 @@ class Outlook {
   OutlookState stateAt(DateTime at) {
     final arrives = first?.arrives;
     if (arrives != null) return arrives.isAfter(at) ? OutlookState.soon : OutlookState.now;
-    return uncertain != null || quake(at) != null ? OutlookState.soon : OutlookState.clear;
+    return uncertain != null || quake(at) != null || pulse(at) != null ? OutlookState.soon : OutlookState.clear;
   }
 
   static int _soonestFirst(Threat a, Threat b) {
@@ -180,13 +203,15 @@ Outlook outlookFor(
         if (!isDistant(hazard, place.latitude, place.longitude)) () {
           final arrives = arrivalAt(hazard, place);
           final meters = metersBetween(hazard, place);
+          final sure = confirmed?.call(hazard) ?? true;
           return Threat(
             hazard: hazard,
             metersAway: meters,
             arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
             driftUnknown: driftUnknown(hazard) && meters - dangerZoneMeters(hazard) <= _unknownDriftMeters,
-            confirmed: confirmed?.call(hazard) ?? true,
+            confirmed: sure,
             shaken: shakenBy(hazard, meters),
+            pulsedUntil: pulsedUntil(hazard, meters, confirmed: sure),
           );
         }(),
     ],

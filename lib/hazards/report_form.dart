@@ -105,6 +105,7 @@ class _ReportFormState extends State<ReportForm> {
           if (type == HazardType.nuclearDetonation) ..._nuclearInputs(theme),
           if (type == HazardType.radiation) ..._radiationInputs(theme),
           if (type == HazardType.tsunami) ..._tsunamiInputs(theme),
+          if (type == HazardType.emp) ..._empInputs(theme),
           if (type != null && type.spreadsWithWind) ...[
             const SizedBox(height: 12),
             _plannedInput(theme),
@@ -248,6 +249,27 @@ class _ReportFormState extends State<ReportForm> {
           : 'Exploded at ground level: a smaller blast, but heavy fallout downwind.',
       style: theme.textTheme.bodySmall,
     ),
+  ];
+
+  List<Widget> _empInputs(ThemeData theme) => [
+    const SizedBox(height: 20),
+    Text('How high was the burst?', style: theme.textTheme.titleSmall),
+    const SizedBox(height: 4),
+    Text('Only if the news or the authorities have said so.', style: theme.textTheme.bodySmall),
+    const SizedBox(height: 8),
+    _OneOf<BurstHeight?>(
+      options: {
+        null: ('Not known', null),
+        for (final h in BurstHeight.values) h: (h.label, null),
+      },
+      selected: draft.empHeight,
+      onSelected: (h) => draft.update(() => draft.empHeight = h),
+    ),
+    const SizedBox(height: 4),
+    Text(switch (draft.empHeight) {
+      null => 'Put the pin where the electronics failed.',
+      final h => '${h.where}. Put the pin below it: it could reach ${EmpDetails(height: h).reachLabel} every way.',
+    }, style: theme.textTheme.bodySmall),
   ];
 
   List<Widget> _tsunamiInputs(ThemeData theme) => [

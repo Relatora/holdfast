@@ -80,6 +80,7 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
       ),
     if (hazard.type == HazardType.leadDust) const _LeadGuidance(),
     if (hazard.type == HazardType.earthquake) ..._quakeRows(hazard.quake),
+    if (hazard.type == HazardType.emp) ..._empRows(hazard.emp),
     if (hazard.wildfire case final fire?) ..._fireRows(fire),
     if (hazard.tsunami case final tsunami?)
       ListTile(
@@ -161,6 +162,43 @@ List<Widget> _fireRows(FireDetails fire) {
       Icons.masks_rounded,
       'Keep the smoke out',
       'Windows shut, air conditioning on recirculate. Outside, a snug N95 mask helps and a cloth one does not.',
+    ),
+  ];
+}
+
+/// What a pulse does and doesn't do, and how to get by after one.
+List<Widget> _empRows(EmpDetails? emp) {
+  Widget row(IconData icon, String title, String body) =>
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(title), subtitle: Text(body));
+  return [
+    if (emp != null)
+      row(
+        Icons.radar_rounded,
+        'Could reach ${emp.reachLabel} every way',
+        'As far as a burst ${emp.height.label} up can be seen from. Not everything inside the circle fails.',
+      ),
+    row(
+      Icons.water_drop_rounded,
+      'Fill containers with water now',
+      'The pulse is over and doesn\'t hurt people. The power may be out for a long time, and pumps, card machines '
+          'and phones with it.',
+    ),
+    row(
+      Icons.restart_alt_rounded,
+      'Try what stopped again',
+      'Switch it off, wait, and switch it on. Small things that weren\'t plugged in, such as phones and torches, '
+          'often still work. Unplug the rest.',
+    ),
+    row(
+      Icons.radio_rounded,
+      'Listen to a battery or car radio',
+      'It can come from a nuclear weapon high up. If you see a flash or are told to shelter, get to the middle of a '
+          'solid building.',
+    ),
+    row(
+      Icons.medical_services_rounded,
+      'Look in on anyone who needs a machine to live',
+      'Oxygen, dialysis and medicine that must stay cold can\'t wait for the power to come back.',
     ),
   ];
 }
@@ -308,7 +346,7 @@ class _HazardDetailsSheet extends StatelessWidget {
     final myVote = repo.myVote(hazard);
     // Its feed keeps it up to date: nobody here confirms or clears it.
     final onRecord = onlyItsFeedDecides(hazard);
-    final felt = hazard.type == HazardType.earthquake;
+    final felt = hazard.type == HazardType.earthquake, pulse = hazard.type == HazardType.emp;
 
     final (statusLabel, statusIcon) = switch (assessment.status) {
       HazardStatus.unverified => ('Not confirmed yet', Icons.hourglass_top_rounded),
@@ -402,7 +440,13 @@ class _HazardDetailsSheet extends StatelessWidget {
                         repo.vote(hazard.id, VoteKind.confirm, distanceMeters: _myDistance(context, repo, hazard));
                       },
                       icon: Icon(myVote == VoteKind.confirm ? Icons.check_circle_rounded : Icons.visibility_rounded),
-                      label: Text(felt ? 'I felt it too' : 'Still there'),
+                      label: Text(
+                        felt
+                            ? 'I felt it too'
+                            : pulse
+                            ? 'It hit here too'
+                            : 'Still there',
+                      ),
                     ),
                   ),
                 ),
@@ -418,7 +462,13 @@ class _HazardDetailsSheet extends StatelessWidget {
                       icon: Icon(
                         myVote == VoteKind.clear ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
                       ),
-                      label: Text(felt ? 'I felt nothing' : "It's gone"),
+                      label: Text(
+                        felt
+                            ? 'I felt nothing'
+                            : pulse
+                            ? 'All works here'
+                            : "It's gone",
+                      ),
                     ),
                   ),
                 ),

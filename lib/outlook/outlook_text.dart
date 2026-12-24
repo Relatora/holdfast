@@ -66,6 +66,7 @@ String adviceFor(HazardType type) => switch (type) {
   HazardType.police => 'Keep clear and do what officers say.',
   HazardType.peopleHurt => 'Help only if it is safe, and call an ambulance if you can.',
   HazardType.contaminatedWater => 'Don\'t drink the tap water, even boiled, until you know what is in it.',
+  HazardType.emp => 'Fill containers with water while it runs. Power and phones may be out for a long time.',
   HazardType.other => 'Keep clear.',
 };
 
@@ -172,6 +173,24 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     return Statement(
       started ? 'At ${clock(at)} it is ${formatDistance(gap)} from $you' : 'Nothing here yet at ${clock(at)}',
       sure(first, '${driftName(type)} gets here at about ${clock(arrives)}.'),
+      state,
+    );
+  }
+
+  if (outlook.pulse(at) case final threat?) {
+    // Standing where it was reported, or under the same sky.
+    final far = threat.metersAway >= 1000;
+    return Statement(
+      ahead
+          ? 'Power may still be out at ${clock(at)}'
+          : !far || threat.hazard.emp != null && threat.confirmed
+          ? 'An EMP hit ${here ? 'where you are' : 'this spot'}'
+          : 'An EMP hit ${formatDistance(threat.metersAway)} from $you',
+      sure(
+        threat,
+        'Electromagnetic pulse, ${formatSince(outlook.now.difference(threat.hazard.reportedAt))}. '
+        '${adviceFor(HazardType.emp)}',
+      ),
       state,
     );
   }

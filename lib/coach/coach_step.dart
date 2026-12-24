@@ -33,7 +33,7 @@ class CoachStep {
   /// Not always there: passed over without a word when it isn't.
   final bool optional;
 
-  /// Passed over while the target with this id can be reached: there is a
+  /// Passed over while the target with this id is on the page: there is a
   /// shorter way.
   final String? unless;
 }

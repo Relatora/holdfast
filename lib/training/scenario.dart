@@ -273,6 +273,13 @@ Objective findA(PoiCategory category, String text) => Objective(
   kind: TaskKind.find,
   steps: [
     CoachStep('nearest', '$tapWord Nearest to see what is close by.'),
+    // Near a border there may be none on your side, and no way to finish.
+    CoachStep(
+      'border.cross',
+      'There is none on this side of the border. This is only a drill, so ${tapWord.toLowerCase()} here to see the other side.',
+      optional: true,
+      unless: 'near.${category.name}',
+    ),
     CoachStep(
       'near.${category.name}',
       'The closest of each kind. $tapWord the one you need: ${category.label.toLowerCase()}.',

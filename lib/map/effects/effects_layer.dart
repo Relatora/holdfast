@@ -28,7 +28,8 @@ import 'effects_model.dart';
 
 /// True when [hazard] has anything to animate at [now].
 bool hasEffects(Hazard hazard, {DateTime? now}) =>
-    (hazard.quake != null && (now ?? DateTime.now()).difference(hazard.reportedAt) < quakeRipples) ||
+    ((hazard.quake != null || hazard.emp != null) &&
+        (now ?? DateTime.now()).difference(hazard.reportedAt) < quakeRipples) ||
     (hazard.type.spreadsWithWind && hazard.wind != null) ||
     hazard.type == HazardType.volcanicEruption ||
     hazard.type == HazardType.radiation ||
@@ -117,8 +118,8 @@ class _EffectsPainter extends CustomPainter {
       final centre = _px(origin);
       final pxPerMeter = (_px(_distance.offset(origin, 1000, 90)) - centre).distance / 1000;
       // Skip what can't be on screen: everything here stays within 300 km,
-      // but for the largest earthquakes.
-      final ripples = quakeFronts(hazard, t);
+      // but for the largest earthquakes and a pulse from space.
+      final ripples = [...quakeFronts(hazard, t), ...pulseFronts(hazard, t)];
       final reach = ripples.fold(300000.0, (far, f) => math.max(far, f.radiusMeters));
       if (!screen.inflate(reach * pxPerMeter + 60).contains(centre)) continue;
 

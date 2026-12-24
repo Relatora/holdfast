@@ -179,7 +179,7 @@ class _DrillDemoState extends State<DrillDemo> {
     CoachSpot? spot;
     var brought = false;
     while (true) {
-      if (step.unless case final other? when findCoachSpot(other) != null) return;
+      if (step.unless case final other? when onCoachPage(other)) return;
       spot = findCoachSpot(id);
       if (spot != null) break;
       if (!brought && waited.elapsedMilliseconds > 500) brought = bringCoachSpot(id);

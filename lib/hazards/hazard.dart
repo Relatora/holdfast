@@ -66,6 +66,10 @@ enum HazardType {
   /// last far longer) carry the long tail.
   leadDust('Lead dust', Duration(days: 30), HazardCategory.chemical),
 
+  /// An electromagnetic pulse: gone in an instant, over a whole region, and
+  /// what it leaves is no power, no phones and no pumps.
+  emp('Electromagnetic pulse', Duration(days: 7), HazardCategory.utilities),
+
   /// A type this version of the app doesn't know (sent by a newer one).
   /// Shown as a generic hazard rather than mislabelled.
   other('Other hazard', Duration(hours: 12), HazardCategory.other);

@@ -33,6 +33,7 @@ extension HazardTypeStyle on HazardType {
         HazardType.nuclearDetonation => Icons.brightness_7_rounded,
         HazardType.radiation => Icons.warning_amber_rounded,
         HazardType.leadDust => Icons.grain_rounded,
+        HazardType.emp => Icons.flash_off_rounded,
         HazardType.other => Icons.report_rounded,
       };
 
@@ -57,6 +58,7 @@ extension HazardTypeStyle on HazardType {
         HazardType.radiation => const Color(0xFFC6A700),
         // Lead's own dull blue-grey, darker than ash so the two read apart.
         HazardType.leadDust => const Color(0xFF546E8A),
+        HazardType.emp => const Color(0xFFC2299A),
         HazardType.other => const Color(0xFF757575),
       };
 }

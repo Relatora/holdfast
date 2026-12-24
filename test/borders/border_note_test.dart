@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/coach/coach_target.dart';
 import 'package:holdfast/borders/border_note.dart';
 import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -49,6 +50,15 @@ void main() {
     expect(find.text('The nearest drinking water is across the border. Can you cross?'), findsOneWidget);
     expect(await show(tester, asking: true, across: 3, press: 'Stay on this side'), isFalse);
     expect(find.textContaining('3 closer places are'), findsOneWidget);
+  });
+
+  testWidgets('a drill can point at the way across, whichever way it is offered', (tester) async {
+    await show(tester, asking: true, press: 'I can cross');
+    expect(findCoachSpot('border.cross')?.rect, tester.getRect(find.widgetWithText(DeckButton, 'I can cross')));
+    await show(tester, asking: false, press: 'Show');
+    expect(findCoachSpot('border.cross'), isNotNull);
+    await show(tester, asking: false, crossing: true, press: 'This side only');
+    expect(findCoachSpot('border.cross'), isNull);
   });
 
   testWidgets('either answer can be turned round from the card', (tester) async {

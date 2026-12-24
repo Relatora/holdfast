@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
+import '../coach/coach_target.dart';
 import '../theme/holdfast_colors.dart';
 
 /// What to do about borders, kept in Settings. Every card that a border
@@ -50,7 +51,7 @@ class BorderNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final one = across == 1;
     if (!asking) {
-      return DeckNote(
+      final note = DeckNote(
         icon: Icons.flag_rounded,
         text: crossing && route
             ? 'This is across the border'
@@ -62,6 +63,7 @@ class BorderNote extends StatelessWidget {
         action: crossing ? 'This side only' : 'Show',
         onAction: () => onChoose(!crossing),
       );
+      return crossing ? note : CoachTarget('border.cross', child: note);
     }
     final on = HoldfastColors.of(context).onField;
     return Padding(
@@ -89,7 +91,7 @@ class BorderNote extends StatelessWidget {
           ),
           DeckActions([
             DeckButton(label: 'Stay on this side', onPressed: () => onChoose(false)),
-            DeckButton(label: 'I can cross', onPressed: () => onChoose(true)),
+            DeckButton(label: 'I can cross', coach: 'border.cross', onPressed: () => onChoose(true)),
           ]),
         ],
       ),

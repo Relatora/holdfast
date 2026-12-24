@@ -7,6 +7,7 @@
 library;
 
 import 'dart:math' as math;
+import 'effects/pulse.dart';
 
 import 'hazard.dart';
 
@@ -223,6 +224,38 @@ class TsunamiDetails {
   }
 }
 
+/// How high up a pulse came from, as far as anybody knows. Its height is all
+/// that says how far it reached.
+enum BurstHeight {
+  upperAir('30 km', 'The upper air', 30000),
+  edgeOfSpace('100 km', 'The edge of space', 100000),
+  space('400 km', 'Space, as high as the space station', 400000);
+
+  const BurstHeight(this.label, this.where, this.meters);
+  final String label, where;
+  final double meters;
+}
+
+/// An electromagnetic pulse whose height is known. Without it a report is
+/// about electronics failing where it was made.
+class EmpDetails {
+  const EmpDetails({required this.height});
+  final BurstHeight height;
+
+  double get reachMeters => horizonMeters(height.meters);
+
+  /// "1120 km": to the nearest ten, which is more than anyone knows.
+  String get reachLabel => '${(reachMeters / 10000).round() * 10} km';
+
+  Map<String, Object?> toJson() => {'height': height.name};
+
+  static EmpDetails? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final height = BurstHeight.values.asNameMap()[raw['height']];
+    return height == null ? null : EmpDetails(height: height);
+  }
+}
+
 /// An earthquake as a seismological service measured it. A report from
 /// someone who felt one has none of this.
 class QuakeDetails {
@@ -407,6 +440,7 @@ extension HazardDetailsX on Hazard {
   QuakeDetails? get quake => QuakeDetails.fromJson(details['quake']);
   TsunamiDetails? get tsunami => TsunamiDetails.fromJson(details['tsunami']);
   FireDetails? get wildfire => FireDetails.fromJson(details['fire']);
+  EmpDetails? get emp => EmpDetails.fromJson(details['emp']);
 }
 
 /// Builds the details map for a new report.
@@ -419,6 +453,7 @@ Map<String, Object?> hazardDetails({
   TsunamiDetails? tsunami,
   QuakeDetails? quake,
   FireDetails? wildfire,
+  EmpDetails? emp,
 }) =>
     {
       if (wind != null) 'wind': wind.toJson(),
@@ -429,6 +464,7 @@ Map<String, Object?> hazardDetails({
       if (tsunami != null) 'tsunami': tsunami.toJson(),
       if (quake != null) 'quake': quake.toJson(),
       if (wildfire != null) 'fire': wildfire.toJson(),
+      if (emp != null) 'emp': emp.toJson(),
     };
 
 /// How far from the hazard its reporter was, in metres: under this key in

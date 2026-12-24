@@ -49,8 +49,9 @@ class OutlookDial extends StatelessWidget {
     final arrives = outlook.first?.arrives;
     if (arrives == null) {
       if (outlook.uncertain != null) return const [DialSegment(0, 1, DialTone.soon)];
-      // An earthquake is worth a warning for so long, and then it isn't.
-      final until = outlook.quake(outlook.now)?.shaken?.until;
+      // An earthquake or a pulse is worth a warning for so long, and then it
+      // isn't.
+      final until = outlook.aftermathUntil;
       if (until == null) return const [DialSegment(0, 1, DialTone.clear)];
       final turn = dialTurn(until.difference(outlook.now));
       return [DialSegment(turn, 1, DialTone.clear), DialSegment(0, turn, DialTone.soon)];
