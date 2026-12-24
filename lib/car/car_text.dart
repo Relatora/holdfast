@@ -74,6 +74,7 @@ String carAdviceFor(HazardType type) => switch (type) {
   HazardType.police => 'Keep clear. Do as officers say.',
   HazardType.peopleHurt => 'Call for help. Stop only if safe.',
   HazardType.contaminatedWater => 'Don\'t drink the tap water.',
+  HazardType.emp => 'Traffic lights may be out.',
   HazardType.other => 'Keep clear.',
 };
 
@@ -125,6 +126,14 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
         ? Statement(title, _fit(['Planned for $at. Leave now.', ...unsure(first)]), state)
         // Too long a name for beside the time, so it goes underneath.
         : Statement('Danger in $left', _fit(['${type.label}. Leave now.', ...unsure(first)]), state);
+  }
+
+  if (outlook.pulse(now) case final threat?) {
+    return Statement(
+      'Electromagnetic pulse',
+      _fit([carAdviceFor(HazardType.emp), ...unsure(threat)]),
+      state,
+    );
   }
 
   if (outlook.quake(now) case final threat?) {

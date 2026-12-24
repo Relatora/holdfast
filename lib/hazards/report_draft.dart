@@ -58,6 +58,9 @@ class ReportDraft extends ChangeNotifier {
   bool tsunamiOrigin;
   TsunamiDepth tsunamiDepth = TsunamiDepth.deepOcean;
 
+  /// How high a pulse came from; null when nobody knows, as is likely.
+  BurstHeight? empHeight;
+
   bool _sending = false;
 
   HazardCategory get category => _category;
@@ -153,6 +156,10 @@ class ReportDraft extends ChangeNotifier {
     },
     startsAt: (_type?.spreadsWithWind ?? false) ? _startsAt : null,
     tsunami: _type == HazardType.tsunami && tsunamiOrigin ? TsunamiDetails(depth: tsunamiDepth) : null,
+    emp: switch (empHeight) {
+      final height? when _type == HazardType.emp => EmpDetails(height: height),
+      _ => null,
+    },
   );
 
   /// The hazard as it would be reported, for the map and the sentence. Null

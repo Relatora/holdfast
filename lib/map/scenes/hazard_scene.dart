@@ -186,6 +186,7 @@ class _Scene {
     HazardType.nuclearDetonation => _detonation(),
     HazardType.radiation => _radiation(),
     HazardType.leadDust => _leadDust(),
+    HazardType.emp => _pulse(),
     HazardType.other => _other(),
   };
 
@@ -669,6 +670,29 @@ class _Scene {
     canvas.restore();
     _dot(0, 0, 0.24, const Color(0xFF2A2400));
     _dot(0, 0, 0.14 + 0.02 * _swing(2), yellow);
+  }
+
+  /// A burst high over a town, and the windows go out as its ring passes.
+  void _pulse() {
+    const flash = Color(0xFFFF9AE6);
+    final out = _run(0);
+    for (final phase in const [0.0, 0.5]) {
+      final run = _run(phase);
+      canvas.drawCircle(const Offset(0, -0.56), 0.16 + 1.5 * run, _line(flash, 0.08, _ripple(run)));
+    }
+    final burst = 0.5 + 0.5 * _swing(2, 0.25);
+    _dot(0, -0.56, 0.24 + 0.08 * burst, flash, 0.5);
+    _dot(0, -0.56, 0.14 + 0.03 * burst, _white);
+    // Lit, then dark from the nearest roof down, then a flicker and lit.
+    bool lit(double y) => out < 0.12 + 0.25 * y || out > 0.86 || (out > 0.76 && out < 0.8);
+    for (final (left, top, right) in const [(-0.66, 0.2, -0.26), (-0.2, 0.0, 0.2), (0.26, 0.28, 0.66)]) {
+      _box(left, top, right, 1.1, const Color(0xFF9FB2C6), 0.04);
+      for (var y = top + 0.1; y < 0.72; y += 0.2) {
+        for (final x in [left + 0.07, right - 0.17]) {
+          _box(x, y, x + 0.1, y + 0.11, lit(y) ? const Color(0xFFFFE27A) : const Color(0xFF1A2430));
+        }
+      }
+    }
   }
 
   // ---- People ----------------------------------------------------------------------------

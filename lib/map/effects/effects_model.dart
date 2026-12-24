@@ -223,6 +223,15 @@ List<({double radiusMeters, double opacity})> quakeFronts(Hazard hazard, double 
   ];
 }
 
+/// The radii of a pulse at [seconds], out to its horizon: quicker than
+/// anything else on the map, and drawn as long as it is spoken of.
+List<({double radiusMeters, double opacity})> pulseFronts(Hazard hazard, double seconds) {
+  final reach = hazard.emp?.reachMeters;
+  if (hazard.type != HazardType.emp || reach == null) return const [];
+  final phase = (seconds / 2.5) % 1.0;
+  return [(radiusMeters: phase * reach, opacity: math.pow(1 - phase, 1.4).toDouble())];
+}
+
 /// The danger zone radius around an eruption's vent, for scaling its
 /// animation; null for other types.
 double? ventZoneMeters(Hazard hazard) => hazard.type == HazardType.volcanicEruption ? eruptionDangerMeters : null;

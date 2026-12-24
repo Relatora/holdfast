@@ -34,7 +34,8 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
   HazardType.powerLines || HazardType.structuralCollapse => 60,
   HazardType.roadBlocked || HazardType.peopleHurt => 40,
   // The shaking is over, and it was everywhere: see shaking.dart.
-  HazardType.contaminatedWater || HazardType.earthquake => 0,
+  // So is a pulse: see pulse.dart.
+  HazardType.contaminatedWater || HazardType.earthquake || HazardType.emp => 0,
 };
 
 /// A nuclear detonation with a known yield is avoided out to the furthest

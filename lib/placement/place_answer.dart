@@ -119,6 +119,16 @@ Statement describePlacing(
     );
   }
 
+  if (type == HazardType.emp) {
+    return Statement(
+      hazard.emp == null ? 'Did everything stop here?' : 'It could reach ${hazard.emp!.reachLabel} every way',
+      hazard.emp == null
+          ? 'Put the pin where it happened. A power cut alone is not a pulse: phones, radios and some cars stop too.'
+          : 'Put the pin below the burst. Change its height under Details.',
+      state,
+    );
+  }
+
   return Statement(
     reached == null || dangerZoneMeters(hazard) < 200 ? '${type.label} here?' : '${type.label} here, close to $reached',
     [

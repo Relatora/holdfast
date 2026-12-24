@@ -56,6 +56,7 @@ const otherKinds = <ReportKind>[
   (type: HazardType.volcanicAsh, short: 'Ash', hint: 'Volcanic ash falling, away from the volcano'),
   (type: HazardType.lava, short: 'Lava', hint: 'A lava flow'),
   (type: HazardType.tsunami, short: 'Tsunami', hint: 'Where the wave starts, and when it arrives'),
+  (type: HazardType.emp, short: 'EMP', hint: 'An electromagnetic pulse: everything electronic stops at once'),
   (type: HazardType.other, short: 'Other', hint: 'Something else: say what in the details'),
 ];
 
@@ -70,6 +71,7 @@ bool needsPin(HazardType type) => switch (type) {
   HazardType.volcanicEruption ||
   HazardType.lava ||
   HazardType.tsunami ||
+  HazardType.emp ||
   HazardType.other => true,
   _ => false,
 };
