@@ -24,16 +24,23 @@ package main
 // the server can refresh regions older than REFRESH_DAYS by itself (see
 // AutoRefresh). Apps compare each region's builtAt in index.json with their
 // own copy to offer the update.
+//
+// What the tools write improves too. When the places list gets a new format,
+// AutoRefresh rebuilds the lists in an older one right away, whatever their
+// age, and only those: the map itself can be gigabytes and hasn't changed.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -94,6 +101,9 @@ type Job struct {
 	Note string `json:"note,omitempty"`
 	// Refresh is true for a rebuild of a region that was already hosted.
 	Refresh bool `json:"refresh,omitempty"`
+
+	// placesOnly is a refresh of nothing but the places list.
+	placesOnly bool
 }
 
 // Builder produces a region's files in the regions directory. The real one
@@ -177,7 +187,9 @@ func (p *Preparer) Start(id string) (Job, error) {
 // Refresh queues a rebuild of a hosted region from fresh data, or returns
 // the job already queued or running for it. The old files stay in place
 // (and keep being served) until each new one is complete.
-func (p *Preparer) Refresh(id string) (Job, error) {
+func (p *Preparer) Refresh(id string) (Job, error) { return p.refresh(id, false) }
+
+func (p *Preparer) refresh(id string, placesOnly bool) (Job, error) {
 	region, err := p.buildable(id)
 	if err != nil {
 		return Job{}, err
@@ -189,9 +201,12 @@ func (p *Preparer) Refresh(id string) (Job, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if job, ok := p.jobs[id]; ok && (job.State == JobQueued || job.State == JobRunning) {
+		if job.State == JobQueued && !placesOnly {
+			job.placesOnly = false // more is wanted than was queued
+		}
 		return p.snapshot(job), nil
 	}
-	job := &Job{RegionID: id, State: JobQueued, BytesTotal: region.ApproxBytes, Refresh: true}
+	job := &Job{RegionID: id, State: JobQueued, BytesTotal: region.ApproxBytes, Refresh: true, placesOnly: placesOnly}
 	p.jobs[id] = job
 	p.queue <- id
 	return p.snapshot(job), nil
@@ -211,6 +226,37 @@ func (p *Preparer) buildable(id string) (CatalogRegion, error) {
 	return region, nil
 }
 
+// poisFormat is the format of the places lists that tool/import_pois.py writes
+// (FORMAT there).
+const poisFormat = 2
+
+var formatField = regexp.MustCompile(`"format":\s*(\d+)`)
+
+// poisFormatOf reads the format of a places list from the start of the file.
+// Lists from before there was a number are format 1.
+func poisFormatOf(path string) int {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+	head := make([]byte, 256)
+	n, _ := io.ReadFull(file, head)
+	if m := formatField.FindSubmatch(head[:n]); m != nil {
+		if format, err := strconv.Atoi(string(m[1])); err == nil {
+			return format
+		}
+	}
+	return 1
+}
+
+// placesOutdated tells whether a hosted region's places list is there, but in
+// an older format than this server's tools write.
+func (p *Preparer) placesOutdated(region CatalogRegion) bool {
+	name := region.ID + ".pois.json"
+	return wantsSupplies(region) && p.exists(name) && poisFormatOf(filepath.Join(p.dir, name)) < poisFormat
+}
+
 // AutoRefresh refreshes hosted regions built more than maxAge ago, checking
 // every interval until ctx is cancelled. Jobs still run one at a time, so a
 // server with many stale regions works through them in turn.
@@ -219,7 +265,7 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 	defer ticker.Stop()
 	for {
 		for _, id := range p.refreshDue(time.Now(), maxAge) {
-			log.Printf("refresh %s: built more than %s ago", id, maxAge)
+			log.Printf("refresh %s: older than %s, or its places are in an older format", id, maxAge)
 		}
 		select {
 		case <-ctx.Done():
@@ -229,15 +275,21 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 	}
 }
 
-// refreshDue queues a refresh of every hosted region built before
-// now-maxAge and returns their ids. A region queued in the last day is
+// refreshDue queues a refresh of every hosted region whose map was built before
+// now-maxAge, and of the places list alone where only that is outdated, and
+// returns their ids. A region queued in the last day is
 // skipped: if its refresh failed (the planet build or Overpass was down),
 // trying again every hour would only add load to a struggling service.
 func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 	var due []string
-	for id := range p.catalog {
-		built := BuiltAt(p.dir, id)
-		if built.IsZero() || now.Sub(built) < maxAge {
+	for id, region := range p.catalog {
+		// The map's own age: a new places list doesn't make its streets newer.
+		built := mapBuiltAt(p.dir, id)
+		if built.IsZero() {
+			continue
+		}
+		old := now.Sub(built) >= maxAge
+		if !old && !p.placesOutdated(region) {
 			continue
 		}
 		p.mu.Lock()
@@ -246,7 +298,7 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 		if recent {
 			continue
 		}
-		if _, err := p.Refresh(id); err != nil {
+		if _, err := p.refresh(id, !old); err != nil {
 			continue // streamed, or now too big for this server
 		}
 		p.mu.Lock()
@@ -255,6 +307,16 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 		due = append(due, id)
 	}
 	return due
+}
+
+// mapBuiltAt is when a hosted region's basemap was built, or zero if the
+// region isn't hosted.
+func mapBuiltAt(dir, id string) time.Time {
+	info, err := os.Stat(filepath.Join(dir, id+".pmtiles"))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // BuiltAt is when a hosted region's files last changed: the newest
@@ -379,8 +441,12 @@ func (p *Preparer) work(ctx context.Context) {
 
 func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 	p.mu.Lock()
-	refresh := p.jobs[region.ID].Refresh
+	refresh, placesOnly := p.jobs[region.ID].Refresh, p.jobs[region.ID].placesOnly
 	p.mu.Unlock()
+	if placesOnly {
+		p.runPlaces(ctx, region)
+		return
+	}
 	// A refresh rebuilds everything that comes from OpenStreetMap. The
 	// population grid comes from a fixed GHSL release, so it is kept.
 	stale := func(name string) bool { return refresh || !p.exists(name) }
@@ -442,6 +508,20 @@ func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 	p.update(region.ID, func(j *Job) {
 		j.State, j.Step, j.BytesDone, j.Note = JobDone, "", j.BytesTotal, strings.Join(notes, " ")
 	})
+	log.Printf("prepare %s: done", region.ID)
+}
+
+// runPlaces rebuilds a hosted region's places list and nothing else. The old
+// list stays when that fails.
+func (p *Preparer) runPlaces(ctx context.Context, region CatalogRegion) {
+	p.update(region.ID, func(j *Job) { j.State, j.Step, j.BytesDone = JobRunning, "supplies", j.BytesTotal })
+	log.Printf("prepare %s: importing supply locations again, for format %d", region.ID, poisFormat)
+	if err := p.builder.BuildPois(ctx, region); err != nil {
+		log.Printf("prepare %s: supplies failed: %v", region.ID, err)
+		p.update(region.ID, func(j *Job) { j.State, j.Step, j.Error = JobFailed, "", err.Error() })
+		return
+	}
+	p.update(region.ID, func(j *Job) { j.State, j.Step = JobDone, "" })
 	log.Printf("prepare %s: done", region.ID)
 }
 

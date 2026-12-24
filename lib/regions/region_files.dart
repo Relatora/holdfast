@@ -82,9 +82,11 @@ abstract class RegionFiles {
   /// Everything downloads beside the region's current files and replaces
   /// them only once all of it has arrived, so updating a map that is on
   /// screen never leaves it half old, half new.
+  ///
+  /// Without a [basemap] the one that is already here stays.
   Future<void> download({
     required String regionId,
-    required Uri basemap,
+    required Uri? basemap,
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,

@@ -386,6 +386,8 @@ class _RegionTile extends StatelessWidget {
           isActive ? 'Showing on the map' : '$size · ready',
           if (store.updateError(region) case final error?)
             'Update failed: $error'
+          else if (store.isSmallUpdate(region))
+            'Small update available (${formatBytes(store.updateSizeOf(region))})'
           else if (update)
             // Other maps' rows already start with their size.
             isActive ? 'Newer map available (${formatBytes(store.sizeOf(region))})' : 'Newer map available'

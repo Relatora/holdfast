@@ -69,6 +69,12 @@ BIGBOX_BRANDS = {
 
 # Only these tags are kept in the pack: enough for the place sheet, small
 # enough that a province fits in a few megabytes.
+# Goes up when the lists written here say more than before, so that a server
+# rebuilds those written in an older format (poisFormat in server/prepare.go).
+#   1  up to 0.17
+#   2  "amenity": which medical places are hospitals, and which are vets
+FORMAT = 2
+
 KEPT_TAGS = ("amenity", "brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
              "addr:city", "website", "generator:source", "drinking_water")
 
@@ -157,6 +163,8 @@ def main() -> None:
     target = args.out_dir / f"{region['id']}.pois.json"
     partial = target.with_name(target.name + ".part")
     pack = {
+        # Near the top: the server reads only the start of the file.
+        "format": FORMAT,
         "region": region["id"],
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "attribution": "© OpenStreetMap contributors, ODbL 1.0",

@@ -39,7 +39,7 @@ class PlatformRegionFiles implements RegionFiles {
   @override
   Future<void> download({
     required String regionId,
-    required Uri basemap,
+    required Uri? basemap,
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
@@ -78,9 +78,13 @@ class PlatformRegionFiles implements RegionFiles {
     }
 
     final basemapPart = File('${(await _file('$regionId.pmtiles')).path}.part');
-    if (restart && await basemapPart.exists()) await basemapPart.delete();
-    await _resumableDownload(basemap, basemapPart, onProgress, cancel);
-    staged.add(basemapPart);
+    // What is left of an older build must not be continued, now or by the
+    // next update.
+    if ((restart || basemap == null) && await basemapPart.exists()) await basemapPart.delete();
+    if (basemap != null) {
+      await _resumableDownload(basemap, basemapPart, onProgress, cancel);
+      staged.add(basemapPart);
+    }
 
     for (final part in staged) {
       await replaceFile(part, File(part.path.substring(0, part.path.length - '.part'.length)));
