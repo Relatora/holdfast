@@ -1,0 +1,158 @@
+# Offline maps for any area on Earth
+
+Status: proposed, 24 December 2026. Nothing here is built.
+
+## Why
+
+Online, the map covers the world. Offline, it covers 80 named regions:
+
+| Region | Map | Places | Directions |
+|---|---|---|---|
+| 5 cities in Canada | yes | yes | yes |
+| Canadian provinces and territories, US states | yes | yes | no |
+| Mexico, Oceania | yes, as one large map | no | no |
+| Everywhere else | no, too large to prepare | no | no |
+
+Directions need a prepared city even with a connection. Holdfast should work
+the same for everybody, so people should be able to pick any place on Earth
+and get the map, the places and the directions.
+
+The public Overpass servers, where streets and places come from now, also
+[ask apps not to use them as a backend](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html).
+
+## What people see
+
+- **Save this area** on the map, and in Get a map. A circle shows what it
+  covers: 25, 50 or 100 km around a point. The size in MB is shown first.
+- An area nobody has asked for has to be prepared. The app says so, shows its
+  place in the queue, and goes on when it is closed and opened again.
+- Online, asking for directions where nothing is saved offers the streets for
+  that area, with their size.
+- The 80 named regions stay, and so do maps people already have.
+
+## How it works
+
+### One grid of squares, shared by everybody
+
+The world is divided into the squares of web map zoom 9: 78 km across at the
+equator, 64 km at Tokyo, 49 km at London. An area is the squares its circle
+touches. A square is prepared once and is then the same file for everybody,
+so cost follows the places asked for and not the number of people.
+
+Measured on the 24 December 2026 planet build, map only, zoom 9 to 14:
+
+| Area | Squares | Rectangle around them | Cut exactly, zoom 0 to 14 |
+|---|---|---|---|
+| Tokyo, 100 km | 14 | 189 MB | 182 MB |
+| Tokyo, 50 km | 7 | 184 MB | 110 MB |
+| Tokyo, 25 km | 3 | 110 MB | |
+| London, 100 km | 22 | 346 MB | 291 MB |
+| Sarnia, 50 km | 8 | 62 MB | |
+| Dhaka, 100 km | | | 39 MB |
+| Mongolia, 100 km | | | 2 MB |
+
+The rectangle is an upper bound: the corners the circle doesn't touch aren't
+downloaded. The world at zoom 0 to 6 is 45 MB, downloaded once. Zoom 7 and 8
+come with each square.
+
+A square has four files: map, places, streets, population. Each has its own
+date, so one can be renewed without the others.
+
+### Streets and places from country files
+
+[Geofabrik](https://download.geofabrik.de/) publishes OpenStreetMap by
+country and province: free, for any use with credit, renewed daily. Their
+index says which files touch a square. The server downloads those, keeps them
+while there is room, and reads streets and places from them.
+
+- A square on a border needs the files of both countries. They are read
+  together, so a road that crosses stays one road.
+- Reading them moves from Python to Go, because files are up to about 1 GB.
+  The rules (who may use a road, one-way, passenger track, categories) must
+  give the same result: the Go version is compared with the Python one on
+  Sarnia and Toronto before it replaces it.
+- When several squares wait for the same file, one reading serves them all.
+
+Not chosen:
+
+- **Overture Maps** can be read by area, but it is monthly, and has its own
+  road model, so every rule would have to be written again.
+- **The whole planet file** (90 GB a week) would have to be read for a
+  single village.
+- **Our own Overpass server** needs far more than the small server planned.
+
+### Directions across squares
+
+Each edge belongs to the square its middle lies in. Junctions on a boundary
+are marked and exist in both squares, with the same coordinates, which is how
+the app joins them. The app loads streets while it searches, one square at a
+time, and lets go of those it no longer needs. A city's streets never have to
+be in memory at once.
+
+### Limits
+
+- One preparation at a time, with a queue. One device can have two areas
+  waiting; once there are accounts, one account.
+- Squares are renewed when somebody asks for one older than 30 days, not by
+  themselves.
+- Country files on the server take at most 10 GB; the longest unused goes
+  first.
+
+## Assumptions to look for outside North America
+
+- Names: search has to find `name`, `name:en` and `int_name`.
+- Letters the app's own fonts don't have, also in the browser.
+- Voice directions with street names in another language.
+- Driving on the left: roundabouts, turning round, the car's side of the road.
+- Usual speeds by kind of road, where none is posted.
+- Shop chains: the big-box list is North American.
+- The date line. Around Fiji a plain rectangle goes the wrong way round the
+  Earth: 498 MB instead of a few.
+
+## Stress test: Greater Tokyo
+
+100 km around 35.68, 139.76: very dense streets and rail, another script,
+driving on the left, and a real earthquake and tsunami risk. It needs two
+country files, Kantō (532 MB) and Chūbu (526 MB).
+
+The server part runs with 2 processor cores and 4 GB of memory, like the
+smallest server we would rent.
+
+| Measured | Passes when |
+|---|---|
+| Preparing all 14 squares, from nothing | under 30 minutes |
+| Memory on the server | under 3 GB |
+| Disk while preparing | under 10 GB |
+| What a phone downloads | under 500 MB |
+| Search on the phone, first result | under 1 second |
+| Driving directions across the whole area | under 3 seconds |
+| Extra memory on the phone | under 300 MB |
+| 20 routes, squares against one whole network | same length |
+
+If the server misses, the next size up costs $5.44 Canadian a month more. If
+the phone misses, squares get smaller (zoom 10) before anything else changes.
+
+Four more places, each for one thing Tokyo doesn't show:
+
+- **London**: the largest map of those measured.
+- **Sarnia and Port Huron**: two countries, and results to compare with today.
+- **Mongolia**: almost nothing there; empty squares have to be fine.
+- **Taveuni, Fiji**: on the date line.
+
+## Cost
+
+Storage at $0.0265 Canadian per GB each month. If every place on Earth were
+asked for, about 210 GB (an estimate from Toronto's files), under $6.
+
+## Order
+
+1. The reader in Go, compared with today's on Sarnia and Toronto.
+2. Squares on the server: preparing, queue, limits.
+3. The stress test on the server side. **Stop here if it misses.**
+4. Saving an area in the app, and the map and places from squares.
+5. Directions across squares.
+6. The stress test on a phone, and the other four places.
+7. Names, letters, voice and driving on the left.
+
+It doesn't depend on sign-in. Files are served from the map server until
+there is storage at Cloudflare.
