@@ -1,0 +1,90 @@
+/// Measures how smoothly the command centre moves on this computer, with
+/// the world as the map server has it now.
+///
+///     flutter build windows --profile -t tool/centre_speed.dart
+///     build\windows\x64\runner\Profile\holdfast.exe
+///
+/// It shows the globe at rest, on patrol, replaying the week and unrolling,
+/// writes centre-speed.txt where it was started, and closes.
+library;
+
+import 'dart:io';
+
+import 'package:flutter/scheduler.dart';
+import 'package:holdfast/centre/globe/globe_controller.dart';
+import 'package:holdfast/centre/home_link.dart';
+import 'package:holdfast/centre/world_feed.dart';
+import 'package:holdfast/centre/world_model.dart';
+import 'package:holdfast/centre/world_view.dart';
+import 'package:holdfast/hazards/hazard_repository.dart';
+import 'package:holdfast/net/network_gate.dart';
+import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Not the settings of the app that is in use on this computer.
+  // ignore: invalid_use_of_visible_for_testing_member
+  SharedPreferences.setMockInitialValues({});
+  final settings = await AppSettings.load();
+  final gate = NetworkGate();
+  final feed = WorldFeed(prefs: await SharedPreferences.getInstance(), gate: gate)..watched = true;
+  final reports = HazardRepository.sandbox(deviceId: 'speed');
+  final model = WorldModel(feed: feed, reports: reports, settings: settings);
+  final view = GlobalKey<WorldViewState>();
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: reports),
+        ChangeNotifierProvider.value(value: model),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        home: WorldView(
+          key: view,
+          globe: GlobeController(-30, 15),
+          link: HomeLink(onComeForward: () {}),
+          keys: FocusNode(),
+          onAct: (_) {},
+          onMap: (_, _) {},
+        ),
+      ),
+    ),
+  );
+
+  final frames = <FrameTiming>[];
+  SchedulerBinding.instance.addTimingsCallback(frames.addAll);
+  final lines = <String>[];
+  Future<void> measure(String what, int seconds, [VoidCallback? start]) async {
+    start?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    frames.clear();
+    await Future<void>.delayed(Duration(seconds: seconds));
+    String at(Duration Function(FrameTiming) of) {
+      final all = [for (final f in frames) of(f).inMicroseconds / 1000]..sort();
+      double part(double p) => all[((all.length - 1) * p).round()];
+      return '${part(0.5).toStringAsFixed(1)} / ${part(0.95).toStringAsFixed(1)} / ${all.last.toStringAsFixed(1)}';
+    }
+
+    lines.add(
+      '$what: ${(frames.length / seconds).round()} frames a second; '
+      'ms (middle, 95%, worst): build ${at((f) => f.buildDuration)}, draw ${at((f) => f.rasterDuration)}',
+    );
+  }
+
+  await Future<void>.delayed(const Duration(seconds: 6));
+  lines.add('${model.events.length} events, window ${view.currentContext!.size}');
+  await measure('at rest', 4);
+  await measure('patrol', 8, () => view.currentState!.patrol());
+  view.currentState!.endPatrol();
+  await measure('replay', 8, () => view.currentState!.playPause());
+  view.currentState!.playPause();
+  model.at = null;
+  await measure('unrolling', 3, () => view.currentState!.unroll());
+  File('centre-speed.txt').writeAsStringSync('${lines.join('\n')}\n');
+  exit(0);
+}

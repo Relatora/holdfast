@@ -1,0 +1,502 @@
+/// The world: the globe, with the panels around it and the week under it.
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../brand/intro_overlay.dart';
+import '../settings/app_settings.dart';
+import '../theme/motion.dart';
+import 'centre_look.dart';
+import 'centre_panels.dart';
+import 'globe/globe.dart';
+import 'globe/globe_controller.dart';
+import 'globe/globe_look.dart';
+import 'globe/globe_painter.dart';
+import 'home_link.dart';
+import 'week_line.dart';
+import 'world_event.dart';
+import 'world_model.dart';
+
+/// What can be switched off on the globe.
+const _layers = {
+  'night': 'Day and night',
+  'borders': 'Borders',
+  'names': 'Names',
+  'minor': 'Smaller earthquakes',
+};
+
+class WorldView extends StatefulWidget {
+  const WorldView({
+    super.key,
+    required this.globe,
+    required this.link,
+    required this.keys,
+    required this.onAct,
+    required this.onMap,
+  });
+
+  final GlobeController globe;
+  final HomeLink link;
+
+  /// Has the keyboard while the globe is in front.
+  final FocusNode keys;
+  final ValueChanged<HomeAction> onAct;
+
+  /// Shows a place on the map, this close.
+  final void Function(LatLng at, double zoom) onMap;
+
+  @override
+  State<WorldView> createState() => WorldViewState();
+}
+
+class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixin {
+  late final Ticker _play = createTicker(_onPlay);
+  Duration _played = Duration.zero;
+
+  Timer? _patrol;
+  List<WorldEvent> _stops = const [];
+  int _stop = 0;
+
+  /// Which of the events the panel speaks of.
+  int _lead = 0;
+
+  /// It has turned to where things are going on.
+  bool _turned = false;
+
+  WorldModel get _model => context.read<WorldModel>();
+  bool get patrolling => _patrol != null;
+  bool get playing => _play.isActive;
+
+  /// How long the whole week takes, and each stop of the patrol.
+  static const _week = Duration(seconds: 14), _stay = Duration(seconds: 7);
+
+  @override
+  void dispose() {
+    _patrol?.cancel();
+    _play.dispose();
+    super.dispose();
+  }
+
+  // ---- Going places ------------------------------------------------------------
+
+  static double _closeness(WorldEvent event) => switch (event.kind) {
+    WorldKind.drought => 1.5,
+    // Out at sea, so that some coast is in sight.
+    WorldKind.storm => 1.7,
+    WorldKind.people => 3.4,
+    _ => 2.3,
+  };
+
+  /// Chooses [event] and flies to it.
+  void choose(WorldEvent event) {
+    if (!_model.watches(event.kind)) _model.watch(event.kind, true);
+    _model.chosen = event;
+    widget.globe.flyTo(event.lon, event.lat, zoom: math.max(widget.globe.zoom.clamp(1, 4), _closeness(event)));
+  }
+
+  void _open(WorldEvent event) => widget.onMap(LatLng(event.lat, event.lon), switch (event.hazard) {
+    // Its street.
+    != null when event.kind == WorldKind.people => 14,
+    != null => 10,
+    _ => 7,
+  });
+
+  void wholeWorld() {
+    _model.chosen = null;
+    widget.globe.flyTo(widget.globe.lon, 15, zoom: 1);
+  }
+
+  void unroll() => setState(() => widget.globe.isFlat = !widget.globe.isFlat);
+
+  /// Out of the innermost thing.
+  void stepBack() {
+    if (patrolling) return endPatrol();
+    if (playing) return playPause();
+    if (_model.chosen != null) return _model.chosen = null;
+    if (!_model.isLive) return _model.at = null;
+    wholeWorld();
+  }
+
+  // ---- The week ----------------------------------------------------------------
+
+  void playPause() {
+    setState(() {
+      if (playing) return _play.stop();
+      endPatrol();
+      if (_model.isLive) _model.at = _model.from;
+      _played = Duration.zero;
+      unawaited(_play.start());
+    });
+  }
+
+  void _onPlay(Duration elapsed) {
+    final model = _model, span = model.now.difference(model.from);
+    model.at = model.time.add(span * ((elapsed - _played).inMicroseconds / _week.inMicroseconds));
+    _played = elapsed;
+    if (model.isLive) setState(_play.stop);
+  }
+
+  void _stopPlaying() {
+    if (playing) setState(_play.stop);
+  }
+
+  // ---- Patrol ------------------------------------------------------------------
+
+  void patrol() {
+    _stopPlaying();
+    _model.at = null;
+    // Two of a kind at most: a tour of the world, not of one bad week for
+    // earthquakes.
+    final seen = <WorldKind, int>{};
+    _stops = _model.events
+        .where((e) => !e.isMinor && e.kind != WorldKind.people && (seen[e.kind] = (seen[e.kind] ?? 0) + 1) <= 2)
+        .take(10)
+        .toList();
+    if (_stops.isEmpty) return;
+    _stop = -1;
+    _nextStop();
+  }
+
+  void _nextStop() {
+    _patrol?.cancel();
+    setState(() {
+      _stop = (_stop + 1) % _stops.length;
+      final event = _stops[_stop];
+      _model.chosen = event;
+      widget.globe.flyTo(event.lon, event.lat, zoom: _closeness(event) + 0.3);
+      _patrol = Timer(_stay, _nextStop);
+    });
+  }
+
+  void endPatrol() {
+    if (!patrolling) return;
+    setState(() {
+      _patrol?.cancel();
+      _patrol = null;
+    });
+    wholeWorld();
+  }
+
+  // ---- Build -------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.watch<WorldModel>(), settings = context.watch<AppSettings>();
+    final look = CentreLook.of(context), globeLook = GlobeLook.of(context), globe = widget.globe;
+    final events = model.events, moving = Motion.enabled(context);
+    final chosen = model.chosen, tour = patrolling;
+    final strong = [for (final e in events) if (!e.isMinor) e];
+    _lead = strong.isEmpty ? 0 : _lead % strong.length;
+    final lead = strong.elementAtOrNull(_lead);
+    // Nobody sees it arrive under the intro.
+    final hidden = IntroOverlay.covers(context);
+    if (!_turned && lead != null && !hidden) {
+      _turned = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !globe.held) globe.flyTo(lead.lon, lead.lat * 0.6, zoom: 1);
+      });
+    }
+    final wide = MediaQuery.sizeOf(context).width > 1360 ? 330.0 : 300.0;
+    Widget side(Alignment to, Widget child) => AnimatedContainer(
+      duration: moving ? const Duration(milliseconds: 800) : Duration.zero,
+      curve: Curves.easeInOutCubicEmphasized,
+      width: tour ? 0 : wide,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: to,
+          minWidth: wide,
+          maxWidth: wide,
+          child: ExcludeFocus(
+            excluding: tour,
+            child: Material(color: look.slab, child: SizedBox.expand(child: child)),
+          ),
+        ),
+      ),
+    );
+    Widget enter(Widget child, {double x = 0, double y = 0, required int after}) => !moving
+        ? child
+        : child.animate().slide(
+            begin: Offset(x, y),
+            delay: Duration(milliseconds: after),
+            duration: 800.ms,
+            curve: Curves.easeOutQuart,
+          );
+
+    void turn(double x, double y) => globe.nudge(Offset(x, y));
+    return TickerMode(
+      enabled: !hidden,
+      child: Scaffold(
+        backgroundColor: globeLook.stage,
+        body: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): stepBack,
+            const SingleActivator(LogicalKeyboardKey.equal): () => globe.zoomBy(1.4),
+            const SingleActivator(LogicalKeyboardKey.equal, shift: true): () => globe.zoomBy(1.4),
+            const SingleActivator(LogicalKeyboardKey.numpadAdd): () => globe.zoomBy(1.4),
+            const SingleActivator(LogicalKeyboardKey.minus): () => globe.zoomBy(1 / 1.4),
+            const SingleActivator(LogicalKeyboardKey.numpadSubtract): () => globe.zoomBy(1 / 1.4),
+            const SingleActivator(LogicalKeyboardKey.keyR): () => widget.onAct(HomeAction.report),
+            const SingleActivator(LogicalKeyboardKey.keyL): () => widget.onAct(HomeAction.myPlace),
+          },
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              enter(
+                x: -1,
+                after: 200,
+                side(
+                  Alignment.centerRight,
+                  SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        LeadPanel(
+                          event: lead,
+                          onGo: () => choose(lead!),
+                          onNext: () {
+                            setState(() => _lead++);
+                            choose(strong[_lead % strong.length]);
+                          },
+                        ),
+                        const WatchPanel(),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            radius: 0.8,
+                            center: const Alignment(0, -0.08),
+                            colors: [globeLook.stageGlow, globeLook.stage],
+                          ),
+                        ),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: CallbackShortcuts(
+                                bindings: {
+                                  // Only here: elsewhere they move the focus,
+                                  // or what is being arranged.
+                                  const SingleActivator(LogicalKeyboardKey.arrowLeft): () => turn(70, 0),
+                                  const SingleActivator(LogicalKeyboardKey.arrowRight): () => turn(-70, 0),
+                                  const SingleActivator(LogicalKeyboardKey.arrowUp): () => turn(0, 60),
+                                  const SingleActivator(LogicalKeyboardKey.arrowDown): () => turn(0, -60),
+                                  const SingleActivator(LogicalKeyboardKey.space): playPause,
+                                },
+                                child: Focus(
+                                  focusNode: widget.keys,
+                                  autofocus: true,
+                                  child: Globe(
+                                    controller: globe,
+                                    events: events,
+                                    time: model.time,
+                                    layers: GlobeLayers.without(settings.globeOff),
+                                    selected: chosen?.id,
+                                    covered: tour ? 0 : 58,
+                                    onDive: (at) => widget.onMap(at, 6),
+                                    onSelect: (event) {
+                                      widget.keys.requestFocus();
+                                      if (tour) return;
+                                      model.chosen = event;
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (tour)
+                              _Caption(event: _stops[_stop], onEnd: endPatrol, onNext: _nextStop)
+                            else
+                              Positioned(
+                                left: 12,
+                                right: 12,
+                                bottom: 14,
+                                child: Center(
+                                  child: _Controls(
+                                    isFlat: globe.isFlat,
+                                    onFlat: unroll,
+                                    onPatrol: patrol,
+                                    onZoom: (by) => globe.zoomBy(by),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    enter(
+                      y: 1,
+                      after: 500,
+                      WeekLine(playing: playing, onPlay: playPause, onTouch: _stopPlaying),
+                    ),
+                  ],
+                ),
+              ),
+              enter(
+                x: 1,
+                after: 340,
+                side(
+                  Alignment.centerLeft,
+                  SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        if (chosen != null)
+                          DetailPanel(
+                            event: chosen,
+                            onClose: () => model.chosen = null,
+                            onMap: () => _open(chosen),
+                          ),
+                        ArrangedPanels(link: widget.link, onChoose: choose, onAct: widget.onAct),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Under the globe: how it is shown.
+class _Controls extends StatelessWidget {
+  const _Controls({required this.isFlat, required this.onFlat, required this.onPatrol, required this.onZoom});
+  final bool isFlat;
+  final VoidCallback onFlat, onPatrol;
+  final ValueChanged<double> onZoom;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<AppSettings>(), look = CentreLook.of(context), off = settings.globeOff;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        CentreButton(
+          label: isFlat ? 'Globe' : 'Flat map',
+          icon: isFlat ? Icons.public_rounded : Icons.map_outlined,
+          fill: look.slab,
+          onPressed: onFlat,
+        ),
+        CentreButton(
+          label: 'Patrol',
+          icon: Icons.travel_explore_rounded,
+          tooltip: 'A tour of the largest events, hands off',
+          fill: look.slab,
+          onPressed: onPatrol,
+        ),
+        MenuAnchor(
+          alignmentOffset: const Offset(0, 8),
+          style: MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(look.slab),
+            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          ),
+          menuChildren: [
+            for (final MapEntry(key: id, value: name) in _layers.entries)
+              CheckboxMenuButton(
+                closeOnActivate: false,
+                value: !off.contains(id),
+                onChanged: (on) => settings.globeOff = on! ? ({...off}..remove(id)) : {...off, id},
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Text(name, style: TextStyle(fontSize: 15, color: look.ink)),
+                ),
+              ),
+          ],
+          builder: (context, menu, _) => CentreButton(
+            label: 'Layers',
+            icon: Icons.layers_rounded,
+            fill: look.slab,
+            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          ),
+        ),
+        CentreButton(
+          label: 'Zoom out',
+          icon: Icons.remove_rounded,
+          iconOnly: true,
+          fill: look.slab,
+          onPressed: () => onZoom(1 / 1.5),
+        ),
+        CentreButton(
+          label: 'Zoom in',
+          icon: Icons.add_rounded,
+          iconOnly: true,
+          fill: look.slab,
+          onPressed: () => onZoom(1.5),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the patrol is looking at, to be read from across the room.
+class _Caption extends StatelessWidget {
+  const _Caption({required this.event, required this.onEnd, required this.onNext});
+  final WorldEvent event;
+  final VoidCallback onEnd, onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = GlobeLook.of(context), panel = CentreLook.of(context);
+    final now = context.select<WorldModel, DateTime>((m) => m.time);
+    final size = (MediaQuery.sizeOf(context).width / 22).clamp(44.0, 72.0);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(event.title, style: condensed(size, look.ink, height: 0.98)),
+        const SizedBox(height: 10),
+        Text(
+          '${event.detail}. ${event.when(now)}.',
+          style: TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w500, color: look.ink),
+        ),
+      ],
+    );
+    return Positioned(
+      left: 36,
+      bottom: 34,
+      width: math.min(600, MediaQuery.sizeOf(context).width * 0.45),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Behind words over a map.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              boxShadow: [BoxShadow(color: look.halo.withValues(alpha: 0.55), blurRadius: 60, spreadRadius: 10)],
+            ),
+            child: Motion.enabled(context)
+                ? words
+                      .animate(key: ValueKey(event.id), delay: 700.ms)
+                      .fadeIn(duration: 500.ms)
+                      .slideY(begin: 0.15, duration: 700.ms, curve: Curves.easeOutCubic)
+                : words,
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              CentreButton(label: 'End patrol', main: true, tooltip: 'Esc', onPressed: onEnd),
+              const SizedBox(width: 8),
+              CentreButton(label: 'Next', fill: panel.slab, onPressed: onNext),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'air/air_service.dart';
 import 'app.dart';
 import 'car/car_link.dart';
+import 'centre/world_feed.dart';
 import 'config.dart';
 import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
@@ -136,6 +137,9 @@ Future<void> main() async {
             solar: SolarStorms(prefs: prefs, settings: settings, gate: network),
           ),
         ),
+        // The whole world, for the command centre. Made when that is first
+        // opened, which on a phone is never.
+        ChangeNotifierProvider(create: (_) => WorldFeed(prefs: prefs, gate: network)),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),
         Provider<Heights?>.value(value: heights),
