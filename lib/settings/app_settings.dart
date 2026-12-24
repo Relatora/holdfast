@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../hazards/hazard.dart';
+import '../map/map_layers.dart';
 import '../borders/border_note.dart';
 import '../theme/app_theme_mode.dart';
 
@@ -36,6 +37,7 @@ class AppSettings extends ChangeNotifier {
   static const _kTiltedDriving = 'tiltedDriving';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
+  static const _kHiddenLayers = 'hiddenLayers';
   static const _kOnboardingDismissed = 'onboardingDismissed';
   static const _kShowUnverified = 'showUnverifiedHazards';
   static const _kHazardCategories = 'hazardCategories';
@@ -84,6 +86,16 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// What the map shows. Kept as what is hidden, so a layer that comes with
+  /// an update shows.
+  bool showsLayer(MapLayer layer) => !(_prefs.getStringList(_kHiddenLayers) ?? const []).contains(layer.name);
+  void showLayer(MapLayer layer, bool on) {
+    final hidden = {...?_prefs.getStringList(_kHiddenLayers)};
+    on ? hidden.remove(layer.name) : hidden.add(layer.name);
+    _prefs.setStringList(_kHiddenLayers, hidden.toList());
     notifyListeners();
   }
 

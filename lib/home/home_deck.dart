@@ -207,7 +207,11 @@ class NearestDeck extends StatelessWidget {
     this.onGetMap,
     this.border,
     this.isAcross,
+    this.short = false,
   });
+
+  /// Leaves room for what else is on the panel.
+  final bool short;
 
   /// About the places across a border, when there are any.
   final Widget? border;
@@ -268,7 +272,7 @@ class NearestDeck extends StatelessWidget {
           ?border,
           const SizedBox(height: 6),
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (short ? 0.18 : 0.27)),
             // Ten rows at the most, so all of them are built: a drill can then
             // scroll to one that is out of sight.
             child: SingleChildScrollView(

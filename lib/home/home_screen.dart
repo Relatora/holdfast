@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import 'map_tools.dart';
+import '../map/map_layers.dart';
 import '../borders/border_watch.dart';
 import '../borders/border_side.dart';
 import '../borders/border_note.dart';
@@ -662,6 +664,58 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _updateVisiblePois(drop: true);
   }
 
+  /// From the row under the search bar. When there is none of it in sight,
+  /// an empty map would say nothing: say where the nearest is.
+  Future<void> _filterPlaces(PoiCategory category) async {
+    final settings = context.read<AppSettings>();
+    if (!settings.showsLayer(MapLayer.places)) settings.showLayer(MapLayer.places, true);
+    _toggleCategory(category);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (!_categories.contains(category) || _visiblePois.any((poi) => poi.category == category)) return;
+    final from = _mapCentre, packs = _placesAround(from), what = category.label.toLowerCase();
+    final sides = await bothSides(
+      _borders,
+      from,
+      (where) => nearestIn(packs, from, categories: {category}, where: where),
+      (hits) => hits.map((hit) => hit.poi),
+    );
+    if (!mounted || !_categories.contains(category)) return;
+    final hit = (_borderChoice == BorderChoice.cross ? null : sides.here.firstOrNull) ?? sides.anywhere.firstOrNull;
+    messenger.showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 8),
+        content: Text(
+          hit == null
+              ? 'No $what on your maps near here.'
+              : 'No $what in sight. The nearest is ${formatDistance(hit.meters)} '
+                    '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}'
+                    '${sides.isAcross(hit.poi) ? ', across the border' : ''}.',
+        ),
+        action: hit == null ? null : SnackBarAction(label: 'Show it', onPressed: () => _focusPoi(hit.poi)),
+      ),
+    );
+  }
+
+  Future<void> _openLayers() async {
+    final regions = _regions;
+    final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
+    final (_, status) = regionStatus(
+      region: regions.activeRegion,
+      offline: regions.files.storesOffline,
+      updates: regions.updatable,
+      streaming: streaming,
+      centerRegion: _centerRegion,
+    );
+    switch (await showLayersSheet(context, mapStatus: status)) {
+      case LayersChoice.myMaps when mounted:
+        _openMyMaps();
+      case LayersChoice.getMaps when mounted:
+        _openRegions();
+      default:
+    }
+  }
+
   void _showEveryPlace() {
     setState(_categories.clear);
     _updateVisiblePois(drop: true);
@@ -1266,6 +1320,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool Function(Poi)? _hitAcross;
   int _hitsAcross = 0;
 
+  /// The one kind of place that is only closer across the border.
+  PoiCategory? _acrossOnly;
+
   /// What the way out has to say about a border.
   _WayOutBorder? _wayOutBorder;
 
@@ -1290,6 +1347,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       setState(() {
         _hitAcross = found.isAcross;
         _hitsAcross = found.anywhere.where((hit) => found.isAcross(hit.poi)).length;
+        final kinds = {
+          for (final hit in found.anywhere)
+            if (found.isAcross(hit.poi)) hit.poi.category,
+        };
+        _acrossOnly = _hitsAcross == 1 ? kinds.single : null;
         final crosses = _nearestCrosses ?? _borderChoice == BorderChoice.cross;
         _hits = crosses ? found.anywhere : found.here;
       });
@@ -2133,6 +2195,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _lookForWarning(fix.at, around, const [], away: true);
     }
     final browsing = !driving && !placing;
+    // A drill is about them, so there they always show.
+    final showReach = widget.training || settings.showsLayer(MapLayer.reach);
+    final reaching = [if (showReach) for (final h in hazards) h.hazard];
+    bool around(Hazard h) =>
+        const Distance().distance(place.at, LatLng(h.latitude, h.longitude)) <= nearbyMeters;
+    // Looking around, with no route or list open.
+    final looking = browsing && !_directions.isOpen && _view == HomeView.answer;
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
     if ((driving || placing) != _focusMode) {
@@ -2207,19 +2276,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       else
                         BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
                       // Streaming blurs where the device's maps end, so draw it.
-                      if (streaming) ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),
-                      if (alerts.any((a) => a.rings.isNotEmpty)) alertAreaLayer(context, alerts),
+                      if (streaming && settings.showsLayer(MapLayer.savedAreas))
+                        ...savedAreaLayers(_downloaded, scheme, zoom: _zoom),
+                      if (settings.showsLayer(MapLayer.alertAreas) && alerts.any((a) => a.rings.isNotEmpty))
+                        alertAreaLayer(context, alerts),
                       NightFilter(
                         on: nightVision,
                         child: Stack(
                           children: [
-                            ...sampleZoneLayers(zones, onTapLabel: (_) => _openHazards()),
+                            if (settings.showsLayer(MapLayer.readings))
+                              ...sampleZoneLayers(zones, onTapLabel: (_) => _openHazards()),
                             ValueListenableBuilder(
                               valueListenable: _dial,
                               builder: (context, dial, _) => Stack(
                                 children: [
                                   ...spreadLayers(
-                                    [for (final h in hazards) h.hazard],
+                                    reaching,
                                     map: colors.map,
                                     now: now,
                                     ahead: dialTime(dial),
@@ -2236,15 +2308,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ],
                               ),
                             ),
-                            nuclearRingsLayer([for (final h in hazards) h.hazard, ?preview], settings.nuclearView),
-                            ...zoneLayers([for (final h in hazards) h.hazard, ?preview], zoom: _zoom),
+                            nuclearRingsLayer([...reaching, ?preview], settings.nuclearView),
+                            ...zoneLayers([...reaching, ?preview], zoom: _zoom),
                           ],
                         ),
                       ),
                       // The motion on top: wind, drifting motes, waves, the vent.
                       // Left out entirely when motion is off or nothing moves.
                       if (animate)
-                        if ([for (final h in hazards) h.hazard, ?preview].where(hasEffects).toList() case final moving
+                        if ([...reaching, ?preview].where(hasEffects).toList() case final moving
                             when moving.isNotEmpty)
                           EffectsLayer(
                             hazards: moving,
@@ -2268,7 +2340,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       MarkerLayer(
                         markers: [
                           // While driving, the road and what's wrong with it.
-                          if (!driving)
+                          if (!driving && settings.showsLayer(MapLayer.places))
                             for (final (i, poi) in _visiblePois.indexed)
                               Marker(
                                 key: ValueKey(poi.id),
@@ -2291,7 +2363,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         ],
                       ),
                       // Every reading people took, where they took it.
-                      NightFilter(
+                      if (settings.showsLayer(MapLayer.readings)) NightFilter(
                         on: nightVision,
                         child: sampleDotLayer(
                           samples,
@@ -2620,7 +2692,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     child: _riding(
                       Column(
                         children: [
-                          if (settings.zoomButtons || isDesktop)
+                          // Below the search bar, or not at all.
+                          if ((settings.zoomButtons || isDesktop) && (wide || _mapRoom > 250))
                             ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
                           if (_awayFromMe) ...[
                             const SizedBox(height: 12),
@@ -2635,8 +2708,36 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     ),
                   ),
 
-                // The map's credit, which its licence asks to be on the map.
-                if (hasMap && !driving && (wide || _mapRoom > 60))
+                // Under the search bar: one kind of place at a tap. Then layers
+                // and hazards, at the side that has the room.
+                if (looking && !_radarRunning && (wide || _mapRoom > 230))
+                  Positioned(
+                    top: safe.top + (wide ? 19 : 68),
+                    left: wide ? deckWideWidth + 30 : 0,
+                    right: wide ? 84 : 0,
+                    child: PlaceFilters(
+                      selected: _categories,
+                      onToggle: _filterPlaces,
+                      onAll: _showEveryPlace,
+                      wrap: wide,
+                    ),
+                  ),
+                if (looking && !_radarRunning && (wide || _mapRoom > 280))
+                  Positioned(
+                    top: safe.top + (wide ? 16 : 122),
+                    right: wide || _mapRoom > 420 ? (wide ? 16 : 12) : null,
+                    left: wide || _mapRoom > 420 ? null : 12,
+                    child: MapTools(
+                      hazards: hazards.where((h) => around(h.hazard)).length,
+                      filtered: shownCategories.isNotEmpty,
+                      onLayers: _openLayers,
+                      onHazards: _openHazards,
+                    ),
+                  ),
+
+                // The map's credit, which its licence asks to be on the map. Not
+                // over what you are typing in.
+                if (hasMap && !driving && MediaQuery.viewInsetsOf(context).bottom == 0 && (wide || _mapRoom > 60))
                   Positioned(
                     left: wide ? null : 8,
                     right: wide ? 16 : null,
@@ -2767,10 +2868,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
                           isAcross: _hitAcross,
+                          short: _hitsAcross > 0 && _nearestCrosses == null && _borderChoice == BorderChoice.ask,
                           border: _hitsAcross == 0
                               ? null
                               : BorderNote(
                                   across: _hitsAcross,
+                                  what: _acrossOnly?.label.toLowerCase(),
                                   crossing: _nearestCrosses ?? _borderChoice == BorderChoice.cross,
                                   asking: _nearestCrosses == null && _borderChoice == BorderChoice.ask,
                                   onChoose: _chooseNearestSide,
@@ -2811,12 +2914,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 action: 'Show all',
                                 onAction: () => settings.hazardCategories = {},
                               ),
-                            if (_categories.isNotEmpty)
+                            if (!showReach && hazards.any((h) => h.hazard.type.spreadsWithWind))
                               DeckNote(
-                                icon: Icons.filter_alt_rounded,
-                                text: 'Places: ${_categories.map((c) => c.shortLabel.toLowerCase()).join(', ')} only',
-                                action: 'Show all',
-                                onAction: _showEveryPlace,
+                                icon: Icons.layers_clear_rounded,
+                                text: 'The map leaves out how far hazards reach',
+                                action: 'Show',
+                                onAction: () => settings.showLayer(MapLayer.reach, true),
                               ),
                           ],
                         ),

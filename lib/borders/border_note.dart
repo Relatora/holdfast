@@ -27,7 +27,11 @@ class BorderNote extends StatelessWidget {
     required this.asking,
     required this.onChoose,
     this.route = false,
+    this.what,
   });
+
+  /// The one kind of place it is about, as in "drinking water".
+  final String? what;
 
   /// It is about where a route goes, not a list.
   final bool route;
@@ -52,6 +56,8 @@ class BorderNote extends StatelessWidget {
             ? 'This is across the border'
             : crossing
             ? '${one ? 'One of these is' : '$across of these are'} across the border'
+            : what != null
+            ? 'The nearest $what, across the border, is left out'
             : '${one ? 'A closer place' : '$across closer places'} across the border left out',
         action: crossing ? 'This side only' : 'Show',
         onAction: () => onChoose(!crossing),
@@ -69,7 +75,13 @@ class BorderNote extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${one ? 'A closer place is' : '$across closer places are'} across the border. Can you cross?',
+                  '${route
+                      ? 'Another place, closer in a straight line, is'
+                      : what != null
+                      ? 'The nearest $what is'
+                      : one
+                      ? 'A closer place is'
+                      : '$across closer places are'} across the border. Can you cross?',
                   style: TextStyle(color: on, fontSize: 16, fontWeight: FontWeight.w600, height: 1.25),
                 ),
               ),

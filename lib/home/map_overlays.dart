@@ -1,10 +1,13 @@
 /// The small floating widgets layered over the map.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../favorites/favorites_store.dart';
+import '../theme/motion.dart';
 import '../coach/coach_target.dart';
 import '../favorites/star_button.dart';
 import '../hazards/hazard_repository.dart';
@@ -362,10 +365,34 @@ class SpotRing extends StatelessWidget {
   SyncStatus.paused => (Icons.airplanemode_active_rounded, 'Offline mode: reports wait on this device', null),
 };
 
-/// OpenStreetMap's licence requires visible attribution on the map. It
-/// stays on screen, as small as it can be and still be read.
-class AttributionChip extends StatelessWidget {
+/// OpenStreetMap's licence requires attribution on the map. It is spelled
+/// out when the map opens, then folds to a small "©" that still opens it,
+/// as OpenStreetMap's guidelines allow, so that it covers no map.
+class AttributionChip extends StatefulWidget {
   const AttributionChip({super.key});
+
+  static const readFor = Duration(seconds: 6);
+
+  @override
+  State<AttributionChip> createState() => _AttributionChipState();
+}
+
+class _AttributionChipState extends State<AttributionChip> {
+  /// Read once; it doesn't unfold every time a panel closes.
+  static bool _read = false;
+  Timer? _fold;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_read) _fold = Timer(AttributionChip.readFor, () => setState(() => _read = true));
+  }
+
+  @override
+  void dispose() {
+    _fold?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -399,10 +426,16 @@ class AttributionChip extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          child: Text(
-            '© OpenStreetMap · Protomaps',
-            style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          padding: EdgeInsets.symmetric(horizontal: _read ? 7 : 9, vertical: 3),
+          child: AnimatedSize(
+            duration: Motion.enabledNow(context) ? const Duration(milliseconds: 350) : Duration.zero,
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _read ? '©' : '© OpenStreetMap · Protomaps',
+              semanticsLabel: 'Map data by OpenStreetMap and Protomaps',
+              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
           ),
         ),
       ),
