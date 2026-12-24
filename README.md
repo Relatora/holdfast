@@ -128,6 +128,8 @@ flutter run -d windows         # desktop: downloads maps for offline use
 flutter run -d emulator-5554 --dart-define=HOLDFAST_SERVER=http://10.0.2.2:8787
 ```
 
+The server can also prepare the map, places and streets for **any area on Earth** (`POST /v1/areas?lat=35.68&lon=139.76&km=50`), from [Geofabrik](https://download.geofabrik.de)'s country files instead of the shared Overpass servers: see [`areas.go`](server/areas.go) and [the plan](docs/superpowers/specs/2026-12-24-any-area-offline-design.md). The app doesn't offer it yet.
+
 For a production-like backend with PostgreSQL + PostGIS: `docker compose -f server/docker-compose.yml up`.
 
 **Offline positioning by cell towers.** When GPS can't get a fix, Holdfast places the phone using the towers it hears and a per-region tower pack. The server builds these packs from [OpenCelliD](https://opencellid.org) once you set `OPENCELLID_TOKEN` (a free token from opencellid.org); without it, the step is skipped. To build one by hand: `OPENCELLID_TOKEN=... python tool/build_cells.py ottawa`, or `python tool/build_cells.py ottawa --csv 302.csv.gz` from a file you downloaded.
