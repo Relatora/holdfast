@@ -17,6 +17,9 @@ var schemaSQL string
 //go:embed migrations/002_credential_kind.sql
 var credentialKindSQL string
 
+//go:embed migrations/003_signed_events.sql
+var signedEventsSQL string
+
 // PostgresStore is the production store: PostgreSQL with PostGIS, so
 // "events for hazards in this map area" is an indexed spatial query rather
 // than a scan.
@@ -30,7 +33,7 @@ func NewPostgresStore(ctx context.Context, url string) (*PostgresStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
-	for _, migration := range []string{schemaSQL, credentialKindSQL} {
+	for _, migration := range []string{schemaSQL, credentialKindSQL, signedEventsSQL} {
 		if _, err := pool.Exec(ctx, migration); err != nil {
 			pool.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -46,13 +49,13 @@ func (p *PostgresStore) Append(ctx context.Context, events []Event) (int, error)
 	for _, e := range events {
 		// ON CONFLICT makes retries harmless: an id is stored at most once.
 		batch.Queue(`
-			INSERT INTO events (id, kind, hazard_id, device_id, at, location, payload)
+			INSERT INTO events (id, kind, hazard_id, device_id, at, location, payload, signed, sig, signer)
 			VALUES ($1, $2, $3, $4, $5,
 			        CASE WHEN $6::float8 IS NULL THEN NULL
 			             ELSE ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography END,
-			        $8)
+			        $8, nullif($9, ''), nullif($10, ''), nullif($11, ''))
 			ON CONFLICT (id) DO NOTHING`,
-			e.ID, e.Kind, e.HazardID, e.DeviceID, e.At, e.Lat, e.Lon, []byte(e.Payload))
+			e.ID, e.Kind, e.HazardID, e.DeviceID, e.At, e.Lat, e.Lon, []byte(e.Payload), e.Signed, e.Sig, e.Key)
 	}
 	results := p.pool.SendBatch(ctx, batch)
 	defer results.Close()
@@ -80,7 +83,8 @@ func (p *PostgresStore) Since(ctx context.Context, cursor int64, bbox *BBox, lim
 	}
 	query := `
 		SELECT seq, id, kind, hazard_id, device_id, at,
-		       ST_Y(location::geometry), ST_X(location::geometry), payload
+		       ST_Y(location::geometry), ST_X(location::geometry), payload,
+		       coalesce(signed, ''), coalesce(sig, ''), coalesce(signer, '')
 		FROM events
 		WHERE seq > $1`
 	args := []any{cursor}
@@ -108,7 +112,7 @@ func (p *PostgresStore) Since(ctx context.Context, cursor int64, bbox *BBox, lim
 		var e Event
 		var seq int64
 		var payload []byte
-		if err := rows.Scan(&seq, &e.ID, &e.Kind, &e.HazardID, &e.DeviceID, &e.At, &e.Lat, &e.Lon, &payload); err != nil {
+		if err := rows.Scan(&seq, &e.ID, &e.Kind, &e.HazardID, &e.DeviceID, &e.At, &e.Lat, &e.Lon, &payload, &e.Signed, &e.Sig, &e.Key); err != nil {
 			return nil, cursor, err
 		}
 		e.Payload = payload

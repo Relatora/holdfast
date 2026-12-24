@@ -1,0 +1,1188 @@
+{
+ "enrolment": [
+  "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w"
+ ],
+ "cases": [
+  {
+   "name": "everything an account says itself",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+     "id": "vote",
+     "kind": "vote",
+     "hazardId": "somebody-elses",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "acct:ann0000000000000000001",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"vote\",\"kind\":\"vote\",\"hazardId\":\"somebody-elses\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"deviceId\":\"acct:ann0000000000000000001\",\"kind\":\"confirm\",\"at\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "jLfO5Xm0IutFsAEP3AEhMrqQ4LFgtmlyIFLxoy-sunclcVrHk7vGiNl4R1gIBaMjIX0HFSgvibLnNdbY77h9Cw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+     "id": "sample",
+     "kind": "sample",
+     "hazardId": "acct:ann0000000000000000001:s1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:s1",
+      "contaminant": "lead",
+      "value": 210.5,
+      "method": "xrf",
+      "lat": 14.6,
+      "lon": -90.5,
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"sample\",\"kind\":\"sample\",\"hazardId\":\"acct:ann0000000000000000001:s1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:s1\",\"contaminant\":\"lead\",\"value\":210.5,\"method\":\"xrf\",\"lat\":14.6,\"lon\":-90.5,\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "BTQEtEQEf6T_DGa4ab3Y9DYGTyu1dty6OxuyUV8ybfBHsbRNnvRb_IDhwTAIi5d-efyJR5_qnRu4w5a01MugAw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+     "id": "training",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "training",
+      "scenarios": [
+       "flood"
+      ]
+     },
+     "signed": "{\"id\":\"training\",\"kind\":\"credential\",\"hazardId\":\"credential:acct:ann0000000000000000001\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"type\":\"training\",\"scenarios\":[\"flood\"]}}",
+     "sig": "I6YYjnqKOP8dIaMWOH1vXr0ounvXOWR5W8S8ym3z7f1maNePAmclyFv1UKrPhvj0czCLjlijSXtdRMtTSWF3Cg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass",
+    "report",
+    "vote",
+    "sample",
+    "training"
+   ]
+  },
+  {
+   "name": "two phones of one account, each with its own key",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "pass-2",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "7jKob4-f8GZ-JpULaYNqMB5e_M7O7opPQ2V7ACxAb7WDEueQKjJk1v0_UHuxgybv5B88PNDohnZsKgJ5GubpDw"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+     "id": "vote",
+     "kind": "vote",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "acct:ann0000000000000000001",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"vote\",\"kind\":\"vote\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"deviceId\":\"acct:ann0000000000000000001\",\"kind\":\"confirm\",\"at\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "aSQ9AsnDaO6lrVpl9GoIBAAint9aHlWRmZBbhNRL--3vi0mf5rMFIxY8dGlhHxg7nBRDE3Mz77a-OgqSH4_-CQ",
+     "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw"
+    }
+   ],
+   "admitted": [
+    "pass",
+    "pass-2",
+    "report",
+    "vote"
+   ]
+  },
+  {
+   "name": "a pass that comes after what it vouches for",
+   "events": [
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    }
+   ],
+   "admitted": [
+    "pass",
+    "report"
+   ]
+  },
+  {
+   "name": "no pass",
+   "events": [
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": []
+  },
+  {
+   "name": "a pass by somebody else",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "j_TOTqiPr_B7XR0tuVpFEzGhAG39_XorXgX8UTkq_hPkD2OfILHuqzVmPv0WUMYZVwnAO54X-cfRcQh0D6lbAA"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": []
+  },
+  {
+   "name": "a pass signed for another purpose",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "ugKV-qECucjJBSIg_5cRP8p7VvQkq-H7dvzce8oVKsOfClVZaFfU5yZNDVq1ISdNo8XoVoGrv-ONTtUXMCViBA"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": []
+  },
+  {
+   "name": "a pass somebody else brings",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:bob0000000000000000002",
+     "deviceId": "acct:bob0000000000000000002",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": []
+  },
+  {
+   "name": "a pass that had run out",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2026-12-24T11:59:59.000Z\"}",
+      "sig": "YqjEf16_urrrvKRR6lhPP5CtgQshZkiciXsWhRT2Eqd4XSpM_9YBOSBVh9cJITfFMAKGWJef67RPMRdIyoCxCQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a pass that was renewed",
+   "events": [
+    {
+     "id": "old",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2026-12-01T00:00:00.000Z\"}",
+      "sig": "Thg1iTsiH74rzTTpKTGR6IatGMm-KkyIWtulhA9gpViuNcX8k4SlipFgz5HX2wftVOKpeDwogRdfBMUjgJh2BA"
+     }
+    },
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "old",
+    "pass",
+    "report"
+   ]
+  },
+  {
+   "name": "text that was changed",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"fire\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "D1sGiL-_Qu4Q63j3pv4yf25HT0dZ2U5gGTEIg9NzNr35cNrkVbsTs42IeXQ4awh4cyPr_YaRfy0CRLW81SEqAg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a signature that was changed",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a signature that is none",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "x",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "signed for another purpose",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "d1NKR5nP98-DcnU75rIbhhgY4_JOzy7vK-o2Brhrnrk2gnjpijJULhpvuMUkN3IzSqVs-IpMyzWF1paP5fkhBQ",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "signed with a key that has no pass",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "KmydH1sKRlHOHGSEjxpcPfLKU0t2hAuDvJMMEDXGReKBa75aUFIPIVkNyb6uIVsiaAbQMRmeR5N8ewWwfZxkDQ",
+     "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "signed by one account in the name of another",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "pass-2",
+     "kind": "credential",
+     "hazardId": "credential:acct:bob0000000000000000002",
+     "deviceId": "acct:bob0000000000000000002",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E\",\"account\":\"acct:bob0000000000000000002\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "pe9K8ldVX5hf74aHIW5QFZS10c9iAs7UsNNXvyWZi-Gbu8UnHIOz6O6y7SxDyBUAt3ugHZGqZKpqjceiulUCBg"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "KmydH1sKRlHOHGSEjxpcPfLKU0t2hAuDvJMMEDXGReKBa75aUFIPIVkNyb6uIVsiaAbQMRmeR5N8ewWwfZxkDQ",
+     "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E"
+    }
+   ],
+   "admitted": [
+    "pass",
+    "pass-2"
+   ]
+  },
+  {
+   "name": "a report under another name inside",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:bob0000000000000000002",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:bob0000000000000000002\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "vcZNbOJvgYIoxuhbnElx5SlMxu0CoxsWYwxd4fRWJO48ewJ4yuvx9bhCP23c9B2VUzKmveKNWhy57iImlVMHCQ",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a report in the place of somebody else's",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:bob0000000000000000002:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:bob0000000000000000002:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:bob0000000000000000002:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:bob0000000000000000002:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "hHe7T1t41DY-HRJIT56kKPT7kAwzUdkCDV_Zvzm0CHwWSlUdA9Ta4hBFHKWvPsfjlp-YDsjpXqyPaLaq6CUIBw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a report with no owner in its id",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "jEwUSv-mgjVBoTlRgU3BEGCs7QDEul6jqeLUBE7NAKi0RWtIcycoCailr-ENNtIlQ6hxSOOYt9f_A2qzJXbzCw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "an account whose number could be read as another's report",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001:h1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001:h1\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "l_2SZtcZRVe5_yBZL6BF8k3IRt-P7nkAJujUn0W93V_Fj1SHtkSWvE5mJ8KQe4qxN-PSbQpCWJgihB0txB4UCg"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1:h1",
+     "deviceId": "acct:ann0000000000000000001:h1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001:h1",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1:h1\",\"deviceId\":\"acct:ann0000000000000000001:h1\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001:h1\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":false}}",
+     "sig": "e6V6B5TmRnLZu7fsyKqb9yFXWIGfg8E8aXTZqmgcV-K83I2w-imsteeyL3nJM_xFuG1DR2804BF_Ksh2a2vFCQ",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": []
+  },
+  {
+   "name": "a vote under another name inside",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "vote",
+     "kind": "vote",
+     "hazardId": "h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "acct:bob0000000000000000002",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"vote\",\"kind\":\"vote\",\"hazardId\":\"h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"deviceId\":\"acct:bob0000000000000000002\",\"kind\":\"confirm\",\"at\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "Kx57BYHcL8LIqS3ZYhYTkQ26BfVyyqDWBCnTd_JLNBXW46SIKWrIyr4MDXWli6yCHD_JpoVNJ_DtviV07-VjBg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "training of another account",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "training",
+     "kind": "credential",
+     "hazardId": "credential:acct:bob0000000000000000002",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "training",
+      "scenarios": [
+       "flood"
+      ]
+     },
+     "signed": "{\"id\":\"training\",\"kind\":\"credential\",\"hazardId\":\"credential:acct:bob0000000000000000002\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"type\":\"training\",\"scenarios\":[\"flood\"]}}",
+     "sig": "HE6HzziqCqshp7EG6peFcZKLy8E7ZDdz7-0f4Q_9Yb2LaBy-k41zNIv6s-8Nknxdqpm-iANKKxKGtsKIEATXAQ",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a person who claims to be official",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": true
+     },
+     "signed": "{\"id\":\"report\",\"kind\":\"report\",\"hazardId\":\"acct:ann0000000000000000001:h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:h1\",\"type\":\"flood\",\"severity\":\"high\",\"lat\":14.6,\"lon\":-90.5,\"description\":\"Río <Motagua> & \\\"bridge\\\" 🌊 \\n\",\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\",\"official\":true}}",
+     "sig": "Pscqy_WMydxU8xufRMrTXYRAhzNKTovM73TxxEMQSzKfvL-JlBWv7TweAvsPtviR7S3VNPbeq-Dj72FK8i-OAw",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "an ordinary phone, before accounts",
+   "events": [
+    {
+     "id": "report",
+     "kind": "report",
+     "hazardId": "h1",
+     "deviceId": "phone-1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "phone-1",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     }
+    },
+    {
+     "id": "vote",
+     "kind": "vote",
+     "hazardId": "h1",
+     "deviceId": "phone-2",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "phone-2",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     }
+    },
+    {
+     "id": "vote-2",
+     "kind": "vote",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "phone-2",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "phone-2",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     }
+    }
+   ],
+   "admitted": [
+    "report",
+    "vote",
+    "vote-2"
+   ]
+  },
+  {
+   "name": "an account's name without a signature",
+   "events": [
+    {
+     "id": "a",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     }
+    },
+    {
+     "id": "b",
+     "kind": "report",
+     "hazardId": "h1",
+     "deviceId": "phone-1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     }
+    },
+    {
+     "id": "c",
+     "kind": "report",
+     "hazardId": "acct:ann0000000000000000001:h1",
+     "deviceId": "phone-1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:h1",
+      "type": "flood",
+      "severity": "high",
+      "lat": 14.6,
+      "lon": -90.5,
+      "description": "Río <Motagua> & \"bridge\" 🌊 \n",
+      "reportedBy": "phone-1",
+      "reportedAt": "2026-12-24T12:00:00.000Z",
+      "official": false
+     }
+    },
+    {
+     "id": "d",
+     "kind": "vote",
+     "hazardId": "h1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "acct:ann0000000000000000001",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     }
+    },
+    {
+     "id": "e",
+     "kind": "vote",
+     "hazardId": "h1",
+     "deviceId": "phone-1",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "deviceId": "acct:ann0000000000000000001",
+      "kind": "confirm",
+      "at": "2026-12-24T12:00:00.000Z"
+     }
+    },
+    {
+     "id": "training",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "training",
+      "scenarios": [
+       "flood"
+      ]
+     }
+    }
+   ],
+   "admitted": []
+  }
+ ]
+}
