@@ -84,7 +84,9 @@ String _ahead(Duration d) => d.inMinutes >= 60 ? '${d.inHours} h' : formatAhead(
 /// What [describe] says about now and where you are, for the car.
 Statement describeForCar(Outlook outlook, {required String Function(DateTime) clock}) {
   final now = outlook.now, state = outlook.stateAt(now);
-  List<String> unsure(Threat threat) => [if (!threat.confirmed) 'Not confirmed.'];
+  List<String> unsure(Threat threat) => [
+    if (threat.hazard.isDemo) 'Only a demo.' else if (!threat.confirmed) 'Not confirmed.',
+  ];
 
   if (state == OutlookState.now) {
     final inside = outlook.here(now);
@@ -165,7 +167,7 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
   final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
   return Statement(
     'All clear around you',
-    '${nearest.hazard.type.label} ${formatDistance(nearest.metersAway)} away${passes ? ', drifting clear' : ''}.',
+    '${nearest.hazard.kindLabel} ${formatDistance(nearest.metersAway)} away${passes ? ', drifting clear' : ''}.',
     state,
   );
 }

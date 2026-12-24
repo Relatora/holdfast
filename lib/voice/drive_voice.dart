@@ -106,7 +106,7 @@ class DriveVoice {
   }
 
   static String _warn(HazardAhead alert) {
-    final what = alert.hazard.type.label;
+    final what = alert.hazard.kindLabel;
     if (alert.aheadMeters < 15) return '$what here.';
     final where = alert.clearanceMeters <= 0 ? 'on the route' : 'beside the route';
     return '$what $where in ${spokenDistance(alert.aheadMeters)}.';

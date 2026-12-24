@@ -225,7 +225,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     ),
                     title: Text(
                       [
-                        hazard.wildfire?.label ?? hazard.type.label,
+                        hazard.label,
                         ?hazard.quake?.label.toLowerCase(),
                       ].join(', '),
                     ),

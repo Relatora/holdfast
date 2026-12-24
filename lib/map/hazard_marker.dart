@@ -91,7 +91,7 @@ extension HazardCategoryStyle on HazardCategory {
 /// What a screen reader says for a hazard's marker: everything its colour,
 /// size and badges show, e.g. "Fire, extreme severity, confirmed".
 String hazardMarkerLabel(Hazard hazard, HazardStatus status, {DateTime? now}) => [
-  hazard.type.label,
+  hazard.kindLabel,
   if (hazard.plannedAt(now ?? DateTime.now())) 'planned',
   '${hazard.severity.label.toLowerCase()} severity',
   switch (status) {
