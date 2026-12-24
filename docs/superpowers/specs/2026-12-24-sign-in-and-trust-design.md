@@ -1,25 +1,22 @@
 # Sign-in, and reports nobody can fake in bulk
 
-Draft for approval, 2026-12-24.
+Approved 2026-12-24. Step 1 is built.
 
 Two aims: every report and vote belongs to an account, and whoever breaks into
 the map server still can't make events up. It should cost as little as possible
 until there is an audience.
 
-## To decide
+## Decided
 
-1. **Email addresses from day one?** They need a mail service, and most likely a
-   domain name of our own, which is paid by the year. Google and Facebook need
-   neither for signing in. *Suggested:* build all three, switch email on once
-   there is a domain. The map server needs one before it goes public anyway.
-2. **A grave report backed only by new members.** Say a tsunami, in a place where
-   nobody has used Holdfast for long. *Suggested:* it goes in the panel at once,
-   "3 new members report a tsunami, not official", and doesn't fill the screen.
-   The other way: it fills the screen with the same words. Fewer real ones
-   missed, and easier to abuse.
-3. **Where official alerts are signed.** See "The feeds machine". *Suggested:*
-   try the sign-in service's own scheduled jobs first, as they would be free and
-   always on.
+By the operator on 2026-12-24:
+
+1. **Google and Facebook first.** All three ways are built, and email is switched
+   on once there is a domain name, which the map server needs before it goes
+   public anyway.
+2. **A grave report backed only by new members** goes in the panel at once, "3 new
+   members report a tsunami, not official", and doesn't fill the screen.
+3. **Official alerts are signed at the sign-in service**, by its scheduled jobs, if
+   those turn out to work. See "The feeds machine".
 
 ## What people see
 
@@ -57,7 +54,7 @@ trusts.** It stores and passes on. Phones check for themselves.
 | Key | Signs | Kept | If stolen |
 |---|---|---|---|
 | Root (the operator's) | The keys below, and the block list | Offline: on the operator's PC and one backup | Everything. It is never on a server, and never needed day to day |
-| Enrolment | "This phone key belongs to a real account" | At the sign-in service, not on the map server | Fake accounts, until the root replaces it |
+| Enrolment | "This phone key belongs to a real account" (a pass) | At the sign-in service, not on the map server | Fake accounts, until the root replaces it |
 | Feeds | Earthquakes, fires, eruptions | On the machine that reads the feeds, not the map server | Fake official alerts, until the root replaces it |
 | Phone | One device's reports and votes | The phone's or PC's protected storage | One device's name, until it is blocked |
 
@@ -73,8 +70,8 @@ one doesn't mean losing every installed app.
    devices. It signs a **pass**: phone key, account number, date the account began, valid a year,
    renewed quietly when online.
 3. Every report, vote, reading and training credential is signed on the phone.
-   This works with no signal, and over a mesh later. The pass is sent once for
-   each key and not with every event, which would be heavy on a thin link.
+   This works with no signal, and over a mesh later. The pass goes along once
+   with each upload and not with every event, which would be heavy on a thin link.
 4. The map server checks both, applies limits, stores and passes on.
 5. **Every other phone checks both again.** What doesn't check out is dropped,
    whoever sent it.
@@ -89,9 +86,13 @@ device. The account number takes its place in every rule: one vote each, no
 confirming your own report, taking it back, reliability. A second phone is not a
 second witness.
 
+What an account reports has an id that starts with the account number. Otherwise
+somebody could sign a report of their own under the id of another's, and take its
+place.
+
 An app that has been offline for longer than its pass lasts renews it first and
-sends after. Over a mesh, where that isn't possible, an event with an old pass
-counts as a new member's.
+sends after. Nobody lets in an event made after its pass ran out. What a mesh
+should do, where there is nothing to renew with, is left for when there is one.
 
 Checked events are remembered, and checking happens off the main thread, so a
 first start with hundreds of events doesn't stutter.
@@ -128,7 +129,7 @@ at once and on phones with the next block list.
   poor one for half. Training no longer adds weight by itself for a new member.
 - **Detonation, tsunami, radiation, electromagnetic pulse and eruption** fill
   the screen once an official source or an established account agrees. With new
-  members alone, see "To decide". They are never hidden.
+  members alone they are in the panel only. They are never hidden.
 - When one area gets far more reports from new members than usual, they stay
   "not confirmed", and the panel says why.
 

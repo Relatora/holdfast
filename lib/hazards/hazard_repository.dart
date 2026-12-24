@@ -11,6 +11,9 @@ import '../contamination/contaminants.dart';
 import '../contamination/sample.dart';
 import '../net/network_gate.dart';
 import '../sync/sync_client.dart';
+import '../trust/identity.dart';
+import '../trust/pass.dart';
+import '../trust/trust.dart';
 import 'demo_hazards.dart';
 import 'hazard.dart';
 import 'hazard_details.dart';
@@ -40,12 +43,16 @@ enum SyncStatus {
 ///   change and once a minute so expiry and fade-out happen on time.
 class HazardRepository extends ChangeNotifier {
   HazardRepository({
-    required this.deviceId,
+    required String deviceId,
+    this.identity,
+    Trust? trust,
     this.sync,
     this.network,
     DateTime Function()? clock,
     this.persist = true,
-  }) : sandboxWind = null,
+  }) : deviceId = identity?.account ?? deviceId,
+       _trust = trust ?? Trust(),
+       sandboxWind = null,
        _clock = clock ?? DateTime.now {
     network?.addListener(_onNetworkChanged);
   }
@@ -68,7 +75,9 @@ class HazardRepository extends ChangeNotifier {
   /// storage and nothing is synced, so practice reports can never reach the
   /// real map or anyone else.
   HazardRepository.sandbox({required this.deviceId, DateTime Function()? clock, Wind? wind})
-      : sync = null,
+      : identity = null,
+        _trust = Trust(),
+        sync = null,
         network = null,
         persist = false,
         sandboxWind = wind,
@@ -89,7 +98,16 @@ class HazardRepository extends ChangeNotifier {
   /// here). Training uses it to check the player's objectives.
   void Function(HazardEvent event)? onRecorded;
 
+  /// The name this phone speaks under, in reports, votes and track records:
+  /// the account's when somebody is signed in, so that all of a person's
+  /// phones are one person, and otherwise one of its own.
   final String deviceId;
+
+  /// Who is signed in. What they say is signed as it goes out.
+  final Identity? identity;
+
+  final Trust _trust;
+
   /// Null in tests and when running fully offline.
   final SyncClient? sync;
   final DateTime Function() _clock;
@@ -197,6 +215,8 @@ class HazardRepository extends ChangeNotifier {
         final event = HazardEvent.tryFromJson((item! as Map).cast<String, Object?>());
         if (event != null) _append(event);
       }
+      // Checked when they came in; this is to know the passes again.
+      await _trust.admit(_log.where(Pass.isIn).toList());
     }
     _outbox.addAll(prefs.getStringList(_kOutbox) ?? const []);
     _cursor = prefs.getInt(_kCursor) ?? 0;
@@ -234,7 +254,7 @@ class HazardRepository extends ChangeNotifier {
     double? distanceMeters,
   }) async {
     final hazard = Hazard(
-      id: _uuid.v4(),
+      id: _newId(),
       type: type,
       severity: severity,
       latitude: latitude,
@@ -260,7 +280,7 @@ class HazardRepository extends ChangeNotifier {
     String note = '',
   }) async {
     final sample = Sample(
-      id: _uuid.v4(),
+      id: _newId(),
       contaminant: contaminant,
       value: value,
       method: method,
@@ -390,15 +410,15 @@ class HazardRepository extends ChangeNotifier {
     notifyListeners();
     try {
       final pending = [for (final e in _log) if (_outbox.contains(e.id)) e];
-      final sent = [for (final e in pending) _withReturn(e)];
-      await sync.push(sent);
+      final sent = [for (final e in pending) await _sign(_withReturn(e))];
+      await sync.push([if (sent.any((e) => e.proof != null)) identity!.pass, ...sent]);
       _outbox.removeAll(pending.map((e) => e.id));
       for (final e in sent) {
         _log[_log.indexWhere((old) => old.id == e.id)] = e;
       }
 
       final pulled = await sync.pull(_cursor);
-      pulled.events.forEach(_receive);
+      (await _trust.admit(pulled.events)).forEach(_receive);
       _cursor = pulled.cursor;
       _refold();
       await _save();
@@ -425,6 +445,16 @@ class HazardRepository extends ChangeNotifier {
           now.difference(event.at) >= _heldUp
       ? event.withDetails({Hazard.backAtKey: now.toUtc().toIso8601String()})
       : event;
+
+  /// Signed only now, since until it goes out it can still change.
+  Future<HazardEvent> _sign(HazardEvent event) async => switch (identity) {
+    final me? when event.deviceId == me.account => me.sign(event),
+    _ => event,
+  };
+
+  /// An id for something reported here. An account's start with its number,
+  /// so that nobody else can claim one (see [Trust]).
+  String _newId() => identity == null ? _uuid.v4() : '$deviceId:${_uuid.v4()}';
 
   /// How many reports and readings made here nobody else has yet.
   int get waiting => _log

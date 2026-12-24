@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	maxBatch   = 500     // events per POST
-	maxPayload = 4 << 10 // bytes per event payload
-	maxBody    = 2 << 20 // bytes per request
-	pageSize   = 1000    // events per GET
+	maxBatch   = 500                // events per POST
+	maxPayload = 4 << 10            // bytes per event payload
+	maxSigned  = maxPayload + 1<<10 // bytes per signed event: the payload and what surrounds it
+	maxBody    = 2 << 20            // bytes per request
+	pageSize   = 1000               // events per GET
 )
 
 // Server holds the HTTP handlers' dependencies.
@@ -32,6 +33,8 @@ type Server struct {
 	planet *PlanetSource
 	// world is the command centre's picture; nil leaves it out.
 	world *World
+	// trust says which accounts' signed events to let in.
+	trust Trust
 }
 
 // Routes wires every endpoint, wrapped in CORS so the web build can call
@@ -86,12 +89,16 @@ func (s *Server) postEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i, e := range body.Events {
+		if len(e.Signed) > maxSigned {
+			httpError(w, http.StatusBadRequest, "event %d: signed must be at most %d bytes", i, maxSigned)
+			return
+		}
 		if err := validate(e); err != nil {
 			httpError(w, http.StatusBadRequest, "event %d: %v", i, err)
 			return
 		}
 	}
-	events, err := fromPublic(body.Events)
+	events, err := fromPublic(s.trust.admit(body.Events))
 	if err != nil {
 		httpError(w, http.StatusBadRequest, "%v", err)
 		return

@@ -20,6 +20,13 @@ type Event struct {
 	Lat      *float64        `json:"lat,omitempty"`
 	Lon      *float64        `json:"lon,omitempty"`
 	Payload  json.RawMessage `json:"payload"`
+
+	// Signed is the event exactly as the phone wrote and signed it, Sig the
+	// signature and Key the phone's public key (see trust.go). Empty for
+	// events nobody signed.
+	Signed string `json:"signed,omitempty"`
+	Sig    string `json:"sig,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 // BBox is a west/south/east/north box in degrees.

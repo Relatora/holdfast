@@ -8,6 +8,8 @@
 /// mesh can each deliver events late, twice, or out of order.
 library;
 
+import 'dart:convert';
+
 import 'hazard.dart';
 import 'hazard_details.dart' show officialRevision;
 
@@ -28,6 +30,10 @@ enum HazardEventKind {
   static String get supported => values.map((k) => k.name).join(',');
 }
 
+/// A phone's signature: the exact text it signed, the signature, and the
+/// public key to check it with (see `Trust`).
+typedef EventProof = ({String signed, String sig, String key});
+
 /// One fact about one hazard.
 class HazardEvent {
   const HazardEvent({
@@ -37,6 +43,7 @@ class HazardEvent {
     required this.deviceId,
     required this.at,
     required this.payload,
+    this.proof,
   });
 
   /// Globally unique (UUID v4). Lets every store de-duplicate cheaply.
@@ -51,6 +58,20 @@ class HazardEvent {
   /// For [HazardEventKind.credential]: `{"type": "training", ...}`.
   final Map<String, Object?> payload;
 
+  /// Who signed this, if anybody did. An event with a proof was read from
+  /// the signed text itself, so it says what was signed and nothing else.
+  final EventProof? proof;
+
+  HazardEvent withProof(EventProof proof) => HazardEvent(
+        id: id,
+        kind: kind,
+        hazardId: hazardId,
+        deviceId: deviceId,
+        at: at,
+        payload: payload,
+        proof: proof,
+      );
+
   factory HazardEvent.report(String eventId, Hazard hazard) => HazardEvent(
         id: eventId,
         kind: HazardEventKind.report,
@@ -62,7 +83,7 @@ class HazardEvent {
 
   /// This event about the same thing, with [details] added to the report.
   /// Only for one that nobody else has yet: an event never changes once it
-  /// has been sent.
+  /// has been sent. A signature no longer fits, so it goes.
   HazardEvent withDetails(Map<String, Object?> details) => HazardEvent(
         id: id,
         kind: kind,
@@ -112,6 +133,13 @@ class HazardEvent {
   double? get longitude => (payload['lon'] as num?)?.toDouble();
 
   Map<String, Object?> toJson() => {
+        ...unsigned,
+        // The fields above are only for servers and apps from before signing.
+        if (proof case (:final signed, :final sig, :final key)?) ...{'signed': signed, 'sig': sig, 'key': key},
+      };
+
+  /// What a phone signs.
+  Map<String, Object?> get unsigned => {
         'id': id,
         'kind': kind.name,
         'hazardId': hazardId,
@@ -122,14 +150,24 @@ class HazardEvent {
         'payload': payload,
       };
 
-  /// Parses an event, or returns null for a kind this version doesn't know
-  /// (from a newer app), so one unfamiliar event can't break a whole sync.
+  /// Parses an event, or returns null for one this version can't read (a
+  /// kind from a newer app, or junk), so it can't break a whole sync.
   static HazardEvent? tryFromJson(Map<String, Object?> json) {
-    if (!HazardEventKind.values.asNameMap().containsKey(json['kind'])) return null;
-    return HazardEvent.fromJson(json);
+    try {
+      return HazardEvent.fromJson(json);
+    } on Object {
+      return null;
+    }
   }
 
-  factory HazardEvent.fromJson(Map<String, Object?> json) => HazardEvent(
+  factory HazardEvent.fromJson(Map<String, Object?> json) => switch (json) {
+        {'signed': final String signed, 'sig': final String sig, 'key': final String key} =>
+          HazardEvent._fromJson((jsonDecode(signed) as Map).cast<String, Object?>())
+              .withProof((signed: signed, sig: sig, key: key)),
+        _ => HazardEvent._fromJson(json),
+      };
+
+  factory HazardEvent._fromJson(Map<String, Object?> json) => HazardEvent(
         id: json['id']! as String,
         kind: HazardEventKind.values.byName(json['kind']! as String),
         hazardId: json['hazardId']! as String,

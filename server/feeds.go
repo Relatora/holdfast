@@ -75,7 +75,8 @@ func fromPublic(events []Event) ([]Event, error) {
 			if reservedJSON(hazard["id"]) || reservedJSON(hazard["reportedBy"]) {
 				continue
 			}
-			if _, claimed := hazard["official"]; claimed {
+			// A signed report says so or is left out before this (see speaksFor).
+			if _, claimed := hazard["official"]; claimed && e.Signed == "" {
 				hazard["official"] = json.RawMessage("false")
 				raw, err := json.Marshal(hazard)
 				if err != nil {
