@@ -36,6 +36,11 @@
 // 220 MB of downloads to start and 315 MB a day. OUTAGES=off leaves them out;
 // OUTAGES_DIR is where the tables are kept (default build/outages beside
 // REGIONS_DIR).
+//
+// Offline maps for any area are prepared on demand from Geofabrik's country
+// files (see areas.go), which are kept in COUNTRY_FILES_DIR (default .osm in
+// REGIONS_DIR, at most 10 GB). AREA_WORKERS is how many processor cores that
+// may use (default 2). AREAS=off leaves it out.
 package main
 
 import (
@@ -96,6 +101,24 @@ func main() {
 		}
 		server.world = NewWorld(outages, eruptions)
 		server.world.Run(ctx)
+	}
+	if os.Getenv("AREAS") != "off" && server.planet != nil {
+		workers, err := strconv.Atoi(envOr("AREA_WORKERS", "2"))
+		if err != nil || workers < 1 {
+			log.Fatalf("AREA_WORKERS must be 1 or more")
+		}
+		dir := filepath.Join(regionsDir, "squares")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			log.Fatalf("areas: %v", err)
+		}
+		server.areas = NewAreas(ctx, dir, &GeofabrikBuilder{
+			Dir:       dir,
+			Downloads: envOr("COUNTRY_FILES_DIR", filepath.Join(regionsDir, ".osm")),
+			Planet:    server.planet.URL,
+			Python:    envOr("PYTHON", "python"),
+			ToolsDir:  envOr("TOOLS_DIR", "../tool"),
+			Workers:   workers,
+		})
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
 	if catalog, err := LoadCatalog(catalogPath); err != nil {

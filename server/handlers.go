@@ -33,6 +33,8 @@ type Server struct {
 	planet *PlanetSource
 	// world is the command centre's picture; nil leaves it out.
 	world *World
+	// areas prepares offline maps for any place; nil turns that off.
+	areas *Areas
 	// trust says which accounts' signed events to let in.
 	trust Trust
 }
@@ -54,6 +56,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /regions/{id}/prepare", s.startPrepare)
 	mux.HandleFunc("GET /regions/{id}/prepare", s.prepareStatus)
 	mux.HandleFunc("POST /regions/{id}/refresh", s.startRefresh)
+	mux.HandleFunc("GET /v1/areas", s.areaStatus)
+	mux.HandleFunc("POST /v1/areas", s.askArea)
+	mux.HandleFunc("GET /squares/{file}", s.squareFile)
 	return withCORS(mux)
 }
 
@@ -330,16 +335,27 @@ func (s *Server) prepareStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, job)
 }
 
-// regionFile serves one region file. http.ServeContent implements Range,
+// squareFile serves one file of a square (see areas.go).
+func (s *Server) squareFile(w http.ResponseWriter, r *http.Request) {
+	if s.areas == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.serveFile(w, r, s.areas.dir)
+}
+
+func (s *Server) regionFile(w http.ResponseWriter, r *http.Request) { s.serveFile(w, r, s.regionsDir) }
+
+// serveFile serves one region or square file. http.ServeContent implements Range,
 // If-Range and ETag handling, which PMTiles streaming and resumable
 // downloads both depend on.
-func (s *Server) regionFile(w http.ResponseWriter, r *http.Request) {
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, dir string) {
 	name := r.PathValue("file")
 	if !regionFileName.MatchString(name) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(filepath.Join(s.regionsDir, name))
+	f, err := os.Open(filepath.Join(dir, name))
 	if err != nil {
 		http.NotFound(w, r)
 		return

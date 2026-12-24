@@ -23,6 +23,7 @@ A city is a few thousand cells and a few kilobytes.
 
 Usage:
     python tool/build_population.py ottawa
+    python tool/build_population.py 9-454-201 --bbox=139.21875,35.46067,139.92187,36.03133
 """
 
 from __future__ import annotations
@@ -227,13 +228,17 @@ def build(bbox: list[float], cache: Path) -> tuple[bytes, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("region", help="region id from assets/regions/catalog.json")
+    parser.add_argument("region", help="region id from assets/regions/catalog.json, or with --bbox any name")
+    parser.add_argument("--bbox", help="west,south,east,north of an area that isn't in the catalog")
     parser.add_argument("--out-dir", type=Path, default=OUT_DIR,
                         help="where to write <id>.population.bin (default: regions/ in the repo)")
     args = parser.parse_args()
 
-    regions = json.loads(CATALOG.read_text(encoding="utf-8"))["regions"]
-    region = next((r for r in regions if r["id"] == args.region), None)
+    if args.bbox:
+        region = {"id": args.region, "name": args.region, "bbox": [float(v) for v in args.bbox.split(",")]}
+    else:
+        regions = json.loads(CATALOG.read_text(encoding="utf-8"))["regions"]
+        region = next((r for r in regions if r["id"] == args.region), None)
     if region is None:
         sys.exit(f"Unknown region '{args.region}'")
 

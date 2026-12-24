@@ -1,6 +1,7 @@
 # Offline maps for any area on Earth
 
-Status: proposed, 24 December 2026. Nothing here is built.
+Status: approved, 24 December 2026. Steps 1 and 2 are built, and the server
+part of step 3 is measured except for cutting the map (see "Results so far").
 
 ## Why
 
@@ -84,19 +85,20 @@ Not chosen:
 ### Directions across squares
 
 Each edge belongs to the square its middle lies in. Junctions on a boundary
-are marked and exist in both squares, with the same coordinates, which is how
-the app joins them. The app loads streets while it searches, one square at a
+are marked and exist in both squares, with their OpenStreetMap number, which is
+how the app joins them, also when the squares were made weeks apart. The app loads streets while it searches, one square at a
 time, and lets go of those it no longer needs. A city's streets never have to
 be in memory at once.
 
 ### Limits
 
-- One preparation at a time, with a queue. One device can have two areas
+- One preparation at a time, with a queue. One address can have two areas
   waiting; once there are accounts, one account.
+- A square is ready without its population count when that can't be had. Only
+  that is tried again a day later.
 - Squares are renewed when somebody asks for one older than 30 days, not by
   themselves.
-- Country files on the server take at most 10 GB; the longest unused goes
-  first.
+- Country files on the server take at most 10 GB; the oldest goes first.
 
 ## Assumptions to look for outside North America
 
@@ -112,8 +114,9 @@ be in memory at once.
 ## Stress test: Greater Tokyo
 
 100 km around 35.68, 139.76: very dense streets and rail, another script,
-driving on the left, and a real earthquake and tsunami risk. It needs two
-country files, Kantō (532 MB) and Chūbu (526 MB).
+driving on the left, and a real earthquake and tsunami risk. It needs the
+country files of Kantō (532 MB) and Chūbu (526 MB), and for the northernmost
+square also Tōhoku (315 MB).
 
 The server part runs with 2 processor cores and 4 GB of memory, like the
 smallest server we would rent.
@@ -138,6 +141,29 @@ Four more places, each for one thing Tokyo doesn't show:
 - **Sarnia and Port Huron**: two countries, and results to compare with today.
 - **Mongolia**: almost nothing there; empty squares have to be fine.
 - **Taveuni, Fiji**: on the date line.
+
+## Results so far
+
+Measured on 24 December 2026 with 2 processor cores:
+
+| | Limit | Measured |
+|---|---|---|
+| Streets and places of all 14 squares | 30 minutes, with the map | 41 seconds |
+| Memory on the server | 3 GB | 1.9 GB |
+| What a phone downloads | 500 MB | about 350 MB: map 190, streets 100, world 45, places 15 |
+| 20 routes, squares against one whole network | same length | same, to the decimetre |
+
+- Kantō and Chūbu were already downloaded. Tōhoku was not, so the north of one
+  square was incomplete.
+- Given the same data as the Python tool, the streets of Sarnia are identical
+  to the byte. In Ottawa 6 of 395,152 edges and in Toronto 13 of 1,252,085 keep
+  another, equally good bend.
+- In central Tokyo the places are the same 1,706 that the Overpass server
+  gives, a few of them 10 cm away.
+- The streets of the square with the middle of Tokyo are 40 MB, more than all of
+  Toronto's (23 MB). Whether a phone copes is the main question left.
+
+To repeat it, see `TestArea` and `TestAreaRoutes` in `server/osm/area_test.go`.
 
 ## Cost
 
