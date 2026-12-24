@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../routing/router.dart' show Avoid;
 import '../coach/coach_target.dart';
+import '../map/world_markers.dart';
 import 'contaminants.dart';
 import 'interpolation.dart';
 import 'sample.dart';
@@ -100,7 +101,7 @@ Widget sampleDotLayer(
   required bool Function(Sample) disputed,
   required void Function(Sample) onTap,
 }) {
-  return MarkerLayer(
+  return WorldMarkerLayer(
     markers: [
       for (final sample in samples)
         Marker(

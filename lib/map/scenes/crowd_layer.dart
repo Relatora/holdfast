@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../hazards/hazard.dart';
 import '../../hazards/hazard_details.dart';
 import '../../outlook/outlook_text.dart' show describeEruption, describeFire;
+import '../world_markers.dart';
 import 'hazard_scene.dart';
 import 'scene_clock.dart';
 
@@ -150,6 +151,15 @@ class CrowdLayer extends StatelessWidget {
     final camera = MapCamera.of(context);
     final moving = animate && TickerMode.valuesOf(context).enabled;
     final types = {for (final one in sorted) one.hazard.type};
+    final world = camera.getWorldWidthAtZoom();
+    // Where [hazard] shows: more than once when the world does.
+    Iterable<Offset> places(Hazard hazard) {
+      final at = camera.getOffsetFromOrigin(LatLng(hazard.latitude, hazard.longitude));
+      return worldCopies(left: at.dx - _cell, right: at.dx + _cell, view: camera.size.width, world: world).map(
+        (copy) => at.translate(copy.shift, 0),
+      );
+    }
+
     return Stack(
       children: [
         for (final type in types)
@@ -164,18 +174,15 @@ class CrowdLayer extends StatelessWidget {
                   members: [
                     for (final one in sorted)
                       if (one.hazard.type == type)
-                        (
-                          at: camera.getOffsetFromOrigin(LatLng(one.hazard.latitude, one.hazard.longitude)),
-                          size: one.size,
-                          phase: phaseOf(one.hazard.id),
-                        ),
+                        for (final at in places(one.hazard))
+                          (at: at, size: one.size, phase: phaseOf(one.hazard.id)),
                   ],
                 ),
               ),
             ),
           ),
         // What a finger or a screen reader finds; the map drops those out of view.
-        MarkerLayer(
+        WorldMarkerLayer(
           markers: [
             for (final (:hazard, size: _) in sorted)
               Marker(
