@@ -2,7 +2,7 @@
 ///
 /// Plain Dart. People report what is around them, but a feed covers the
 /// whole world or a whole continent: a dozen earthquakes a day, and hundreds
-/// of wildfires in summer. All of them are on the map. Beyond these distances
+/// of wildfires in summer, and some volcano is always erupting. All of them are on the map. Beyond these distances
 /// they stay out of the panel's sentence, the warnings and the counts.
 library;
 
@@ -17,6 +17,9 @@ const quakeNewsMeters = 500000.0;
 /// The same for a wildfire, from its edge. Thick smoke seldom gets further.
 const fireNewsMeters = 200000.0;
 
+/// The same for an eruption. The highest ash comes down this far off.
+const eruptionNewsMeters = 300000.0;
+
 /// How far away the nearest hazard is still worth naming where all is clear.
 /// Beyond it "nearest" is no comfort and no use: another city, or another
 /// continent.
@@ -29,13 +32,36 @@ bool isDistant(Hazard hazard, double latitude, double longitude) {
   return switch (hazard.type) {
     HazardType.earthquake => meters() > quakeNewsMeters && shakenBy(hazard, meters()) == null,
     HazardType.fire when hazard.official => meters() - dangerZoneMeters(hazard) > fireNewsMeters,
+    HazardType.volcanicEruption when hazard.official => meters() > eruptionNewsMeters,
     _ => false,
   };
 }
 
-/// "3 distant earthquakes", "1 distant earthquake and 12 distant fires".
+/// "3 distant earthquakes", "2 distant earthquakes, 1 distant eruption and 12
+/// distant fires".
 String describeDistant(Iterable<Hazard> hazards) {
-  final fires = hazards.where((h) => h.type == HazardType.fire).length, quakes = hazards.length - fires;
-  String count(int n, String what) => '$n distant $what${n == 1 ? '' : 's'}';
-  return [if (quakes > 0) count(quakes, 'earthquake'), if (fires > 0) count(fires, 'fire')].join(' and ');
+  String? count(HazardType type, String what) => switch (hazards.where((h) => h.type == type).length) {
+    0 => null,
+    1 => '1 distant $what',
+    final n => '$n distant ${what}s',
+  };
+  final parts = [
+    ?count(HazardType.earthquake, 'earthquake'),
+    ?count(HazardType.volcanicEruption, 'eruption'),
+    ?count(HazardType.fire, 'fire'),
+  ];
+  return [
+    if (parts.length > 1) parts.take(parts.length - 1).join(', '),
+    ...parts.skip(parts.length - 1),
+  ].join(' and ');
 }
+
+/// How far away each kind in [hazards] has to be to count as distant.
+String describeDistantRule(Iterable<Hazard> hazards) => [
+  for (final (type, rule) in const [
+    (HazardType.earthquake, 'Earthquakes over 500 km away and not felt here'),
+    (HazardType.volcanicEruption, 'Eruptions over 300 km away'),
+    (HazardType.fire, 'Wildfires over 200 km away'),
+  ])
+    if (hazards.any((h) => h.type == type)) '$rule. ',
+].followedBy(['They are on the map either way.']).join();

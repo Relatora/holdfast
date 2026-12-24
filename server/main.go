@@ -28,6 +28,8 @@
 //
 // The picture of the whole world for the command centre is put together from
 // public sources (see world.go). WORLD=off leaves it out.
+// The eruptions in it go to phones as official reports too (see
+// eruptions.go), unless ERUPTIONS=off.
 //
 // Countries that drop off the internet are worked out from the RIPE NCC's
 // routing data (see outages.go and outage_feed.go): about 120 MB of memory,
@@ -88,7 +90,11 @@ func main() {
 			outages = NewOutageFeed(envOr("OUTAGES_DIR", filepath.Join(filepath.Dir(filepath.Clean(regionsDir)), "build", "outages")))
 			go outages.Run(ctx)
 		}
-		server.world = NewWorld(outages)
+		var eruptions *EruptionFeed
+		if os.Getenv("ERUPTIONS") != "off" {
+			eruptions = NewEruptionFeed(store)
+		}
+		server.world = NewWorld(outages, eruptions)
 		server.world.Run(ctx)
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")

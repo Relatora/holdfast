@@ -19,6 +19,9 @@ import 'nuclear_effects.dart';
 /// The nuclear and radiation figures are a floor: once effect rings and
 /// wind plumes exist for a report, those shapes are avoided as well.
 double avoidRadiusMeters(HazardType type) => switch (type) {
+  // Falling rock and pyroclastic flows (fast avalanches of hot gas and ash)
+  // are the deadly threat. Most deaths in eruptions happen this close, and
+  // many observatories close as much ground first.
   HazardType.volcanicEruption => 10000,
   HazardType.nuclearDetonation => 5000,
   HazardType.volcanicAsh => 2000,
@@ -45,6 +48,11 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
   HazardType.roadWeather => 0,
 };
 
+/// How far to stay from a volcano that is on alert and not erupting: about
+/// what is closed to people round one then. The full ten kilometres would
+/// shut highways that are open.
+const restlessVolcanoMeters = 3000.0;
+
 /// A nuclear detonation with a known yield is avoided out to the furthest
 /// of its 5 psi (collapsed buildings, blocked roads), burn and radiation
 /// rings, rather than the type's fixed floor. A wildfire of a known size is
@@ -52,6 +60,9 @@ double avoidRadiusMeters(HazardType type) => switch (type) {
 double dangerZoneMeters(Hazard hazard) {
   if (hazard.wildfire case final fire? when hazard.type == HazardType.fire) {
     return math.max(fire.radiusMeters, avoidRadiusMeters(hazard.type));
+  }
+  if (hazard.eruption case final eruption? when hazard.type == HazardType.volcanicEruption && !eruption.erupting) {
+    return restlessVolcanoMeters;
   }
   final nuclear = hazard.nuclear;
   if (nuclear == null) return avoidRadiusMeters(hazard.type);

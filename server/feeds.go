@@ -17,7 +17,7 @@ const maxFeedBytes = 16 << 20
 
 // feedDevices are the names the feeds report under. Every id a feed makes
 // starts with its name and a colon.
-var feedDevices = []string{usgsDevice, nrcanDevice, nifcDevice}
+var feedDevices = []string{usgsDevice, nrcanDevice, nifcDevice, volcanoDevice}
 
 // fetchFeed reads the JSON at url into v.
 func fetchFeed(ctx context.Context, client *http.Client, url string, v any) error {

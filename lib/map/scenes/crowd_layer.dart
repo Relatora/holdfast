@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../hazards/hazard.dart';
 import '../../hazards/hazard_details.dart';
-import '../../outlook/outlook_text.dart' show describeFire;
+import '../../outlook/outlook_text.dart' show describeEruption, describeFire;
 import 'hazard_scene.dart';
 import 'scene_clock.dart';
 
@@ -197,6 +197,7 @@ class CrowdLayer extends StatelessWidget {
 
   static String _label(Hazard hazard) => switch (hazard) {
     Hazard(:final wildfire?) => sentenceCase(describeFire(wildfire)),
+    Hazard(:final eruption?) => describeEruption(eruption),
     Hazard(:final quake?) => '${hazard.type.label}, ${quake.label.toLowerCase()}',
     _ => '${hazard.kindLabel}, ${hazard.severity.label.toLowerCase()} severity',
   };

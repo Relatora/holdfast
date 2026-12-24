@@ -44,7 +44,7 @@ class MapMenuButton extends StatelessWidget {
   /// So that the home screen can close the menu when Back is pressed.
   final MenuController controller;
 
-  /// Earthquakes and wildfires on the map that are too far off to count among
+  /// Earthquakes, eruptions and wildfires on the map that are too far off to count among
   /// [hazards].
   final int distant;
 

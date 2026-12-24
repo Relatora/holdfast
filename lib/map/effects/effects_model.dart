@@ -15,9 +15,9 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../../hazards/effects/danger_zone.dart';
 import '../../hazards/effects/shaking.dart';
 import '../../hazards/effects/spread.dart';
-import '../../hazards/effects/zones.dart';
 import '../../hazards/hazard.dart';
 import '../../hazards/hazard_details.dart';
 
@@ -234,4 +234,4 @@ List<({double radiusMeters, double opacity})> pulseFronts(Hazard hazard, double 
 
 /// The danger zone radius around an eruption's vent, for scaling its
 /// animation; null for other types.
-double? ventZoneMeters(Hazard hazard) => hazard.type == HazardType.volcanicEruption ? eruptionDangerMeters : null;
+double? ventZoneMeters(Hazard hazard) => hazard.type == HazardType.volcanicEruption ? dangerZoneMeters(hazard) : null;

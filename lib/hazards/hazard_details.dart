@@ -345,10 +345,7 @@ class FireDetails {
       : '$name fire';
 
   /// "about 12 ha", "about 41,000 ha".
-  String get size {
-    final digits = hectares.round().toString();
-    return 'about ${digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')} ha';
-  }
+  String get size => 'about ${_thousands(hectares)} ha';
 
   /// "20% contained", "being held"; null when there is nothing to say.
   String? get control => switch (contained) {
@@ -378,6 +375,73 @@ class FireDetails {
     );
   }
 }
+
+/// What an official eruption is like: a volcano with ash in the sky, from the
+/// warnings to aircraft, or an American one on alert, from the USGS.
+class EruptionDetails {
+  const EruptionDetails({required this.name, this.ashTopMeters, this.ashMoves, this.alert});
+
+  /// Of the volcano.
+  final String name;
+
+  /// How high the ash gets, from sea level; null when there is none.
+  final double? ashTopMeters;
+
+  /// Which way the ash goes, as a compass point: "NE", "NNW".
+  final String? ashMoves;
+
+  /// The USGS's alert: "orange" or "red".
+  final String? alert;
+
+  static const _points = [
+    'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW', //
+  ];
+  static const _words = [
+    'north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west', //
+  ];
+
+  /// Where the ash goes, 0–360°.
+  double? get ashTowardDegrees => ashMoves == null ? null : _points.indexOf(ashMoves!) * 22.5;
+
+  /// It is erupting, as far as anybody has said, and not only expected to.
+  bool get erupting => ashTopMeters != null || alert == 'red';
+
+  /// "Semeru eruption", "Great Sitkin volcano".
+  String get label => '$name ${erupting ? 'eruption' : 'volcano'}';
+
+  /// "ash up to 4,600 m, moving north-east"; null when there is none.
+  String? get ash {
+    final top = ashTopMeters, toward = ashTowardDegrees;
+    if (top == null) return null;
+    return [
+      'ash up to ${_thousands(top)} m',
+      if (toward != null) 'moving ${_words[(toward / 45).round() % 8]}',
+    ].join(', ');
+  }
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    if (ashTopMeters != null) 'ashTopM': ashTopMeters,
+    if (ashMoves != null) 'ashMoves': ashMoves,
+    if (alert != null) 'alert': alert,
+  };
+
+  static EruptionDetails? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final name = raw['name'], top = raw['ashTopM'], moves = raw['ashMoves'], alert = raw['alert'];
+    if (name is! String || name.trim().isEmpty) return null;
+    return EruptionDetails(
+      name: name.trim(),
+      // The highest ever measured reached 57 km.
+      ashTopMeters: top is num && top > 0 && top <= 60000 ? top.toDouble() : null,
+      ashMoves: _points.contains(moves) ? moves as String : null,
+      alert: alert == 'orange' || alert == 'red' ? alert as String : null,
+    );
+  }
+}
+
+/// "41,000".
+String _thousands(double n) => n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
 /// Under this key, which version of an official report this is: feeds put
 /// their first numbers right for hours. See `foldHazardEvents`.
@@ -423,8 +487,8 @@ class ReportSource {
 
 /// Typed access to a hazard's details.
 extension HazardDetailsX on Hazard {
-  /// What to call it: a wildfire by its name.
-  String get label => wildfire?.label ?? kindLabel;
+  /// What to call it: a wildfire or a volcano by its name.
+  String get label => wildfire?.label ?? eruption?.label ?? kindLabel;
 
   Wind? get wind => Wind.fromJson(details['wind']);
 
@@ -443,6 +507,7 @@ extension HazardDetailsX on Hazard {
   QuakeDetails? get quake => QuakeDetails.fromJson(details['quake']);
   TsunamiDetails? get tsunami => TsunamiDetails.fromJson(details['tsunami']);
   FireDetails? get wildfire => FireDetails.fromJson(details['fire']);
+  EruptionDetails? get eruption => EruptionDetails.fromJson(details['eruption']);
   EmpDetails? get emp => EmpDetails.fromJson(details['emp']);
 }
 
