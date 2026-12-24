@@ -29,13 +29,18 @@ List<PlacePack> packsNear(Iterable<PlacePack> packs, LatLng at) => [
 
 /// The closest places to [from] in all of [packs]: the ten nearest of
 /// [categories], or the nearest of every kind when that is empty. A place in
-/// two overlapping maps is listed once.
-List<PoiHit> nearestIn(Iterable<PlacePack> packs, LatLng from, {Set<PoiCategory> categories = const {}}) {
+/// two overlapping maps is listed once. [where] leaves places out.
+List<PoiHit> nearestIn(
+  Iterable<PlacePack> packs,
+  LatLng from, {
+  Set<PoiCategory> categories = const {},
+  bool Function(Poi)? where,
+}) {
   final found = [
     for (final pack in packs)
       ...categories.isEmpty
-          ? pack.index.nearestPerCategory(from.latitude, from.longitude)
-          : pack.index.nearest(from.latitude, from.longitude, categories: categories),
+          ? pack.index.nearestPerCategory(from.latitude, from.longitude, where: where)
+          : pack.index.nearest(from.latitude, from.longitude, categories: categories, where: where),
   ]..sort((a, b) => a.meters.compareTo(b.meters));
   final seen = <Object>{};
   return found.where((hit) => seen.add(categories.isEmpty ? hit.poi.category : hit.poi.id)).take(10).toList();

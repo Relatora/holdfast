@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/danger_zone.dart';
+import '../borders/borders.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
 import '../location/locator.dart';
@@ -57,7 +58,13 @@ Future<LatLng?> currentLocation() async => switch (await DeviceLocator().gps()) 
 RoutingGraph _decode(Uint8List bytes) => RoutingGraph.decode(bytes);
 
 class Directions extends ChangeNotifier {
-  Directions({required this.loadPack, required this.mapCenter, this.locate = currentLocation});
+  Directions({
+    required this.loadPack,
+    required this.mapCenter,
+    this.locate = currentLocation,
+    this.bordersBetween,
+    this.mayCross,
+  });
 
   /// Loads the routing pack of a region, by the id it was asked for with
   /// (null when it has none).
@@ -66,6 +73,12 @@ class Directions extends ChangeNotifier {
   /// The middle of the map right now: the fallback start point.
   final LatLng Function() mapCenter;
   final Future<LatLng?> Function() locate;
+
+  /// The borders on the way from one place to another, and whether going
+  /// over them is all right. Without the first, routes ignore them.
+  final Future<Borders> Function(LatLng from, LatLng to)? bordersBetween;
+  final bool Function()? mayCross;
+  Borders? _borders;
 
   Router? _router;
   String? _routerRegion;
@@ -146,7 +159,11 @@ class Directions extends ChangeNotifier {
     } else {
       fromMyLocation = here != null;
     }
-    origin = fromMyLocation ? here : (_viewCenter ?? mapCenter());
+    final from = origin = fromMyLocation ? here! : (_viewCenter ?? mapCenter());
+    _borders = null;
+    final borders = await bordersBetween?.call(from, to);
+    if (destination != to) return;
+    _borders = borders;
     _replan();
   }
 
@@ -263,7 +280,7 @@ class Directions extends ChangeNotifier {
     final router = _router, from = origin, to = destination;
     if (router == null || from == null || to == null) return;
     try {
-      plan = router.plan(from, to, mode, avoid: _avoid);
+      plan = router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: mayCross?.call() ?? false);
       error = null;
     } on NoRouteException catch (e) {
       plan = null;

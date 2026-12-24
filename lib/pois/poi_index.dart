@@ -46,24 +46,33 @@ class PoiIndex {
     ];
   }
 
-  /// The [limit] closest places to a point, nearest first.
+  /// The [limit] closest places to a point, nearest first. [where] is only
+  /// asked about places close enough to make the list.
   List<PoiHit> nearest(
     double latitude,
     double longitude, {
     int limit = 10,
     Set<PoiCategory> categories = const {},
+    bool Function(Poi)? where,
   }) {
     final hits = [
       for (final poi in pois)
         if (categories.isEmpty || categories.contains(poi.category))
           (poi: poi, meters: distanceMeters(latitude, longitude, poi.latitude, poi.longitude)),
     ]..sort((a, b) => a.meters.compareTo(b.meters));
-    return hits.take(limit).toList();
+    return (where == null ? hits : hits.where((hit) => where(hit.poi))).take(limit).toList();
   }
 
   /// The single closest place in each category: the "what's nearest of
   /// everything" summary the radar shows.
-  List<PoiHit> nearestPerCategory(double latitude, double longitude) {
+  List<PoiHit> nearestPerCategory(double latitude, double longitude, {bool Function(Poi)? where}) {
+    if (where != null) {
+      final found = <PoiCategory>{};
+      return [
+        for (final hit in nearest(latitude, longitude, limit: pois.length))
+          if (!found.contains(hit.poi.category) && where(hit.poi) && found.add(hit.poi.category)) hit,
+      ];
+    }
     final best = <PoiCategory, PoiHit>{};
     for (final poi in pois) {
       final meters = distanceMeters(latitude, longitude, poi.latitude, poi.longitude);

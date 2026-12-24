@@ -21,7 +21,10 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder});
+
+  /// Which of these are across a border from you, to say so.
+  final Future<Set<Poi>> Function(List<Poi>)? acrossBorder;
 
   final PoiIndex index;
 
@@ -55,7 +58,7 @@ class PlaceSearchBar extends StatelessWidget {
         onChanged: (_) => controller.openView(),
         trailing: [menu],
       ),
-      suggestionsBuilder: (context, controller) {
+      suggestionsBuilder: (context, controller) async {
         void select(Poi poi) {
           controller.closeView(poi.title);
           // Closing the search view leaves the bar focused, and the keyboard
@@ -68,14 +71,18 @@ class PlaceSearchBar extends StatelessWidget {
         if (query.isEmpty) {
           return [_FavoritesView(index: index, controller: controller, onSelected: select)];
         }
-        final matches = index.filter(query: query).take(30);
+        final matches = index.filter(query: query).take(30).toList();
+        final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
+        if (!context.mounted) return const [];
         return [
           _SaveSearchTile(query: query),
           for (final poi in matches)
             ListTile(
               leading: Icon(poi.category.icon, color: nightSafe(context, poi.category.color)),
               title: Text(poi.title),
-              subtitle: Text([poi.category.label, ?poi.address].join(' · ')),
+              subtitle: Text(
+                [poi.category.label, ?poi.address, if (across.contains(poi)) 'across the border'].join(' · '),
+              ),
               trailing: StarButton(poi: poi),
               onTap: () => select(poi),
             ),

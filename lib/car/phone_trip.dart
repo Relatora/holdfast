@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
+import '../borders/border_watch.dart';
+import '../borders/border_side.dart';
 import '../location/locator.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../home/home_deck.dart' show compassTo, reachableFirst, wayOutFrom;
@@ -41,6 +43,8 @@ class PhoneTrip implements CarHost {
     required this.nightVision,
     required this.loadStreets,
     required this.loadBasemap,
+    required this.borders,
+    required this.mayCross,
     required this.openDirections,
     required this.startDrive,
     required this.endDrive,
@@ -68,6 +72,12 @@ class PhoneTrip implements CarHost {
   final bool Function() nightVision;
   final Future<RoutingGraph?> Function() loadStreets;
   final Future<TileArchive?> Function() loadBasemap;
+
+  /// Which side of a border places are on, and whether Settings says that
+  /// it doesn't matter. A car's screen is no place to be asked: what is
+  /// across comes last in the list, and says so.
+  final BorderWatch borders;
+  final bool Function() mayCross;
   final Future<void> Function(Poi) openDirections;
   final void Function(DriveSource) startDrive;
   final void Function() endDrive;
@@ -194,11 +204,19 @@ class PhoneTrip implements CarHost {
   Future<({List<CarPlace> places, String? problem})> places() async {
     final from = await locate();
     if (from == null) return (places: const <CarPlace>[], problem: _whereAreYou);
-    final reachable = reachableFirst(
-      pois().nearestPerCategory(from.latitude, from.longitude),
-      hazards(),
-      now: DateTime.now(),
-    )..sort((a, b) => (a.arrives == null ? 0 : 1).compareTo(b.arrives == null ? 0 : 1));
+    final places = pois();
+    final sides = await bothSides(
+      borders,
+      from,
+      (where) => places.nearestPerCategory(from.latitude, from.longitude, where: where),
+      (hits) => hits.map((hit) => hit.poi),
+    );
+    final hits = mayCross()
+        ? sides.anywhere
+        : [...sides.here, ...sides.anywhere.where((hit) => sides.isAcross(hit.poi))];
+    int rank(({PoiHit hit, DateTime? arrives}) place) =>
+        (!mayCross() && sides.isAcross(place.hit.poi) ? 2 : 0) + (place.arrives == null ? 0 : 1);
+    final reachable = reachableFirst(hits, hazards(), now: DateTime.now())..sort((a, b) => rank(a).compareTo(rank(b)));
     final nearest = [
       for (final (:hit, :arrives) in reachable.take(_most))
         (
@@ -207,6 +225,7 @@ class PhoneTrip implements CarHost {
           detail:
               '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
               '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}, '
+              '${sides.isAcross(hit.poi) ? 'across the border, ' : ''}'
               '${arrives == null ? 'stays clear' : 'clear until ${clock(arrives)}'}',
         ),
     ];
@@ -225,7 +244,17 @@ class PhoneTrip implements CarHost {
     // the phone's map, and the nearest safe place to there can be a town away.
     final from = await locate();
     if (from == null) return _whereAreYou;
-    final poi = wayOutFrom(from, pois().pois, hazards(), now: DateTime.now());
+    final places = pois().pois, dangers = hazards(), now = DateTime.now();
+    final sides = await bothSides<Poi?>(
+      borders,
+      from,
+      (where) => wayOutFrom(from, places, dangers, now: now, where: where),
+      (poi) => [?poi],
+    );
+    final poi = mayCross() ? sides.anywhere : sides.here;
+    if (poi == null && sides.anywhere != null) {
+      return 'Only places across the border stay clear. If you can cross, pick one under Nearest.';
+    }
     return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(poi);
   }
 

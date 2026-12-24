@@ -205,7 +205,13 @@ class NearestDeck extends StatelessWidget {
     this.covered = true,
     this.looking = false,
     this.onGetMap,
+    this.border,
+    this.isAcross,
   });
+
+  /// About the places across a border, when there are any.
+  final Widget? border;
+  final bool Function(Poi)? isAcross;
 
   /// Some map here has places in it. Without one, [hits] is empty and
   /// [onGetMap] is the way on, unless they are on their way ([looking]).
@@ -259,6 +265,7 @@ class NearestDeck extends StatelessWidget {
               ],
             ),
           ),
+          ?border,
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
@@ -278,6 +285,7 @@ class NearestDeck extends StatelessWidget {
                         subtitle:
                             '${hit.poi.category.shortLabel}, ${formatDistance(hit.meters)} '
                             '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
+                            '${isAcross?.call(hit.poi) ?? false ? ', across the border' : ''}'
                             '${hazards.isEmpty
                                 ? ''
                                 : arrives == null
@@ -380,7 +388,14 @@ final _forAnimals = RegExp(r'\b(animal|vet|vets|veterinar\w*|pet)\b', caseSensit
 
 /// The closest place to be safe in that no hazard on the map comes near: a
 /// shelter or a clinic, or failing those a shop. Null when nowhere is clear.
-Poi? wayOutFrom(LatLng place, Iterable<Poi> pois, Iterable<Hazard> hazards, {required DateTime now}) {
+/// [where] leaves places out, such as those across a border.
+Poi? wayOutFrom(
+  LatLng place,
+  Iterable<Poi> pois,
+  Iterable<Hazard> hazards, {
+  required DateTime now,
+  bool Function(Poi)? where,
+}) {
   final horizon = now.add(outlookHorizon);
   for (final kinds in const [
     {PoiCategory.shelter, PoiCategory.medical},
@@ -392,6 +407,7 @@ Poi? wayOutFrom(LatLng place, Iterable<Poi> pois, Iterable<Hazard> hazards, {req
           (poi: poi, meters: distanceMeters(place.latitude, place.longitude, poi.latitude, poi.longitude)),
     ]..sort((a, b) => a.meters.compareTo(b.meters));
     for (final (:poi, meters: _) in near) {
+      if (!(where?.call(poi) ?? true)) continue;
       final at = LatLng(poi.latitude, poi.longitude);
       final around = [
         at,

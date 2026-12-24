@@ -11,6 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../contamination/interpolation.dart';
+import '../borders/border_watch.dart';
+import '../borders/border_side.dart';
+import '../borders/border_note.dart';
 import '../coach/coach_target.dart';
 import '../car/car_link.dart';
 import '../car/phone_trip.dart';
@@ -262,6 +265,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return region == null ? null : _regions.sidePack(region, SidePack.routing);
     },
     mapCenter: () => _mapCentre,
+    // Far enough to the sides for a road that goes around.
+    bordersBetween: (from, to) {
+      final away = const Distance().distance(from, to);
+      return _borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
+    },
+    mayCross: () => _borderChoice == BorderChoice.cross,
     // Start from the dot on the map when there is a fresh one; otherwise
     // try GPS quietly (no sheet: the panel falls back to the map centre).
     locate: () async {
@@ -1197,6 +1206,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _showNearest();
       return;
     }
+    // Read while the radar turns.
+    _borders.around(_meOnMap ?? _mapCentre, 20000).ignore();
     setState(() => _radarRunning = true);
   }
 
@@ -1204,6 +1215,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     setState(() {
       _radarRunning = false;
       _view = HomeView.nearest;
+      _nearestCrosses = null;
+      _hitsAcross = 0;
       _findNearest();
     });
   }
@@ -1223,6 +1236,39 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _lookingAround(LatLng at) =>
       _regions.regions.any((r) => _loadingPacks.contains(r.id) && metersFrom(r, at) <= nearbyMeters);
 
+  // ---- Borders (see lib/borders/) ---------------------------------------------
+
+  /// The basemap the borders are read from: the downloaded maps, and online
+  /// the streamed world where there is none.
+  Future<TileArchive?> _borderMap() async {
+    final sources = _localSources;
+    final planet = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>()) ? _regions.streamUrl : null;
+    if (sources.isEmpty && planet == null) return null;
+    final key = (sources, planet);
+    if (_borderMapOf != key) {
+      _borderMapOf = key;
+      _borderMapOpen = LayeredTileArchive.open(sources, remote: planet);
+    }
+    return _borderMapOpen;
+  }
+
+  Future<TileArchive>? _borderMapOpen;
+  (List<String>, String?)? _borderMapOf;
+  late final BorderWatch _borders = BorderWatch(_borderMap);
+
+  BorderChoice get _borderChoice => context.read<AppSettings>().borders;
+
+  /// Your answer on the Nearest card, until you leave it.
+  bool? _nearestCrosses;
+
+  /// The places on the Nearest card that are across a border, and how many
+  /// were found before leaving any out.
+  bool Function(Poi)? _hitAcross;
+  int _hitsAcross = 0;
+
+  /// What the way out has to say about a border.
+  _WayOutBorder? _wayOutBorder;
+
   /// Lists what is nearest: to you while you are on the screen, otherwise
   /// to the spot you moved the map to. [from] keeps the spot it was about.
   void _findNearest({LatLng? from}) {
@@ -1230,7 +1276,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final bounds = _map.camera.visibleBounds;
     final at = _hitsFrom = from ?? (fix != null && bounds.contains(fix.at) ? fix.at : _mapCentre);
     _loadPacksInView(bounds, _map.camera.zoom, near: at);
-    _hits = nearestIn(_placesAround(at), at, categories: _categories);
+    final packs = _placesAround(at);
+    List<PoiHit> find(bool Function(Poi)? where) => nearestIn(packs, at, categories: _categories, where: where);
+    // Shown at once; what is across a border goes a moment later, or before
+    // the radar has finished its turn.
+    final search = ++_nearestSearch;
+    if (_hits.isEmpty || _hitsAcross == 0) {
+      _hits = find(null);
+      _hitAcross = null;
+    }
+    bothSides(_borders, at, find, (hits) => hits.map((hit) => hit.poi)).then((found) {
+      if (!mounted || search != _nearestSearch) return;
+      setState(() {
+        _hitAcross = found.isAcross;
+        _hitsAcross = found.anywhere.where((hit) => found.isAcross(hit.poi)).length;
+        final crosses = _nearestCrosses ?? _borderChoice == BorderChoice.cross;
+        _hits = crosses ? found.anywhere : found.here;
+      });
+    });
+  }
+
+  int _nearestSearch = 0;
+
+  void _chooseNearestSide(bool crosses) {
+    HapticFeedback.selectionClick();
+    _nearestCrosses = crosses;
+    setState(() => _findNearest(from: _hitsFrom));
   }
 
   /// The map on this device to find a way with at [point]: the active one if
@@ -1280,7 +1351,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Closest to you, not to the middle of the map: the route starts at your
   /// position. Without one, or when it is off this map, both use the map's
   /// middle: no road here starts from a position in another city.
-  Future<void> _wayOut() async {
+  ///
+  /// On your side of the border, unless [crossing] or Settings says you may
+  /// go over it, or only the other side is clear.
+  Future<void> _wayOut({bool? crossing}) async {
     if (_findingWayOut) return;
     _findingWayOut = true;
     final messenger = ScaffoldMessenger.of(context);
@@ -1303,7 +1377,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (map == null) return _needsMap('A way out needs');
     final places = await _readPlacesOf(map);
     if (!mounted) return;
-    final poi = wayOutFrom(from, places.pois, _allHazards(), now: DateTime.now());
+    final hazards = _allHazards(), now = DateTime.now();
+    final sides = await bothSides<Poi?>(
+      _borders,
+      from,
+      (where) => wayOutFrom(from, places.pois, hazards, now: now, where: where),
+      (poi) => [?poi],
+    );
+    if (!mounted) return;
+    final mayCross = crossing ?? _borderChoice == BorderChoice.cross;
+    final poi = mayCross ? sides.anywhere : sides.here ?? sides.anywhere;
     if (poi == null) {
       messenger.showSnackBar(
         const SnackBar(
@@ -1313,8 +1396,45 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return;
     }
     HapticFeedback.mediumImpact();
-    _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, viewCenter: from, by: TravelMode.car);
+    final across = sides.isAcross(poi);
+    _openDirections(
+      LatLng(poi.latitude, poi.longitude),
+      poi.title,
+      viewCenter: from,
+      by: TravelMode.car,
+      border: sides.here == null
+          ? _WayOutBorder.onlyAcross
+          : across
+          ? _WayOutBorder.across
+          : identical(sides.here, sides.anywhere)
+          ? null
+          : crossing == null && _borderChoice == BorderChoice.ask
+          ? _WayOutBorder.asking
+          : _WayOutBorder.stayed,
+    );
   }
+
+  /// The border's line on the route card.
+  Widget? _routeBorderNote() => switch (_wayOutBorder) {
+    null => null,
+    _WayOutBorder.onlyAcross => const DeckNote(
+      icon: Icons.flag_rounded,
+      text: 'Nowhere on this side stays clear. This is across the border: check that you can cross.',
+    ),
+    final border => BorderNote(
+      route: true,
+      across: 1,
+      crossing: border == _WayOutBorder.across,
+      asking: border == _WayOutBorder.asking,
+      onChoose: (cross) {
+        if (!cross && border == _WayOutBorder.asking) {
+          HapticFeedback.selectionClick();
+          return setState(() => _wayOutBorder = _WayOutBorder.stayed);
+        }
+        _wayOut(crossing: cross);
+      },
+    ),
+  };
 
   /// The places of [map], a downloaded one that needn't be in view, or null
   /// before [_readPlacesOf] it.
@@ -1568,6 +1688,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return region == null ? null : _directions.streets(_regions.dataKey(region));
     },
     loadBasemap: _basemapForCar,
+    borders: _borders,
+    mayCross: () => _borderChoice == BorderChoice.cross,
     openDirections: (poi) {
       if (_draft != null) _stopPlacing();
       return _openDirections(LatLng(poi.latitude, poi.longitude), poi.title, by: TravelMode.car);
@@ -1611,12 +1733,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   String? _zonesKey;
   List<EstimatedZone> _zones = const [];
 
-  Future<void> _openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
+  Future<void> _openDirections(
+    LatLng to,
+    String label, {
+    LatLng? viewCenter,
+    TravelMode? by,
+    _WayOutBorder? border,
+  }) async {
     final region = _mapFor(to);
     if (region == null) return _needsMap('Directions to $label need');
     _view = HomeView.answer;
     _dial.value = 0;
     _routeMap = region;
+    _wayOutBorder = border;
     await _directions.open(
       to: to,
       label: label,
@@ -2406,6 +2535,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               index: _pois,
                               controller: _search,
                               onSelected: _focusPoi,
+                              acrossBorder: (places) => _borders.acrossFrom(_meOnMap ?? _mapCentre, places),
                               menu: MapMenuButton(
                                 controller: _menu,
                                 mapStatus: regionStatus(
@@ -2617,6 +2747,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           place: place.at,
                           dial: dial,
                           onDial: _onDial,
+                          note: _routeBorderNote(),
                         ),
                         icon: Icons.directions_rounded,
                       ),
@@ -2635,6 +2766,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           covered: _placesAround(_hitsFrom ?? place.at).isNotEmpty,
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
+                          isAcross: _hitAcross,
+                          border: _hitsAcross == 0
+                              ? null
+                              : BorderNote(
+                                  across: _hitsAcross,
+                                  crossing: _nearestCrosses ?? _borderChoice == BorderChoice.cross,
+                                  asking: _nearestCrosses == null && _borderChoice == BorderChoice.ask,
+                                  onChoose: _chooseNearestSide,
+                                ),
                         ),
                         icon: Icons.radar_rounded,
                       ),
@@ -2701,4 +2841,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// What the way out has to say about a border.
+enum _WayOutBorder {
+  /// A closer place is across, and nobody has said whether you can cross.
+  asking,
+
+  /// The same, but you stay on this side.
+  stayed,
+
+  /// It goes across, as you said it may.
+  across,
+
+  /// It goes across because nowhere on this side stays clear.
+  onlyAcross,
 }
