@@ -68,15 +68,19 @@ type World struct {
 	sources []*worldSource
 }
 
-// NewWorld reads from the real sources.
-func NewWorld() *World {
+// NewWorld reads from the real sources. outages may be nil.
+func NewWorld(outages *OutageFeed) *World {
 	client := &http.Client{Timeout: 45 * time.Second}
 	ash := newAshSource(client)
-	return &World{sources: []*worldSource{
+	w := &World{sources: []*worldSource{
 		{ID: "usgs", Name: "U.S. Geological Survey", Kinds: []string{"quake"}, Every: 5 * time.Minute, read: worldQuakes(client, quakesURL)},
 		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash.read},
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 	}}
+	if outages != nil {
+		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})
+	}
+	return w
 }
 
 // Run keeps every source fresh until ctx is cancelled.
@@ -88,6 +92,9 @@ func (w *World) Run(ctx context.Context) {
 				if err := w.refresh(ctx, s, time.Now()); err != nil {
 					log.Printf("world %s: %v", s.ID, err)
 					wait = min(wait, 10*time.Minute)
+					if s.ok.IsZero() {
+						wait = time.Minute // some take a while to have anything to say
+					}
 				}
 				select {
 				case <-ctx.Done():

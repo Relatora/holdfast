@@ -25,6 +25,15 @@
 // Wildfires come from Natural Resources Canada and the U.S. National
 // Interagency Fire Center every half hour (see fires.go). FIRES=off leaves
 // them out.
+//
+// The picture of the whole world for the command centre is put together from
+// public sources (see world.go). WORLD=off leaves it out.
+//
+// Countries that drop off the internet are worked out from the RIPE NCC's
+// routing data (see outages.go and outage_feed.go): about 120 MB of memory,
+// 220 MB of downloads to start and 315 MB a day. OUTAGES=off leaves them out;
+// OUTAGES_DIR is where the tables are kept (default build/outages beside
+// REGIONS_DIR).
 package main
 
 import (
@@ -34,6 +43,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -72,7 +82,13 @@ func main() {
 		go NewAmericanFireFeed(nifcFiresURL, store).Run(ctx, 30*time.Minute)
 	}
 	if os.Getenv("WORLD") != "off" {
-		server.world = NewWorld()
+		var outages *OutageFeed
+		if os.Getenv("OUTAGES") != "off" {
+			// Routing tables and what is usual, about 250 MB. Safe to delete.
+			outages = NewOutageFeed(envOr("OUTAGES_DIR", filepath.Join(filepath.Dir(filepath.Clean(regionsDir)), "build", "outages")))
+			go outages.Run(ctx)
+		}
+		server.world = NewWorld(outages)
 		server.world.Run(ctx)
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
