@@ -30,6 +30,8 @@ type Server struct {
 	// planet names the newest Protomaps planet build; nil leaves it out of
 	// index.json (apps then use the catalog's URL).
 	planet *PlanetSource
+	// world is the command centre's picture; nil leaves it out.
+	world *World
 }
 
 // Routes wires every endpoint, wrapped in CORS so the web build can call
@@ -41,6 +43,7 @@ func (s *Server) Routes() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/events", s.postEvents)
 	mux.HandleFunc("GET /v1/events", s.getEvents)
+	mux.HandleFunc("GET /v1/world", s.getWorld)
 	mux.HandleFunc("GET /regions/index.json", s.regionIndex)
 	// Registered before /regions/{file}, and more specific, so it wins.
 	mux.HandleFunc("GET /regions/planet.pmtiles", s.planetProxy)
