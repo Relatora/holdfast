@@ -398,7 +398,7 @@ class HazardRepository extends ChangeNotifier {
       }
 
       final pulled = await sync.pull(_cursor);
-      pulled.events.forEach(_append);
+      pulled.events.forEach(_receive);
       _cursor = pulled.cursor;
       _refold();
       await _save();
@@ -423,7 +423,7 @@ class HazardRepository extends ChangeNotifier {
       event.kind == HazardEventKind.report &&
           event.payload['type'] == HazardType.noInternet.name &&
           now.difference(event.at) >= _heldUp
-      ? event.withDetails({backAtKey: now.toUtc().toIso8601String()})
+      ? event.withDetails({Hazard.backAtKey: now.toUtc().toIso8601String()})
       : event;
 
   /// How many reports and readings made here nobody else has yet.
@@ -439,6 +439,17 @@ class HazardRepository extends ChangeNotifier {
     notifyListeners();
     await _save();
     if (outbox) unawaited(syncNow());
+  }
+
+  /// Adds what the server has. Of a report from here, its copy is the one
+  /// everybody else reads: if the answer to an earlier try got lost, ours has
+  /// a later [Hazard.backAt] than what was sent.
+  void _receive(HazardEvent event) {
+    if (event.deviceId == deviceId && event.payload['type'] == HazardType.noInternet.name) {
+      final mine = _log.indexWhere((e) => e.id == event.id);
+      if (mine >= 0) _log[mine] = event;
+    }
+    _append(event);
   }
 
   void _append(HazardEvent event) {
@@ -492,7 +503,8 @@ class HazardRepository extends ChangeNotifier {
     };
     final keep = [
       for (final e in _log)
-        if (!stale.contains(e.hazardId) && !isSuperseded(e, _hazards)) e.toJson(),
+        // However old, what nobody else has yet still has to go out.
+        if (_outbox.contains(e.id) || !stale.contains(e.hazardId) && !isSuperseded(e, _hazards)) e.toJson(),
     ];
     await prefs.setString(_kLog, jsonEncode(keep));
     await prefs.setStringList(_kOutbox, _outbox.toList());

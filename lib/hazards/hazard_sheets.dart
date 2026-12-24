@@ -217,8 +217,8 @@ List<Widget> _noInternetRows(Hazard hazard) => [
     ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.wifi_rounded),
-      title: Text('Offline from ${formatClock(hazard.reportedAt)} to ${formatClock(back)}'),
-      subtitle: const Text('The report waited on the phone it was made on, which has a connection again.'),
+      title: Text('Offline from ${formatSpan(hazard.reportedAt, back)}'),
+      subtitle: const Text('The report waited on the phone it was made on, and went out when there was a connection again.'),
     ),
   const ListTile(
     contentPadding: EdgeInsets.zero,

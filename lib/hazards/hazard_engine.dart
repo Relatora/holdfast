@@ -177,7 +177,12 @@ HazardAssessment assessHazard(
   // A trusted reporter's report starts with part of a confirmation.
   var confirmWeight = reputation == null ? 0.0 : math.max(0.0, (reputation(hazard.reportedBy) - 1) * 0.5);
   var clearWeight = 0.0;
-  var lastActivity = hazard.reportedAt;
+  // One that had to wait for a connection is news from when it got through:
+  // it may have waited longer than it would have stayed on the map.
+  var lastActivity = switch (hazard.backAt) {
+    final back? when back.isAfter(hazard.reportedAt) && !back.isAfter(now) => back,
+    _ => hazard.reportedAt,
+  };
   for (final vote in latestByDevice.values) {
     final weight = voteWeight(vote, policy) * (reputation?.call(vote.deviceId) ?? 1.0);
     if (vote.kind == VoteKind.confirm) {

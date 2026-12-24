@@ -11,6 +11,13 @@ String formatPlanned(DateTime at) {
   return soon ? '$day ${formatClock(local)}' : '$day ${local.day} ${months[local.month - 1]} ${formatClock(local)}';
 }
 
+/// "10:05 to 13:40", with the days when they differ: "Mon 22:10 to Wed 13:40".
+String formatSpan(DateTime from, DateTime to) {
+  final a = from.toLocal(), b = to.toLocal();
+  final sameDay = a.year == b.year && a.month == b.month && a.day == b.day;
+  return sameDay ? '${formatClock(a)} to ${formatClock(b)}' : '${formatPlanned(a)} to ${formatPlanned(b)}';
+}
+
 /// "09:00", local time.
 String formatClock(DateTime at) {
   final local = at.toLocal();

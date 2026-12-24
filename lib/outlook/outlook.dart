@@ -227,7 +227,7 @@ Outlook outlookFor(
     threats: [
       for (final hazard in hazards)
         // A crash down the road is news for drivers, not for this place.
-        if (!hazard.type.isTraffic && !isDistant(hazard, place.latitude, place.longitude)) () {
+        if (hazard.type.isDanger && !hazard.type.isTraffic && !isDistant(hazard, place.latitude, place.longitude)) () {
           final arrives = arrivalAt(hazard, place);
           final meters = metersBetween(hazard, place);
           final sure = confirmed?.call(hazard) ?? true;
