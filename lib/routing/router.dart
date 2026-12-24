@@ -176,6 +176,69 @@ class Router {
     );
   }
 
+  /// How far it is on foot to [to] from each of [from], along the streets;
+  /// null where that is over [within] metres or goes over one of [borders].
+  ///
+  /// One search outwards from [to], over the few streets that close by. A
+  /// route from each would go through a whole city for every place that
+  /// turns out to have no way there.
+  List<double?> walksTo(LatLng to, List<LatLng> from, {required double within, Borders? borders}) {
+    const profile = _Profile.walk;
+    final closed = borders == null || borders.isEmpty ? null : _overBorder(borders);
+    bool open(int edge) => closed == null || closed[edge] == 0;
+    // Nearest first. The very nearest may be a path that leads nowhere,
+    // inside a building say.
+    List<_Spot> spotsBy(LatLng point) =>
+        _spotsNear(point, profile, 250).where((spot) => open(spot.edge)).toList()
+          ..sort((a, b) => a.off.compareTo(b.off));
+
+    final starts = [for (final point in from) spotsBy(point)];
+    final reached = <int>{};
+    for (final end in spotsBy(to)) {
+      if (reached.contains(graph.edgeFrom[end.edge])) continue;
+      final meters = <int, double>{}, done = <int>{};
+      final heap = _MinHeap();
+      void offer(int vertex, double so) {
+        if (so > within || so >= (meters[vertex] ?? double.infinity)) return;
+        meters[vertex] = so;
+        heap.push(so, vertex);
+      }
+
+      // Everybody on foot can go both ways, so from the door is to the door.
+      for (final (vertex, piece) in _waysOff(end, profile)) {
+        offer(vertex, end.off + piece.meters);
+      }
+      while (heap.isNotEmpty) {
+        final v = heap.pop();
+        if (!done.add(v)) continue;
+        for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
+          final edge = graph.adjacency[i] >> 1, backwards = (graph.adjacency[i] & 1) == 1;
+          if (!profile.allows(graph, edge, backwards) || !open(edge)) continue;
+          offer(backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge], meters[v]! + graph.lengthMeters(edge));
+        }
+      }
+      reached.addAll(done);
+
+      double? walk(List<_Spot> spots) {
+        for (final spot in spots) {
+          var least = double.infinity;
+          if (spot.edge == end.edge) {
+            least = end.off + (spot.along - end.along).abs() * graph.lengthMeters(end.edge);
+          }
+          for (final (vertex, piece) in _waysOff(spot, profile)) {
+            least = math.min(least, (meters[vertex] ?? double.infinity) + piece.meters);
+          }
+          if (least.isFinite) return least + spot.off <= within ? least + spot.off : null;
+        }
+        return null;
+      }
+
+      final walks = [for (final spots in starts) walk(spots)];
+      if (walks.any((walk) => walk != null)) return walks;
+    }
+    return List.filled(from.length, null);
+  }
+
   /// Roads nobody may use for the plan being made.
   Uint8List? _closed;
   (Borders, Uint8List)? _closedBy;

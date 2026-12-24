@@ -302,23 +302,20 @@ class Directions extends ChangeNotifier {
     if (_parkingFor == at) return;
     _parkingFor = at;
     const distance = Distance();
-    final found = <ParkingOption>[];
-    for (final lot in parkingNear?.call(at) ?? const <Poi>[]) {
-      final from = LatLng(lot.latitude, lot.longitude), straight = distance(from, at);
-      // The place is a parking lot itself.
-      if (straight < 15) {
-        _parking = const [];
-        return;
-      }
-      if (straight > maxParkingWalk || _avoid.any((a) => distance(from, a.center) <= a.radiusMeters)) continue;
-      try {
-        final walk = router.plan(from, at, TravelMode.walk, borders: _borders);
-        final meters = math.max(walk.meters, straight);
-        if (meters <= maxParkingWalk && !walk.crossesBorder) found.add((lot: lot, walkMeters: meters));
-      } on NoRouteException {
-        continue;
-      }
+    final lots = [
+      for (final lot in parkingNear?.call(at) ?? const <Poi>[])
+        if (!_avoid.any((a) => distance(lot.wayIn, a.center) <= a.radiusMeters)) lot,
+    ];
+    // The place is a parking lot itself.
+    if (lots.any((lot) => distance(lot.wayIn, at) < 15)) {
+      _parking = const [];
+      return;
     }
+    final walks = router.walksTo(at, [for (final lot in lots) lot.wayIn], within: maxParkingWalk, borders: _borders);
+    final found = <ParkingOption>[
+      for (final (i, lot) in lots.indexed)
+        if (walks[i] case final walk?) (lot: lot, walkMeters: math.max(walk, distance(lot.wayIn, at))),
+    ];
     found.sort((a, b) => a.walkMeters.compareTo(b.walkMeters));
     _parking = found.take(5).toList();
   }

@@ -175,6 +175,17 @@ void main() {
     });
   });
 
+  test('walks to one place are as long as the routes to it', () {
+    final router = routerFor(town());
+    const door = LatLng(45.0002, -74.993), lots = [ne, nw, LatLng(45.0002, -74.9895), LatLng(45.005, -75.0021)];
+    final walks = router.walksTo(door, lots, within: 3000);
+    for (final (i, lot) in lots.indexed) {
+      expect(walks[i], closeTo(router.plan(lot, door, TravelMode.walk).meters, 1), reason: '$lot');
+    }
+    expect(router.walksTo(door, lots, within: 400).map((walk) => walk != null), [false, false, true, false]);
+    expect(router.walksTo(const LatLng(50, 0), lots, within: 3000), everyElement(isNull));
+  });
+
   group('single-mode routes', () {
     test('takes the shorter way round, with readable steps', () {
       final plan = routerFor(town()).plan(sw, ne, TravelMode.walk);
