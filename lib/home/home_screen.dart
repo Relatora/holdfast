@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -12,11 +11,13 @@ import 'package:provider/provider.dart';
 
 import '../arrange/arrange_screens.dart';
 import '../contamination/interpolation.dart';
+import '../areas/save_area_screen.dart';
 import '../map/place_dots.dart';
 import '../terrain/relief_layer.dart';
 import '../terrain/heights.dart';
 import '../platform/feel.dart';
 import 'map_tools.dart';
+import '../map/map_files.dart';
 import '../map/map_layers.dart';
 import '../air/air_quality.dart';
 import '../borders/border_watch.dart';
@@ -61,9 +62,10 @@ import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
 import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
+import '../map/open_maps.dart';
 import '../map/poi_marker.dart';
 import '../map/radar_sweep.dart';
-import '../map/resilient_tile_provider.dart' show LayeredTileArchive, TileArchive;
+import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
 import '../map/world_markers.dart';
@@ -167,13 +169,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// Every downloaded map's basemap, the one on screen first, and the data
   /// keys they were read for. The map draws all of them, so moving past
   /// the edge of one downloaded region shows the next.
-  List<String> _localSources = const [];
+  MapFiles _mapFiles = MapFiles.none;
   String? _sourcesKey;
 
   /// Place packs of regions other than the active one, loaded as they come
   /// into view: downloaded ones from the device, and (online, streaming)
   /// hosted cities from the server, whose pins get a cloud badge.
-  final Map<String, ({Region region, PoiIndex index, bool streamed})> _otherPacks = {};
+  final Map<String, ({Region region, PoiIndex index, bool streamed, String key})> _otherPacks = {};
   final Set<String> _requestedPacks = {}, _loadingPacks = {};
 
   /// Streamed packs are only fetched this close in: a city's places, not a
@@ -286,7 +288,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// Directions: the panel's state and the route on the map.
   late final Directions _directions = Directions(
     loadPack: (key) async {
-      final region = _regions.regions.where((r) => _regions.dataKey(r) == key).firstOrNull;
+      final region = _regions.everyMap.where((r) => _regions.dataKey(r) == key).firstOrNull;
       return region == null ? null : _regions.sidePack(region, SidePack.routing);
     },
     mapCenter: () => _mapCentre,
@@ -491,23 +493,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final key = maps.map(_regions.dataKey).join(',');
     if (key == _sourcesKey) return;
     _sourcesKey = key;
-    final sources = [for (final r in maps) await _regions.basemapSource(r)];
+    final files = await _regions.mapFiles();
     if (!mounted || _sourcesKey != key) return;
-    setState(() => _localSources = sources);
+    setState(() => _mapFiles = files);
+    // The places of a map that has just come, or changed, show without
+    // waiting for the map to be moved.
+    if (_spot == null) return;
+    final here = {for (final r in maps) _regions.dataKey(r)};
+    _otherPacks.removeWhere((_, pack) => !pack.streamed && !here.contains(pack.key));
+    _requestedPacks.retainWhere((id) => _otherPacks.containsKey(id) || _loadingPacks.contains(id));
+    _updateVisiblePois();
   }
 
   /// The downloaded basemaps for the car's map, opened when a car first
-  /// needs them, and again when [_localSources] changes. Null when one can't
+  /// needs them, and again when [_mapFiles] changes. Null when one can't
   /// be read: the car's map then has no water.
   Future<TileArchive?>? _carBasemap;
-  List<String>? _carBasemapOf;
+  MapFiles? _carBasemapOf;
 
   Future<TileArchive?> _basemapForCar() async {
-    final sources = _localSources;
-    if (sources.isEmpty) return null;
-    if (!identical(sources, _carBasemapOf)) {
-      _carBasemapOf = sources;
-      _carBasemap = LayeredTileArchive.open(sources).then<TileArchive?>((archive) => archive, onError: (_) => null);
+    final files = _mapFiles;
+    if (files.isEmpty) return null;
+    if (!identical(files, _carBasemapOf)) {
+      _carBasemapOf = files;
+      _carBasemap = openMaps(files).then<TileArchive?>((archive) => archive, onError: (_) => null);
     }
     return _carBasemap;
   }
@@ -519,13 +528,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// Loads [region]'s places. After an update of the map on screen
   /// ([moveCamera] false) the view stays where it is.
   Future<void> _loadRegion(Region region, {required String key, bool moveCamera = true}) async {
-    final raw = await _regions.poisJson(region);
+    final places = await _regions.placesOf(region);
     if (!mounted || _loadedKey != key) return;
     final firstRegion = !_shownFirstRegion;
     _shownFirstRegion = true;
-    setState(() {
-      _pois = raw == null ? PoiIndex.empty : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
-    });
+    setState(() => _pois = places ?? PoiIndex.empty);
     _publishAirports();
     if (!moveCamera) {
       _updateVisiblePois();
@@ -588,8 +595,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// Opens the Maps screen. Tapping a downloaded map there returns it, and
   /// the map flies to it.
   Future<void> _openRegions() async {
-    final chosen = await Navigator.of(context).push<Region>(MaterialPageRoute(builder: (_) => const RegionsScreen()));
+    final chosen = await Navigator.of(context).push<Region>(MaterialPageRoute(builder: (_) => RegionsScreen(near: _mapCentre)));
     if (chosen != null && mounted) _goToRegion(chosen);
+  }
+
+  /// Choosing an area to keep, starting [at] a spot on the map.
+  Future<void> _saveArea(LatLng at) async {
+    final area = await showSaveArea(context, at: at);
+    if (area == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 8),
+        content: Text('Saving ${area.name}. My maps shows how far it is.'),
+        action: SnackBarAction(label: 'My maps', onPressed: _openRegions),
+      ),
+    );
   }
 
   /// "My maps": the quick switcher behind the status chip.
@@ -692,14 +713,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     });
   }
 
-  static bool _overlaps(Region r, LatLngBounds b) =>
-      r.west <= b.east && r.east >= b.west && r.south <= b.north && r.north >= b.south;
+  static bool _overlaps(Region r, LatLngBounds b) {
+    bool sideways(double turn) => r.west + turn <= b.east && r.east + turn >= b.west;
+    // The second for a map across the date line, seen from its other side.
+    return r.south <= b.north && r.north >= b.south && (sideways(0) || r.east > 180 && sideways(-360));
+  }
 
   /// The smallest downloaded region containing [point]: in Ottawa, inside
-  /// Ontario, that's Ottawa.
-  Region? _downloadedRegionAt(LatLng point) {
+  /// Ontario, that's Ottawa. [streets]: only those to find a way on.
+  Region? _downloadedRegionAt(LatLng point, {bool streets = false}) {
     Region? best;
     for (final r in _downloaded) {
+      if (streets && !r.hasStreets) continue;
       if (r.contains(point.latitude, point.longitude) && (best == null || r.approxBytes < best.approxBytes)) best = r;
     }
     return best;
@@ -713,7 +738,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final active = _regions.activeRegion?.id;
     final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
     final downloaded = {for (final r in _downloaded) r.id};
-    for (final region in _regions.regions) {
+    for (final region in _regions.everyMap) {
       if (region.id == active || _requestedPacks.contains(region.id)) continue;
       final asked = near != null && metersFrom(region, near) <= nearbyMeters;
       if (!asked && !_overlaps(region, bounds)) continue;
@@ -727,11 +752,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (!local && !stream) continue;
       _requestedPacks.add(region.id);
       _loadingPacks.add(region.id);
-      _regions.poisJson(region).then((raw) {
+      final key = _regions.dataKey(region);
+      _regions.placesOf(region).then((index) {
         if (!mounted || !_loadingPacks.remove(region.id)) return;
-        if (raw == null) return setState(() {});
-        final index = PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
-        _otherPacks[region.id] = (region: region, index: index, streamed: !local);
+        if (index == null) return setState(() {});
+        _otherPacks[region.id] = (region: region, index: index, streamed: !local, key: key);
         if (_view == HomeView.nearest) _findNearest(from: _hitsFrom);
         _updateVisiblePois();
       });
@@ -1386,26 +1411,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// Whether places around [at] are still being read or fetched.
   bool _lookingAround(LatLng at) =>
-      _regions.regions.any((r) => _loadingPacks.contains(r.id) && metersFrom(r, at) <= nearbyMeters);
+      _regions.everyMap.any((r) => _loadingPacks.contains(r.id) && metersFrom(r, at) <= nearbyMeters);
 
   // ---- Borders (see lib/borders/) ---------------------------------------------
 
   /// The basemap to read borders and roads from: the downloaded maps, and online
   /// the streamed world where there is none.
   Future<TileArchive?> _basemap() async {
-    final sources = _localSources;
+    final files = _mapFiles;
     final planet = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>()) ? _regions.streamUrl : null;
-    if (sources.isEmpty && planet == null) return null;
-    final key = (sources, planet);
+    if (files.isEmpty && planet == null) return null;
+    final key = (files, planet);
     if (_borderMapOf != key) {
       _borderMapOf = key;
-      _borderMapOpen = LayeredTileArchive.open(sources, remote: planet);
+      _borderMapOpen = openMaps(files, remote: planet);
     }
     return _borderMapOpen;
   }
 
   Future<TileArchive>? _borderMapOpen;
-  (List<String>, String?)? _borderMapOf;
+  (MapFiles, String?)? _borderMapOf;
   late final BorderWatch _borders = BorderWatch(_basemap);
 
   BorderChoice get _borderChoice => context.read<AppSettings>().borders;
@@ -1467,10 +1492,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The map on this device to find a way with at [point]: the active one if
   /// it reaches there, or another downloaded one. Roads run on a little past
   /// the edge of a map, and so may you.
+  ///
+  /// One without streets only when there is no other: a province or a saved
+  /// area must not hide the city map below it.
   Region? _mapFor(LatLng point) {
     final active = _regions.activeRegion;
-    if (active != null && active.contains(point.latitude, point.longitude)) return active;
-    return _downloadedRegionAt(point) ?? (active != null && metersFrom(active, point) <= 2000 ? active : null);
+    final here = active != null && active.contains(point.latitude, point.longitude);
+    if (here && active.hasStreets) return active;
+    final close = active != null && metersFrom(active, point) <= 2000;
+    return _downloadedRegionAt(point, streets: true) ??
+        (close && active.hasStreets ? active : null) ??
+        (here ? active : _downloadedRegionAt(point)) ??
+        (close ? active : null);
   }
 
   /// The map the last directions were asked for on.
@@ -1602,13 +1635,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   Future<PoiIndex> _readPlacesOf(Region map) async {
     if (_placesOf(map) case final places?) return places;
-    final key = _loadedKey, raw = await _regions.poisJson(map);
-    if (raw == null) return PoiIndex.empty;
-    final index = PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
+    final key = _loadedKey, dataKey = _regions.dataKey(map), index = await _regions.placesOf(map);
+    if (index == null) return PoiIndex.empty;
     // Not if the maps changed meanwhile: this may be one that is gone.
     if (mounted && key == _loadedKey) {
       _requestedPacks.add(map.id);
-      _otherPacks[map.id] = (region: map, index: index, streamed: false);
+      _otherPacks[map.id] = (region: map, index: index, streamed: false, key: dataKey);
     }
     return index;
   }
@@ -2381,7 +2413,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// to the spot, report a hazard or add a reading there.
   Future<void> _openPointMenu(LatLng point) async {
     Feel.firm();
-    final choice = await showSpotSheet(context, point, from: _locator.last?.at);
+    final choice = await showSpotSheet(
+      context,
+      point,
+      from: _locator.last?.at,
+      canSave: !widget.training && _regions.files.storesOffline,
+    );
     if (!mounted) return;
     switch (choice) {
       case SpotAction.directions:
@@ -2390,6 +2427,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         _startPlacing(at: point);
       case SpotAction.reading:
         showAddSampleSheet(context, latitude: point.latitude, longitude: point.longitude);
+      case SpotAction.save:
+        _saveArea(point);
       case null:
         break;
     }
@@ -2596,10 +2635,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         onSecondaryTap: (_, point) => _openPointMenu(point),
                       ),
                       children: [
-                        if (_localSources.isEmpty && planet == null)
+                        if (_mapFiles.isEmpty && planet == null)
                           TopoBackground(animate: animate)
                         else
-                          BasemapLayer(local: _localSources, remote: planet, revision: _sourcesKey, mode: mode),
+                          BasemapLayer(local: _mapFiles, remote: planet, revision: _sourcesKey, mode: mode),
                         // Not while driving: the road is what matters then.
                         if (!driving && settings.showsLayer(MapLayer.terrain))
                           if (context.read<Heights?>() case final heights?)

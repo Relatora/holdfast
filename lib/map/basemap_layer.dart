@@ -1,10 +1,11 @@
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_map_tiles/vector_map_tiles.dart';
 
 import '../theme/app_theme_mode.dart';
 import 'basemap_style.dart';
+import 'map_files.dart';
+import 'open_maps.dart';
 import 'resilient_tile_provider.dart';
 
 /// Lets go of a tile's picture as soon as the tile layer does.
@@ -33,8 +34,7 @@ class BasemapLayer extends StatefulWidget {
   /// basemap is drawn at every zoom the camera can reach (see [build]).
   static const maxMapZoom = 19.0;
 
-  /// Paths or URLs accepted by `PmTilesArchive.from`, read in this order.
-  final List<String> local;
+  final MapFiles local;
 
   /// The streamed planet build, or null offline.
   final String? remote;
@@ -56,7 +56,7 @@ class _BasemapLayerState extends State<BasemapLayer> {
 
   Future<ResilientTileProvider> _open() async {
     final local = widget.local, remote = widget.remote;
-    final provider = await ResilientTileProvider.open(() => LayeredTileArchive.open(local, remote: remote));
+    final provider = await ResilientTileProvider.open(() => openMaps(local, remote: remote));
     _kickUntilFirstRequest(provider);
     return provider;
   }
@@ -77,13 +77,17 @@ class _BasemapLayerState extends State<BasemapLayer> {
     Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 0 : 300), () {
       if (!mounted || provider.requestCount > 0 || attempt >= 100) return;
       final controller = MapController.maybeOf(context);
-      final camera = MapCamera.maybeOf(context);
-      if (controller != null && camera != null) {
-        final center = camera.center;
+      if (controller != null) {
+        // The controller's camera, not the one from the last build: a map
+        // that was moved since then would jump back to where it was.
+        final camera = controller.camera, center = camera.center;
         final shifted = camera.unprojectAtZoom(camera.projectAtZoom(center) + const Offset(1, 0));
         controller.move(shifted, camera.zoom);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) controller.move(center, camera.zoom);
+          if (!mounted) return;
+          final now = controller.camera;
+          // Moved in the meantime, that is where it is wanted.
+          if (now.center == shifted && now.zoom == camera.zoom) controller.move(center, camera.zoom);
         });
       }
       _kickUntilFirstRequest(provider, attempt: attempt + 1);
@@ -93,7 +97,7 @@ class _BasemapLayerState extends State<BasemapLayer> {
   @override
   void didUpdateWidget(BasemapLayer old) {
     super.didUpdateWidget(old);
-    if (!listEquals(old.local, widget.local) || old.remote != widget.remote || old.revision != widget.revision) {
+    if (old.local != widget.local || old.remote != widget.remote || old.revision != widget.revision) {
       _provider = _open();
     }
   }

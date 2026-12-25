@@ -12,7 +12,7 @@ void main() {
   ];
 
   test('offers every level from a city up to the whole world', () {
-    expect(regions.map((r) => r.level).toSet(), RegionLevel.values.toSet());
+    expect(regions.map((r) => r.level).toSet(), RegionLevel.catalog.toSet());
   });
 
   test('ids are unique and parents exist', () {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,49 +8,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import '../net/network_gate.dart';
+import '../areas/saved_area.dart';
+import '../areas/saved_areas.dart';
+import '../map/map_files.dart';
+import '../pois/poi_index.dart';
 import 'region.dart';
 import 'region_files.dart';
+import 'region_state.dart';
 
-/// Where one region stands from the user's point of view.
-enum RegionPhase {
-  /// The server has it; it can be downloaded.
-  available,
-
-  /// The server doesn't have it yet but can build it on request.
-  preparable,
-
-  /// The server is building it; the download follows automatically.
-  preparing,
-
-  /// Can't be had right now: see [RegionStore.unavailableReason].
-  unavailable,
-
-  downloading,
-
-  /// Stored on this device (or, on the web, selected for streaming).
-  ready,
-
-  /// Stored, and a newer build is downloading beside it. The map stays
-  /// usable throughout; the new files replace the old ones at the end.
-  updating,
-
-  failed,
-}
-
-@immutable
-class RegionState {
-  const RegionState(this.phase, {this.received = 0, this.total = 0, this.error, this.step});
-
-  final RegionPhase phase;
-  final int received;
-  final int total;
-  final String? error;
-
-  /// While preparing: "queued", "map" or "supplies".
-  final String? step;
-
-  double get progress => total == 0 ? 0 : received / total;
-}
+export 'region_state.dart';
 
 /// Why a region can't be downloaded right now.
 enum UnavailableReason {
@@ -81,10 +48,25 @@ class RegionStore extends ChangeNotifier {
       : files = files ?? RegionFiles(),
         _client = client ?? http.Client() {
     network?.addListener(_onNetworkChanged);
+    areas.addListener(_onAreasChanged);
   }
 
   final RegionFiles files;
   final http.Client _client;
+
+  /// The places saved outside the catalog. Whatever is asked here about a
+  /// [SavedArea] is answered by it.
+  late final SavedAreas areas = SavedAreas(files: files, client: _client, network: network);
+
+  /// The first map on a device becomes the active one, also when it is an
+  /// area.
+  void _onAreasChanged() {
+    if (loaded && _activeId == null) {
+      _activeId = readyRegions.firstOrNull?.id;
+      if (_activeId != null) unawaited(_persist());
+    }
+    notifyListeners();
+  }
 
   /// Offline mode: while it is on, nothing is downloaded, prepared or
   /// updated, and the server isn't asked what it hosts. Maps already on the
@@ -99,6 +81,7 @@ class RegionStore extends ChangeNotifier {
       for (final cancel in _cancels.values) {
         cancel.cancel();
       }
+      areas.pause();
       notifyListeners();
     } else {
       refreshHosted();
@@ -108,6 +91,7 @@ class RegionStore extends ChangeNotifier {
   @override
   void dispose() {
     network?.removeListener(_onNetworkChanged);
+    areas.dispose();
     super.dispose();
   }
 
@@ -195,9 +179,10 @@ class RegionStore extends ChangeNotifier {
     }
     _builtAt = _readTimes(prefs, _kBuiltAt);
     _partOf = _readTimes(prefs, _kPartOf);
+    await areas.load();
     _activeId = prefs.getString(_kActive);
-    if (_activeId != null && !_ready.contains(_activeId)) _activeId = null;
-    _activeId ??= _ready.isEmpty ? null : _ready.first;
+    if (_activeId != null && !_isReady(_activeId)) _activeId = null;
+    _activeId ??= _firstReady;
 
     loaded = true;
     notifyListeners();
@@ -274,11 +259,23 @@ class RegionStore extends ChangeNotifier {
       serverReachable = false;
     }
     notifyListeners();
+    await areas.refresh();
   }
 
   // ---- Queries -------------------------------------------------------------
 
+  bool _isReady(String? id) => switch (areas.byId(id)) {
+    final area? => areas.isReady(area),
+    null => _ready.contains(id),
+  };
+
+  String? get _firstReady => _ready.firstOrNull ?? readyRegions.firstOrNull?.id;
+
+  /// The catalog and the saved areas.
+  Iterable<Region> get everyMap => areas.list.cast<Region>().followedBy(regions);
+
   Region? byId(String? id) {
+    if (areas.byId(id) case final area?) return area;
     for (final region in regions) {
       if (region.id == id) return region;
     }
@@ -294,6 +291,7 @@ class RegionStore extends ChangeNotifier {
   List<Region> get readyRegions => [
         for (final region in regions)
           if (_ready.contains(region.id)) region,
+        ...areas.list.where(areas.isReady),
       ];
 
   Region? get activeRegion => byId(_activeId);
@@ -319,11 +317,12 @@ class RegionStore extends ChangeNotifier {
   int sizeOf(Region region) => _hostedBytes[region.id] ?? region.approxBytes;
 
   /// True when [sizeOf] is an estimate rather than the server's number.
-  bool isEstimate(Region region) => !_hostedBytes.containsKey(region.id);
+  bool isEstimate(Region region) => region is! SavedArea && !_hostedBytes.containsKey(region.id);
 
   /// True when the server has a newer build of a map stored on this device.
   /// Never on the web, which streams the server's current files anyway.
   bool updateAvailable(Region region) {
+    if (region is SavedArea) return areas.updateAvailable(region);
     if (offlineMode || !files.storesOffline || !_ready.contains(region.id)) return false;
     final hosted = _hostedBuiltAt[region.id];
     final local = _builtAt[region.id];
@@ -339,7 +338,9 @@ class RegionStore extends ChangeNotifier {
   }
 
   /// How much there is to download for the update waiting for [region].
-  int updateSizeOf(Region region) => isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
+  int updateSizeOf(Region region) => region is SavedArea
+      ? areas.updateSizeOf(region)
+      : isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
 
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [
@@ -349,21 +350,27 @@ class RegionStore extends ChangeNotifier {
 
   /// When the copy of [region] on this device was built by the server, if
   /// known.
-  DateTime? builtAt(Region region) => _builtAt[region.id];
+  DateTime? builtAt(Region region) => region is SavedArea ? areas.builtAt(region) : _builtAt[region.id];
 
   /// Names the newer build waiting for [region], so a notification about it
   /// goes out once: `<id>@<server build time>`. Null when none is waiting.
-  String? updateKey(Region region) =>
-      updateAvailable(region) ? '${region.id}@${_hostedBuiltAt[region.id]!.toUtc().toIso8601String()}' : null;
+  String? updateKey(Region region) {
+    if (!updateAvailable(region)) return null;
+    final built = region is SavedArea ? areas.hostedAt(region) : _hostedBuiltAt[region.id];
+    return '${region.id}@${built!.toUtc().toIso8601String()}';
+  }
 
   /// Why the last update of [region] failed, if it did.
-  String? updateError(Region region) => _updateErrors[region.id];
+  String? updateError(Region region) =>
+      region is SavedArea ? areas.updateError(region) : _updateErrors[region.id];
 
   /// Changes whenever [region]'s files on this device are replaced. Use it
   /// (not the id) as the key for anything decoded from them.
-  String dataKey(Region region) => '${region.id}#${_revisions[region.id] ?? 0}';
+  String dataKey(Region region) =>
+      region is SavedArea ? areas.dataKey(region) : '${region.id}#${_revisions[region.id] ?? 0}';
 
   RegionState stateOf(Region region) {
+    if (region is SavedArea) return areas.stateOf(region);
     final explicit = _states[region.id];
     if (explicit != null) return explicit;
     if (_ready.contains(region.id)) return const RegionState(RegionPhase.ready);
@@ -389,6 +396,7 @@ class RegionStore extends ChangeNotifier {
     final list = [
       for (final region in regions)
         if (_ready.contains(region.id) || _states.containsKey(region.id)) region,
+      ...areas.list,
     ];
     // Stable sort: only the active map moves; the rest keep catalog order.
     final active = list.where((r) => r.id == _activeId).toList();
@@ -402,10 +410,22 @@ class RegionStore extends ChangeNotifier {
     if (needle.isEmpty) return const [];
     bool matches(Region? r) => r != null && r.name.toLowerCase().contains(needle);
     return [
-      for (final region in regions)
+      for (final region in everyMap)
         if (matches(region) || matches(byId(region.parentId))) region,
     ];
   }
+
+  /// The basemaps of everything that can be drawn without asking anybody:
+  /// the maps on this device (on the web, those chosen for streaming), the
+  /// active one first.
+  Future<MapFiles> mapFiles() async => MapFiles(
+        [
+          for (final region in deviceRegions)
+            if (region is! SavedArea)
+              if (stateOf(region).phase case RegionPhase.ready || RegionPhase.updating) await basemapSource(region),
+        ],
+        squares: await areas.mapFiles(),
+      );
 
   /// A path or URL the map can open for [region].
   Future<String> basemapSource(Region region) async {
@@ -413,6 +433,14 @@ class RegionStore extends ChangeNotifier {
       return files.basemapSource(region.id);
     }
     return remoteUrlOf(region) ?? '${Config.regionsUrl}/${region.id}.pmtiles';
+  }
+
+  /// The places on the map of [region]; null when it has none, or they can't
+  /// be had now.
+  Future<PoiIndex?> placesOf(Region region) async {
+    if (region is SavedArea) return areas.placesOf(region);
+    final raw = await poisJson(region);
+    return raw == null ? null : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
   }
 
   /// The region's POI pack, from disk or (on the web) from the server.
@@ -434,6 +462,8 @@ class RegionStore extends ChangeNotifier {
   /// One of the region's side packs, from disk or (on the web) from the
   /// server. Null when the region has none.
   Future<Uint8List?> sidePack(Region region, SidePack pack) async {
+    // Areas have none yet.
+    if (region is SavedArea) return null;
     if (files.storesOffline) {
       final local = await files.readPack(region.id, pack);
       if (local != null) return local;
@@ -458,6 +488,7 @@ class RegionStore extends ChangeNotifier {
   /// Downloads [region], first asking the server to prepare it when it
   /// doesn't host it yet.
   Future<void> download(Region region) async {
+    if (region is SavedArea) return areas.download(region);
     final phase = stateOf(region).phase;
     if (phase case RegionPhase.downloading || RegionPhase.preparing || RegionPhase.updating) return;
     if (offlineMode) return;
@@ -604,22 +635,27 @@ class RegionStore extends ChangeNotifier {
     }
   }
 
-  void cancelDownload(Region region) => _cancels[region.id]?.cancel();
+  void cancelDownload(Region region) =>
+      region is SavedArea ? unawaited(areas.stop(region)) : _cancels[region.id]?.cancel();
 
   Future<void> remove(Region region) async {
-    await files.delete(region.id);
+    if (region is SavedArea) {
+      await areas.remove(region);
+    } else {
+      await files.delete(region.id);
+    }
     _ready.remove(region.id);
     _states.remove(region.id);
     _builtAt.remove(region.id);
     _partOf.remove(region.id);
     _updateErrors.remove(region.id);
-    if (_activeId == region.id) _activeId = _ready.isEmpty ? null : _ready.first;
+    if (_activeId == region.id) _activeId = _firstReady;
     await _persist();
     notifyListeners();
   }
 
   Future<void> activate(Region region) async {
-    if (!_ready.contains(region.id)) return;
+    if (!_isReady(region.id)) return;
     _activeId = region.id;
     await _persist();
     notifyListeners();

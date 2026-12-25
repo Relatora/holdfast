@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../areas/saved_area.dart';
 import '../regions/region.dart';
 
 /// Outlines of the downloaded regions, each labelled in its north-west
@@ -19,12 +20,14 @@ List<Widget> savedAreaLayers(List<Region> saved, ColorScheme scheme, {required d
       polygons: [
         for (final r in saved)
           Polygon(
-            points: [
-              LatLng(r.north, r.west),
-              LatLng(r.north, r.east),
-              LatLng(r.south, r.east),
-              LatLng(r.south, r.west),
-            ],
+            points: r is SavedArea
+                ? r.outline
+                : [
+                    LatLng(r.north, r.west),
+                    LatLng(r.north, r.east),
+                    LatLng(r.south, r.east),
+                    LatLng(r.south, r.west),
+                  ],
             color: scheme.primary.withValues(alpha: 0.04),
             borderColor: scheme.primary,
             borderStrokeWidth: 2.5,
@@ -38,13 +41,14 @@ List<Widget> savedAreaLayers(List<Region> saved, ColorScheme scheme, {required d
           // third of the screen across, still wider than the label.
           if (zoom >= r.fitZoom - 1.5)
             Marker(
-              point: LatLng(r.north, r.west),
+              // A circle has no corner: there it hangs from the top.
+              point: LatLng(r.north, r is SavedArea ? r.center.longitude : r.west),
               width: 220,
               height: 30,
               // Below and to the right of the corner: inside the outline.
-              alignment: Alignment.bottomRight,
+              alignment: r is SavedArea ? Alignment.bottomCenter : Alignment.bottomRight,
               child: Align(
-                alignment: Alignment.topLeft,
+                alignment: r is SavedArea ? Alignment.topCenter : Alignment.topLeft,
                 child: _SavedLabel(region: r, scheme: scheme),
               ),
             ),

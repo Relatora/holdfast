@@ -99,7 +99,7 @@ class HomeDeck extends StatelessWidget {
         children: [
           const DeckSentence(
             'No map on this device yet',
-            detail: 'Download a city, a country or the whole world. It keeps working when the network doesn\'t.',
+            detail: 'Download a city, a country, or any place on Earth. It keeps working when the network doesn\'t.',
           ),
           DeckActions([
             DeckButton(label: 'Choose a map', icon: Icons.download_rounded, main: true, onPressed: onGetMap),

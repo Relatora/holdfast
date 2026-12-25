@@ -40,6 +40,8 @@ class _MyMapsSheet extends StatelessWidget {
       for (final r in store.deviceRegions)
         if (store.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) r,
     ];
+    // Areas can take a while: this is where people look how far they are.
+    final coming = [for (final area in store.areas.list) if (!maps.contains(area)) area];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
@@ -51,7 +53,7 @@ class _MyMapsSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Text('My maps', style: theme.textTheme.titleLarge),
             ),
-            if (maps.isEmpty)
+            if (maps.isEmpty && coming.isEmpty)
               const ListTile(
                 leading: Icon(Icons.download_for_offline_outlined),
                 title: Text('No maps on this device yet'),
@@ -82,6 +84,18 @@ class _MyMapsSheet extends StatelessWidget {
                       trailing: const Icon(Icons.near_me_rounded),
                       onTap: () => Navigator.pop(context, GoToMap(region)),
                     ),
+                  for (final area in coming)
+                    ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                        foregroundColor: theme.colorScheme.onSurfaceVariant,
+                        child: Icon(regionLevelIcon(area.level)),
+                      ),
+                      title: Text(area.name),
+                      subtitle: Text(_comingAlong(store.stateOf(area))),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.pop(context, const ManageMaps()),
+                    ),
                 ],
               ),
             ),
@@ -111,6 +125,15 @@ class _MyMapsSheet extends StatelessWidget {
   }
 }
 
+/// How far an area is that isn't here yet.
+String _comingAlong(RegionState state) => switch (state.phase) {
+      RegionPhase.preparing => state.note ?? 'Asking the server…',
+      RegionPhase.downloading => '${formatBytes(state.received)} of ${formatBytes(state.total)}',
+      RegionPhase.failed => state.error ?? 'Download failed',
+      RegionPhase.unavailable => 'Goes on when offline mode is off',
+      _ => 'Not downloaded yet',
+    };
+
 /// One icon per region size, shared by every list of regions.
 IconData regionLevelIcon(RegionLevel level) => switch (level) {
       RegionLevel.city => Icons.location_city_rounded,
@@ -118,4 +141,5 @@ IconData regionLevelIcon(RegionLevel level) => switch (level) {
       RegionLevel.country => Icons.flag_rounded,
       RegionLevel.continent => Icons.public_rounded,
       RegionLevel.world => Icons.language_rounded,
+      RegionLevel.area => Icons.adjust_rounded,
     };

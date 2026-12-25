@@ -1,7 +1,10 @@
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../areas/save_area_screen.dart';
+import '../areas/saved_area.dart';
 import '../theme/motion.dart';
 import 'my_maps_sheet.dart';
 import 'region.dart';
@@ -11,7 +14,10 @@ import 'region_store.dart';
 /// world), with a search across all of them. Download, switch between and
 /// delete maps from here.
 class RegionsScreen extends StatefulWidget {
-  const RegionsScreen({super.key});
+  const RegionsScreen({super.key, this.near});
+
+  /// Where the map is now: a new area starts there.
+  final LatLng? near;
 
   @override
   State<RegionsScreen> createState() => _RegionsScreenState();
@@ -25,6 +31,15 @@ class _RegionsScreenState extends State<RegionsScreen> {
   /// it opens on Cities, the quickest first download.
   late final int _initialTab = context.read<RegionStore>().deviceRegions.isEmpty ? 1 : 0;
 
+  /// Any place there is: the catalog only has the best known.
+  Future<void> _saveArea(BuildContext context, {String? search}) async {
+    final area = await showSaveArea(context, at: widget.near, search: search);
+    if (area == null || !context.mounted) return;
+    setState(_search.clear);
+    // Where it shows how far it is.
+    DefaultTabController.maybeOf(context)?.animateTo(0);
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -36,9 +51,9 @@ class _RegionsScreenState extends State<RegionsScreen> {
     final store = context.watch<RegionStore>();
     final searching = _search.text.trim().isNotEmpty;
     return DefaultTabController(
-      length: RegionLevel.values.length + 1,
+      length: RegionLevel.catalog.length + 1,
       initialIndex: _initialTab,
-      child: Scaffold(
+      child: Builder(builder: (context) => Scaffold(
         appBar: AppBar(
           title: const Text('Maps'),
           actions: [
@@ -56,7 +71,7 @@ class _RegionsScreenState extends State<RegionsScreen> {
                   tabAlignment: TabAlignment.start,
                   tabs: [
                     Tab(text: 'On this device (${store.deviceRegions.length})'),
-                    for (final level in RegionLevel.values) Tab(text: level.label),
+                    for (final level in RegionLevel.catalog) Tab(text: level.label),
                   ],
                 ),
         ),
@@ -81,18 +96,49 @@ class _RegionsScreenState extends State<RegionsScreen> {
               ),
             ),
             const _StatusBanner(),
+            if (store.files.storesOffline && !searching)
+              _AnyPlaceCard(onTap: () => _saveArea(context)),
             Expanded(
               child: searching
-                  ? _SearchResults(query: _search.text)
+                  ? _SearchResults(query: _search.text, onSaveArea: () => _saveArea(context, search: _search.text))
                   : TabBarView(
                       children: [
                         const _DeviceList(),
-                        for (final level in RegionLevel.values) _RegionList(level: level),
+                        for (final level in RegionLevel.catalog) _RegionList(level: level),
                       ],
                     ),
             ),
           ],
         ),
+      )),
+    );
+  }
+}
+
+/// The way to everywhere that isn't in the catalog.
+class _AnyPlaceCard extends StatelessWidget {
+  const _AnyPlaceCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      color: scheme.primaryContainer,
+      child: ListTile(
+        leading: Icon(Icons.adjust_rounded, color: scheme.onPrimaryContainer),
+        title: Text(
+          'Save any place on Earth',
+          style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          'Pick a spot and 25, 50 or 100 km around it',
+          style: TextStyle(color: scheme.onPrimaryContainer),
+        ),
+        trailing: Icon(Icons.chevron_right_rounded, color: scheme.onPrimaryContainer),
+        onTap: onTap,
       ),
     );
   }
@@ -170,7 +216,8 @@ class _DeviceList extends StatelessWidget {
               Text('No maps on this device yet', style: theme.textTheme.titleMedium),
               const SizedBox(height: 6),
               const Text(
-                'Pick one from Cities to start. A city takes a minute; a province can take a while.',
+                'Pick one from Cities to start, or save any place on Earth. '
+                'A city takes a minute; a province can take a while.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -182,7 +229,8 @@ class _DeviceList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
       children: [
-        Padding(
+        // Nothing to add up while the first one is still on its way.
+        if (store.readyRegions.isNotEmpty) Padding(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
           child: Text(
             store.files.storesOffline
@@ -243,9 +291,10 @@ class _UpdateAllCard extends StatelessWidget {
 
 /// Every region matching the search, across all levels.
 class _SearchResults extends StatelessWidget {
-  const _SearchResults({required this.query});
+  const _SearchResults({required this.query, required this.onSaveArea});
 
   final String query;
+  final VoidCallback onSaveArea;
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +303,19 @@ class _SearchResults extends StatelessWidget {
     if (results.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(32),
-        child: Text('No map matches “${query.trim()}”.', textAlign: TextAlign.center),
+        child: Column(
+          children: [
+            Text('No map matches “${query.trim()}”.', textAlign: TextAlign.center),
+            if (store.files.storesOffline) ...[
+              const SizedBox(height: 16),
+              FilledButton.tonalIcon(
+                onPressed: onSaveArea,
+                icon: const Icon(Icons.adjust_rounded),
+                label: const Text('Find it on the map'),
+              ),
+            ],
+          ],
+        ),
       );
     }
     return ListView(
@@ -361,8 +422,13 @@ class _RegionTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final isActive = store.activeRegion?.id == region.id;
     final parent = store.byId(region.parentId);
-    final size = '${store.isEstimate(region) ? '≈ ' : ''}${formatBytes(store.sizeOf(region))}';
-    final where = [if (showLevel) region.level.singular, ?parent?.name].join(' in ');
+    final area = region is SavedArea ? region as SavedArea : null;
+    final size = area != null && area.approxBytes == 0
+        ? 'size not known yet'
+        : '${store.isEstimate(region) ? '≈ ' : ''}${formatBytes(store.sizeOf(region))}';
+    final where = area != null
+        ? '${area.km} km around'
+        : [if (showLevel) region.level.singular, ?parent?.name].join(' in ');
 
     final update = store.updateAvailable(region);
     final subtitle = switch (state.phase) {
@@ -370,12 +436,14 @@ class _RegionTile extends StatelessWidget {
         '${formatBytes(state.received)} of ${formatBytes(state.total)}',
       RegionPhase.updating =>
         'Updating: ${formatBytes(state.received)} of ${formatBytes(state.total)}. The map works meanwhile.',
+      RegionPhase.preparing when area != null => state.note ?? 'Asking the server…',
       RegionPhase.preparing => switch (state.step) {
           'queued' => 'Waiting for the server to finish another map…',
           'supplies' => 'Server is building the supply list…',
           _ => 'Server is preparing it: ${formatBytes(state.received)} of ${formatBytes(state.total)}',
         },
       RegionPhase.failed => '${state.error ?? 'Download failed'}. Tap to retry.',
+      RegionPhase.unavailable when area != null => '$where · goes on when offline mode is off',
       RegionPhase.unavailable => switch (store.unavailableReason(region)) {
           UnavailableReason.offlineMode => '$size · offline mode is on',
           UnavailableReason.tooBig => '$size · too big for this server to prepare',
@@ -413,6 +481,23 @@ class _RegionTile extends StatelessWidget {
               TextButton(onPressed: () => store.update(region), child: const Text('Update'))
             else if (!isActive)
               TextButton(onPressed: () => store.activate(region), child: const Text('Show')),
+            IconButton(
+              tooltip: 'Delete from this device',
+              onPressed: () => store.remove(region),
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
+          ],
+        ),
+      // One that isn't finished can be thrown away as well.
+      RegionPhase.unavailable || RegionPhase.available || RegionPhase.failed when area != null => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (state.phase != RegionPhase.unavailable)
+              IconButton.filledTonal(
+                tooltip: state.phase == RegionPhase.failed ? 'Try again' : 'Download',
+                onPressed: () => store.download(region),
+                icon: Icon(state.phase == RegionPhase.failed ? Icons.refresh_rounded : Icons.download_rounded),
+              ),
             IconButton(
               tooltip: 'Delete from this device',
               onPressed: () => store.remove(region),
