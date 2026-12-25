@@ -11,6 +11,7 @@ import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/weather/weather_alert.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -144,6 +145,76 @@ void main() {
     semantics.dispose();
   });
 
+  group('however much there is to say, what to do stays in sight', () {
+    // A warning on its way, an alert, bad air and a filter that hides reports,
+    // all at once.
+    HomeDeck crowded(double dial, ValueChanged<double> onDial, [List<String>? pressed]) => HomeDeck(
+      outlook: outlookFor(_here, [_dust()], now: _now),
+      place: _here,
+      here: true,
+      dial: dial,
+      onDial: onDial,
+      hasMap: true,
+      hasPlaces: true,
+      onWayOut: () => pressed?.add('Way out'),
+      onNearest: () => pressed?.add('Nearest'),
+      onReport: () => pressed?.add('Report'),
+      onHazards: () {},
+      onGetMap: () {},
+      weather: [
+        for (final name in ['Winter storm warning', 'Wind advisory'])
+          WeatherAlert(
+            key: name,
+            source: AlertSource.nws,
+            name: name,
+            level: AlertLevel.note,
+            from: _now.subtract(const Duration(hours: 1)),
+            until: _now.add(const Duration(hours: 9)),
+            advice: 'Stay indoors.',
+            text: 'Snow.',
+            area: 'Here',
+          ),
+      ],
+      notes: [
+        DeckNote(icon: Icons.filter_alt_rounded, text: '3 hazards hidden by your filter', action: 'Show', onAction: () {}),
+        DeckNote(icon: Icons.help_outline_rounded, text: 'Nobody has confirmed this yet', action: 'Look', onAction: () {}),
+      ],
+    );
+
+    for (final (name, size, text) in const [
+      ('a small phone with large letters', Size(360, 640), 1.3),
+      ('the largest letters', Size(360, 640), 2.0),
+      ('a phone on its side', Size(780, 360), 1.0),
+      ('a small one on its side', Size(640, 360), 1.3),
+      ('a PC', Size(1280, 760), 1.0),
+    ]) {
+      testWidgets(name, (tester) async {
+        final pressed = <String>[];
+        await show(tester, (v, on) => crowded(v, on, pressed), size: size, text: text);
+        expect(tester.takeException(), isNull);
+        for (final label in ['Way out', 'Nearest', 'Report']) {
+          final button = find.ancestor(of: find.text(label), matching: find.byType(DeckButton));
+          expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height));
+          await tester.tap(button);
+        }
+        expect(pressed, ['Way out', 'Nearest', 'Report']);
+        // The lines above them are still all there to scroll to.
+        await tester.dragUntilVisible(
+          find.text('Nobody has confirmed this yet'),
+          find.byType(SingleChildScrollView),
+          const Offset(0, -40),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Nobody has confirmed this yet').hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('above a keyboard in a low window it all scrolls', (tester) async {
+      await show(tester, crowded, size: const Size(640, 300));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('without a map it offers one, and can still report', (tester) async {
     await show(tester, (v, on) => home(v, on, hasMap: false));
     expect(find.text('Choose a map'), findsOneWidget);
@@ -177,7 +248,7 @@ void main() {
         );
         expect(tester.takeException(), isNull, reason: '$size at $text');
         final deck = tester.getSize(find.byType(AnswerDeck));
-        expect(deck.height, lessThanOrEqualTo(size.height * 0.72 + 1), reason: '$size at $text');
+        expect(deck.height, lessThanOrEqualTo(size.height * (size.height < 480 ? 0.86 : 0.72) + 1), reason: '$size at $text');
         expect(deck.width, size.width >= deckWideLayout ? deckWideWidth : size.width);
       }
     }

@@ -3,6 +3,8 @@
 /// it as buttons underneath.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +41,9 @@ class AnswerDeck extends StatelessWidget {
   /// panel (see [DeckFold]).
   final Object? asks;
 
-  /// Stays in place under [children] when those have to scroll.
+  /// Stays in place under [children] when those have to scroll. Without one,
+  /// the buttons do that [children] end with: what somebody can do must not
+  /// slide out of sight because there is a lot to say.
   final Widget? footer;
 
   /// How much of the screen's height the panel may take.
@@ -59,6 +63,16 @@ class AnswerDeck extends StatelessWidget {
     final colors = HoldfastColors.of(context);
     final wide = isWideLayout(context);
     final bottom = wide ? 0.0 : MediaQuery.paddingOf(context).bottom;
+    final screen = MediaQuery.sizeOf(context).height;
+    final (lines, fixed) = switch (children.lastOrNull) {
+      // Next to nothing would be left of the lines in a very low window, or
+      // above a keyboard: there it all scrolls.
+      final DeckActions actions when footer == null && screen - MediaQuery.viewInsetsOf(context).bottom >= 330 => (
+        children.sublist(0, children.length - 1),
+        actions,
+      ),
+      _ => (children, footer),
+    };
     // Only with a dial: without one the panel is a form or a first step, and
     // there is nothing to go back to the map for.
     final fold = dial == null ? null : DeckFold.maybeOf(context);
@@ -71,8 +85,9 @@ class AnswerDeck extends StatelessWidget {
         // panel's edge findable without lighting it up.
         final night = colors.onField == HoldfastColors.night.onField;
         final panel = ConstrainedBox(
-          // Never the whole map, however large the text.
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * share),
+          // Never the whole map, however large the text. A phone on its side
+          // has little of it to begin with, and the panel only covers a part.
+          constraints: BoxConstraints(maxHeight: screen * (screen < 480 ? math.max(share, 0.86) : share)),
           child: DeckScope(
             field: field,
             onAction: colors.onAction(state),
@@ -107,15 +122,18 @@ class AnswerDeck extends StatelessWidget {
                                 // Scrolls for a form, or when a large text
                                 // size needs it to.
                                 Flexible(
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: children,
+                                  child: _MoreBelow(
+                                    field: field,
+                                    child: SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: lines,
+                                      ),
                                     ),
                                   ),
                                 ),
-                                ?footer,
+                                ?fixed,
                               ],
                             ),
                           ),
@@ -142,6 +160,59 @@ class AnswerDeck extends StatelessWidget {
       },
     );
   }
+}
+
+/// Fades the last line out while there is more to scroll to.
+class _MoreBelow extends StatefulWidget {
+  const _MoreBelow({required this.field, required this.child});
+  final Color field;
+  final Widget child;
+
+  @override
+  State<_MoreBelow> createState() => _MoreBelowState();
+}
+
+class _MoreBelowState extends State<_MoreBelow> {
+  bool _more = false;
+
+  bool _look(ScrollMetrics metrics, int depth) {
+    // A list within the panel is its own matter.
+    final more = metrics.extentAfter > 4;
+    if (depth == 0 && metrics.axis == Axis.vertical && more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (n) => _look(n.metrics, n.depth),
+    child: NotificationListener<ScrollUpdateNotification>(
+      onNotification: (n) => _look(n.metrics, n.depth),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          if (_more)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 28,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [widget.field.withValues(alpha: 0), widget.field],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The panel's colours at this moment, for what is on it.
