@@ -1,9 +1,9 @@
-/// The Holdfast mark: a beacon that stays lit inside a Faraday cage, over
+/// The Holdfast mark: a beacon that stays lit inside a cage that holds, over
 /// the contour lines of a topographic map.
 ///
 /// * The contour lines are the map: the app is a map first.
-/// * The lattice globe is a Faraday cage: what's inside comes through a
-///   solar storm that takes out the grid.
+/// * The cage is what keeps working when the internet doesn't. It has the lines
+///   of a globe, which is what it is made of in the intro.
 /// * The amber beacon is you, still lit, still sending.
 ///
 /// One painter draws the launcher icon (rendered to PNGs by
@@ -79,6 +79,14 @@ class HoldfastMarkPainter extends CustomPainter {
   /// under a mask of the phone's choosing. The rest is for when it moves. The
   /// feet of the cage still fit in a circle.
   static const _shown = 72 / 108;
+
+  /// The mark's measures, for a mark of size one. The intro ends on them.
+  static const middle = Offset(0.5, 0.5), beacon = Offset(0.5, 0.54);
+  static const radius = 0.39, edge = 0.046, bar = 0.02;
+
+  /// How wide the pairs of bars are, and how high the one across, as parts of
+  /// the radius.
+  static const meridians = [0.4, 0.78], parallel = 0.6;
 
   const HoldfastMarkPainter({this.progress = MarkProgress.complete, this.layers = MarkLayers.full});
 
@@ -185,7 +193,6 @@ class HoldfastMarkPainter extends CustomPainter {
     final beaconColor = flat ?? MarkColors.beacon;
 
     // --- Beacon, inside and behind the bars -------------------------------
-    const beacon = Offset(0.5, 0.54);
     final lit = progress.beacon;
     if (lit > 0) {
       if (flat == null) {
@@ -223,8 +230,7 @@ class HoldfastMarkPainter extends CustomPainter {
     }
 
     // --- The cage ----------------------------------------------------------
-    const middle = Offset(0.5, 0.5);
-    const r = 0.39;
+    const r = radius;
     const floor = 0.79; // where the sphere is cut off and stands
     // From the middle, how far below level the sphere meets the floor, and
     // how far to the side that is.
@@ -242,7 +248,7 @@ class HoldfastMarkPainter extends CustomPainter {
       final outline = (c / 0.45).clamp(0.0, 1.0);
       final globe = Rect.fromCircle(center: middle, radius: r);
       final rise = (math.pi / 2 + foot) * outline;
-      bar.strokeWidth = 0.046;
+      bar.strokeWidth = edge;
       canvas.drawArc(globe, math.pi - foot, rise, false, bar);
       canvas.drawArc(globe, foot, -rise, false, bar);
       final baseHalf = (footX + 0.05) * outline;
@@ -253,13 +259,13 @@ class HoldfastMarkPainter extends CustomPainter {
       // light, even at icon size.
       final bars = ((c - 0.45) / 0.55).clamp(0.0, 1.0);
       if (bars > 0) {
-        bar.strokeWidth = 0.02;
+        bar.strokeWidth = HoldfastMarkPainter.bar;
         bar.color = cageColor.withValues(alpha: 0.9 * bars);
-        for (final f in [0.4, 0.78]) {
+        for (final f in meridians) {
           final meridian = Rect.fromCenter(center: middle, width: 2 * r * f, height: 2 * r);
           canvas.drawArc(meridian, math.pi - foot, math.pi + 2 * foot, false, bar);
         }
-        const h = 0.6;
+        const h = parallel;
         final half = r * math.sqrt(1 - h * h);
         canvas.drawLine(Offset(0.5 - half, middle.dy - r * h), Offset(0.5 + half, middle.dy - r * h), bar);
       }
