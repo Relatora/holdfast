@@ -12,6 +12,7 @@
 /// directly.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -19,17 +20,84 @@ import 'package:latlong2/latlong.dart';
 
 import '../pois/poi.dart';
 import '../routing/routing_graph.dart';
+import 'typed_address.dart';
 
 /// Where a result came from, which the list shows.
 enum AddressSource { street, crossing, place, online }
 
 class AddressResult {
-  const AddressResult({required this.title, required this.subtitle, required this.point, required this.source});
+  const AddressResult({
+    required this.title,
+    required this.subtitle,
+    required this.point,
+    required this.source,
+    this.houseNumber,
+    this.street,
+    this.town,
+    this.isStreet = false,
+  });
 
   final String title;
   final String subtitle;
   final LatLng point;
   final AddressSource source;
+
+  /// The number on the door, when this is a door.
+  final String? houseNumber;
+
+  /// The street and the town that door is in.
+  final String? street, town;
+
+  /// A whole street, whichever house was asked for.
+  final bool isStreet;
+
+  /// Whether this is house [number], or its half of a pair: 12A for 12, or
+  /// 10-14 for 14. A place can have it in its name ("100 Mile House").
+  bool hasNumber(String number) =>
+      _isNumber(number) ||
+      (houseNumber?.toLowerCase().split(RegExp(r'\s*[-–/;,]\s*')) ?? const []).any((own) => _digits(own) == _digits(number)) ||
+      normalizeWords(title).contains(number);
+
+  bool _isNumber(String number) => houseNumber?.toLowerCase().replaceAll(' ', '') == number.replaceAll(' ', '');
+
+  static String _digits(String number) => number.replaceFirst(RegExp(r'\s*[a-z]$'), '');
+
+  /// How well this door fits [address]: the more of its street's words were
+  /// typed the better, "North" too. Zero is another street altogether: a
+  /// search that can't find "12 Elm Road" may offer number 12 of some road
+  /// far away.
+  int fits(TypedAddress address) {
+    final number = address.number;
+    if (number != null && !hasNumber(number)) return 0;
+    if (number == null || street == null || houseNumber == null) return 1;
+    final asked = [for (final word in normalizeWords('${address.text} ${address.apart?.text ?? ''}')) _plainLetters(word)];
+    final own = normalizeWords(street!);
+    bool typed(String word) {
+      final plain = _plainLetters(word);
+      return asked.any((a) => a == plain || (a.length > 2 && plain.length > 2 && (plain.startsWith(a) || a.startsWith(plain))));
+    }
+
+    final names = own.where((w) => !_abbreviations.containsValue(w));
+    // "Tverskaya" and "Тверская" share no letter to compare: Photon knew it by
+    // the one and writes the other.
+    if (_latin.hasMatch(names.join()) != asked.any(_latin.hasMatch)) return 1;
+    if (names.isNotEmpty && !names.any(typed)) return 0;
+    return 1 + 2 * own.where(typed).length + (_isNumber(number) ? 1 : 0);
+  }
+}
+
+final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
+
+/// [word] as somebody without the accents on their keyboard types it.
+String _plainLetters(String word) {
+  const from = 'àáâãäåāăąçćčďèéêëēėęěğìíîïīįıłñńňòóôõöøōőŕřśšşșťțùúûüūůűųýÿźžż';
+  const to = 'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrssssttuuuuuuuuyyzzz';
+  final plain = StringBuffer();
+  for (final letter in word.split('')) {
+    final at = from.indexOf(letter);
+    plain.write(at >= 0 ? to[at] : letter);
+  }
+  return '$plain'.replaceAll('ß', 'ss').replaceAll('ae', 'a').replaceAll('oe', 'o').replaceAll('ue', 'u');
 }
 
 /// Street-name words people abbreviate, both ways round: "st" and
@@ -88,32 +156,50 @@ class StreetIndex {
   /// Which street names [query] could be about, for reading only those from
   /// streets that are too many to have in memory.
   static bool Function(String name) asksFor(String query) {
-    final wanted = [for (final part in [query, ..._crossed(query)]) normalizeWords(_withoutNumber(part))];
+    final wanted = [
+      ..._names(query),
+      for (final part in _crossed(query)) (words: normalizeWords(part), exact: false),
+    ];
     return (name) {
       final words = normalizeWords(name);
-      return wanted.any((w) => wordsMatch(w, words));
+      return wanted.any((w) => _isCalled(words, w));
     };
   }
 
   static List<String> _crossed(String query) =>
       query.split(RegExp(r'\s*(?:&|\+|/|\band\b|\bat\b)\s*', caseSensitive: false));
 
-  static String _withoutNumber(String query) =>
-      query.replaceFirst(RegExp(r'^\s*\d+[a-z]?\s+', caseSensitive: false), '');
+  static List<({List<String> words, bool exact})> _names(String query) => [
+        for (final name in TypedAddress(query).streetNames) (words: normalizeWords(name.words), exact: name.exact),
+      ];
+
+  static bool _isCalled(List<String> name, ({List<String> words, bool exact}) wanted) =>
+      wordsMatch(wanted.words, name) && (!wanted.exact || name.join(' ') == wanted.words.join(' '));
 
   final _edgesByName = <int, List<int>>{};
   late final List<List<String>> _words;
 
   /// Streets whose name matches [query], each placed at its point nearest
-  /// [near] (a long road is found where you're looking, not at one end).
+  /// [near] (a long road is found where you're looking, not at one end). Two
+  /// towns can both have a Main Street: those are two.
+  /// A town or postcode after the street doesn't get in the way.
   List<AddressResult> streets(String query, {required LatLng near, int limit = 6}) {
-    final words = normalizeWords(_withoutNumber(query));
+    for (final name in _names(query)) {
+      final found = _called(name, query, near, limit);
+      if (found.isNotEmpty) return found;
+    }
+    return const [];
+  }
+
+  List<AddressResult> _called(({List<String> words, bool exact}) wanted, String query, LatLng near, int limit) {
+    final words = wanted.words;
     final hits = <({int name, double meters, LatLng point})>[];
     for (var n = 0; n < graph.names.length; n++) {
       final edges = _edgesByName[n];
-      if (edges == null || !wordsMatch(words, _words[n])) continue;
-      final (point, meters) = _closestVertex(edges, near);
-      hits.add((name: n, meters: meters, point: point));
+      if (edges == null || !_isCalled(_words[n], wanted)) continue;
+      for (final (point, meters) in _eachStreet(edges, near, limit)) {
+        hits.add((name: n, meters: meters, point: point));
+      }
     }
     // Exact names first, then the nearest.
     hits.sort((a, b) {
@@ -121,7 +207,7 @@ class StreetIndex {
           (_words[a.name].join(' ') == words.join(' ') ? 1 : 0);
       return exact != 0 ? exact : a.meters.compareTo(b.meters);
     });
-    final numbered = RegExp(r'^\s*\d').hasMatch(query);
+    final numbered = TypedAddress(query).number != null;
     return [
       for (final h in hits.take(limit))
         AddressResult(
@@ -129,6 +215,7 @@ class StreetIndex {
           subtitle: numbered ? 'Street (house numbers need a connection)' : 'Street on your map',
           point: h.point,
           source: AddressSource.street,
+          isStreet: true,
         ),
     ];
   }
@@ -173,20 +260,47 @@ class StreetIndex {
     ];
   }
 
-  (LatLng, double) _closestVertex(List<int> edges, LatLng near) {
-    var best = graph.vertex(graph.edgeFrom[edges.first]);
-    var bestMeters = double.infinity;
+  /// How far apart two pieces of road of one name are two streets.
+  static const _apart = 3000.0;
+
+  /// The streets that [edges], all of one name, belong to: where each comes
+  /// closest to [near], the closest first.
+  List<(LatLng, double)> _eachStreet(List<int> edges, LatLng near, int most) {
+    // Pieces that touch are one street, however long it is.
+    final partOf = <int, int>{};
+    int part(int v) {
+      var root = v;
+      while (partOf[root] != null && partOf[root] != root) {
+        root = partOf[root]!;
+      }
+      partOf[v] = root;
+      return root;
+    }
+
     for (final e in edges) {
-      for (final v in [graph.edgeFrom[e], graph.edgeTo[e]]) {
-        final p = graph.vertex(v);
-        final m = distanceMeters(near.latitude, near.longitude, p.latitude, p.longitude);
-        if (m < bestMeters) {
-          best = p;
-          bestMeters = m;
-        }
+      partOf[part(graph.edgeFrom[e])] = part(graph.edgeTo[e]);
+    }
+    final parts = <int, List<LatLng>>{};
+    for (final v in [...partOf.keys]) {
+      (parts[part(v)] ??= []).add(graph.vertex(v));
+    }
+    double between(LatLng a, LatLng b) => distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude);
+    final streets = [
+      for (final points in parts.values)
+        (points: points, at: points.reduce((a, b) => between(near, b) < between(near, a) ? b : a)),
+    ]..sort((a, b) => between(near, a.at).compareTo(between(near, b.at)));
+
+    // A gap where the road changes its name or its lanes part isn't an end.
+    final kept = <({List<LatLng> points, LatLng at})>[];
+    for (final street in streets) {
+      if (kept.length == most) break;
+      if (!kept.any((k) => k.points.any((p) => between(p, street.at) < _apart))) {
+        kept.add(street);
+      } else {
+        kept.firstWhere((k) => k.points.any((p) => between(p, street.at) < _apart)).points.addAll(street.points);
       }
     }
-    return (best, bestMeters);
+    return [for (final street in kept) (street.at, between(near, street.at))];
   }
 }
 
@@ -219,19 +333,174 @@ class PhotonClient {
   final http.Client client;
   final String baseUrl;
 
-  /// Up to [limit] results for [query], biased towards [near].
+  /// After this long no more is asked: what is known by then is shown.
+  static const patience = Duration(seconds: 6);
+
+  /// Up to [limit] results for [query]: those in the town that was typed, or
+  /// else the closest to [near] first, at least [enough] if there are any.
+  ///
+  /// One word it can't place, a postcode often, and Photon finds nothing or
+  /// only the street; without a town it may know the house only elsewhere. So
+  /// a house that isn't found is asked for with less, then in the town around
+  /// you, and then its street. Throws when nobody answers, which is not the
+  /// same as an address that doesn't exist.
   Future<List<AddressResult>> search(String query, {required LatLng near, int limit = 6}) async {
-    final uri = Uri.parse('$baseUrl/api/').replace(queryParameters: {
-      'q': query,
-      'limit': '$limit',
-      'lat': near.latitude.toStringAsFixed(3),
-      'lon': near.longitude.toStringAsFixed(3),
+    final address = TypedAddress(query);
+    final number = address.number;
+    final spent = Stopwatch()..start();
+    final all = <AddressResult>[];
+
+    // Once something is known, a question that fails or takes long only means
+    // that no more is known. With nothing known it is why there is nothing.
+    Exception? unanswered;
+    Future<T?> more<T>(Future<T> Function() ask) async {
+      if (spent.elapsed > patience) {
+        unanswered ??= TimeoutException('Photon is slow', patience);
+        return null;
+      }
+      try {
+        return await ask();
+      } on Exception catch (e) {
+        unanswered ??= e;
+        return null;
+      }
+    }
+
+    List<AddressResult> say(Iterable<AddressResult> known) {
+      if (unanswered case final why? when known.isEmpty) throw why;
+      return [...known.take(limit)];
+    }
+
+    Future<List<AddressResult>> ask(String question) async {
+      final found = await more(() => _ask(question, near, _asked)) ?? const <AddressResult>[];
+      all.addAll(found);
+      return found;
+    }
+
+    final typed = ' ${normalizeWords(address.apart?.text ?? address.text).join(' ')} ';
+    bool inTypedTown(AddressResult r) => r.town != null && typed.contains(' ${normalizeWords(r.town!).join(' ')} ');
+
+    var doors = const <AddressResult>[];
+    for (final question in address.questions) {
+      final found = await ask(question);
+      if (number == null && found.isNotEmpty) return say(_named(found, address, inTypedTown, near));
+      doors = _doors(found, address, near);
+      if (doors.isNotEmpty) break;
+    }
+    if (number == null) return say(const []);
+    // Not a door but a name with that number in it, like 100 Mile House.
+    if (doors.isNotEmpty && doors.first.houseNumber == null) return say(doors);
+    if (doors.where(inTypedTown) case final there when there.isNotEmpty) return say(there);
+
+    // Another house on the street, or of that number elsewhere, would only
+    // mislead: without the house, the street itself is what is known.
+    List<AddressResult> streets() {
+      final seen = <String>{};
+      return _closest(all.where((r) => r.isStreet && seen.add('${r.title}, ${r.subtitle}')), near);
+    }
+    if (doors.isEmpty && streets().isEmpty) await ask(address.street);
+    if (streets().where(inTypedTown) case final there when there.isNotEmpty) return say(there);
+
+    if (!address.saysWhere && (doors.length < enough || _away(doors.first, near) > _nearby)) {
+      final town = await more(() => _townAt(near));
+      if (town != null) {
+        await ask('$number ${address.street}, $town');
+        doors = _doors(all, address, near);
+      }
+      // Too few to choose from: the same street in other towns, then.
+      if (doors.length < enough && !all.any((r) => r.isStreet)) await ask(address.street);
+    }
+    final known = <AddressResult>[...doors];
+    for (final street in streets()) {
+      if (known.length >= (doors.isEmpty ? limit : enough)) break;
+      if (!doors.any((d) => d.town == street.town && _same(d.street, street.title))) known.add(street);
+    }
+    if (known.isNotEmpty) return say(known);
+    // A street can have a name in another language than the one that was
+    // typed. In the right town that is likelier than a mistake.
+    return say(all.where((r) => r.houseNumber == null || (r.hasNumber(number) && inTypedTown(r))));
+  }
+
+  /// As many as there should be to choose from.
+  static const enough = 3;
+
+  /// More than are shown, as Photon's own order isn't by distance.
+  static const _asked = 15;
+
+  /// Around your town. A house further off is mentioned after those here.
+  static const _nearby = 30000.0;
+
+  static double _away(AddressResult r, LatLng near) =>
+      distanceMeters(near.latitude, near.longitude, r.point.latitude, r.point.longitude);
+
+  static bool _same(String? a, String? b) => a != null && b != null && normalizeWords(a).join() == normalizeWords(b).join();
+
+  static List<AddressResult> _closest(Iterable<AddressResult> found, LatLng near) =>
+      [...found]..sort((a, b) => _away(a, near).compareTo(_away(b, near)));
+
+  /// The doors among [found] that [address] can mean: those around here
+  /// first, of them the one that fits the words best, then the closest.
+  static List<AddressResult> _doors(List<AddressResult> found, TypedAddress address, LatLng near) {
+    final seen = <String>{};
+    final fitting = [
+      for (final door in found)
+        if (door.fits(address) case final fit when fit > 0 && seen.add('${door.title}, ${door.subtitle}'))
+          (door: door, fit: fit, meters: _away(door, near)),
+    ];
+    fitting.sort((a, b) {
+      final far = (a.meters > _nearby ? 1 : 0) - (b.meters > _nearby ? 1 : 0);
+      if (far != 0) return far;
+      return a.fit != b.fit ? b.fit - a.fit : a.meters.compareTo(b.meters);
+    });
+    return [for (final hit in fitting) hit.door];
+  }
+
+  /// Streets and places called what was typed: in the town that was typed, or
+  /// the closest first. What only resembles it keeps Photon's order, after.
+  static List<AddressResult> _named(
+    List<AddressResult> found,
+    TypedAddress address,
+    bool Function(AddressResult) inTypedTown,
+    LatLng near,
+  ) {
+    if (found.any(inTypedTown)) return [...found.where(inTypedTown), ...found.where((r) => !inTypedTown(r))];
+    final words = normalizeWords(address.text);
+    bool called(AddressResult r) => wordsMatch(words, normalizeWords(r.title));
+    return [..._closest(found.where(called), near), ...found.where((r) => !called(r))];
+  }
+
+  /// The town around [at], which Photon knows too.
+  Future<String?> _townAt(LatLng at) async {
+    final place = _roughly(at).values.join(',');
+    if (_town case (final known, final town) when known == place) return town;
+    final found = parsePhoton(await _get('/reverse', {'limit': '1'}, at));
+    final town = found.isEmpty ? null : found.first.town;
+    _town = (place, town);
+    return town;
+  }
+
+  /// The town around the last place it was asked for.
+  (String, String?)? _town;
+
+  Future<List<AddressResult>> _ask(String query, LatLng near, int limit) async =>
+      parsePhoton(await _get('/api/', {'q': query, 'limit': '$limit'}, near));
+
+  /// All that goes out of where you are, or of where home is: to about a
+  /// kilometre. It is enough to know the town, and how far each result is
+  /// from your door is worked out here.
+  static Map<String, String> _roughly(LatLng at) =>
+      {'lat': at.latitude.toStringAsFixed(2), 'lon': at.longitude.toStringAsFixed(2)};
+
+  Future<Object?> _get(String path, Map<String, String> asked, LatLng near) async {
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: {
+      ...asked,
+      ..._roughly(near),
     });
     final response = await client
         .get(uri, headers: {'User-Agent': 'holdfast (open-source emergency map)'})
-        .timeout(const Duration(seconds: 10));
-    if (response.statusCode != 200) return const [];
-    return parsePhoton(jsonDecode(utf8.decode(response.bodyBytes)));
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw http.ClientException('Photon answered ${response.statusCode}', uri);
+    return jsonDecode(utf8.decode(response.bodyBytes));
   }
 }
 
@@ -240,6 +509,7 @@ List<AddressResult> parsePhoton(Object? json) {
   final features = json is Map ? json['features'] : null;
   if (features is! List) return const [];
   final results = <AddressResult>[];
+  final seen = <String>{};
   for (final f in features) {
     if (f is! Map) continue;
     final coordinates = (f['geometry'] as Map?)?['coordinates'];
@@ -257,11 +527,19 @@ List<AddressResult> parsePhoton(Object? json) {
       ?text('state'),
       ?text('country'),
     ].join(', ');
+    // One street comes in as many pieces as it has postcodes, and one door
+    // as a building and as an address.
+    final isStreet = p['type'] == 'street';
+    if ((isStreet || text('name') == null) && !seen.add('$title, $subtitle')) continue;
     results.add(AddressResult(
       title: title,
       subtitle: subtitle,
       point: LatLng(lat.toDouble(), lon.toDouble()),
       source: AddressSource.online,
+      houseNumber: text('housenumber'),
+      street: text('street'),
+      town: text('city'),
+      isStreet: isStreet,
     ));
   }
   return results;

@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../favorites/favorites_store.dart';
 import '../placement/address_finder.dart';
 import '../placement/address_search.dart';
+import '../placement/typed_address.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -18,14 +19,36 @@ import '../routing/trip_stops.dart';
 import '../theme/night_filter.dart';
 import 'saved_places.dart';
 
+/// What a search counts distances from.
+enum SearchFrom {
+  you(null),
+  home('Your location isn’t known, so distances are from home.'),
+  map('Your location isn’t known, so distances are from the middle of the map. Set Home to use that instead.');
+
+  const SearchFrom(this.note);
+
+  /// Said under the results when it isn't you.
+  final String? note;
+}
+
 /// Where a search looks, besides the places on the map.
 class SearchGround {
-  const SearchGround({required this.finder, required this.near, required this.map, this.online = true});
+  const SearchGround({
+    required this.finder,
+    required this.near,
+    required this.map,
+    this.online = true,
+    this.from = SearchFrom.you,
+  });
 
   final AddressFinder finder;
 
   /// The closest to here come first.
   final LatLng near;
+  final SearchFrom from;
+
+  String distanceTo(LatLng at) =>
+      formatDistance(distanceMeters(near.latitude, near.longitude, at.latitude, at.longitude));
 
   /// The map on the device to look for streets in.
   final Region? map;
@@ -136,6 +159,14 @@ class _AddressMatchesState extends State<AddressMatches> {
   Widget build(BuildContext context) {
     final saved = context.read<SavedPlaces?>()?.matching(widget.query) ?? const <SavedPlace>[];
     final asked = _askedFor == widget.query, online = widget.ground.canGoOnline;
+    final number = TypedAddress(widget.query).number;
+    // The street is known, but not which of its houses this is.
+    final noSuchNumber = number != null && !_addresses.any((hit) => hit.hasNumber(number)) &&
+        [..._addresses, ..._streets].any((hit) => hit.isStreet);
+    // Found online a street says which town it is in, so that one is shown.
+    String called(AddressResult hit) => normalizeWords(hit.title).join(' ');
+    bool isOnline(AddressResult street) => asked && _addresses.any((hit) =>
+        hit.isStreet && called(hit) == called(street) && const Distance().distance(hit.point, street.point) < 20000);
     final nothing = widget.alone && saved.isEmpty && _streets.isEmpty && !_looking && (!asked || _addresses.isEmpty);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -149,11 +180,18 @@ class _AddressMatchesState extends State<AddressMatches> {
           ),
         if (asked)
           for (final hit in _addresses) _tile(hit),
-        for (final hit in _streets) _tile(hit),
+        for (final hit in _streets)
+          if (!isOnline(hit)) _tile(hit),
         if (asked && _asking)
           const ListTile(
             leading: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
             title: Text('Looking for that address'),
+          )
+        else if (asked && !_failed && noSuchNumber)
+          ListTile(
+            leading: const Icon(Icons.wrong_location_outlined),
+            title: Text('Number $number isn’t on the open map'),
+            subtitle: const Text('Choose the street, then press and hold the right spot on the map.'),
           )
         else if (asked && (_failed || _addresses.isEmpty))
           ListTile(
@@ -168,7 +206,7 @@ class _AddressMatchesState extends State<AddressMatches> {
           ListTile(
             leading: const Icon(Icons.travel_explore_rounded),
             title: const Text('Search addresses'),
-            subtitle: Text('“${widget.query}”, with house numbers, anywhere'),
+            subtitle: Text('“${widget.query}”, with house numbers, the closest first'),
             onTap: _goOnline,
           )
         else if (nothing)
@@ -176,6 +214,11 @@ class _AddressMatchesState extends State<AddressMatches> {
             leading: const Icon(Icons.search_off_rounded),
             title: const Text('No places match in this map'),
             subtitle: online ? null : const Text('Looking up a full address needs a connection. Saved places work without.'),
+          ),
+        if (widget.ground.from.note case final note? when _streets.isNotEmpty || (asked && _addresses.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Text(note, style: Theme.of(context).textTheme.bodySmall),
           ),
       ],
     );
@@ -186,10 +229,11 @@ class _AddressMatchesState extends State<AddressMatches> {
       AddressSource.street => Icons.add_road_rounded,
       AddressSource.crossing => Icons.alt_route_rounded,
       AddressSource.place => Icons.place_rounded,
-      AddressSource.online => Icons.location_on_rounded,
+      AddressSource.online => hit.isStreet ? Icons.add_road_rounded : Icons.location_on_rounded,
     }),
     title: Text(hit.title),
     subtitle: hit.subtitle.isEmpty ? null : Text(hit.subtitle),
+    trailing: Text(widget.ground.distanceTo(hit.point)),
     onTap: () => widget.onAddress(hit),
   );
 }
@@ -353,7 +397,7 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _words.text.trim(), near = widget.ground.near;
+    final query = oneLine(_words.text), near = widget.ground.near;
     final matches = query.isEmpty ? const <Poi>[] : widget.index.search(query, near: near);
     final starred = context.read<FavoritesStore?>()?.places ?? const <Poi>[];
     Widget poiTile(Poi poi) => ListTile(

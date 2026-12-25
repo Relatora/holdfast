@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../credits/ripe_credit.dart';
 import '../favorites/favorites_store.dart';
 import '../places/place_finder.dart';
+import '../placement/typed_address.dart';
 import '../places/saved_places.dart';
 import '../placement/address_search.dart';
 import '../platform/pointer.dart';
@@ -100,7 +101,7 @@ class PlaceSearchBar extends StatelessWidget {
           then();
         }
 
-        final query = controller.text.trim();
+        final query = oneLine(controller.text);
         if (query.isEmpty) {
           return [
             if (onSaved case final onSaved?)
@@ -111,7 +112,8 @@ class PlaceSearchBar extends StatelessWidget {
             _FavoritesView(index: index, controller: controller, onSelected: select),
           ];
         }
-        final matches = index.search(query, near: near?.call());
+        final here = near?.call(), from = ground?.call().near ?? here;
+        final matches = index.search(query, near: here);
         final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
         if (!context.mounted) return const [];
         return [
@@ -121,7 +123,13 @@ class PlaceSearchBar extends StatelessWidget {
               leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
               title: Text(poi.title),
               subtitle: Text(
-                [poi.kind, ?poi.address, if (across.contains(poi)) 'across the border'].join(' · '),
+                [
+                  if (from != null)
+                    formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
+                  poi.kind,
+                  ?poi.address,
+                  if (across.contains(poi)) 'across the border',
+                ].join(' · '),
               ),
               trailing: StarButton(poi: poi),
               onTap: () => select(poi),

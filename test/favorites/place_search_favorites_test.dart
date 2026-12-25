@@ -54,6 +54,17 @@ void main() {
     expect(find.text('No favourites yet'), findsOneWidget);
   });
 
+  testWidgets('a pasted address with a line break is searched, shown and saved as one line', (tester) async {
+    await openSearch(tester);
+    await tester.enterText(find.byType(TextField).last, '111 Wellington St\nOttawa K1A 0A9');
+    await tester.pumpAndSettle();
+    expect(find.text('“111 Wellington St Ottawa K1A 0A9”'), findsOneWidget);
+    await tester.tap(find.text('Save this search'));
+    await tester.pumpAndSettle();
+    expect(favorites.searches, ['111 Wellington St Ottawa K1A 0A9']);
+    expect(find.text('Search saved'), findsOneWidget);
+  });
+
   testWidgets('the bar raises no keyboard once a sheet over the map has closed', (tester) async {
     await openSearch(tester);
     expect(tester.testTextInput.isVisible, isTrue, reason: 'to type a search');

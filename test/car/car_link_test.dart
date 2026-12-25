@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/places/saved_places.dart';
+import 'package:holdfast/car/car_places.dart';
 import 'package:holdfast/borders/border_watch.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_link.dart';
@@ -19,6 +21,7 @@ import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/vehicle/vehicle.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../borders/border_tiles.dart';
@@ -89,11 +92,14 @@ void main() {
   late List<Poi> pois;
   late List<(HazardType, LatLng)> reported;
   late List<String> takenBack;
+  late SavedPlaces saved;
   late PhoneTrip trip;
   late CarLink link;
   late (Vehicle, VehicleColor) vehicle;
 
-  setUp(() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    saved = SavedPlaces.from(await SharedPreferences.getInstance());
     hazards = [];
     votes = [];
     reported = [];
@@ -116,6 +122,7 @@ void main() {
       isConfirmed: (_) => true,
       pois: () => PoiIndex(pois),
       place: () => place,
+      list: CarPlaces(pois: () => PoiIndex(pois), saved: saved),
       locate: () async => here,
       clock: (t) => '${t.hour}:${t.minute}',
       nightVision: () => false,
@@ -159,6 +166,13 @@ void main() {
     link.detach(trip);
     drive.dispose();
     directions.dispose();
+  });
+
+  test('without a position, distances are from home', () async {
+    saved.save(SavedPlace(kind: PlaceKind.home, name: 'Home', at: ne));
+    expect((await trip.search('clinic', finished: false)).places.single.detail, isNot(endsWith(', 0 m')));
+    place = (at: sw, here: false);
+    expect((await trip.search('clinic', finished: false)).places.single.detail, endsWith(', 0 m'));
   });
 
   test('nothing is sent until a car is there', () async {

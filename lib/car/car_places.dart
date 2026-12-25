@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../favorites/favorites_store.dart';
 import '../placement/address_finder.dart';
+import '../placement/typed_address.dart';
 import '../placement/address_search.dart';
 import '../places/saved_places.dart';
 import '../pois/poi.dart';
@@ -84,7 +85,7 @@ class CarPlaces {
   /// It looks [near] a place, and says how far each is [from] you.
   Future<List<CarPlace>?> search(String query, {required LatLng near, LatLng? from, bool finished = false}) async {
     final you = from ?? near;
-    final words = query.trim();
+    final words = oneLine(query);
     if (words.isEmpty) return shortcuts(you);
     final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
     final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, you)];

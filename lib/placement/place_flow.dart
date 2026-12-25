@@ -282,16 +282,22 @@ class _PlacementBannerState extends State<PlacementBanner> {
     final generation = _generation;
     setState(() => _searchingOnline = true);
     List<AddressResult> found;
+    var failed = false;
     try {
       found = await online(query);
     } catch (_) {
       found = const [];
+      failed = true;
     }
     if (!mounted || generation != _generation) return;
     setState(() {
       _searchingOnline = false;
       _results = [..._results, ...found];
-      _message = _results.isEmpty ? 'No address found. Move the map to place the pin instead.' : null;
+      _message = failed
+          ? 'Full addresses could not be looked up. Press Enter to try again, or move the map to place the pin.'
+          : _results.isEmpty
+          ? 'No address found. Move the map to place the pin instead.'
+          : null;
     });
   }
 
