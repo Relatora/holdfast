@@ -34,6 +34,7 @@ import 'car_places.dart';
 import 'car_reports.dart';
 import 'car_text.dart';
 import 'car_theme.dart';
+import 'car_voice.dart';
 
 /// Answers the car from the map screen's trip. What is pressed in the car
 /// goes through the same functions as the phone's own buttons, handed in
@@ -70,9 +71,11 @@ class PhoneTrip implements CarHost {
     this.setSpoken,
     this.onCar,
     this.readPlaces = _nothing,
+    void Function(String)? say,
     this.reports,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]),
-       list = list ?? CarPlaces(pois: pois);
+       list = list ?? CarPlaces(pois: pois),
+       _say = say ?? _silent;
 
   /// The car's view of the app's trip.
   factory PhoneTrip.of(AppTrip trip) => PhoneTrip(
@@ -124,6 +127,7 @@ class PhoneTrip implements CarHost {
       takeBack: trip.hazardRepo.takeBack,
       order: () => trip.settings.drivingReportOrder,
     ),
+    say: (words) => trip.announcer.speaker.say(words).ignore(),
     readPlaces: () async {
       if (trip.carMap case final map?) await trip.readPlacesOf(map);
     },
@@ -152,6 +156,10 @@ class PhoneTrip implements CarHost {
   final Future<void> Function() readPlaces;
   static Future<void> _nothing() async {}
   final CarReports? reports;
+
+  /// Says something out loud, whether or not directions are.
+  final void Function(String) _say;
+  static void _silent(String _) {}
   final bool Function(Hazard) isConfirmed;
 
   /// The official weather alerts at a place.
@@ -538,6 +546,21 @@ class PhoneTrip implements CarHost {
     }
     return null;
   }
+
+  late final _voice = CarVoice(
+    this,
+    offer: (at, name) => list.offer(
+      'at:${at.latitude},${at.longitude}',
+      TripStop(at, name),
+      detail: '',
+      icon: 'address',
+    ).id,
+    clock: clock,
+    say: _say,
+  );
+
+  @override
+  Future<CarHeard> hear(String link) => _voice.hear(link);
 
   @override
   Future<String?> preview() async {

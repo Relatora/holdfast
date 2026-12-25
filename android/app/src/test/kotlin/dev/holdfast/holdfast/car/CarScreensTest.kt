@@ -2,6 +2,7 @@ package dev.holdfast.holdfast.car
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.car.app.AppManager
 import androidx.car.app.ScreenManager
@@ -55,6 +56,7 @@ class CarScreensTest {
     /** What was asked of the phone, and what it answers. */
     private val asked = mutableListOf<Pair<String, Any?>>()
     private var answer: Any? = null
+    private val holdfast = HoldfastSession()
     private lateinit var session: SessionController
 
     @Before
@@ -66,7 +68,7 @@ class CarScreensTest {
             asked += what to arguments
             done(answer)
         }
-        session = SessionController(HoldfastSession(), car, Intent()).moveToState(Lifecycle.State.RESUMED)
+        session = SessionController(holdfast, car, Intent()).moveToState(Lifecycle.State.RESUMED)
         show()
     }
 
@@ -141,6 +143,77 @@ class CarScreensTest {
         assertEquals("end", asked.last().first)
         Recording.play("looking")
         assertEquals(1, navigation.navigationEndedCount)
+    }
+
+    /** What the assistant hands over for "Hey Google…". */
+    private fun hey(link: String) {
+        holdfast.onNewIntent(Intent("androidx.car.app.action.NAVIGATE", Uri.parse(link)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun asked(what: String) = asked.filter { it.first == what }.map { it.second }
+
+    @Test
+    fun `what is asked by voice waits for the app to be up`() {
+        answer = mapOf("page" to "map")
+        hey("geo:0,0?q=home")
+        assertTrue(asked("hear").isEmpty())
+        Recording.play("looking")
+        assertEquals(listOf("geo:0,0?q=home"), asked("hear"))
+        Recording.play("looking")
+        assertEquals("only once", 1, asked("hear").size)
+    }
+
+    @Test
+    fun `nothing starts by itself a minute after it was asked for`() {
+        hey("geo:0,0?q=home")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        Recording.play("looking")
+        assertTrue(asked("hear").isEmpty())
+    }
+
+    @Test
+    fun `a place that could be several opens the search with the words in it`() {
+        Recording.play("looking")
+        answer = mapOf("page" to "search", "words" to "Main Street")
+        hey("geo:0,0?q=Main+Street")
+        assertTrue(screens.top is SearchScreen)
+        assertEquals(mapOf("words" to "Main Street", "finished" to true), asked("search").last())
+    }
+
+    @Test
+    fun `shows what the phone answers, and stays where it is`() {
+        Recording.play("guiding")
+        press("Trip")
+        show()
+        val page = screens.top
+        answer = mapOf("says" to "You get there at 5:42 PM.")
+        hey("geo.action:?act=eta")
+        assertEquals("You get there at 5:42 PM.", app.toastsShown.last().toString())
+        assertTrue(screens.top === page)
+        answer = mapOf("page" to "back")
+        hey("geo.action:?act=go_back")
+        assertTrue(screens.top is MapScreen)
+        hey("geo.action:?act=go_back")
+        assertTrue("the map is the last page", screens.top is MapScreen)
+    }
+
+    @Test
+    fun `a new way ends the one that was being looked at first`() {
+        Recording.play("planned")
+        screens.push(TripScreen(car, screens.top as MapScreen))
+        show()
+        asked.clear()
+        answer = mapOf("page" to "map")
+        hey("geo:0,0?q=home")
+        assertEquals("not after it: that would end the new one", listOf("end", "hear"), asked.map { it.first })
+    }
+
+    @Test
+    fun `other links are left alone`() {
+        Recording.play("looking")
+        hey("https://example.com/")
+        assertTrue(asked("hear").isEmpty())
     }
 
     /** Changes what the phone says next. */

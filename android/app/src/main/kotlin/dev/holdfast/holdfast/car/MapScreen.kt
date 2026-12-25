@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -53,6 +54,7 @@ class MapScreen(
             ask(CarLink.now?.alert)
             warn(CarLink.now)
             refresh()
+            obey()
         }
     }
 
@@ -225,6 +227,7 @@ class MapScreen(
             busy = false
             refresh()
             if (did) done()
+            obey()
         }
     }
 
@@ -238,13 +241,18 @@ class MapScreen(
      * finger slips easily in a moving car.
      */
     internal fun report(kind: String, title: String) = working("report", kind) {
-        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
-            val how = "$title is on the map. It can be taken back on your phone."
-            CarToast.makeText(carContext, how, CarToast.LENGTH_LONG).show()
-            return@working
-        }
-        carContext.getCarService(AppManager::class.java).showAlert(reported(title))
+        showReported(title)
     }
+
+    private fun showReported(title: String) {
+        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
+            say("$title is on the map. It can be taken back on your phone.")
+        } else {
+            carContext.getCarService(AppManager::class.java).showAlert(reported(title))
+        }
+    }
+
+    private fun say(words: String) = CarToast.makeText(carContext, words, CarToast.LENGTH_LONG).show()
 
     internal fun reported(title: String): Alert =
         Alert.Builder(REPORTED, CarText.create("$title is on the map"), UNDO_MILLIS)
@@ -256,6 +264,54 @@ class MapScreen(
             )
             .addAction(Action.Builder().setTitle("OK").setOnClickListener {}.build())
             .build()
+
+    // --- "Hey Google"
+
+    /** What was asked for by voice, and when: it may be what started the app. */
+    private var heard: Pair<String, Long>? = null
+
+    /** Does what the assistant passes on, as soon as that is possible. */
+    internal fun hear(link: String) {
+        heard = link to SystemClock.uptimeMillis()
+        // Not at once: this may be the very screen that is being opened.
+        main.post(::obey)
+    }
+
+    private fun obey() {
+        val (link, at) = heard ?: return
+        if (busy || !locationAllowed() || !CarLink.phoneOpen || CarLink.now == null) return
+        heard = null
+        // Nobody waits this long and still wants it to happen by itself.
+        if (SystemClock.uptimeMillis() - at > PATIENCE_MILLIS) return
+        // A page about another trip goes first: closing it ends that trip.
+        if (!link.startsWith("geo.action")) screenManager.popToRoot()
+        busy = true
+        refresh()
+        CarLink.ask("hear", link) { answer ->
+            busy = false
+            refresh()
+            if (answer is String) say(answer)
+            (answer as? Map<*, *>)?.let(::show)
+            obey()
+        }
+    }
+
+    /** What came of it: see CarHeard in lib/car/car_voice.dart. */
+    private fun show(heard: Map<*, *>) {
+        (heard["says"] as String?)?.let(::say)
+        (heard["reported"] as String?)?.let(::showReported)
+        val words = heard["words"] as String? ?: ""
+        val page = heard["page"] as String? ?: return
+        if (page == "back" && screenManager.stackSize > 1) return screenManager.pop()
+        screenManager.popToRoot()
+        map.recentre()
+        when (page) {
+            "search" -> open(SearchScreen(carContext, this, SearchScreen.For.GOING, words))
+            "plan" -> TripScreen.plan(this, this, words)
+            "trip" -> open(TripScreen(carContext, this))
+            "report" -> open(ReportScreen(carContext, this))
+        }
+    }
 
     // --- "Still there?"
 
@@ -301,6 +357,7 @@ class MapScreen(
     private companion object {
         const val ASK_MILLIS = 12_000L
         const val UNDO_MILLIS = 8_000L
+        const val PATIENCE_MILLIS = 60_000L
 
         /** The alert's number; the others have a hazard's. */
         const val REPORTED = 1
