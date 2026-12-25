@@ -418,9 +418,23 @@ class HazardRepository extends ChangeNotifier {
   /// Shows what the map does without waiting for real reports, in place of
   /// any demos already there. They stay on this device: nothing about them
   /// enters the outbox.
-  Future<void> addDemoHazards(List<(DemoHazard, LatLng)> placed) async {
+  ///
+  /// [wind] is the weather where they stand, for those of them that drift:
+  /// without it they would sit there with no cloud and nothing moving. They
+  /// are all within a few kilometres of each other, so one wind does for all.
+  /// Null offline or when the setting is off, and then one is made up, which
+  /// is no less true of the rest of a pretend hazard. So it is on a still day,
+  /// when there would be nothing to see.
+  Future<void> addDemoHazards(List<(DemoHazard, LatLng)> placed, {Wind? wind}) async {
     _forgetDemos();
     final random = math.Random();
+    final weather = wind != null && wind.speedKmh >= 6
+        ? wind
+        : Wind(
+            fromDegrees: wind?.fromDegrees ?? random.nextInt(36) * 10.0,
+            // Enough to carry a cloud somewhere, and not a gale.
+            speedKmh: 11 + random.nextInt(14).toDouble(),
+          );
     for (final (i, (demo, at)) in placed.indexed) {
       final reportedAt = now.toUtc().subtract(Duration(minutes: 20 + random.nextInt(90)));
       final hazard = Hazard(
@@ -432,6 +446,7 @@ class HazardRepository extends ChangeNotifier {
         description: demo.text,
         reportedBy: '${Hazard.demoReporter}$i',
         reportedAt: reportedAt,
+        details: {if (demo.type.spreadsWithWind) 'wind': weather.toJson()},
       );
       _append(HazardEvent.report(_uuid.v4(), hazard));
       for (var c = 0; c < (demo.confirmed ? 2 : 1); c++) {

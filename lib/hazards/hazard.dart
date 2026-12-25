@@ -344,3 +344,10 @@ class Hazard {
         ],
       );
 }
+
+extension RealHazards on Iterable<Hazard> {
+  /// Without the demos. Those are drawn, listed and warned of as what they
+  /// are, but must not decide anything real: which hospital is still in reach,
+  /// when to leave, or whether an airport is open.
+  Iterable<Hazard> get real => where((h) => !h.isDemo);
+}

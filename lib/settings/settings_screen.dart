@@ -7,6 +7,8 @@ import '../arrange/arrange_screens.dart';
 import '../hazards/hazard_repository.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../hazards/demo_hazards.dart';
+import '../hazards/wind_service.dart';
+import '../net/network_gate.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
 import '../car/car_link.dart' show CarLink;
@@ -125,7 +127,7 @@ class SettingsScreen extends StatelessWidget {
           FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),
-            subtitle: const Text('The solar-storm story, and the tour until you have taken it. It stays until you continue.'),
+            subtitle: const Text('What Holdfast is for, and the tour until you have taken it. It stays until you continue.'),
             value: settings.showIntro,
             onChanged: (value) => settings.showIntro = value,
           ),
@@ -321,15 +323,23 @@ class _DemoHazardTilesState extends State<DemoHazardTiles> {
   Future<void> _add() async {
     final repo = context.read<HazardRepository>();
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final center = widget.mapCenter();
+    final gate = context.read<NetworkGate?>();
+    final wantsWind = context.read<AppSettings>().fetchWind && (gate?.online ?? true);
     setState(() => _placing = true);
     var placed = const <(DemoHazard, LatLng)>[];
     try {
       final map = await widget.openMap().timeout(_patience);
-      if (map != null) placed = await placeDemoHazards(map, widget.mapCenter()).timeout(_patience);
+      if (map != null) placed = await placeDemoHazards(map, center).timeout(_patience);
     } catch (_) {
       // The streamed map couldn't be read: the same as none.
     }
-    if (placed.isNotEmpty) await repo.addDemoHazards(placed);
+    // The real wind where they stand, so the demo smoke goes the way today's
+    // does. Offline, or when it doesn't come, the repository makes one up.
+    final wind = placed.isEmpty || !wantsWind
+        ? null
+        : await windFor(gate, center, null).timeout(const Duration(seconds: 5), onTimeout: () => null);
+    if (placed.isNotEmpty) await repo.addDemoHazards(placed, wind: wind);
     if (!mounted) return;
     setState(() => _placing = false);
     if (placed.isNotEmpty) Navigator.pop(context);

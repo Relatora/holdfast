@@ -53,6 +53,11 @@ void main() {
     expect(detail(90), isNot(contains('road ends')));
   });
 
+  test('the smoke of a demo is no reason to hurry', () {
+    final demo = Hazard.fromJson({..._smoke(15).toJson(), 'reportedBy': '${Hazard.demoReporter}2'});
+    expect(leaveByFor(plan, [demo], now: _now).at, isNull);
+  });
+
   test('smoke on its way: leave by the time it takes less the walk', () {
     final leave = leaveByFor(plan, [_smoke(15)], now: _now);
     expect(leave.at, isNotNull);
