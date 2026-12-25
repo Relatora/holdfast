@@ -52,7 +52,10 @@ void main() {
 
   test('without a stream, outside every map is simply empty', () async {
     final layers = LayeredTileArchive([_Region('ottawa', fromX: 0, toX: 9)]);
-    await expectLater(layers.tileBytes(10, 500, 5), throwsA(isA<MissingTileException>()));
+    await expectLater(
+      layers.tileBytes(10, 500, 5),
+      throwsA(allOf(isA<MissingTileException>(), isNot(isA<UnreachableTileException>()))),
+    );
   });
 
   test('an unreachable stream leaves local maps working and is retried later', () async {
@@ -70,7 +73,7 @@ void main() {
     );
 
     await expectLater(layers.tileBytes(10, 500, 5), throwsA(isA<MissingTileException>()));
-    await expectLater(layers.tileBytes(10, 501, 5), throwsA(isA<MissingTileException>()));
+    await expectLater(layers.tileBytes(10, 501, 5), throwsA(isA<UnreachableTileException>()));
     expect(attempts, 1, reason: 'a burst of tiles must not retry the connection each time');
     expect(text(await layers.tileBytes(10, 5, 5)), 'ottawa');
 

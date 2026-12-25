@@ -208,11 +208,33 @@ that have a way: driving, 18 of 19 the same and one 0.4% longer; walking, 21 of
 22 the same and one 0.3% longer; by train, all 14 the same; by bike, up to 1.8%
 longer.
 
-Still to measure on a phone, which is slower than a PC (step 6): all of the
-above, the memory while driving, when the streets ahead are read before the
-last ones are let go (twice as much for a moment), and the first new route
-after that, which takes 0.8 seconds in a test on the PC and holds up the
-screen.
+### On a phone
+
+Measured on 2026-12-24 with 0.23.0 on a Galaxy S25 Ultra, with 50 km around
+Tokyo saved, from recordings of its screen. "First" is with no streets read yet.
+
+| | Limit | Measured |
+|---|---|---|
+| Download over Wi-Fi | 500 MB | 304 MB, on the phone within 32 s |
+| By car, 66 km, first | 3 s | 1.4 s |
+| By train, 160 km, first | 3 s | 2.2 s |
+| By train, 44 km, after the same trip by car | 3 s | 1.6 s |
+| Memory for a trip's streets, everything but graphics | 300 MB | 130 MB |
+| Search for a place, first result | 1 s | 0.1 s |
+| Preview of a drive | | 60 frames a second, none late in the last 126 |
+
+The whole app is larger: 550 MB with the map open, up to 850 MB in the
+preview, and 1.0 to 1.1 GB for a moment as the menu closes and the route comes
+up. Most of that is graphics memory, not streets (#245).
+
+It also showed that the map around a saved area stayed blank after the
+connection came back (#244), and that streets can only be found by the letters
+on their signs (step 7).
+
+Still to measure: a search for a street, the memory while driving when the
+streets ahead are read before the last ones are let go, and the first new
+route after that, which holds up the screen. They need a real or pretend drive
+through a saved area.
 
 To repeat it, see `TestArea` and `TestAreaRoutes` in `server/osm/area_test.go`.
 

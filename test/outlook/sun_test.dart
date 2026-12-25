@@ -19,6 +19,18 @@ void main() {
     expect(sunset.difference(DateTime.utc(2026, 12, 21, 15, 53)).inMinutes.abs(), lessThanOrEqualTo(3));
   });
 
+  test('a time of day only means something near the clock it is read from', () {
+    final now = DateTime(2026, 12, 24, 12);
+    // Where the sun and this device's clock agree, wherever this runs.
+    final here = now.timeZoneOffset.inMinutes / 60 * 15;
+    double around(double lon) => (lon + 540) % 360 - 180;
+    expect(keepsOtherHours(LatLng(0, around(here)), now), isFalse);
+    expect(keepsOtherHours(LatLng(0, around(here + 45)), now), isFalse, reason: 'the far end of a wide time zone');
+    expect(keepsOtherHours(LatLng(0, around(here - 45)), now), isFalse);
+    expect(keepsOtherHours(LatLng(0, around(here + 90)), now), isTrue);
+    expect(keepsOtherHours(LatLng(0, around(here + 180)), now), isTrue);
+  });
+
   test('no sunset once it is dark, nor in the midnight sun', () {
     expect(nextSunset(greenwich, DateTime.utc(2026, 12, 21, 18)), isNull);
     expect(nextSunset(const LatLng(78, 15), DateTime.utc(2026, 6, 21, 18)), isNull);

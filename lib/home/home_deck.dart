@@ -134,7 +134,11 @@ class HomeDeck extends StatelessWidget {
     if (says.state == OutlookState.clear && !beside && !isDark(place, at)) {
       // How much daylight is left is half of any plan without power.
       final sunset = nextSunset(place, outlook.now);
-      if (sunset != null) detail += ' It gets dark at ${formatClock(context, sunset)}.';
+      if (sunset != null) {
+        detail += keepsOtherHours(place, outlook.now)
+            ? ' It gets dark in ${formatAhead(sunset.difference(outlook.now))}.'
+            : ' It gets dark at ${formatClock(context, sunset)}.';
+      }
     }
     final wayOut = says.state != OutlookState.clear && !badSky && !onlyShaken && hasPlaces;
     // Three words fit in a row on a phone; three words and three icons don't.

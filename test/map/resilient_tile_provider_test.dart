@@ -25,6 +25,14 @@ class FakeArchive implements TileArchive {
   }
 }
 
+class _Offline extends FakeArchive {
+  bool online = false;
+
+  @override
+  Future<List<int>> tileBytes(int z, int x, int y) =>
+      online ? super.tileBytes(z, x, y) : throw const UnreachableTileException();
+}
+
 void main() {
   final tile = TileIdentity(10, 30, 37);
 
@@ -33,15 +41,29 @@ void main() {
     expect(await provider.provide(tile), [10, 30, 37]);
   });
 
-  test('a missing tile is a non-retryable 404, not a failure', () async {
+  test('a missing tile is final, and not the 404 the layer draws as empty', () async {
     final provider = await ResilientTileProvider.open(() async => FakeArchive());
     await expectLater(
       provider.provide(TileIdentity(13, 1, 1)),
       throwsA(isA<ProviderException>()
-          .having((e) => e.statusCode, 'statusCode', 404)
+          .having((e) => e.statusCode, 'statusCode', isNull)
           .having((e) => e.retryable, 'retryable', Retryable.none)),
     );
     expect(provider.reopenCount, 0);
+    expect(provider.owesTiles, isFalse);
+  });
+
+  test('a tile without a connection is owed until it can be had', () async {
+    final archive = _Offline();
+    final provider = await ResilientTileProvider.open(() async => archive);
+    await expectLater(provider.provide(tile), throwsA(isA<ProviderException>()));
+    expect(provider.reopenCount, 0, reason: 'nothing is wrong with the maps that are open');
+    expect(await provider.recovered(), isFalse);
+    expect(provider.owesTiles, isTrue);
+
+    archive.online = true;
+    expect(await provider.recovered(), isTrue);
+    expect(provider.owesTiles, isFalse);
   });
 
   test('a poisoned archive is replaced and the tile still loads', () async {

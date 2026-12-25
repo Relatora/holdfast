@@ -30,6 +30,14 @@ double sunElevation(LatLng place, DateTime at) {
       _rad;
 }
 
+/// Whether the day at [place] is nowhere near the one on this device's
+/// clock, so that a time of day there would mislead. Time zones stray up to
+/// three hours or so from the sun.
+bool keepsOtherHours(LatLng place, DateTime now) {
+  final apart = (place.longitude / 15 - now.toLocal().timeZoneOffset.inMinutes / 60) % 24;
+  return math.min(apart, 24 - apart) > 4;
+}
+
 /// Set, counting the sun's own width and the air bending its light.
 bool isDark(LatLng place, DateTime at) => sunElevation(place, at) < -0.833;
 

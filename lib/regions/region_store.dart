@@ -99,6 +99,9 @@ class RegionStore extends ChangeNotifier {
   static const _kReady = 'readyRegions';
   static const _kActive = 'activeRegion';
 
+  /// The last [planetUrl] the server gave.
+  static const _kPlanet = 'planetUrl';
+
   /// The server build each downloaded map came from: {id: ISO time}.
   static const _kBuiltAt = 'regionBuiltAt';
 
@@ -144,6 +147,9 @@ class RegionStore extends ChangeNotifier {
   /// The newest Protomaps planet build, as the server last reported it.
   /// Online, the map streams the world from it. Builds are deleted within
   /// days, so the catalog's own URL for the world soon stops working.
+  ///
+  /// Remembered between runs: the world streams from Protomaps, not from
+  /// the map server, so it can be shown while that one is out of reach.
   String? planetUrl;
 
   /// How often to ask the server how a preparation is going.
@@ -182,6 +188,7 @@ class RegionStore extends ChangeNotifier {
     _partOf = _readTimes(prefs, _kPartOf);
     await areas.load();
     _activeId = prefs.getString(_kActive);
+    planetUrl = prefs.getString(_kPlanet);
     if (_activeId != null && !_isReady(_activeId)) _activeId = null;
     _activeId ??= _firstReady;
 
@@ -190,12 +197,31 @@ class RegionStore extends ChangeNotifier {
     await refreshHosted();
   }
 
+  /// Something else got through to the map server. If it was out of reach
+  /// when it was last asked what it has, it is asked again: an app opened
+  /// with no signal would otherwise not know until the next check, hours
+  /// later, and show no world and no updates till then.
+  Future<void> serverAnswered() async {
+    if (!loaded || serverReachable || _asking) return;
+    await refreshHosted();
+  }
+
+  bool _asking = false;
+
+  Future<void> _rememberPlanet(String? url) async {
+    // A server that has only just started may not have looked yet.
+    if (url == null || url == planetUrl) return;
+    planetUrl = url;
+    await (await SharedPreferences.getInstance()).setString(_kPlanet, url);
+  }
+
   /// Re-reads the server's `index.json`.
   Future<void> refreshHosted() async {
     if (offlineMode) {
       notifyListeners();
       return;
     }
+    _asking = true;
     try {
       final response = await _client
           .get(Uri.parse('${Config.regionsUrl}/index.json'))
@@ -232,7 +258,7 @@ class RegionStore extends ChangeNotifier {
       // Older servers send neither key: no on-demand preparation.
       final prepare = (body['prepare'] as Map?)?.cast<String, Object?>();
       prepareMaxBytes = prepare?['enabled'] == true ? (prepare!['maxBytes'] as num?)?.toInt() : null;
-      planetUrl = body['planet'] as String?;
+      await _rememberPlanet(body['planet'] as String?);
       serverReachable = true;
       // Maps downloaded before the app tracked builds have no record. Take
       // them to be the build the server has now: the alternative, offering
@@ -258,6 +284,8 @@ class RegionStore extends ChangeNotifier {
       });
     } catch (_) {
       serverReachable = false;
+    } finally {
+      _asking = false;
     }
     notifyListeners();
     await areas.refresh();
