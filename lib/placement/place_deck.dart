@@ -70,6 +70,7 @@ class PlaceDeck extends StatefulWidget {
     this.driving = false,
     this.order = const [],
     this.waits = false,
+    this.reportedBefore = 0,
     this.onArrange,
   });
 
@@ -108,6 +109,9 @@ class PlaceDeck extends StatefulWidget {
 
   /// There is no connection: what was reported is still only here.
   final bool waits;
+
+  /// How many people reported the same before you.
+  final int reportedBefore;
 
   /// The person's own order of the kinds, by name; empty for the usual one.
   final List<String> order;
@@ -354,7 +358,11 @@ class _PlaceDeckState extends State<PlaceDeck> {
         widget.practice ? 'Practice report added' : '${draft.type?.label ?? 'It'} reported',
         detail: widget.practice
             ? 'It stays in this training run.'
-            : 'On your map now, with an hourglass until people nearby confirm it. '
+            : '${switch (widget.reportedBefore) {
+                    0 => 'On your map now, with an hourglass until people nearby confirm it. ',
+                    1 => 'Someone else reported it too, so yours counts as confirming it. ',
+                    final n => '$n other people reported it too, so yours counts as confirming it. ',
+                  }}'
                   '${widget.waits ? 'There is no connection: it waits here, and goes out by itself.' : 'Shared when there is a connection.'}',
       ),
     ],

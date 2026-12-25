@@ -106,7 +106,7 @@ void main() {
       final first = log.next(current)!;
       expect((first.level, first.also), (WarningLevel.now, 'And 2 more.'));
       expect(WarningLog().next(_warnings(const [], [storm, statement]))!.also, 'Also: Special weather statement.');
-      expect(log.next(current)!.key, first.key, reason: 'asking is not giving');
+      expect(log.next(current)!.subject, first.subject, reason: 'asking is not giving');
       log.give(current, _now);
       expect(log.next(current), isNull);
     });

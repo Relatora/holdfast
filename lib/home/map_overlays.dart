@@ -463,9 +463,25 @@ class _AttributionChipState extends State<AttributionChip> {
     super.dispose();
   }
 
+  /// Without motion it is short at once: an animation of no length at all
+  /// changes sizes while they are being worked out.
+  Widget _shrinking(BuildContext context, Widget words) => Motion.enabledNow(context)
+      ? AnimatedSize(
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOutCubic,
+          alignment: Alignment.centerLeft,
+          child: words,
+        )
+      : words;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final words = Text(
+      _read ? '©' : '© OpenStreetMap · Protomaps',
+      semanticsLabel: 'Map data by OpenStreetMap and Protomaps',
+      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
     return Material(
       color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.8),
       shape: const StadiumBorder(),
@@ -517,16 +533,7 @@ class _AttributionChipState extends State<AttributionChip> {
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: _read ? 7 : 9, vertical: 3),
-          child: AnimatedSize(
-            duration: Motion.enabledNow(context) ? const Duration(milliseconds: 350) : Duration.zero,
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _read ? '©' : '© OpenStreetMap · Protomaps',
-              semanticsLabel: 'Map data by OpenStreetMap and Protomaps',
-              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
-          ),
+          child: _shrinking(context, words),
         ),
       ),
     );

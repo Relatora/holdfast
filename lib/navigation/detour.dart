@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
+import '../hazards/same_event.dart' show metersToNearest;
 import '../routing/router.dart';
 import 'drive_controller.dart';
 import 'other_ways.dart';
@@ -120,7 +121,8 @@ class DetourWatch extends ChangeNotifier {
   DateTime? _lookedWhen;
 
   /// This tells the driver of [hazard], so nothing else needs to.
-  bool speaksFor(Hazard hazard) => _offer?.hazard.id == hazard.id || _considering?.id == hazard.id;
+  bool speaksFor(Hazard hazard) =>
+      (_offer?.hazard.isSameEventAs(hazard) ?? false) || (_considering?.isSameEventAs(hazard) ?? false);
 
   void _follow() {
     if (drive.trips != _trip) {
@@ -151,9 +153,14 @@ class DetourWatch extends ChangeNotifier {
     const distance = Distance();
     final here = track.pointAt(along);
     for (final hazard in hazards()) {
-      if (_settled.contains(hazard.id) || hazard.type == HazardType.police) continue;
+      if (hazard.reportIds.any(_settled.contains)) {
+        // Also by the names of the reports that have joined it since.
+        _settled.addAll(hazard.reportIds);
+        continue;
+      }
+      if (hazard.type == HazardType.police) continue;
       // Nothing that far away has ground here, whatever the wind.
-      if (distance(here, LatLng(hazard.latitude, hazard.longitude)) > 10 * reachMeters) continue;
+      if (metersToNearest(hazard, here.latitude, here.longitude) > 10 * reachMeters) continue;
       for (final area in areasOf(hazard)) {
         if (distance(here, area.center) > reachMeters + area.radiusMeters) continue;
         final enters = track.entersAt(area.center, area.radiusMeters, from: along, to: along + reachMeters);
@@ -178,7 +185,7 @@ class DetourWatch extends ChangeNotifier {
     _lookedWhen = DateTime.now();
     final found = _inTheWay(track, along);
     if (_offer case final offer?) {
-      if (found?.hazard.id == offer.hazard.id) return;
+      if (found != null && found.hazard.isSameEventAs(offer.hazard)) return;
       // Gone, or something nearer has come up.
       _withdraw();
     }
@@ -198,7 +205,7 @@ class DetourWatch extends ChangeNotifier {
     if (!identical(track, drive.track)) return;
     final way = plan == null || !_leadsRound(hazard, plan, track) ? null : OtherWay.beside(track, plan, along: along);
     if (way == null) {
-      _settled.add(hazard.id);
+      _settled.addAll(hazard.reportIds);
       return;
     }
     final past = _pastOn(way.plan, hazard, track, along);
@@ -266,7 +273,7 @@ class DetourWatch extends ChangeNotifier {
     _withdraw();
     if (plan == null || !_leadsRound(offer.hazard, plan, track)) {
       // Too late: it is an alert like any other from here.
-      _settled.add(offer.hazard.id);
+      _settled.addAll(offer.hazard.reportIds);
       return;
     }
     final past = _pastOn(plan, offer.hazard, track, along);
@@ -279,7 +286,7 @@ class DetourWatch extends ChangeNotifier {
   /// Stays on this road. Too late once it is being left.
   void decline() {
     if (_taking) return;
-    if (_offer case final offer?) _settled.add(offer.hazard.id);
+    if (_offer case final offer?) _settled.addAll(offer.hazard.reportIds);
     _withdraw();
   }
 

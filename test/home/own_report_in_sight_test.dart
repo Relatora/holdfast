@@ -41,7 +41,15 @@ void main() {
   }
 
   /// [screen] on a device whose filter shows only what is about water.
-  Future<void> open(WidgetTester tester, Widget screen, {Size size = const Size(412, 860)}) async {
+  /// [real] is with a store that joins reports, as outside a drill.
+  Future<void> open(
+    WidgetTester tester,
+    Widget screen, {
+    Size size = const Size(412, 860),
+    bool real = false,
+    ThemeData? theme,
+    double letters = 1,
+  }) async {
     SharedPreferences.setMockInitialValues({
       'onboardingDismissed': true,
       'batterySaver': true,
@@ -54,7 +62,7 @@ void main() {
     await ownLetters(tester);
     settings = await AppSettings.load();
     settings.hazardCategories = {HazardCategory.water};
-    repo = HazardRepository.sandbox(deviceId: 'me');
+    repo = real ? HazardRepository(deviceId: 'me') : HazardRepository.sandbox(deviceId: 'me');
     final files = FakeFiles();
     await files.download(
       regionId: '9-454-201',
@@ -81,24 +89,38 @@ void main() {
           ChangeNotifierProvider<HazardRepository>.value(value: repo),
           ChangeNotifierProvider<RegionStore>.value(value: regions),
         ],
-        child: MaterialApp(theme: AppTheme.dark(), home: screen),
+        child: MaterialApp(
+          theme: theme ?? AppTheme.dark(),
+          home: MediaQuery.withClampedTextScaling(minScaleFactor: letters, child: screen),
+        ),
       ),
     );
     await settle(tester);
   }
 
-  Future<Hazard> report(HazardType type, {double latitude = _lat}) =>
-      repo.report(type: type, severity: HazardSeverity.moderate, latitude: latitude, longitude: _lon);
+  Future<Hazard> report(HazardType type, {double latitude = _lat, double longitude = _lon}) => repo.report(
+    type: type,
+    severity: HazardSeverity.moderate,
+    latitude: latitude,
+    longitude: longitude,
+    distanceMeters: 60,
+  );
 
   /// The same from somebody else.
-  Future<Hazard> theirs(HazardType type, {double latitude = _lat}) async {
-    final stranger = HazardRepository.sandbox(deviceId: 'a stranger');
+  Future<Hazard> theirs(
+    HazardType type, {
+    double latitude = _lat,
+    double longitude = _lon,
+    String by = 'a stranger',
+  }) async {
+    final stranger = HazardRepository.sandbox(deviceId: by);
     addTearDown(stranger.dispose);
     final hazard = await stranger.report(
       type: type,
       severity: HazardSeverity.moderate,
       latitude: latitude,
-      longitude: _lon,
+      longitude: longitude,
+      distanceMeters: 300,
     );
     repo.receive([HazardEvent.report('from-${hazard.id}', hazard)]);
     return hazard;
@@ -141,6 +163,54 @@ void main() {
     expect(find.text('Hazards (1)'), findsOneWidget);
     await close(tester);
   });
+
+  for (final (name, size, theme, letters) in [
+    ('a phone', const Size(400, 860), AppTheme.dark(), 1.0),
+    ('a small phone, large letters', const Size(360, 640), AppTheme.light(), 1.3),
+    ('Windows', const Size(1280, 760), AppTheme.light(), 1.0),
+  ]) {
+    testWidgets('on $name: a flood three people saw is one mark, with a dot at each other place', (tester) async {
+      await open(tester, const HomeScreen(), size: size, real: true, theme: theme, letters: letters);
+      final first = await theirs(HazardType.flood, latitude: _lat + 0.004, by: 'ann');
+      await tester.pump(const Duration(milliseconds: 5));
+      await theirs(HazardType.flood, latitude: _lat + 0.009, longitude: _lon + 0.006, by: 'ben');
+      await tester.pump(const Duration(milliseconds: 5));
+      await report(HazardType.flood, latitude: _lat - 0.001, longitude: _lon - 0.007);
+      await settle(tester);
+      await photo(tester, 'joined-${size.width.round()}');
+      expect(find.byType(HazardMarker), findsOneWidget);
+      expect(marker(first), findsOneWidget);
+      final dots = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Flood, also reported here');
+      expect(dots, findsNothing, reason: 'from this far they would lie on the mark');
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byIcon(Icons.add_rounded).first);
+        await settle(tester);
+      }
+      await photo(tester, 'joined-near-${size.width.round()}');
+      expect(dots, findsNWidgets(2));
+
+      await tester.tap(marker(first));
+      await settle(tester);
+      await photo(tester, 'joined-page-${size.width.round()}');
+      expect(find.text('Confirmed by people nearby'), findsOneWidget);
+      expect(find.text('Confirmed by 2 people'), findsOneWidget, reason: 'the two besides you');
+      expect(find.text('Reported in 3 places'), findsOneWidget);
+      expect(find.text('2 other people reported it too. Their reports stay.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Take back my report'));
+      await settle(tester);
+      await photo(tester, 'joined-end-${size.width.round()}');
+      await tester.tap(find.text('Take back my report'));
+      await settle(tester);
+      expect(repo.isMine(repo.byId(first.id)!), isFalse);
+      // Two people are one short of confirming it, and this device hides what
+      // isn't confirmed.
+      expect(marker(first), findsNothing);
+      settings.showUnverifiedHazards = true;
+      await settle(tester);
+      expect(marker(first), findsOneWidget);
+      await close(tester);
+    });
+  }
 
   testWidgets('My reporting lists what you have on the map, and takes it back', (tester) async {
     await open(tester, const MyReportingScreen());

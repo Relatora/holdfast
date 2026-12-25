@@ -51,17 +51,18 @@ void main() {
     test('both go when one is taken back, and Undo returns both', () async {
       final first = await report(HazardType.police);
       final again = await report(HazardType.police, latitude: -33.86004);
-      expect(live(), [again.id, first.id]);
+      expect(live(), [again.id], reason: 'it is one thing, reported twice');
       await repo.takeBack(again.id, doubles: true);
       expect(live(), isEmpty);
       await repo.putBack(again.id);
-      expect(live(), unorderedEquals([first.id, again.id]));
+      expect(live(), [again.id]);
+      expect(repo.byId(again.id)!.reports.map((r) => r.id), [first.id, again.id]);
     });
 
     test('something else, or somewhere else, stays', () async {
       final police = await report(HazardType.police);
       final crash = await report(HazardType.crash);
-      final other = await report(HazardType.police, latitude: -33.861);
+      final other = await report(HazardType.police, latitude: -33.87);
       await repo.takeBack(police.id, doubles: true);
       expect(live(), unorderedEquals([crash.id, other.id]));
     });
@@ -88,6 +89,7 @@ void main() {
         HazardEvent.vote('v', seen.id, HazardVote(deviceId: 'x', kind: VoteKind.confirm, at: now, distanceMeters: 100)),
       ]);
       final again = await report(HazardType.police);
+      expect(repo.canTakeBack(again), isFalse, reason: 'it would stay, and look as if nothing had happened');
       await repo.takeBack(again.id, doubles: true);
       expect(live(), [seen.id]);
     });

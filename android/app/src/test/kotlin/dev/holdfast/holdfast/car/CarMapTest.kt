@@ -198,7 +198,15 @@ class CarMapTest {
         assertTrue(0xFFC4122F.toInt() in near("stop", "stop").warned())
         assertTrue(0xFFFFC52E.toInt() in near("rail", "rail").warned())
         assertTrue("a sign this car doesn't know is no reason to stop", near("other", "yield").sameAs(none))
-        for (color in colors(near("night", "rail", CarTheme.nightVision))) {
+        // Traffic lights are only a nudge: a smaller plate, and not in a colour that shouts.
+        val light = near("light", "light")
+        assertFalse(light.sameAs(none))
+        assertTrue(0xFF2B333B.toInt() in light.warned())
+        assertFalse(0xFFFFC52E.toInt() in light.warned())
+        // Its words, right of the picture of the lights.
+        val words = Bitmap.createBitmap(near("night-light", "light", CarTheme.nightVision), 522, 108, 100, 72)
+        assertTrue("they can be read at night", words.count(CarTheme.nightVision.text) > 300)
+        for (kind in listOf("rail", "light")) for (color in colors(near("night-$kind", kind, CarTheme.nightVision))) {
             assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
         }
     }

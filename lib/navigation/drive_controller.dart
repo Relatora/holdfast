@@ -88,7 +88,11 @@ class DriveController extends ChangeNotifier {
   SpeedLimit? get speedLimit =>
       _progress?.state == NavState.guiding ? _track?.limitAt(_progress!.alongMeters) : null;
 
-  /// The stop sign or railway crossing you are about to come to.
+  /// Whether you want a nudge before traffic lights.
+  bool Function() nudgeAtLights = () => true;
+
+  /// The stop sign, railway crossing or traffic lights you are about to come
+  /// to.
   SignAhead? get signAhead => _signAhead;
   SignAhead? _signAhead;
   SignWatch _signs = SignWatch();
@@ -167,7 +171,7 @@ class DriveController extends ChangeNotifier {
   HazardAhead? get alert {
     for (final h in _progress?.hazards ?? const <HazardAhead>[]) {
       if (h.aheadMeters > alertMeters) break;
-      if (!_answered.contains(h.hazard.id) && asksAbout(h.hazard)) return h;
+      if (!h.hazard.reportIds.any(_answered.contains) && asksAbout(h.hazard)) return h;
     }
     return null;
   }
@@ -280,7 +284,12 @@ class DriveController extends ChangeNotifier {
       _rerouteFailed = false;
     }
     _progress = progress;
-    _signAhead = _signs.update(_track!, progress, pace);
+    // What was answered stays answered, also under the names of the reports
+    // that have joined it since.
+    for (final HazardAhead(:hazard) in progress.hazards) {
+      if (hazard.reportIds.any(_answered.contains)) _answered.addAll(hazard.reportIds);
+    }
+    _signAhead = _signs.update(_track!, progress, pace, lights: nudgeAtLights());
     final speed = _speedMps;
     _overLimit = _speeds.update(speed == null ? null : speed * 3.6, speedLimit, now);
     if (progress.state == NavState.arrived) _stopFeeds();
@@ -336,7 +345,7 @@ class DriveController extends ChangeNotifier {
 
   /// The hazard alert was answered (a vote) or waved away.
   void answered(Hazard hazard) {
-    _answered.add(hazard.id);
+    _answered.addAll(hazard.reportIds);
     notifyListeners();
   }
 

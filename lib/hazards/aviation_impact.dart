@@ -85,7 +85,10 @@ List<AirportImpact> airportImpacts(Iterable<Hazard> hazards, Iterable<Poi> airpo
   for (final hazard in hazards) {
     if (!affectsFlights(hazard.type)) continue;
     for (final airport in fields) {
-      if (impactOn(hazard, airport) case final impact?) impacts.add(impact);
+      // The worst of the places it was reported at.
+      final found = [for (final h in hazard.everywhere) ?impactOn(h, airport)]
+        ..sort((a, b) => a.band.index.compareTo(b.band.index));
+      if (found.isNotEmpty) impacts.add(found.first);
     }
   }
   impacts.sort((a, b) => a.band.index.compareTo(b.band.index));

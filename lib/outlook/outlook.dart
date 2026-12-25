@@ -226,6 +226,20 @@ double? frontMetersPerHour(Hazard hazard) =>
 double metersBetween(Hazard hazard, LatLng place) =>
     const Distance().as(LengthUnit.Millimeter, LatLng(hazard.latitude, hazard.longitude), place) / 1000;
 
+Threat _threatFrom(Hazard hazard, LatLng place, DateTime horizon, bool sure) {
+  final arrives = arrivalAt(hazard, place);
+  final meters = metersBetween(hazard, place);
+  return Threat(
+    hazard: hazard,
+    metersAway: meters,
+    arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
+    driftUnknown: _mayDriftTo(hazard, place, meters),
+    confirmed: sure,
+    shaken: shakenBy(hazard, meters),
+    pulsedUntil: pulsedUntil(hazard, meters, confirmed: sure),
+  );
+}
+
 /// The outlook for [place] at [now], from the live hazards on the map.
 /// [confirmed] says whether a report has been confirmed by people nearby.
 Outlook outlookFor(
@@ -240,20 +254,11 @@ Outlook outlookFor(
     threats: [
       for (final hazard in hazards)
         // A crash down the road is news for drivers, not for this place.
-        if (hazard.type.isDanger && !hazard.type.isTraffic && !isDistant(hazard, place.latitude, place.longitude)) () {
-          final arrives = arrivalAt(hazard, place);
-          final meters = metersBetween(hazard, place);
-          final sure = confirmed?.call(hazard) ?? true;
-          return Threat(
-            hazard: hazard,
-            metersAway: meters,
-            arrives: arrives != null && !arrives.isAfter(horizon) ? arrives : null,
-            driftUnknown: _mayDriftTo(hazard, place, meters),
-            confirmed: sure,
-            shaken: shakenBy(hazard, meters),
-            pulsedUntil: pulsedUntil(hazard, meters, confirmed: sure),
-          );
-        }(),
+        if (hazard.type.isDanger && !hazard.type.isTraffic && !isDistant(hazard, place.latitude, place.longitude))
+          // Of the places it was reported at, the one that matters most here.
+          (hazard.everywhere.map((at) => _threatFrom(at, place, horizon, confirmed?.call(hazard) ?? true)).toList()
+                ..sort(Outlook._soonestFirst))
+              .first,
     ],
   );
 }

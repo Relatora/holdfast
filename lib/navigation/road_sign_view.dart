@@ -114,7 +114,7 @@ class RoadSignMarker extends StatelessWidget {
 }
 
 /// The stop sign or railway crossing you are about to come to, large: it has
-/// to be seen without looking for it.
+/// to be seen without looking for it. Traffic lights are one quiet line.
 class SignWarning extends StatefulWidget {
   const SignWarning(this.ahead, {super.key, this.slim = false});
   final SignAhead ahead;
@@ -146,10 +146,14 @@ class _SignWarningState extends State<SignWarning> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final SignAhead(:sign, :meters) = widget.ahead;
-    final slim = widget.slim, near = meters < 15;
+    final slim = widget.slim || !sign.warns, near = meters < 15;
     final far = near ? 'Here' : formatTurnDistance(meters);
-    final ground = sign == RoadSign.stop ? _red : const Color(0xFFFFC52E);
-    final ink = sign == RoadSign.stop ? _white : _black;
+    final ground = switch (sign) {
+      RoadSign.stop => _red,
+      RoadSign.rail => const Color(0xFFFFC52E),
+      RoadSign.light => const Color(0xFF2B333B),
+    };
+    final ink = sign == RoadSign.rail ? _black : _white;
     return Semantics(
       label: near ? '${sign.label} here' : '${sign.label} in $far',
       excludeSemantics: true,

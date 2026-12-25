@@ -49,6 +49,7 @@ import '../hazards/take_back.dart';
 import '../hazards/hazard_sheets.dart' hide formatClock;
 import '../hazards/hazards_sheet.dart';
 import '../hazards/report_draft.dart';
+import '../hazards/same_event.dart' show metersToNearest;
 import '../hazards/wind_service.dart';
 import '../links/link_inbox.dart';
 import '../location/locate_flow.dart';
@@ -57,6 +58,7 @@ import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
 import '../reputation/my_reporting_screen.dart';
 import '../map/airport_impact_layer.dart';
+import '../map/also_at_layer.dart';
 import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
 import '../map/hazard_marker.dart';
@@ -225,6 +227,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// What the draft became, for "Take it back".
   Hazard? _placed;
+
+  /// How many people had reported the same before.
+  int _placedBefore = 0;
 
   /// Reported on the road just now, and being shown large.
   Hazard? _cheer;
@@ -1152,7 +1157,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         // Cancelled, adjusted or already gone in the meantime.
         if (!mounted || !identical(_draft, draft) || _placeStep != step || draft.sending) return;
       }
-      final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
+      final reported = await draft.submit(
+        _hazardRepo,
+        from: _hazardRepo.isSandbox ? null : _locator.last?.at,
+        road: switch (draft.type) {
+          final type? => _trip.roadAt(type, draft.at),
+          null => const {},
+        },
+      );
       if (reported == null) return;
       Feel.done();
       if (mounted && _drive.active) setState(() => _cheer = reported);
@@ -1161,6 +1173,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (!mounted || !identical(_draft, draft)) return;
       setState(() {
         _placed = _placeQuick ? reported : null;
+        _placedBefore = _hazardRepo.othersWhoReported(reported);
         _placeStep = PlaceStep.reported;
       });
       // It took two taps; it shouldn't take a third to be rid of.
@@ -1787,7 +1800,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     // globe away. Only to know something, nobody is taken away from what
     // they look at.
     if (widget.link case final link? when link.covered) {
-      if (warning.level != WarningLevel.notice && _cameForwardFor != warning.subject) {
+      if (warning.level != WarningLevel.notice && !warning.subjects.contains(_cameForwardFor)) {
         _cameForwardFor = warning.subject;
         WidgetsBinding.instance.addPostFrameCallback((_) => link.comeForward());
       }
@@ -2590,9 +2603,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final showReach = widget.training || settings.showsLayer(MapLayer.reach);
     final reaching = [
       if (showReach)
-        for (final h in hazards) h.hazard,
+        for (final h in hazards) ...h.hazard.everywhere,
     ];
-    bool around(Hazard h) => const Distance().distance(place.at, LatLng(h.latitude, h.longitude)) <= nearbyMeters;
+    bool around(Hazard h) => metersToNearest(h, place.at.latitude, place.at.longitude) <= nearbyMeters;
     // Looking around, with no route or list open.
     final looking = browsing && !_directions.isOpen && _view == HomeView.answer;
     final wide = isWideLayout(context);
@@ -2791,6 +2804,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             night: nightVision,
                             onTap: (hazard) => showHazardDetailsSheet(context, hazard.id),
                           ),
+                        if (!driving) AlsoAtLayer(hazards: [for (final h in hazards) h.hazard]),
                         WorldMarkerLayer(
                           markers: [
                             // While driving they stand on the road: see below.
@@ -3301,6 +3315,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           },
                           fetchingWind: _fetchingPlaceWind,
                           practice: widget.training,
+                          reportedBefore: _placedBefore,
                           driving: _reportsTraffic,
                           waits:
                               const {SyncStatus.offline, SyncStatus.paused}.contains(hazardsRepo.syncStatus) &&

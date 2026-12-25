@@ -9,6 +9,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_details.dart' show Wind;
 import '../hazards/hazard_repository.dart';
 import '../hazards/report_draft.dart';
+import '../hazards/same_event.dart' show metersToNearest, roadDirectionKey;
 import '../hazards/wind_service.dart';
 import '../location/locator.dart';
 import '../map/map_files.dart';
@@ -76,6 +78,7 @@ class AppTrip {
     drive
       ..hazards = shownHazards
       ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard) && !detours.speaksFor(hazard))
+      ..nudgeAtLights = (() => settings.nudgeAtLights)
       ..reroute = _reroute
       ..onStops = directions.visited
       ..addListener(_onDrive);
@@ -402,9 +405,24 @@ class AppTrip {
       wind = await windFor(network, at, null).timeout(const Duration(seconds: 3), onTimeout: () => null);
     }
     final draft = ReportDraft(at: at, type: type, wind: wind);
-    final reported = await draft.submit(hazardRepo, from: at);
+    final reported = await draft.submit(hazardRepo, from: at, road: roadAt(type, at));
     draft.dispose();
     return reported;
+  }
+
+  /// What goes with a report of [type] at [at] about the road there: which
+  /// way it leads, if you are driving on a one-way road, as each half of a
+  /// divided highway is. It tells apart what is on the one from what is on the
+  /// other.
+  Map<String, Object?> roadAt(HazardType type, LatLng at) {
+    final track = drive.track, progress = drive.progress;
+    if (!type.isTraffic && type != HazardType.police && type != HazardType.roadBlocked) return const {};
+    if (!drive.active || drive.preview || track == null || progress?.state != NavState.guiding) return const {};
+    // Where it was seen, and by now you are some way past it.
+    final back = const Distance().distance(at, progress!.at);
+    if (back > 1000) return const {};
+    final way = track.oneWayAt(math.max(0, progress.alongMeters - back));
+    return {if (way != null) roadDirectionKey: (way / 10).round() * 10 % 360};
   }
 
   // ---- The trip ------------------------------------------------------------------
@@ -536,7 +554,7 @@ class AppTrip {
       kind,
       distanceMeters: here == null
           ? null
-          : const Distance().distance(here, LatLng(hazard.latitude, hazard.longitude)),
+          : metersToNearest(hazard, here.latitude, here.longitude),
     );
   }
 

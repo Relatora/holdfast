@@ -64,6 +64,7 @@ class RouteTrack {
     this.stops,
     this._accesses,
     this._limits,
+    this._oneWays,
     this.signs,
   );
 
@@ -75,6 +76,7 @@ class RouteTrack {
     final stops = <TrackStop>[];
     final accesses = <int>{};
     final limits = <(double, SpeedLimit?)>[];
+    final oneWays = <(double, bool)>[];
     final signs = <TrackSign>[];
     for (final (i, leg) in plan.legs.indexed) {
       final paceAt = _pacesOf(leg);
@@ -112,6 +114,10 @@ class RouteTrack {
       for (final (point, limit) in leg.limits) {
         limits.add((reached[point], limit));
       }
+      if (reached.isNotEmpty) oneWays.add((reached.first, false));
+      for (final (point, oneWay) in leg.oneWays) {
+        oneWays.add((reached[point], oneWay));
+      }
       for (final (point, sign) in leg.signs) {
         // Where each half of a wide road has its own lights, you still meet
         // them as one set.
@@ -123,7 +129,7 @@ class RouteTrack {
         if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
       }
     }
-    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, signs);
+    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, oneWays, signs);
   }
 
   /// How many seconds a metre takes on the stretch of [leg] that ends at one of
@@ -167,6 +173,7 @@ class RouteTrack {
   final List<TrackStop> stops;
 
   final List<(double, SpeedLimit?)> _limits;
+  final List<(double, bool)> _oneWays;
 
   /// The stop signs and traffic lights a drive comes to, in order.
   final List<TrackSign> signs;
@@ -184,6 +191,13 @@ class RouteTrack {
       limit = next;
     }
     return limit;
+  }
+
+  /// Which way the road leads [along] metres down the route, in degrees, if
+  /// it is a one-way road; null on any other.
+  double? oneWayAt(double along) {
+    final oneWay = _oneWays.where((w) => w.$1 <= along).lastOrNull?.$2 ?? false;
+    return oneWay ? bearingAt(along) : null;
   }
 
   /// Whether people drive by miles an hour [along] metres down the route:

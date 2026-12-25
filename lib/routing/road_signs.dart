@@ -40,7 +40,8 @@ enum RoadSign {
   const RoadSign(this.label);
   final String label;
 
-  /// Drivers are warned before they come to it.
+  /// Drivers are warned before they come to it. Of traffic lights they get no
+  /// more than a nudge: those are hard to miss, and often green.
   bool get warns => this != light;
 }
 

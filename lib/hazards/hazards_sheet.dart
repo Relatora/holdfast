@@ -10,7 +10,8 @@ import '../outlook/outlook.dart';
 import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../platform/feel.dart';
-import '../pois/poi.dart' show distanceMeters, formatDistance;
+import '../pois/poi.dart' show formatDistance;
+import 'same_event.dart';
 import '../settings/app_settings.dart';
 import '../theme/night_filter.dart';
 import '../training/training_hooks.dart';
@@ -266,12 +267,13 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                           HazardStatus.disputed => 'disputed',
                           _ => 'not confirmed yet',
                         },
+                        if (hazard.others.isNotEmpty) '${hazard.reports.length} reports',
                         if (repo.isMine(hazard)) 'your report',
                       ].join(' · '),
                     ),
                     trailing: Text(
                       formatDistance(
-                        distanceMeters(widget.from.latitude, widget.from.longitude, hazard.latitude, hazard.longitude),
+                        metersToNearest(hazard, widget.from.latitude, widget.from.longitude),
                       ),
                     ),
                     onTap: () => Navigator.pop(context, hazard),

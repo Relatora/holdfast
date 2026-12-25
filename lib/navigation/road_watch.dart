@@ -1,5 +1,6 @@
-/// What a driver is warned of by the road itself: a stop sign or a railway
-/// crossing coming up, and going faster than the signs allow.
+/// What a driver is told of by the road itself: a stop sign, a railway
+/// crossing or traffic lights coming up, and going faster than the signs
+/// allow.
 ///
 /// Plain Dart. Neither warning may flicker: a sign that has been shown stays
 /// until it is passed, and a speed counts once it has lasted.
@@ -28,18 +29,30 @@ class SignAhead {
 class SignWatch {
   SignAhead? _shown;
 
-  /// The sign to warn of now, eight seconds ahead at [pace] metres a second.
-  /// Not of traffic lights: those are hard to miss, and often green.
-  SignAhead? update(RouteTrack track, NavProgress progress, double pace) {
+  /// The traffic lights you have already stopped at.
+  SignAhead? _waitedAt;
+
+  /// The sign to tell of now: a stop sign or a railway crossing eight seconds
+  /// ahead at [pace] metres a second, or else, with [lights], traffic lights
+  /// six seconds ahead.
+  SignAhead? update(RouteTrack track, NavProgress progress, double pace, {bool lights = true}) {
+    if (progress.state != NavState.guiding) return _shown = null;
     final along = progress.alongMeters;
-    final next = progress.state != NavState.guiding
-        ? null
-        : track.signs.where((s) => s.sign.warns && s.alongMeters > along - 5).firstOrNull;
-    if (next == null) return _shown = null;
-    final ahead = SignAhead(next.sign, next.alongMeters - along, track.pointAt(next.alongMeters));
-    // Braking for it brings the eight seconds closer than the sign.
-    final due = ahead.meters <= (pace * 8).clamp(60.0, 250.0) || ahead.isSameAs(_shown);
-    return _shown = due ? ahead : null;
+    SignAhead? next(bool Function(RoadSign sign) wanted) {
+      final sign = track.signs.where((s) => wanted(s.sign) && s.alongMeters > along - 5).firstOrNull;
+      return sign == null ? null : SignAhead(sign.sign, sign.alongMeters - along, track.pointAt(sign.alongMeters));
+    }
+
+    // Braking for it brings the seconds closer than the sign.
+    bool due(SignAhead ahead, double within) => ahead.meters <= within || ahead.isSameAs(_shown);
+    // First what has to be stopped at, also with lights before it.
+    final sign = next((s) => s.warns);
+    if (sign != null && due(sign, (pace * 8).clamp(60.0, 250.0))) return _shown = sign;
+    final light = lights ? next((s) => !s.warns) : null;
+    if (light == null || !due(light, (pace * 6).clamp(40.0, 160.0))) return _shown = null;
+    // A nudge has done its work once you stand there waiting for green.
+    if (pace < 1.5) _waitedAt = light;
+    return _shown = light.isSameAs(_waitedAt) ? null : light;
   }
 }
 

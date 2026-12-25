@@ -42,6 +42,7 @@ class AppSettings extends ChangeNotifier {
   static const _kWarningsGiven = 'warningsGiven';
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
+  static const _kNudgeAtLights = 'nudgeAtLights';
   static const _kVehicle = 'vehicle';
   static const _kVehicleColor = 'vehicleColor';
   static const _kSawVehicleHint = 'sawVehicleHint';
@@ -110,6 +111,13 @@ class AppSettings extends ChangeNotifier {
   bool get tiltedDriving => _prefs.getBool(_kTiltedDriving) ?? true;
   set tiltedDriving(bool value) {
     _prefs.setBool(_kTiltedDriving, value);
+    notifyListeners();
+  }
+
+  /// A sign and a soft sound a few seconds before traffic lights.
+  bool get nudgeAtLights => _prefs.getBool(_kNudgeAtLights) ?? true;
+  set nudgeAtLights(bool value) {
+    _prefs.setBool(_kNudgeAtLights, value);
     notifyListeners();
   }
 
