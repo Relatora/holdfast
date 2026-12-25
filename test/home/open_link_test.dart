@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/brand/intro_overlay.dart';
+import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/regions/region_store.dart';
@@ -27,6 +28,7 @@ void main() {
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
     SharedPreferences.setMockInitialValues({'onboardingDismissed': true});
     final settings = await AppSettings.load();
+    final favorites = await FavoritesStore.load();
     final hazards = HazardRepository.sandbox(deviceId: 'me');
     final regions = RegionStore(files: FakeFiles(), client: MockClient((_) async => http.Response('', 503)));
     addTearDown(hazards.dispose);
@@ -36,6 +38,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AppSettings>.value(value: settings),
+          ChangeNotifierProvider<FavoritesStore>.value(value: favorites),
           ChangeNotifierProvider<HazardRepository>.value(value: hazards),
           ChangeNotifierProvider<RegionStore>.value(value: regions),
         ],
