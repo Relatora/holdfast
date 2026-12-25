@@ -45,6 +45,7 @@ import '../hazards/effects/zones_view.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_repository.dart';
+import '../hazards/take_back.dart';
 import '../hazards/hazard_sheets.dart' hide formatClock;
 import '../hazards/hazards_sheet.dart';
 import '../hazards/report_draft.dart';
@@ -1186,15 +1187,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final placed = _placed;
     if (placed == null) return;
     _stopPlacing();
-    _hazardRepo.takeBack(placed.id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${placed.type.label} report taken back'),
-        persist: false,
-        duration: const Duration(seconds: 6),
-        action: SnackBarAction(label: 'Undo', onPressed: () => _hazardRepo.putBack(placed.id)),
-      ),
-    );
+    takeBackReport(ScaffoldMessenger.of(context), _hazardRepo, placed, justNow: true);
   }
 
   /// "Add a reading instead": the same spot, with a number.
@@ -1911,6 +1904,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final hazard = await showHazardsSheet(
       context,
       from: _mapCentre,
+      about: _answerPlace.at,
       weather: _weather == null ? null : (_weather, _answerPlace.at),
     );
     if (hazard == null || !mounted) return;
@@ -2537,12 +2531,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final planet = streaming ? regions.streamUrl : null;
 
     final shownCategories = settings.hazardCategories;
+    final all = _allHazards();
+    final now = DateTime.now();
+    final place = _answerPlace;
+    final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     final hazards = [
-      for (final hazard in hazardsRepo.hazards)
-        if (hazardsRepo.shows(hazard, showUnverified: settings.showUnverifiedHazards) &&
-            passesFilter(hazard, shownCategories))
+      for (final hazard in all)
+        if (passesFilter(
+          hazard,
+          shownCategories,
+          mine: hazardsRepo.isMine(hazard),
+          warned: outlook.warnedOf.contains(hazard.id),
+        ))
           (hazard: hazard, assessment: hazardsRepo.assess(hazard)),
     ];
+    // Your own report behind what the panel says: the one to take back there.
+    final myWarning = outlook.warnings.map((t) => t.hazard).where(hazardsRepo.canTakeBack).firstOrNull;
     // Readings belong to the chemical & radiological category's filter.
     final samples = shownCategories.isEmpty || shownCategories.contains(HazardCategory.chemical)
         ? hazardsRepo.liveSamples
@@ -2562,11 +2566,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final driving = _wasDriving;
     final crowded = driving ? const <String, int>{} : crowdedIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
-    final all = _allHazards();
-    final now = DateTime.now();
-    final place = _answerPlace;
     final distant = hazards.where((h) => isDistant(h.hazard, place.at.latitude, place.at.longitude)).length;
-    final outlook = outlookFor(place.at, all, now: now, confirmed: _isConfirmed);
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
@@ -3414,6 +3414,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           onGetMap: _openRegions,
                           reportHint: 'Report a hazard (or $secondaryPress the map${isDesktop ? '; R' : ''})',
                           notes: [
+                            if (myWarning != null)
+                              DeckNote(
+                                icon: Icons.person_pin_circle_rounded,
+                                text: 'Your report: ${myWarning.type.label.toLowerCase()}',
+                                action: 'Take it back',
+                                onAction: () {
+                                  Feel.tap();
+                                  takeBackReport(ScaffoldMessenger.of(context), _hazardRepo, myWarning);
+                                },
+                              ),
                             if (hazards.length < all.length)
                               DeckNote(
                                 icon: Icons.filter_alt_rounded,

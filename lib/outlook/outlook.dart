@@ -135,6 +135,19 @@ class Outlook {
     return uncertain != null || quake(at) != null || pulse(at) != null ? OutlookState.soon : OutlookState.clear;
   }
 
+  /// Everything the panel may speak of: what reaches here, might, or did and
+  /// still matters. The rest is only close by, or not even that.
+  Iterable<Threat> get warnings => threats.where(
+    (t) =>
+        t.arrives != null ||
+        t.driftUnknown ||
+        (t.shaken?.until.isAfter(now) ?? false) ||
+        (t.pulsedUntil?.isAfter(now) ?? false),
+  );
+
+  /// The ids of the hazards in [warnings].
+  late final Set<String> warnedOf = {for (final t in warnings) t.hazard.id};
+
   static int _soonestFirst(Threat a, Threat b) {
     final x = a.arrives, y = b.arrives;
     if (x != null && y != null) return x.compareTo(y);

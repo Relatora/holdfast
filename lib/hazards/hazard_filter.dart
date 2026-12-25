@@ -7,8 +7,13 @@ import 'hazard.dart';
 
 /// Whether [hazard] belongs on a map filtered to [shown] categories
 /// (empty means everything).
-bool passesFilter(Hazard hazard, Set<HazardCategory> shown) =>
-    shown.isEmpty || shown.contains(hazard.type.category);
+///
+/// A filter is for tidying away what is not about you. So a report of your
+/// own ([mine]) always shows, or you could neither find it nor take it back,
+/// and so does what you are being warned of ([warned], see
+/// `Outlook.warnedOf`): a warning you can't look up helps nobody.
+bool passesFilter(Hazard hazard, Set<HazardCategory> shown, {bool mine = false, bool warned = false}) =>
+    mine || warned || shown.isEmpty || shown.contains(hazard.type.category);
 
 enum HazardSort {
   nearest('Nearest'),

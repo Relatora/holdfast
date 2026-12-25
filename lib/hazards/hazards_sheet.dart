@@ -6,6 +6,7 @@ import '../arrange/arrange.dart';
 import '../arrange/arrange_screens.dart';
 import '../centre/outages_view.dart';
 import '../map/hazard_marker.dart';
+import '../outlook/outlook.dart';
 import '../coach/coach_target.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../platform/feel.dart';
@@ -28,25 +29,27 @@ import 'hazard_repository.dart';
 /// sheet has closed, so the caller can open its details without two
 /// sheets fighting over the same moment.
 ///
-/// [weather] adds a line on the official alerts at that place: whether there
+/// [about] is the place the panel speaks of: what reaches it is listed
+/// whatever the filter. [weather] adds a line on the official alerts at that place: whether there
 /// are any, and whether anybody has looked.
 Future<Hazard?> showHazardsSheet(
   BuildContext context, {
   required LatLng from,
+  LatLng? about,
   (WeatherAlerts, LatLng)? weather,
 }) {
   return showModalBottomSheet<Hazard>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _HazardsSheet(from: from, weather: weather),
+    builder: (_) => _HazardsSheet(from: from, about: about ?? from, weather: weather),
   );
 }
 
 class _HazardsSheet extends StatefulWidget {
-  const _HazardsSheet({required this.from, this.weather});
+  const _HazardsSheet({required this.from, required this.about, this.weather});
 
-  final LatLng from;
+  final LatLng from, about;
   final (WeatherAlerts, LatLng)? weather;
 
   @override
@@ -94,13 +97,18 @@ class _HazardsSheetState extends State<_HazardsSheet> {
       for (final h in everywhere)
         if (_withDistant || !distant(h)) h,
     ];
+    // What the panel warns of is what its sentence opens this list for.
+    final warned = shown.isEmpty
+        ? const <String>{}
+        : outlookFor(widget.about, everywhere, now: DateTime.now()).warnedOf;
+    bool passes(Hazard h) => passesFilter(h, shown, mine: repo.isMine(h), warned: warned.contains(h.id));
     final far = [
       for (final h in everywhere)
-        if (passesFilter(h, shown) && distant(h)) h,
+        if (passes(h) && distant(h)) h,
     ];
     final counts = countByCategory(active);
     final listed = sortHazards(
-      active.where((h) => passesFilter(h, shown)),
+      active.where(passes),
       sort,
       latitude: widget.from.latitude,
       longitude: widget.from.longitude,
@@ -157,7 +165,8 @@ class _HazardsSheetState extends State<_HazardsSheet> {
             child: Text(
               shown.isEmpty
                   ? 'Showing every category.'
-                  : 'The map shows only these categories. Directions still avoid every hazard.',
+                  : 'The map shows only these categories, your own reports and what reaches you. '
+                        'Directions still avoid every hazard.',
               style: theme.textTheme.bodySmall,
             ),
           ),
