@@ -63,6 +63,12 @@ abstract interface class CarHost {
   Future<String?> quickestOrder();
 
   Future<String?> speak({required bool on});
+
+  /// What can be reported, for something seen here and now, and one of them
+  /// reported there. [takeBack] is for the last one.
+  Future<({List<CarPlace> places, String? problem})> reportKinds();
+  Future<String?> report(String kind);
+  Future<String?> takeBack();
   Future<String?> wayOut();
 
   /// Plays the trip instead of following the device: how a car app is
@@ -257,6 +263,9 @@ class CarLink {
       'dropPlace' => host.dropPlace(call.arguments as int),
       'quickestOrder' => host.quickestOrder(),
       'speak' => host.speak(on: call.arguments as bool),
+      'reportKinds' => _list(await host.reportKinds()),
+      'report' => host.report(call.arguments as String),
+      'takeBack' => host.takeBack(),
       'wayOut' => host.wayOut(),
       'preview' => host.preview(),
       'end' => host.end(),

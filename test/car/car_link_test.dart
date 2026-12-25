@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/borders/border_watch.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_link.dart';
+import 'package:holdfast/car/car_reports.dart';
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/hazards/effects/danger_zone.dart';
 import 'package:holdfast/hazards/hazard.dart';
@@ -84,12 +85,16 @@ void main() {
   late LatLng? here;
   late ({LatLng at, bool here}) place;
   late List<Poi> pois;
+  late List<(HazardType, LatLng)> reported;
+  late List<String> takenBack;
   late PhoneTrip trip;
   late CarLink link;
 
   setUp(() {
     hazards = [];
     votes = [];
+    reported = [];
+    takenBack = [];
     basemap = null;
     borderMap = null;
     mayCross = false;
@@ -134,6 +139,13 @@ void main() {
       startDrive: (_) => drive.start(directions.plan!, source: DriveSource.preview),
       endDrive: drive.stop,
       vote: (alert, kind) => votes.add((alert.hazard.id, kind)),
+      reports: CarReports(
+        file: (type, at) async {
+          reported.add((type, at));
+          return _fire(at, id: type.name);
+        },
+        takeBack: (id) async => takenBack.add(id),
+      ),
     );
     link = CarLink();
   });
@@ -305,6 +317,38 @@ void main() {
       expect(await car.press('dropPlace', 0), isNull);
       expect(directions.isOpen, isFalse);
     });
+  });
+
+  test('a report goes where you were when you opened the page, or where you are', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    final kinds = (await car.press('reportKinds') as List).cast<Map>();
+    expect(kinds.first['id'], 'trafficJam', reason: 'what drivers meet comes first');
+    expect(kinds.map((k) => k['id']), isNot(contains('nuclearDetonation')));
+    place = (at: ne, here: true); // A few seconds on.
+    expect(await car.press('report', 'crash'), isNull);
+    expect(reported.single, (HazardType.crash, sw));
+    // Asked for with no page: here and now.
+    expect(await car.press('report', 'police'), isNull);
+    expect(reported.last, (HazardType.police, ne));
+
+    await car.press('takeBack');
+    await car.press('takeBack');
+    expect(takenBack, ['police'], reason: 'the last one, once');
+    expect(await car.press('report', 'nuclearDetonation'), isNotNull, reason: 'that needs a map and a moment');
+    expect(reported, hasLength(2));
+  });
+
+  test('nothing is reported from nowhere', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    place = (at: sw, here: false);
+    here = null;
+    expect(await car.press('reportKinds'), contains('where you are'));
+    expect(await car.press('report', 'crash'), contains('where you are'));
+    expect(reported, isEmpty);
   });
 
   test('a car that asks before the app is ready is told so', () async {

@@ -24,7 +24,10 @@ import '../favorites/favorites_store.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show HazardStatus;
 import '../hazards/hazard_filter.dart';
+import '../hazards/hazard_details.dart' show Wind;
 import '../hazards/hazard_repository.dart';
+import '../hazards/report_draft.dart';
+import '../hazards/wind_service.dart';
 import '../location/locator.dart';
 import '../map/map_files.dart';
 import '../map/open_maps.dart';
@@ -368,6 +371,19 @@ class AppTrip {
     // While guiding, the route only changes when you leave it: a new
     // report shows as an alert ahead instead of swapping the road under you.
     if (!drive.active) directions.updateAvoid(avoidNow());
+  }
+
+  /// Reports [type] at [at], where you are or just were. A cloud goes with
+  /// the wind if that can be had quickly: without it, it says half as much.
+  Future<Hazard?> reportHere(HazardType type, LatLng at) async {
+    Wind? wind;
+    if (type.spreadsWithWind && settings.fetchWind && (network?.online ?? true)) {
+      wind = await windFor(network, at, null).timeout(const Duration(seconds: 3), onTimeout: () => null);
+    }
+    final draft = ReportDraft(at: at, type: type, wind: wind);
+    final reported = await draft.submit(hazardRepo, from: at);
+    draft.dispose();
+    return reported;
   }
 
   // ---- The trip ------------------------------------------------------------------

@@ -120,7 +120,7 @@ class CarScreensTest {
         Recording.play("looking")
         val card = map().navigationInfo as MessageInfo
         assertEquals(CarLink.now!!.headline, card.title.toString())
-        assertEquals(listOf("Search", "Places", "Way out"), map().actionStrip!!.actions.map { it.title.toString() })
+        assertEquals(listOf("Search", "Places", "Report", "Way out"), map().actionStrip!!.actions.map { it.title.toString() })
         press("Way out")
         assertEquals("wayOut", asked.last().first)
     }
@@ -136,6 +136,7 @@ class CarScreensTest {
         assertEquals(1, navigation.navigationStartedCount)
         assertEquals("Fire Station 4", navigation.tripsSent.last().destinations.single().name.toString())
 
+        assertEquals(listOf("Trip", "Report", "Way out", "End"), map().actionStrip!!.actions.map { it.title.toString() })
         press("End")
         assertEquals("end", asked.last().first)
         Recording.play("looking")
@@ -420,6 +421,42 @@ class CarScreensTest {
             assertTrue(template() is SearchTemplate)
             screens.popToRoot()
         }
+    }
+
+    @Test
+    fun `a report is two taps, and one more to take it back`() {
+        Recording.play("guiding")
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash"), place("volcano", "nobody drew this", "New")))
+        press("Report")
+        show()
+        assertEquals(listOf("Crash", "New"), tiles().map { it.title.toString() })
+        tap("Crash")
+        assertEquals("report" to "crash", asked.last())
+        assertTrue(template() is NavigationTemplate)
+        val alert = (screens.top as MapScreen).reported("Crash")
+        assertEquals("Crash is on the map", alert.title.toString())
+        click(alert.actions.first { it.title.toString() == "Take it back" }.onClickDelegate!!)
+        assertEquals("takeBack", asked.last().first)
+    }
+
+    @Test
+    fun `an older car says how to take a report back`() {
+        level(1)
+        Recording.play("looking")
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash")))
+        press("Report")
+        show()
+        tap("Crash")
+        assertTrue(app.toastsShown.last().toString().contains("on your phone"))
+    }
+
+    @Test
+    fun `a report that can't be placed is not said to be`() {
+        Recording.play("looking")
+        answers("reportKinds" to "Holdfast can't tell where you are.")
+        press("Report")
+        show()
+        assertEquals("Holdfast can't tell where you are.", (content() as GridTemplate).singleList!!.noItemsMessage.toString())
     }
 
     @Test
