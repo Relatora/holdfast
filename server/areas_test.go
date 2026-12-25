@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/md5"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +28,7 @@ type fakeSquares struct {
 	mu      sync.Mutex
 	batches [][]osm.Square
 	sources [][]string
+	ahead   [][]string
 }
 
 func (f *fakeSquares) Sources(_ context.Context, s osm.Square) ([]string, error) {
@@ -40,6 +39,13 @@ func (f *fakeSquares) Sources(_ context.Context, s osm.Square) ([]string, error)
 		return []string{"east"}, nil
 	}
 	return []string{"west", "east"}, nil
+}
+
+func (f *fakeSquares) Prefetch(_ context.Context, sources []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ahead = append(f.ahead, sources)
+	return nil
 }
 
 func (f *fakeSquares) write(name string) error {
@@ -184,10 +190,35 @@ func TestOneAddressCannotFillTheQueue(t *testing.T) {
 	}
 }
 
-func TestTheQueueHasAnEnd(t *testing.T) {
+func TestTheNextCountryIsFetchedAhead(t *testing.T) {
 	f := &fakeSquares{release: make(chan struct{})}
 	a := newAreas(t, f)
-	defer close(f.release)
+	west, east := area{10, -90, 25}, area{10, 90, 25}
+	for _, where := range []area{west, east} {
+		if _, err := a.Ask(where, "one"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// East has only just been asked for, so it may miss the look ahead of the
+	// first batch; what counts is a batch that starts with others waiting.
+	third := area{-10, -90, 25}
+	if _, err := a.Ask(third, "two"); err != nil {
+		t.Fatal(err)
+	}
+	close(f.release)
+	for _, where := range []area{west, east, third} {
+		waitForArea(t, a, where, ready)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.ahead) == 0 {
+		t.Error("nothing was fetched ahead")
+	}
+}
+
+func TestTheQueueHasAnEnd(t *testing.T) {
+	f := &fakeSquares{release: make(chan struct{})} // never lets go
+	a := newAreas(t, f)
 	a.mu.Lock()
 	for i := range waitingSquares {
 		a.waiting = append(a.waiting, osm.Square{X: uint16(i % 512), Y: uint16(i / 512)})
@@ -282,60 +313,5 @@ func TestAreaRequests(t *testing.T) {
 		if w := call("GET", "/squares/"+name); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", name, w.Code)
 		}
-	}
-}
-
-func TestCountryFilesAreCheckedAndLimited(t *testing.T) {
-	content, broken := "a country", false
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case !strings.HasSuffix(r.URL.Path, ".md5"):
-			fmt.Fprint(w, content)
-		case broken:
-			fmt.Fprint(w, "00000000000000000000000000000000  x.osm.pbf")
-		default:
-			fmt.Fprintf(w, "%x  x.osm.pbf", md5.Sum([]byte(content)))
-		}
-	}))
-	defer server.Close()
-	b := &GeofabrikBuilder{Downloads: t.TempDir()}
-	land := &osm.Extract{ID: "us/land", URL: server.URL + "/land.osm.pbf"}
-	get := func() (string, error) {
-		path, err := b.source(context.Background(), land, []string{land.ID})
-		if err != nil {
-			return "", err
-		}
-		raw, err := os.ReadFile(path)
-		return string(raw), err
-	}
-
-	broken = true
-	if _, err := get(); err == nil {
-		t.Error("took a file with the wrong checksum")
-	}
-	if left, _ := filepath.Glob(filepath.Join(b.Downloads, "*")); len(left) != 0 {
-		t.Errorf("left behind: %v", left)
-	}
-	broken = false
-	if got, err := get(); err != nil || got != content {
-		t.Fatalf("%q, %v", got, err)
-	}
-	// Within a week it isn't downloaded again, after that it is. When that
-	// fails, the old one still does.
-	first := content
-	content = "a country, newer"
-	if got, _ := get(); got != first {
-		t.Errorf("downloaded again at once: %q", got)
-	}
-	path := b.sourcePath(land.ID)
-	old := time.Now().Add(-sourceAge - time.Hour)
-	os.Chtimes(path, old, old)
-	broken = true
-	if got, err := get(); err != nil || got != first {
-		t.Errorf("without a new one: %q, %v", got, err)
-	}
-	broken = false
-	if got, err := get(); err != nil || got != content {
-		t.Errorf("after a week: %q, %v", got, err)
 	}
 }

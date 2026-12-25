@@ -40,6 +40,8 @@ import (
 type SquareBuilder interface {
 	// Sources names the country files that a square needs, none for open sea.
 	Sources(ctx context.Context, s osm.Square) ([]string, error)
+	// Prefetch downloads country files that will be needed soon.
+	Prefetch(ctx context.Context, sources []string) error
 	// BuildStreets writes the streets and places of squares, from sources that
 	// hold them all.
 	BuildStreets(ctx context.Context, squares []osm.Square, sources []string) error
@@ -269,6 +271,8 @@ func (a *Areas) Ask(where area, from string) (AreaStatus, error) {
 
 func (a *Areas) work(ctx context.Context) {
 	defer close(a.stopped)
+	var ahead sync.WaitGroup
+	defer ahead.Wait()
 	for {
 		batch, sources := a.nextBatch(ctx)
 		if len(batch) == 0 {
@@ -279,10 +283,32 @@ func (a *Areas) work(ctx context.Context) {
 			}
 			continue
 		}
+		// Downloading a country takes far longer than reading it, so the next
+		// one is on its way while this batch is prepared.
+		ahead.Go(func() { a.lookAhead(ctx) })
 		a.prepare(ctx, batch, sources)
 		if ctx.Err() != nil {
 			return
 		}
+	}
+}
+
+// lookAhead fetches what the first waiting square needs. If that fails, the
+// square's own turn will tell.
+func (a *Areas) lookAhead(ctx context.Context) {
+	a.mu.Lock()
+	if len(a.waiting) == 0 {
+		a.mu.Unlock()
+		return
+	}
+	next := a.waiting[0]
+	a.mu.Unlock()
+	sources, err := a.builder.Sources(ctx, next)
+	if err == nil {
+		err = a.builder.Prefetch(ctx, sources)
+	}
+	if err != nil && ctx.Err() == nil {
+		log.Printf("areas: fetching ahead for %s: %v", next.ID(), err)
 	}
 }
 
