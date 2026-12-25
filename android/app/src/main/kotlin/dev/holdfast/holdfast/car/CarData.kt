@@ -14,6 +14,8 @@ data class CarNow(
     val detail: String,
     val destination: String,
     val nightVision: Boolean,
+    /** One of [CarTheme], by name. */
+    val theme: String?,
     val along: Double,
     val leftMeters: Double,
     val leftSeconds: Long,
@@ -60,6 +62,7 @@ data class CarNow(
                 detail = m["detail"] as String? ?: "",
                 destination = m["destination"] as String? ?: "",
                 nightVision = m["nightVision"] == true,
+                theme = m["theme"] as String?,
                 along = number("along"),
                 leftMeters = number("leftMeters"),
                 leftSeconds = number("leftSeconds").toLong(),

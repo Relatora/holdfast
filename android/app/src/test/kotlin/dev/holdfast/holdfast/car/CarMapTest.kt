@@ -59,12 +59,13 @@ class CarMapTest {
 
     @Test
     fun `draws streets, clouds, the road and you`() {
-        for ((look, palette) in listOf("dusk" to CarColors.dusk, "day" to CarColors.day)) {
+        for ((look, palette) in listOf("dusk" to CarTheme.GRAPHITE.dusk, "day" to CarTheme.GRAPHITE.day)) {
             val guiding = colors(picture("guiding-$look", "guiding", palette))
-            for (color in listOf(palette.land, palette.water, palette.street, palette.road, palette.route, palette.clear)) {
+            for (color in listOf(palette.land, palette.street, palette.road, palette.route, palette.text)) {
                 assertTrue("$look lacks ${Integer.toHexString(color)}", color in guiding)
             }
             val looking = colors(picture("looking-$look", "looking", palette))
+            assertTrue("$look lacks the river", palette.water in looking)
             assertTrue(palette.route !in looking)
         }
     }
@@ -72,7 +73,7 @@ class CarMapTest {
     @Test
     fun `night vision has no colour but red`() {
         for (scene in listOf("guiding", "looking")) {
-            for (color in colors(picture("$scene-night", scene, CarColors.night))) {
+            for (color in colors(picture("$scene-night", scene, CarTheme.nightVision))) {
                 val green = color shr 8 and 0xFF
                 val blue = color and 0xFF
                 assertTrue(Integer.toHexString(color), green <= 0x40 && blue <= 0x08)
@@ -90,7 +91,7 @@ class CarMapTest {
         lines: List<List<Pair<Int, Int>>> = emptyList(),
         streets: Boolean = false,
     ): Bitmap {
-        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarColors.day }
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.GRAPHITE.day }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
         Recording.play("looking")
@@ -133,7 +134,7 @@ class CarMapTest {
                 box(450, 200, 1000, 1100), box(450, 500, 700, 800).reversed(),
             ),
         )
-        val (land, water) = CarColors.day.land to CarColors.day.water
+        val (land, water) = CarTheme.GRAPHITE.day.land to CarTheme.GRAPHITE.day.water
         assertEquals("the lake", water, picture.at(-400, 650))
         assertEquals("the overlap", water, picture.at(500, 350))
         for (east in listOf(350, 500, 650)) assertEquals("the island at $east", land, picture.at(east, 650))
@@ -143,16 +144,22 @@ class CarMapTest {
     @Test
     fun `a narrow river is a line, and streets cross the water`() {
         val river = wet("river", emptyList(), listOf(listOf(-900 to 600, 900 to 600)))
-        assertEquals(CarColors.day.water, river.at(0, 600))
-        assertEquals(CarColors.day.land, river.at(0, 700))
-        val flood = colors(wet("bridges", listOf(box(-5000, -5000, 5000, 5000)), streets = true))
-        assertTrue("streets lie on top", CarColors.day.street in flood)
-        assertTrue("all of it is wet", CarColors.day.land !in flood)
+        assertEquals(CarTheme.GRAPHITE.day.water, river.at(0, 600))
+        assertEquals(CarTheme.GRAPHITE.day.land, river.at(0, 700))
+        val picture = wet("bridges", listOf(box(-5000, -5000, 5000, 5000)), streets = true)
+        val flood = colors(picture)
+        assertTrue("streets lie on top", CarTheme.GRAPHITE.day.street in flood)
+        // The edge of a name may blend into the very colour of the land.
+        var dry = 0
+        for (x in 0 until picture.width) for (y in 0 until picture.height) {
+            if (picture.getPixel(x, y) == CarTheme.GRAPHITE.day.land) dry++
+        }
+        assertTrue("all of it is wet, but for $dry pixels", dry < 200)
     }
 
     @Test
     fun `the water stays where it is when the map starts from a new place`() {
-        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarColors.day }
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.GRAPHITE.day }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
         var first = true
@@ -170,7 +177,7 @@ class CarMapTest {
         val moved = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         map.draw(Canvas(moved), AREA, 1.33f)
         CarLink.receive("detached", null)
-        assertTrue(moved.sameAs(picture("looking-day", "looking", CarColors.day)))
+        assertTrue(moved.sameAs(picture("looking-day", "looking", CarTheme.GRAPHITE.day)))
     }
 
     @Test

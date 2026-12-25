@@ -9,6 +9,8 @@ import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../hazards/demo_hazards.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
+import '../car/car_link.dart' show CarLink;
+import '../car/car_theme.dart';
 import '../vehicle/vehicle_sheet.dart';
 import '../borders/border_note.dart';
 import '../notify/notifications.dart';
@@ -139,6 +141,14 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showVehicleSheet(context),
           ),
+          if (CarLink.supported)
+            ListTile(
+              leading: const Icon(Icons.palette_rounded),
+              title: const Text('Colours in the car'),
+              subtitle: Text('${settings.carTheme.label}, on Android Auto'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => showCarThemeSheet(context),
+            ),
           FeltSwitchTile(
             secondary: const Icon(Icons.record_voice_over_rounded),
             title: const Text('Spoken directions'),

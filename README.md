@@ -153,6 +153,7 @@ cd android && ./gradlew :app:testDebugUnitTest   # the car screens, without a ca
 The car shows the phone's own trip: the next turn, the sentence from the panel, the clouds and the way out. The map, with its streets, rivers and lakes, is drawn from the maps on the phone, so it needs no signal. The car starts Holdfast by itself: the phone can stay locked in a pocket, and closing the app there doesn't end the trip.
 
 - **Android Auto** is built in (`android/app/src/main/kotlin/.../car/`). Its screens and map are tested without a car: `cd android && ./gradlew :app:testDebugUnitTest` plays back messages recorded from a real route. The screens have also been checked by hand in the Android Auto app, on a phone connected to Google's Desktop Head Unit, and on the in-car emulator (see below), but not yet in a real car. Real cars only show apps like this one when they were installed through Google Play.
+- **Five themes for the car**, under *Settings, Colours in the car*: Graphite, Forest, Sunset, Copper and Road. The colours are in `CarColors.kt`, and a test holds every word on them to a contrast of 4.5:1.
 - **To see the car screens yourself**, start an Android Automotive emulator (API 35) and install a build made for it. The switch changes nothing in the normal app.
 
   ```sh
