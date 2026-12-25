@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'air/air_service.dart';
 import 'app.dart';
 import 'car/car_link.dart';
+import 'car/phone_trip.dart';
 import 'centre/world_feed.dart';
 import 'config.dart';
 import 'favorites/favorites_store.dart';
@@ -34,8 +35,10 @@ import 'reputation/my_reporting_screen.dart';
 import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
 import 'platform/frame_log.dart';
+import 'platform/somebody_looking.dart';
 import 'pois/known_airports.dart';
 import 'terrain/heights.dart';
+import 'trip/app_trip.dart';
 import 'weather/weather_service.dart';
 
 Future<void> main() async {
@@ -123,6 +126,25 @@ Future<void> main() async {
   await hazards.load();
   UpdateWatcher(regions: regions, settings: settings, notifications: notifications).start();
 
+  final weather = WeatherAlerts(
+    prefs: prefs,
+    settings: settings,
+    gate: network,
+    solar: SolarStorms(prefs: prefs, settings: settings, gate: network),
+  );
+  // One trip for the phone and the car. The car gets it before there is a
+  // screen: it may be all that was started (see lib/trip/app_trip.dart).
+  final trip = AppTrip(
+    regions: regions,
+    hazardRepo: hazards,
+    settings: settings,
+    locator: locator,
+    network: network,
+    weather: weather,
+  );
+  if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
+  await somebodyLooking();
+
   runApp(
     MultiProvider(
       providers: [
@@ -134,14 +156,7 @@ Future<void> main() async {
         ChangeNotifierProvider(
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
         ),
-        ChangeNotifierProvider(
-          create: (_) => WeatherAlerts(
-            prefs: prefs,
-            settings: settings,
-            gate: network,
-            solar: SolarStorms(prefs: prefs, settings: settings, gate: network),
-          ),
-        ),
+        ChangeNotifierProvider.value(value: weather),
         // The whole world, for the command centre. Made when that is first
         // opened, which on a phone is never.
         ChangeNotifierProvider(create: (_) => WorldFeed(prefs: prefs, gate: network)),
@@ -151,10 +166,9 @@ Future<void> main() async {
         // The active map's airports, for the hazard sheets.
         ChangeNotifierProvider(create: (_) => KnownAirports()),
         Provider<Notifications>.value(value: notifications),
-        // The car's screen, on the platforms that have one.
-        if (CarLink.supported) Provider<CarLink?>.value(value: CarLink()),
+        Provider<AppTrip?>.value(value: trip),
       ],
-      child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro),
+      child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro && !trip.drive.active),
     ),
   );
 }

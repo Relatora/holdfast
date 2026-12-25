@@ -1,5 +1,9 @@
 package dev.holdfast.holdfast.car
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -13,6 +17,7 @@ import androidx.car.app.model.CarText
 import androidx.car.app.model.DateTimeWithZone
 import androidx.car.app.model.Distance
 import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -28,7 +33,11 @@ import java.util.TimeZone
  * The car's one main screen. Not driving, it answers "am I safe here?" and
  * offers the way out; on a trip it gives the next turn.
  */
-class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carContext) {
+class MapScreen(
+    carContext: CarContext,
+    private val map: CarMap,
+    private val onLocationAllowed: () -> Unit = {},
+) : Screen(carContext) {
     /** The phone is working something out for us. */
     private var busy = false
 
@@ -50,12 +59,22 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 CarLink.listen(listener)
+                main.postDelayed(giveUp, START_MILLIS)
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
                 CarLink.unlisten(listener)
+                main.removeCallbacks(giveUp)
             }
         })
+    }
+
+    /** The app should have been up by now. */
+    private var stuck = false
+    private val main = Handler(Looper.getMainLooper())
+    private val giveUp = Runnable {
+        stuck = true
+        refresh()
     }
 
     private fun refresh() {
@@ -68,7 +87,8 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
     /** Everything the template says, rounded the way it says it. */
     private fun content(): Any {
         val now = CarLink.now
-        if (!CarLink.phoneOpen || now == null) return "closed"
+        if (!locationAllowed()) return "ask"
+        if (!CarLink.phoneOpen || now == null) return "starting" to stuck
         return listOf(
             busy, now.mode, now.state, now.headline, now.detail, now.nightVision,
             now.next?.kind, now.next?.text, now.next?.let { CarFormat.rounded(it.meters) }, now.then?.text,
@@ -79,10 +99,17 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
     override fun onGetTemplate(): Template {
         shown = content()
         val now = CarLink.now
+        if (!locationAllowed()) return askForLocation()
         if (!CarLink.phoneOpen || now == null) {
-            return MessageTemplate.Builder("When you have stopped, open Holdfast on your phone. It appears here by itself.")
+            val words = if (stuck) {
+                "Holdfast did not start. When you have stopped, open it on your phone. It appears here by itself."
+            } else {
+                "Getting your map ready"
+            }
+            return MessageTemplate.Builder(words)
                 .setTitle("Holdfast")
                 .setHeaderAction(Action.APP_ICON)
+                .setLoading(!stuck)
                 .build()
         }
         val template = NavigationTemplate.Builder().setActionStrip(actions(now)).setBackgroundColor(field(now))
@@ -97,6 +124,34 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
             else -> template.setNavigationInfo(MessageInfo.Builder(now.headline).setText(now.detail).build())
         }
         return template.build()
+    }
+
+    private fun locationAllowed() = WHERE.any {
+        carContext.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** A phone that has never had Holdfast open can still be allowed here. */
+    private fun askForLocation(): Template {
+        val allow = Action.Builder()
+            .setTitle("Allow location")
+            .setOnClickListener(ParkedOnlyOnClickListener.create {
+                carContext.requestPermissions(WHERE) { _, _ ->
+                    if (locationAllowed()) {
+                        onLocationAllowed()
+                        CarLink.carConnected(true) // Follows you now, not at its next try.
+                    } else {
+                        val how = "Allow location for Holdfast in your phone's settings."
+                        CarToast.makeText(carContext, how, CarToast.LENGTH_LONG).show()
+                    }
+                    invalidate()
+                }
+            })
+            .build()
+        return MessageTemplate.Builder("Holdfast needs your location to show where you are and guide you. The question appears on your phone.")
+            .setTitle("Holdfast")
+            .setHeaderAction(Action.APP_ICON)
+            .addAction(allow)
+            .build()
     }
 
     /** The card takes the colour of the answer, as the phone's panel does. */
@@ -195,6 +250,10 @@ class MapScreen(carContext: CarContext, private val map: CarMap) : Screen(carCon
 
     private companion object {
         const val ASK_MILLIS = 12_000L
+
+        /** Longer than the slowest phone takes to start the app. */
+        const val START_MILLIS = 30_000L
+        val WHERE = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 }
 

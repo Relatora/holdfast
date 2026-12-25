@@ -235,10 +235,10 @@ void main() {
     await car.press('end');
   });
 
-  test('a car that finds the app closed is told to open it', () async {
+  test('a car that asks before the app is ready is told so', () async {
     final car = _Car();
     addTearDown(car.dispose);
-    expect(await car.press('go', 'Clinic'), 'Open Holdfast on your phone first.');
+    expect(await car.press('go', 'Clinic'), 'Holdfast is still starting. Try again.');
   });
 
   test('a preview asks nobody whether a hazard is still there', () async {

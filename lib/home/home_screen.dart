@@ -25,8 +25,6 @@ import '../borders/border_watch.dart';
 import '../borders/border_side.dart';
 import '../borders/border_note.dart';
 import '../coach/coach_target.dart';
-import '../car/car_link.dart';
-import '../car/phone_trip.dart';
 import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
@@ -46,7 +44,6 @@ import '../hazards/effects/spread.dart';
 import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/zones_view.dart';
 import '../hazards/hazard.dart';
-import '../hazards/hazard_engine.dart';
 import '../hazards/hazard_filter.dart';
 import '../hazards/hazard_repository.dart';
 import '../hazards/hazard_sheets.dart' hide formatClock;
@@ -63,10 +60,8 @@ import '../map/basemap_layer.dart';
 import '../map/effects/effects_layer.dart';
 import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
-import '../map/open_maps.dart';
 import '../map/poi_marker.dart';
 import '../map/radar_sweep.dart';
-import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
 import '../map/world_markers.dart';
@@ -107,6 +102,7 @@ import '../theme/app_theme_mode.dart';
 import '../theme/motion.dart';
 import '../theme/switch_theme.dart' show resolveThemeMode;
 import '../training/training_hooks.dart';
+import '../trip/app_trip.dart';
 import 'home_deck.dart';
 import 'map_menu.dart';
 import 'map_overlays.dart';
@@ -116,7 +112,6 @@ import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
 import '../vehicle/vehicle.dart';
 import '../vehicle/vehicle_sheet.dart';
-import '../voice/announcer.dart';
 import '../warning/warning.dart';
 import '../warning/warning_view.dart';
 import '../weather/weather_alert.dart';
@@ -150,7 +145,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin implements HomeSide {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin implements HomeSide, TripScreen {
   final _map = MapController();
 
   /// The search bar's controller, so Ctrl+F can open it from anywhere.
@@ -286,46 +281,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   static const _allPinsZoom = 13.5;
   static const _maxPins = 300;
 
+  /// The trip. The app's own, which a car may be on before this screen is
+  /// opened and after it is closed; a drill has one to itself.
+  late final AppTrip? _appTrip = widget.training ? null : context.read<AppTrip?>();
+  late final AppTrip _trip =
+      _appTrip ??
+      AppTrip(
+        regions: _regions,
+        hazardRepo: _hazardRepo,
+        settings: context.read<AppSettings>(),
+        locator: _locator,
+        network: context.read<NetworkGate?>(),
+        weather: _weather,
+      );
+
   /// Directions: the panel's state and the route on the map.
-  late final Directions _directions = Directions(
-    loadPack: (key) async {
-      final region = _regions.everyMap.where((r) => _regions.dataKey(r) == key).firstOrNull;
-      return region == null ? null : _regions.sidePack(region, SidePack.routing);
-    },
-    areaStreets: (key) async {
-      final region = _regions.everyMap.where((r) => _regions.dataKey(r) == key).firstOrNull;
-      return region == null ? null : _regions.streetsOf(region);
-    },
-    mapCenter: () => _mapCentre,
-    // Far enough to the sides for a road that goes around.
-    bordersBetween: (from, to) {
-      final away = const Distance().distance(from, to);
-      return _borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
-    },
-    mayCross: () => _borderChoice == BorderChoice.cross,
-    parkingNear: (at) {
-      final lots = {
-        for (final pack in _placesAround(at))
-          for (final hit in pack.index.parking.near(
-            at.latitude,
-            at.longitude,
-            limit: 8,
-            meters: Directions.maxParkingWalk,
-          ))
-            hit.poi.id: hit,
-      };
-      return (lots.values.toList()..sort((a, b) => a.meters.compareTo(b.meters))).take(8).map((hit) => hit.poi);
-    },
-    // Start from the dot on the map when there is a fresh one; otherwise
-    // try GPS quietly (no sheet: the panel falls back to the map centre).
-    locate: () async {
-      if (_locator.recent() case final fix?) return fix.at;
-      return switch (await _locator.gps()) {
-        Located(:final fix) => fix.at,
-        LocateFailed() => null,
-      };
-    },
-  )..addListener(_onDirectionsChanged);
+  Directions get _directions => _trip.directions;
 
   /// Finds the device for the location button, the dot and directions.
   /// Shared through the app when provided; tests get a private one.
@@ -338,14 +309,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   // ---- Driving (turn-by-turn guidance, see lib/navigation/) ----------------
 
   /// The guided trip, when one runs.
-  late final DriveController _drive = DriveController(locator: _locator)
-    ..hazards = _shownHazards
-    ..asksAbout = ((hazard) => !_hazardRepo.isMine(hazard))
-    ..reroute = _directions.rerouteFrom
-    ..addListener(_onDriveChanged);
+  DriveController get _drive => _trip.drive;
 
-  /// Says the directions out loud, for a trip on the phone or in the car.
-  late final Announcer _announcer;
+  /// The trip this screen is showing ([DriveController.trips]), and the place
+  /// its directions were last opened for.
+  int _shownTrip = 0;
+  LatLng? _shownDestination;
 
   /// Moves the camera and your arrow every frame while guiding, easing
   /// between positions (which come once a second from a GPS) so the map
@@ -384,23 +353,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     super.initState();
     widget.link?.side = this;
     _regions.addListener(_onRegionsChanged);
-    // New or expired hazard reports change what a route should avoid.
-    _hazardRepo.addListener(_onHazardsChanged);
     _hazardRepo.thanks.addListener(_onThanks);
     _weather?.addListener(_onWeather);
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
     _fold.addListener(_onFold);
-    _announcer = Announcer(
-      drive: _drive,
-      destination: () => _directions.destinationLabel,
-      on: () => context.read<AppSettings>().spokenDirections,
-    );
+    _trip.screen = this;
+    _directions.addListener(_onDirectionsChanged);
+    _drive.addListener(_onDriveChanged);
     _warningShow.addListener(_onWarningShow);
     // What came in while the app was away is looked for on coming back.
     _comeBack = AppLifecycleListener(
       onResume: () {
         _findYouQuietly();
+        // Android forgets it with the window, and this may be a new one.
+        if (_drive.active) ScreenAwake.keepOn(true);
         setState(() {});
       },
       // Pocketing the phone means "yes, send it", not "never mind".
@@ -423,7 +390,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       _onRegionsChanged();
       if (!widget.training) _maybeShowOnboarding();
       _findYouQuietly();
-      _car?.attach(_phoneTrip);
+      // A trip that the car started before this screen was there.
+      if (_directions.isOpen) _onDirectionsChanged();
+      if (_drive.active) _onDriveChanged();
     });
   }
 
@@ -431,20 +400,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void dispose() {
     if (identical(widget.link?.side, this)) widget.link?.side = null;
     _keys.dispose();
-    _car?.detach(_phoneTrip);
+    if (identical(_trip.screen, this)) _trip.screen = null;
     _regions.removeListener(_onRegionsChanged);
-    _hazardRepo.removeListener(_onHazardsChanged);
     _hazardRepo.thanks.removeListener(_onThanks);
     _weather?.removeListener(_onWeather);
     _locator.removeListener(_onLocatorChanged);
     if (_drive.active) ScreenAwake.keepOn(false);
-    _announcer.dispose();
     _driveTicker?.dispose();
     _tilt.dispose();
     _cameraMoved.dispose();
-    _drive.dispose();
+    _drive.removeListener(_onDriveChanged);
+    _directions.removeListener(_onDirectionsChanged);
+    if (_appTrip == null) _trip.dispose();
     _puck.dispose();
-    _directions.dispose();
     _search.dispose();
     _placeWindTimer?.cancel();
     _draft?.dispose();
@@ -486,11 +454,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _loadRegion(active, key: key!, moveCamera: !sameRegion);
   }
 
-  /// Maps on this device whose basemap the map can draw.
-  List<Region> get _downloaded => [
-    for (final r in _regions.deviceRegions)
-      if (_regions.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) r,
-  ];
+  List<Region> get _downloaded => _trip.downloaded;
 
   /// Opens the basemaps of every downloaded map, the one on screen first, and
   /// again whenever one is added, removed or updated.
@@ -509,22 +473,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _otherPacks.removeWhere((_, pack) => !pack.streamed && !here.contains(pack.key));
     _requestedPacks.retainWhere((id) => _otherPacks.containsKey(id) || _loadingPacks.contains(id));
     _updateVisiblePois();
-  }
-
-  /// The downloaded basemaps for the car's map, opened when a car first
-  /// needs them, and again when [_mapFiles] changes. Null when one can't
-  /// be read: the car's map then has no water.
-  Future<TileArchive?>? _carBasemap;
-  MapFiles? _carBasemapOf;
-
-  Future<TileArchive?> _basemapForCar() async {
-    final files = _mapFiles;
-    if (files.isEmpty) return null;
-    if (!identical(files, _carBasemapOf)) {
-      _carBasemapOf = files;
-      _carBasemap = openMaps(files).then<TileArchive?>((archive) => archive, onError: (_) => null);
-    }
-    return _carBasemap;
   }
 
   /// Online, with the setting on and a planet build to stream from.
@@ -645,7 +593,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   void _openSettings() => Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => SettingsScreen(mapCenter: () => _mapCentre, openMap: _basemap, onShowWelcome: _takeTour),
+      builder: (_) => SettingsScreen(mapCenter: () => _mapCentre, openMap: _trip.anyBasemap, onShowWelcome: _takeTour),
     ),
   );
 
@@ -657,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final camera = _map.camera;
     final bounds = camera.visibleBounds;
     final center = _spot = _mapCentre;
-    _centerRegion = _downloadedRegionAt(center);
+    _centerRegion = _trip.downloadedAt(center);
     _zoom = camera.zoom;
     _loadPacksInView(bounds, camera.zoom);
 
@@ -725,17 +673,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     return r.south <= b.north && r.north >= b.south && (sideways(0) || r.east > 180 && sideways(-360));
   }
 
-  /// The smallest downloaded region containing [point]: in Ottawa, inside
-  /// Ontario, that's Ottawa. [streets]: only those to find a way on.
-  Region? _downloadedRegionAt(LatLng point, {bool streets = false}) {
-    Region? best;
-    for (final r in _downloaded) {
-      if (streets && !r.hasStreets) continue;
-      if (r.contains(point.latitude, point.longitude) && (best == null || r.approxBytes < best.approxBytes)) best = r;
-    }
-    return best;
-  }
-
   /// Starts loading the place packs of regions in view that aren't loaded:
   /// other downloaded maps from the device and, when streaming and close
   /// enough in, hosted cities from the server. Also those around [near],
@@ -790,7 +727,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _toggleCategory(category);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     if (!_categories.contains(category) || _visiblePois.any((poi) => poi.category == category)) return;
-    final from = _mapCentre, packs = _placesAround(from), what = category.label.toLowerCase();
+    final from = _mapCentre, packs = placesAround(from), what = category.label.toLowerCase();
     final sides = await bothSides(
       _borders,
       from,
@@ -891,6 +828,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   bool get _placeSearch => _placeStep == PlaceStep.kind || _placeStep == PlaceStep.pin;
 
   /// What you are looking at.
+  @override
+  LatLng get centre => _mapCentre;
   LatLng get _mapCentre => _map.camera.screenOffsetToLatLng(_eye);
 
   /// Where the camera has to be for [target] to appear at [_eye].
@@ -1020,16 +959,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// The hazards the map shows now: live, verified or allowed unverified,
   /// and in the chosen categories.
-  List<Hazard> _shownHazards() {
-    final settings = context.read<AppSettings>();
-    final repo = context.read<HazardRepository>();
-    return [
-      for (final hazard in repo.hazards)
-        if (repo.shows(hazard, showUnverified: settings.showUnverifiedHazards) &&
-            passesFilter(hazard, settings.hazardCategories))
-          hazard,
-    ];
-  }
+  List<Hazard> _shownHazards() => _trip.shownHazards();
 
   // ---- Placing an incident ---------------------------------------------------
 
@@ -1411,7 +1341,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// The places around [at], from every map that has them: the same ones
   /// the pins come from.
-  List<PlacePack> _placesAround(LatLng at) {
+  @override
+  List<PlacePack> placesAround(LatLng at) {
     final streaming = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>());
     return packsNear([
       if (_regions.activeRegion case final active?) (region: active, index: _pois),
@@ -1426,23 +1357,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   // ---- Borders (see lib/borders/) ---------------------------------------------
 
-  /// The basemap to read borders and roads from: the downloaded maps, and online
-  /// the streamed world where there is none.
-  Future<TileArchive?> _basemap() async {
-    final files = _mapFiles;
-    final planet = _streaming(context.read<AppSettings>(), context.read<NetworkGate?>()) ? _regions.streamUrl : null;
-    if (files.isEmpty && planet == null) return null;
-    final key = (files, planet);
-    if (_borderMapOf != key) {
-      _borderMapOf = key;
-      _borderMapOpen = openMaps(files, remote: planet);
-    }
-    return _borderMapOpen;
-  }
-
-  Future<TileArchive>? _borderMapOpen;
-  (MapFiles, String?)? _borderMapOf;
-  late final BorderWatch _borders = BorderWatch(_basemap);
+  BorderWatch get _borders => _trip.borders;
 
   BorderChoice get _borderChoice => context.read<AppSettings>().borders;
 
@@ -1467,7 +1382,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final bounds = _map.camera.visibleBounds;
     final at = _hitsFrom = from ?? (fix != null && bounds.contains(fix.at) ? fix.at : _mapCentre);
     _loadPacksInView(bounds, _map.camera.zoom, near: at);
-    final packs = _placesAround(at);
+    final packs = placesAround(at);
     List<PoiHit> find(bool Function(Poi)? where) => nearestIn(packs, at, categories: _categories, where: where);
     // Shown at once; what is across a border goes a moment later, or before
     // the radar has finished its turn.
@@ -1500,33 +1415,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     setState(() => _findNearest(from: _hitsFrom));
   }
 
-  /// The map on this device to find a way with at [point]: the active one if
-  /// it reaches there, or another downloaded one. Roads run on a little past
-  /// the edge of a map, and so may you.
-  ///
-  /// One without streets only when there is no other: a province or a saved
-  /// area must not hide the city map below it.
-  Region? _mapFor(LatLng point) {
-    final active = _regions.activeRegion;
-    final here = active != null && active.contains(point.latitude, point.longitude);
-    if (here && active.hasStreets) return active;
-    final close = active != null && metersFrom(active, point) <= 2000;
-    return _downloadedRegionAt(point, streets: true) ??
-        (close && active.hasStreets ? active : null) ??
-        (here ? active : _downloadedRegionAt(point)) ??
-        (close ? active : null);
-  }
-
-  /// The map the last directions were asked for on.
-  Region? _routeMap;
-
-  /// The map the car works with: the trip's while there is one, because its
-  /// roads are the ones in memory, and otherwise the one you are on.
-  Region? get _carMap {
-    if (_directions.isOpen && _routeMap != null) return _routeMap;
-    final me = _meOnMap;
-    return (me == null ? null : _mapFor(me)) ?? _regions.activeRegion;
-  }
+  Region? _mapFor(LatLng point) => _trip.mapFor(point);
+  Region? get _routeMap => _trip.routeMap;
 
   /// No map to find a way on at [at]: the area around it can be had.
   void _needsMap(String what, LatLng at) => ScaffoldMessenger.of(context).showSnackBar(
@@ -1595,9 +1485,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// there is none, or it is off the active map, or off [map].
   Future<LatLng?> _whereYouAre([Region? map]) async {
     // A drill is about its own spot, wherever you are playing it.
-    if (widget.training) return _answerPlace.at;
-    final region = map ?? _regions.activeRegion;
-    return region == null ? null : _directions.whereYouAre(_regions.dataKey(region));
+    return widget.training ? _answerPlace.at : _trip.whereYouAre(map);
   }
 
   bool _findingWayOut = false;
@@ -2097,76 +1985,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   // ---- Directions ------------------------------------------------------------
 
-  bool _isConfirmed(Hazard h) => h.official || _hazardRepo.assess(h).status == HazardStatus.verified;
-
-  /// The same trip on the car's screen (see lib/car/). Not in a drill: a
-  /// pretend fire has no business on a dashboard.
-  late final CarLink? _car = widget.training ? null : context.read<CarLink?>();
-  late final PhoneTrip _phoneTrip = PhoneTrip(
-    drive: _drive,
-    directions: _directions,
-    hazardChanges: Listenable.merge([_hazardRepo, _weather]),
-    hazards: _allHazards,
-    weather: (at) => _weather?.at(at) ?? const [],
-    isConfirmed: _isConfirmed,
-    pois: () => _placesOf(_carMap) ?? PoiIndex.empty,
-    place: () => _answerPlace,
-    locate: () async {
-      final map = _carMap;
-      if (map != null) await _readPlacesOf(map);
-      return mounted ? _whereYouAre(map) : null;
-    },
-    clock: (t) => formatClock(context, t),
-    nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
-    loadStreets: () async {
-      final region = _carMap;
-      return region == null ? null : _directions.streets(_regions.dataKey(region), near: _meOnMap ?? _mapCentre);
-    },
-    loadBasemap: _basemapForCar,
-    borders: _borders,
-    mayCross: () => _borderChoice == BorderChoice.cross,
-    openDirections: (poi) {
-      if (_draft != null) _stopPlacing();
-      return _openDirections(poi.wayIn, poi.title, by: TravelMode.car);
-    },
-    startDrive: _startDrive,
-    endDrive: _endDrive,
-    vote: _answerAlert,
-  );
-
-  /// Every live hazard, whatever categories the map is filtered to: a filter
-  /// tidies the map, and must never make the panel say "all clear".
-  List<Hazard> _allHazards() {
-    final showUnverified = context.read<AppSettings>().showUnverifiedHazards;
-    return [
-      for (final h in _hazardRepo.hazards)
-        if (_hazardRepo.shows(h, showUnverified: showUnverified)) h,
-    ];
-  }
-
-  /// Those hazards, as areas a route should avoid.
-  List<Avoid> _avoidNow() {
-    final samples = _hazardRepo.liveSamples;
-    return [
-      ...avoidAreas(_allHazards()),
-      // Very high and dangerous ground from soil readings, too.
-      ...sampleAvoidAreas(samples, _zonesFor(samples)),
-    ];
-  }
-
-  /// Estimated zones, recomputed only when the readings change: the grid
-  /// is cheap, but not cheap enough for every frame of a pan.
-  List<EstimatedZone> _zonesFor(List<Sample> samples) {
-    final key = [for (final s in samples) '${s.id}:${s.value}'].join('|');
-    if (key != _zonesKey) {
-      _zonesKey = key;
-      _zones = estimateZones(samples);
-    }
-    return _zones;
-  }
-
-  String? _zonesKey;
-  List<EstimatedZone> _zones = const [];
+  bool _isConfirmed(Hazard h) => _trip.isConfirmed(h);
+  List<Hazard> _allHazards() => _trip.allHazards();
+  List<Avoid> _avoidNow() => _trip.avoidNow();
+  List<EstimatedZone> _zonesFor(List<Sample> samples) => _trip.zonesFor(samples);
 
   Future<void> _openDirections(
     LatLng to,
@@ -2175,36 +1997,31 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     TravelMode? by,
     _WayOutBorder? border,
   }) async {
-    final region = _mapFor(to);
-    if (region == null) return _needsMap('Directions to $label need', to);
-    _view = HomeView.answer;
-    _dial.value = 0;
-    _routeMap = region;
+    if (_mapFor(to) == null) return _needsMap('Directions to $label need', to);
+    _shownDestination = to;
     _wayOutBorder = border;
-    await _directions.open(
-      to: to,
-      label: label,
-      // The data key, not the id: after an update the new routing pack loads.
-      regionId: _regions.dataKey(region),
-      avoid: _avoidNow(),
-      viewCenter: viewCenter,
-      by: by,
-    );
+    _makeWayForRoute();
+    await _trip.openDirections(to, label, viewCenter: viewCenter, by: by);
   }
 
-  void _onHazardsChanged() {
-    // While guiding, the route only changes when you leave it: a new
-    // report shows as an alert ahead instead of swapping the road under you.
-    if (!_drive.active) _directions.updateAvoid(_avoidNow());
+  void _makeWayForRoute() {
+    _view = HomeView.answer;
+    _dial.value = 0;
   }
 
   /// Rebuilds, and frames a newly planned route so the whole of it shows
   /// above the panel.
   void _onDirectionsChanged() {
     if (!mounted) return;
+    // Asked for in the car.
+    if (_directions.destination case final to? when to != _shownDestination && _directions.parkedAt == null) {
+      _shownDestination = to;
+      _wayOutBorder = null;
+      _makeWayForRoute();
+      if (_draft != null) _stopPlacing();
+    }
+    if (!_directions.isOpen) _shownDestination = null;
     setState(() {});
-    // Directions closed under a running trip: the trip ends too.
-    if (!_directions.isOpen && _drive.active) _endDrive();
     final plan = _directions.plan;
     if (plan == null || identical(plan, _shownPlan)) return;
     _shownPlan = plan;
@@ -2241,30 +2058,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   // ---- Driving ---------------------------------------------------------------
 
-  /// How much faster than planned the preview plays: a walk would be dull
-  /// in real time, a drive dizzying at ten times.
-  static double _previewSpeedUp(TravelMode mode) => switch (mode) {
-    TravelMode.walk => 10,
-    TravelMode.bike => 6,
-    TravelMode.car => 4,
-    TravelMode.train => 6,
-  };
-
   /// Go (live, from the device) or Preview (played back along the route).
   void _startDrive(DriveSource source) {
-    final plan = _directions.plan;
-    if (plan == null) return;
+    if (_directions.plan == null) return;
     _finishReport();
     Feel.firm();
+    _trip.start(source);
+  }
+
+  /// A trip has begun, here or in the car: the map takes to the road.
+  void _enterDriveView() {
+    _finishReport();
     _lastNavState = null;
     _shownProblem = null;
     _puck.value = null;
     _look = null;
     // The panel is only heard from when its height changes. On to the next
     // trip from the last one, it is the same panel, and may not.
-    if (!_drive.active) _drivePanel = 0;
-    _driveZoomNow = math.max(_map.camera.zoom, driveZoom(plan.mode, null) - 1.5);
-    _drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+    if (!_wasDriving) _drivePanel = 0;
+    _driveZoomNow = math.max(_map.camera.zoom, driveZoom(_drive.track!.plan.mode, null) - 1.5);
     ScreenAwake.keepOn(true);
     final settings = context.read<AppSettings>();
     if (!settings.sawVehicleHint && !widget.training) {
@@ -2310,8 +2122,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _endDrive() {
     if (!_drive.active) return;
     _finishReport();
+    _trip.end();
+  }
+
+  /// The trip is over, or was ended in the car.
+  void _leaveDriveView() {
+    _finishReport();
     _driveTicker?.stop();
-    _drive.stop();
     ScreenAwake.keepOn(false);
     _puck.value = null;
     _tilt.value = 0;
@@ -2361,15 +2178,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted) return;
     // The screen around the map changes only when guidance starts or
     // stops; everything that moves during a trip listens to [_drive] itself.
+    if (_drive.active && _drive.trips != _shownTrip) {
+      _shownTrip = _drive.trips;
+      _enterDriveView();
+    } else if (!_drive.active && _wasDriving) {
+      _leaveDriveView();
+    }
     if (_drive.active != _wasDriving) {
       _wasDriving = _drive.active;
       setState(() {});
     }
     _updateTilt();
-    // A preview goes along the route, and never off it.
-    if (_drive.active && !_drive.preview) {
-      if (_drive.progress?.at case final at?) _directions.follow(at);
-    }
     final state = _drive.progress?.state;
     if (state != _lastNavState) {
       if (state == NavState.arrived) Feel.done();
@@ -2453,17 +2272,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// "Still there?" answered: a vote like any other, from where you are.
   void _answerAlert(HazardAhead alert, VoteKind? kind) {
-    _drive.answered(alert.hazard);
+    _trip.answer(alert, kind);
     if (kind == null) return;
-    final here = _drive.progress?.at;
     final hazard = alert.hazard;
-    _hazardRepo.vote(
-      hazard.id,
-      kind,
-      distanceMeters: here == null
-          ? null
-          : distanceMeters(here.latitude, here.longitude, hazard.latitude, hazard.longitude),
-    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 3),
@@ -2509,7 +2320,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (_draft != null) {
       _placeStep == PlaceStep.details ? _onPlaceStep(PlaceStep.pin) : _stopPlacing();
     } else if (_drive.active) {
-      _endDrive();
+      // With the car showing the trip too, this only puts the phone away.
+      _trip.inCar ? SystemNavigator.pop() : _endDrive();
     } else if (_directions.isOpen) {
       _directions.close();
     } else if (_view != HomeView.answer) {
@@ -2592,7 +2404,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final plannedFor = _draft?.type?.spreadsWithWind == true ? _draft?.startsAt : null;
     final previewFrom = plannedFor != null && plannedFor.isAfter(DateTime.now()) ? plannedFor : DateTime.now();
     final preview = pinned ? _draft?.preview(previewFrom) : null;
-    final driving = _drive.active;
+    // From when the drive view has been set up: opened in the middle of the
+    // car's trip, this screen needs its map drawn once before that.
+    final driving = _wasDriving;
     final crowded = driving ? const <String, int>{} : crowdedIds([for (final h in hazards) h.hazard], _zoom);
     final hasMap = !regions.loaded || active != null || streaming;
     final all = _allHazards();
@@ -3127,7 +2941,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                 onPressed: () {
                                   settings.spokenDirections = !spoken;
-                                  if (spoken) _announcer.hush();
+                                  if (spoken) _trip.announcer.hush();
                                 },
                                 child: Icon(spoken ? Icons.volume_up_rounded : Icons.volume_off_rounded),
                               ),
@@ -3350,7 +3164,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           onToggle: _toggleCategory,
                           onOpen: _focusPoi,
                           onBack: _closeNearest,
-                          covered: _placesAround(_hitsFrom ?? place.at).isNotEmpty,
+                          covered: placesAround(_hitsFrom ?? place.at).isNotEmpty,
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
                           isAcross: _hitAcross,
@@ -3387,7 +3201,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           },
                           onWeather: _openWeather,
                           hasMap: hasMap,
-                          hasPlaces: !_pois.isEmpty || _placesAround(place.at).isNotEmpty,
+                          hasPlaces: !_pois.isEmpty || placesAround(place.at).isNotEmpty,
                           onWayOut: _wayOut,
                           onNearest: _runRadar,
                           onReport: _report,

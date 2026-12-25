@@ -16,7 +16,7 @@ import io.flutter.plugin.common.MethodChannel
  * both do.
  */
 object CarLink {
-    /** The app is open on the phone and answering. */
+    /** The app is running and answering, whether or not the phone shows it. */
     var phoneOpen = false
         private set
     var now: CarNow? = null
@@ -91,7 +91,7 @@ object CarLink {
     }
 
     private fun askPhone(method: String, arguments: Any?, done: (Any?) -> Unit) {
-        val channel = channel ?: return done("Open Holdfast on your phone first.")
+        val channel = channel ?: return done("Holdfast is still starting. Try again.")
         channel.invokeMethod(
             method,
             arguments,

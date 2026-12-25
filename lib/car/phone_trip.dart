@@ -20,7 +20,10 @@ import '../outlook/outlook_text.dart' show Statement;
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../routing/directions.dart';
+import '../routing/router.dart' show TravelMode;
 import '../routing/routing_graph.dart';
+import '../theme/app_theme_mode.dart';
+import '../trip/app_trip.dart';
 import '../weather/weather_alert.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
@@ -50,11 +53,53 @@ class PhoneTrip implements CarHost {
     required this.endDrive,
     required this.vote,
     this.weather = _noWeather,
+    this.hasMap = _always,
+    this.onCar,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
+
+  /// The car's view of the app's trip.
+  factory PhoneTrip.of(AppTrip trip) => PhoneTrip(
+    drive: trip.drive,
+    directions: trip.directions,
+    hazardChanges: Listenable.merge([trip.hazardRepo, trip.weather, trip.regions]),
+    hazards: trip.allHazards,
+    weather: (at) {
+      // Nobody else asks while the phone's own screen is closed.
+      trip.weather?.want(at);
+      return trip.weather?.at(at) ?? const [];
+    },
+    isConfirmed: trip.isConfirmed,
+    pois: () => trip.placesOf(trip.carMap) ?? PoiIndex.empty,
+    place: () => trip.place,
+    locate: () async {
+      final map = trip.carMap;
+      if (map != null) await trip.readPlacesOf(map);
+      return trip.whereYouAre(map);
+    },
+    clock: AppTrip.clock,
+    nightVision: () => trip.settings.themeMode == AppThemeMode.nightVision,
+    loadStreets: trip.streets,
+    loadBasemap: trip.basemapForCar,
+    borders: trip.borders,
+    mayCross: () => trip.mayCross,
+    openDirections: (poi) => trip.openDirections(poi.wayIn, poi.title, by: TravelMode.car),
+    startDrive: trip.start,
+    endDrive: trip.end,
+    vote: trip.answer,
+    hasMap: () => trip.carMap != null,
+    onCar: (on) => trip.inCar = on,
+  );
 
   final DriveController drive;
   final Directions directions;
   final List<Hazard> Function() hazards;
+
+  /// Whether there is a map on the device to work with.
+  final bool Function() hasMap;
+  static bool _always() => true;
+
+  /// A car has come, or gone.
+  final void Function(bool on)? onCar;
   final bool Function(Hazard) isConfirmed;
 
   /// The official weather alerts at a place.
@@ -93,6 +138,8 @@ class PhoneTrip implements CarHost {
 
   @override
   void connected(bool on) {
+    _connected = on;
+    onCar?.call(on);
     if (on) {
       _follow();
     } else {
@@ -102,9 +149,22 @@ class PhoneTrip implements CarHost {
     }
   }
 
-  void _follow() => _watch ??= drive.locator
-      .follow(ask: false)
-      .listen((_) {}, onError: (_) => _watch = null, onDone: () => _watch = null, cancelOnError: true);
+  bool _connected = false;
+  DateTime? _tried;
+
+  /// Allowed only now, or switched on only now: tries again every so often.
+  void _keepFollowing() {
+    if (!_connected || _watch != null) return;
+    if (_tried case final last? when DateTime.now().difference(last) < const Duration(seconds: 10)) return;
+    _follow();
+  }
+
+  void _follow() {
+    _tried = DateTime.now();
+    _watch ??= drive.locator
+        .follow(ask: false)
+        .listen((_) {}, onError: (_) => _watch = null, onDone: () => _watch = null, cancelOnError: true);
+  }
 
   DateTime? _tripFrom;
 
@@ -134,6 +194,7 @@ class PhoneTrip implements CarHost {
 
   @override
   CarScene scene() {
+    _keepFollowing();
     final all = hazards();
     final (:at, :here) = place();
     final track = drive.track, progress = drive.progress, now = drive.now;
@@ -166,7 +227,7 @@ class PhoneTrip implements CarHost {
         clock: clock,
       );
     } else {
-      says = findingForCar;
+      says = hasMap() ? findingForCar : noMapForCar;
     }
     return CarScene(
       at: at,

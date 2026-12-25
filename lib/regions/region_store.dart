@@ -469,7 +469,24 @@ class RegionStore extends ChangeNotifier {
 
   /// The places on the map of [region]; null when it has none, or they can't
   /// be had now.
-  Future<PoiIndex?> placesOf(Region region) async {
+  ///
+  /// Whoever asks gets the same ones, for as long as somebody has them: the
+  /// map and the trip each keep the places they need, once in memory.
+  Future<PoiIndex?> placesOf(Region region) {
+    final key = dataKey(region);
+    if (_places[key]?.target case final places?) return Future.value(places);
+    return _readingPlaces[key] ??= _readPlaces(region).then((places) {
+      if (places != null) _places[key] = WeakReference(places);
+      return places;
+    }).whenComplete(() {
+      _readingPlaces.remove(key);
+    });
+  }
+
+  final Map<String, WeakReference<PoiIndex>> _places = {};
+  final Map<String, Future<PoiIndex?>> _readingPlaces = {};
+
+  Future<PoiIndex?> _readPlaces(Region region) async {
     if (region is SavedArea) return areas.placesOf(region);
     final raw = await poisJson(region);
     return raw == null ? null : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);

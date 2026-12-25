@@ -243,6 +243,13 @@ const lostForCar = Statement(
   OutlookState.soon,
 );
 
+/// Nothing is saved on the phone yet, so there is no road to draw.
+const noMapForCar = Statement(
+  'No map here yet',
+  'Once stopped, save this area on your phone.',
+  OutlookState.soon,
+);
+
 /// Before the first position. The phone answers for the middle of its map
 /// until then, which in a car would be about somewhere else.
 const findingForCar = Statement(
