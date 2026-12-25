@@ -409,6 +409,42 @@ class HazardRepository extends ChangeNotifier {
     return latest?.kind;
   }
 
+  /// The wind the app looked up for a hazard that arrived without one, or
+  /// null to leave it as it is. Set by `main`, from [HazardWinds]; null in
+  /// a sandbox and in tests, which then see the reports exactly as stored.
+  Wind? Function(Hazard hazard)? localWind;
+
+  /// Told where the map is being looked at, so the hazards near there get
+  /// their wind first. Set by `main`, like [localWind].
+  void Function(LatLng place)? lookingAt;
+
+  /// Called when that wind changes, so the map draws the new clouds.
+  void windsChanged() {
+    _refold();
+    notifyListeners();
+  }
+
+  /// The hazards as the map should show them: those that drift and came
+  /// with no wind are given the one looked up for their place.
+  ///
+  /// Only the copies handed out change. Nothing is written to the log, the
+  /// outbox or the map server, so no report is ever rewritten, and a wind
+  /// its reporter gave always wins (see [HazardWinds.forHazard]).
+  Map<String, Hazard> _withLookedUpWind(Map<String, Hazard> hazards) {
+    final lookUp = localWind;
+    if (lookUp == null) return hazards;
+    Hazard given(Hazard hazard) => switch (lookUp(hazard)) {
+      final wind? => hazard.copyWith(details: {...hazard.details, 'wind': wind.toJson()}),
+      null => hazard,
+    };
+    return {
+      for (final MapEntry(:key, :value) in hazards.entries)
+        // Each place it was reported at has its own wind: one fire can be
+        // two marks a county apart.
+        key: given(value).copyWith(alsoAt: [for (final place in value.alsoAt) given(place)]),
+    };
+  }
+
   /// The demo hazards on this device's map.
   List<Hazard> get demoHazards => [
         for (final h in _hazards.values)
@@ -583,7 +619,7 @@ class HazardRepository extends ChangeNotifier {
     _reports = foldHazardEvents(_log);
     // A drill is about the reports it was written with, each on its own.
     final joined = isSandbox ? null : joinReports(_reports);
-    _hazards = joined?.events ?? _reports;
+    _hazards = _withLookedUpWind(joined?.events ?? _reports);
     _eventOf = joined?.eventOf ?? const {};
     _samples = foldSamples(_log);
     _reputation = computeReputation(_hazards.values, now, trained: trainedDevices(_log));

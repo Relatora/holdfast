@@ -11,6 +11,12 @@ import 'hazard_details.dart';
 ///
 /// Returns null when offline or on any error: wind is optional, and the
 /// reporter can always enter it by hand.
+/// A place as it is sent: a tenth of a degree, about 11 km.
+///
+/// The weather model is no finer than that, so nothing is lost, and nobody
+/// learns which street a hazard, or the person reporting it, is on.
+String _rounded(double degrees) => ((degrees / 0.1).round() * 0.1).toStringAsFixed(1);
+
 class WindService {
   WindService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -24,8 +30,8 @@ class WindService {
   /// time is outside the forecast, offline, or on any error.
   Future<Wind?> forecastAt(double latitude, double longitude, DateTime time) async {
     final url = Uri.https('api.open-meteo.com', '/v1/forecast', {
-      'latitude': latitude.toStringAsFixed(4),
-      'longitude': longitude.toStringAsFixed(4),
+      'latitude': _rounded(latitude),
+      'longitude': _rounded(longitude),
       'hourly': 'wind_speed_10m,wind_direction_10m',
       'wind_speed_unit': 'kmh',
       'timezone': 'GMT',
@@ -63,10 +69,44 @@ class WindService {
     }
   }
 
+  /// The wind hour by hour at a place, from now, for [hours] hours.
+  ///
+  /// One request covers a whole day, so a cloud goes on following the real
+  /// wind after the signal goes. Empty when offline or on any error.
+  Future<List<({DateTime at, Wind wind})>> hours(double latitude, double longitude, {int hours = 24}) async {
+    final url = Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': _rounded(latitude),
+      'longitude': _rounded(longitude),
+      'hourly': 'wind_speed_10m,wind_direction_10m',
+      'wind_speed_unit': 'kmh',
+      'timezone': 'GMT',
+      // From this hour on, rather than from midnight: the hours already
+      // past are of no use to anybody and only make the answer bigger.
+      'forecast_hours': '$hours',
+    });
+    try {
+      final response = await _client.get(url).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return const [];
+      final hourly = (jsonDecode(response.body) as Map)['hourly'];
+      if (hourly is! Map) return const [];
+      final times = hourly['time'], speeds = hourly['wind_speed_10m'], froms = hourly['wind_direction_10m'];
+      if (times is! List || speeds is! List || froms is! List) return const [];
+      return [
+        for (var i = 0; i < times.length && i < speeds.length && i < froms.length; i++)
+          // Open-Meteo writes "2026-11-25T15:00" with no zone; it is GMT here.
+          if (DateTime.tryParse('${times[i]}Z') case final at?)
+            if ((speeds[i], froms[i]) case (final num kmh, final num from))
+              (at: at, wind: Wind(fromDegrees: from.toDouble(), speedKmh: kmh.toDouble(), source: WindSource.forecast)),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<Wind?> current(double latitude, double longitude) async {
     final url = Uri.https('api.open-meteo.com', '/v1/forecast', {
-      'latitude': latitude.toStringAsFixed(4),
-      'longitude': longitude.toStringAsFixed(4),
+      'latitude': _rounded(latitude),
+      'longitude': _rounded(longitude),
       'current': 'wind_speed_10m,wind_direction_10m',
       'wind_speed_unit': 'kmh',
     });

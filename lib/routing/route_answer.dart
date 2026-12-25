@@ -19,7 +19,7 @@ const _checks = 160;
 /// The last moment to set out on [plan]; [LeaveBy.never] when nothing
 /// reaches it within the outlook's horizon.
 LeaveBy leaveByFor(RoutePlan plan, List<Hazard> hazards, {required DateTime now}) {
-  final dangers = hazards.real.toList();
+  final dangers = hazards.firm.toList();
   if (dangers.isEmpty) return LeaveBy.never;
   final track = RouteTrack(plan);
   final leave = leaveBy(
