@@ -56,7 +56,7 @@ void main() {
 
   test('an address is told from a name', () {
     for (final address in ['12 Elm Street', '221b Baker St', 'Hauptstraße 5', 'rue de Rivoli 99', '1-2 Main Street']) {
-      expect(AddressFinder.looksLikeAddress(address), address != '1-2 Main Street', reason: address);
+      expect(AddressFinder.looksLikeAddress(address), isTrue, reason: address);
     }
     for (final name in ['7-Eleven', 'pharmacy', '24', 'Pier 39', 'A1']) {
       expect(AddressFinder.looksLikeAddress(name), name == 'Pier 39', reason: name);

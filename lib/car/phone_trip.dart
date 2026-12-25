@@ -398,11 +398,13 @@ class PhoneTrip implements CarHost {
   @override
   Future<String?> go(String placeId) async => await plan(placeId) ?? await start();
 
-  /// Distances are from where you are, or else from the middle of the map. A
-  /// search asks at every letter, so it doesn't wait for a position to come.
+  /// Distances are from where you are, or else from home, or else from the
+  /// middle of the map. A search asks at every letter, so it doesn't wait for
+  /// a position to come.
   Future<LatLng> _near() async {
     await readPlaces();
-    return place().at;
+    final (:at, :here) = place();
+    return here ? at : list.saved?.home?.at ?? at;
   }
 
   @override

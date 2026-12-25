@@ -155,15 +155,21 @@ void main() {
 
     test('a street is found where you are looking, not at one end', () {
       final index = StreetIndex(town());
-      final near = index.streets('main st', near: const LatLng(42.971, -82.405)).single;
+      final near = index.streets('main st', near: const LatLng(42.971, -82.405)).first;
       expect(near.title, 'Main Street');
       expect(near.point.longitude, closeTo(-82.40, 0.011));
-      final far = index.streets('main st', near: const LatLng(42.97, -82.19)).single;
+      final far = index.streets('main st', near: const LatLng(42.97, -82.19)).first;
       expect(far.point.longitude, closeTo(-82.19, 0.011));
     });
 
+    test('two streets of one name are two results, the closest first', () {
+      final both = StreetIndex(town()).streets('main st', near: const LatLng(42.971, -82.405));
+      expect([for (final r in both) r.point.longitude], [closeTo(-82.40, 0.011), closeTo(-82.20, 0.011)]);
+      expect(StreetIndex(town()).streets('2nd ave', near: const LatLng(42.971, -82.405)), hasLength(1));
+    });
+
     test('a house number is set aside offline, and says why', () {
-      final result = StreetIndex(town()).streets('123 Main St', near: const LatLng(42.97, -82.40)).single;
+      final result = StreetIndex(town()).streets('123 Main St', near: const LatLng(42.97, -82.40)).first;
       expect(result.title, 'Main Street');
       expect(result.subtitle, contains('need a connection'));
     });

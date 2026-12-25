@@ -255,16 +255,21 @@ class _SaveAreaScreenState extends State<SaveAreaScreen> with SingleTickerProvid
       _searchSaid = null;
     });
     var found = const <AddressResult>[];
+    var failed = false;
     try {
-      found = await PhotonClient(client: _client).search(text.trim(), near: _spot);
+      found = await PhotonClient(client: _client).search(text, near: _spot);
     } on Object {
-      // Nothing found, or nobody to ask: the same to do.
+      failed = true;
     }
     if (!mounted) return;
     setState(() {
       _searching = false;
       _found = found;
-      _searchSaid = found.isEmpty ? 'Nothing found. Move the map instead.' : null;
+      _searchSaid = failed
+          ? 'The search didn’t answer. Try again, or move the map instead.'
+          : found.isEmpty
+          ? 'Nothing found. Move the map instead.'
+          : null;
     });
   }
 

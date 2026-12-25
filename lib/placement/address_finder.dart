@@ -7,6 +7,7 @@ import '../regions/region_files.dart' show SidePack;
 import '../regions/region_store.dart';
 import '../routing/routing_graph.dart';
 import 'address_search.dart';
+import 'typed_address.dart';
 
 /// Finds streets, crossings and addresses for whoever asks: the search on the
 /// map, the search for a stop, and the car's.
@@ -45,17 +46,21 @@ class AddressFinder {
   /// Whether house numbers can be looked up now.
   bool get online => network?.online ?? true;
 
-  /// Full addresses, from OpenStreetMap by way of Photon. Only the words and
-  /// roughly where you are looking go out, and nothing in offline mode.
-  Future<List<AddressResult>> addresses(String query, {required LatLng near}) async {
-    if (!online) return const [];
-    final gate = network;
-    return PhotonClient(client: client ?? (gate == null ? http.Client() : GatedClient(gate))).search(query, near: near);
-  }
+  /// Full addresses, from OpenStreetMap by way of Photon. Only the words go
+  /// out, with where you are (or home is) to about a kilometre, and nothing
+  /// in offline mode.
+  Future<List<AddressResult>> addresses(String query, {required LatLng near}) async =>
+      online ? _photon.search(query, near: near) : const [];
+
+  late final PhotonClient _photon = PhotonClient(
+    client: client ?? switch (network) { final gate? => GatedClient(gate), null => http.Client() },
+  );
 
   /// Whether [query] looks like an address somebody has finished typing:
   /// a number and a street, not "7-Eleven".
-  static bool looksLikeAddress(String query) =>
-      RegExp(r'^\s*\d+\s*[a-z]?\s+\p{L}{3,}', caseSensitive: false, unicode: true).hasMatch(query) ||
-      RegExp(r'\p{L}{3,}.*\s\d+\s*[a-z]?\s*$', caseSensitive: false, unicode: true).hasMatch(query);
+  static bool looksLikeAddress(String query) {
+    final plain = TypedAddress(query).plain;
+    return RegExp(r'^\s*\d+\s*[a-z]?\s+\p{L}{3,}', caseSensitive: false, unicode: true).hasMatch(plain) ||
+        RegExp(r'\p{L}{3,}.*\s\d+\s*[a-z]?\s*(,|$)', caseSensitive: false, unicode: true).hasMatch(plain);
+  }
 }

@@ -1243,12 +1243,33 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       ? null
       : (query) => _trip.finder.addresses(query, near: _map.camera.center);
 
+  /// What a search counts from: you, wherever the map is looking. Without a
+  /// position that is home, and without a home the middle of the map. A rough
+  /// position will do, as it only puts places in order.
+  ({LatLng at, SearchFrom from}) get _searchPlace {
+    if (widget.training) return (at: _answerPlace.at, from: _answerPlace.here ? SearchFrom.you : SearchFrom.map);
+    final fix = _locator.recent(maxAge: const Duration(minutes: 30));
+    if (fix != null && fix.accuracyMeters <= 5000) return (at: fix.at, from: SearchFrom.you);
+    final home = context.read<SavedPlaces?>()?.home;
+    return home == null ? (at: _mapCentre, from: SearchFrom.map) : (at: home.at, from: SearchFrom.home);
+  }
+
+  /// The places of the map on screen are sorted from there too, unless that
+  /// is off this map: looking at another city, you want what is in it.
+  LatLng get _searchPlacesNear {
+    final at = _searchPlace.at, map = _regions.activeRegion;
+    return map == null || map.contains(at.latitude, at.longitude) ? at : _mapCentre;
+  }
+
   /// Where a search for somewhere to go looks, closest to you first.
   SearchGround _searchGround() {
-    final near = _meOnMap ?? _mapCentre;
+    // Asks for nothing: only a position that is allowed already is renewed.
+    _findYouQuietly();
+    final (at: near, :from) = _searchPlace;
     return SearchGround(
       finder: _trip.finder,
       near: near,
+      from: from,
       map: _mapFor(near) ?? _regions.activeRegion,
       online: !widget.training,
     );
@@ -2971,8 +2992,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               onSaved: widget.training ? null : (place) => _openDirections(place.at, place.name),
                               onAddress: _openAddress,
                               onSetPlace: widget.training ? null : _setPlace,
-                              near: () => _meOnMap ?? _mapCentre,
-                              acrossBorder: (places) => _borders.acrossFrom(_meOnMap ?? _mapCentre, places),
+                              near: () => _searchPlacesNear,
+                              acrossBorder: (places) => _borders.acrossFrom(_searchPlacesNear, places),
                               menu: MapMenuButton(
                                 controller: _menu,
                                 mapStatus: regionStatus(
