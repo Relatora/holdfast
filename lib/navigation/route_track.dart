@@ -47,7 +47,7 @@ class Snap {
 /// A route as one line, with the distance and the planned travel time at
 /// every vertex, so any position maps to "this far along, this long left".
 class RouteTrack {
-  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps, this.stops);
+  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps, this.stops, this._accesses);
 
   factory RouteTrack(RoutePlan plan) {
     final points = <LatLng>[];
@@ -55,12 +55,13 @@ class RouteTrack {
     final seconds = <double>[];
     final steps = <TrackStep>[];
     final stops = <TrackStop>[];
+    final accesses = <int>{};
     for (final (i, leg) in plan.legs.indexed) {
       // Planned speed of this leg, spread evenly over its length: a train
       // leg is fast, the walks to and from the station slow.
       final secondsPerMeter = leg.meters <= 0 ? 0.0 : leg.duration.inMilliseconds / 1000 / leg.meters;
       final legStart = points.length;
-      for (final p in leg.points) {
+      for (final (n, p) in leg.points.indexed) {
         if (points.isEmpty) {
           points.add(p);
           along.add(0);
@@ -70,6 +71,7 @@ class RouteTrack {
         final d = _meters(points.last, p);
         // Legs meet at a shared point; don't add it twice.
         if (d < 0.01) continue;
+        if (n == 1 && leg.kind != LegKind.rail && d < accessMeters) accesses.add(points.length - 1);
         points.add(p);
         along.add(along.last + d);
         seconds.add(seconds.last + d * secondsPerMeter);
@@ -87,7 +89,7 @@ class RouteTrack {
         if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
       }
     }
-    return RouteTrack._(plan, points, along, seconds, steps, stops);
+    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses);
   }
 
   final RoutePlan plan;
@@ -95,6 +97,12 @@ class RouteTrack {
   final List<double> _along;
   final List<double> _seconds;
   final List<TrackStep> steps;
+
+  /// The segments from where you stand to the road, by their first point.
+  final Set<int> _accesses;
+
+  /// Longer than this, the way to the road is a way of its own.
+  static const accessMeters = 40.0;
 
   /// The places it calls at before the end.
   final List<TrackStop> stops;
@@ -141,9 +149,13 @@ class RouteTrack {
   }
 
   /// The direction of travel [meters] along the route, in degrees from north.
+  ///
+  /// On the few metres to the road it is already the road's: a car stands
+  /// along the street, not across it, whatever side of the line GPS puts it.
   double bearingAt(double meters) {
     if (points.length < 2) return 0;
-    final i = _segmentAt(meters.clamp(0.0, length));
+    var i = _segmentAt(meters.clamp(0.0, length));
+    if (_accesses.contains(i) && i + 2 < points.length) i++;
     return bearingDegrees(points[i], points[i + 1]);
   }
 

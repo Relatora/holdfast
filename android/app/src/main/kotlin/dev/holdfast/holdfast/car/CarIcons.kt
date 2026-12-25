@@ -87,7 +87,7 @@ object CarIcons {
             if (colors === CarTheme.nightVision) sign(name) else sign(glyph(name), 0xFF59636B.toInt(), Color.WHITE)
 
         /** The place in the order of a trip. */
-        fun number(n: Int): CarIcon = picture(colors.button) {
+        fun number(n: Int): CarIcon = picture(colors.button, colors.onButton) {
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = colors.onButton
                 textSize = 76f
@@ -97,18 +97,19 @@ object CarIcons {
             it.drawText("$n", 64f, 91f, text)
         }
 
-        private fun sign(glyph: Path, ground: Int, ink: Int) = picture(ground) {
+        private fun sign(glyph: Path, ground: Int, ink: Int) = picture(ground, ink) {
             val pen = Paint(stroke).apply {
                 color = ink
-                strokeWidth = 2.2f
+                strokeWidth = 2.4f
             }
             // The glyphs are drawn on a square of 24.
-            it.translate(32f, 32f)
-            it.scale(64 / 24f, 64 / 24f)
+            it.translate(37f, 37f)
+            it.scale(54 / 24f, 54 / 24f)
             it.drawPath(glyph, pen)
         }
 
-        private fun picture(ground: Int, draw: (Canvas) -> Unit): CarIcon {
+        /** The edge is for lists of the same colour as [ground]: the car picks theirs. */
+        private fun picture(ground: Int, edge: Int, draw: (Canvas) -> Unit): CarIcon {
             val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             val diamond = Path().apply {
@@ -119,6 +120,13 @@ object CarIcons {
                 close()
             }
             canvas.drawPath(diamond, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground })
+            canvas.save()
+            canvas.scale(0.9f, 0.9f, 64f, 64f)
+            canvas.drawPath(diamond, Paint(stroke).apply {
+                color = edge
+                strokeWidth = 5f
+            })
+            canvas.restore()
             draw(canvas)
             return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
         }

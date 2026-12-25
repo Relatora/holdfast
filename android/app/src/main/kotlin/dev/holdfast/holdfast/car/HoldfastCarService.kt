@@ -131,7 +131,20 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
         })
     }
 
-    override fun onCreateScreen(intent: Intent): Screen = MapScreen(carContext, map, onLocationAllowed)
+    private var main: MapScreen? = null
+
+    override fun onCreateScreen(intent: Intent): Screen = MapScreen(carContext, map, onLocationAllowed).also {
+        main = it
+        hear(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) = hear(intent)
+
+    /** "Hey Google, take me home" comes as a link. */
+    private fun hear(intent: Intent) {
+        val link = intent.data ?: return
+        if (link.scheme.orEmpty().startsWith("geo")) main?.hear(link.toString())
+    }
 
     override fun onCarConfigurationChanged(newConfiguration: Configuration) {
         dress()

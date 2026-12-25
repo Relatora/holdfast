@@ -23,6 +23,7 @@ import '../vehicle/vehicle.dart';
 import 'car_frame.dart';
 import 'car_places.dart';
 import 'car_vehicle.dart';
+import 'car_voice.dart';
 import 'car_water.dart';
 
 /// What the car asks of the phone's trip. Requests return null once done,
@@ -72,6 +73,9 @@ abstract interface class CarHost {
   Future<String?> report(String kind);
   Future<String?> takeBack();
   Future<String?> wayOut();
+
+  /// Does what was asked by voice: [link] is how the assistant puts it.
+  Future<CarHeard> hear(String link);
 
   /// Plays the trip instead of following the device: how a car app is
   /// tested without driving.
@@ -275,6 +279,7 @@ class CarLink {
       'report' => host.report(call.arguments as String),
       'takeBack' => host.takeBack(),
       'wayOut' => host.wayOut(),
+      'hear' => (await host.hear(call.arguments as String)).values,
       'preview' => host.preview(),
       'end' => host.end(),
       'answer' => host.answer(

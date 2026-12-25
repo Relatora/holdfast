@@ -49,6 +49,7 @@ import '../hazards/hazard_sheets.dart' hide formatClock;
 import '../hazards/hazards_sheet.dart';
 import '../hazards/report_draft.dart';
 import '../hazards/wind_service.dart';
+import '../links/link_inbox.dart';
 import '../location/locate_flow.dart';
 import '../location/locator.dart';
 import '../reputation/achievement_badge.dart';
@@ -363,6 +364,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _comeBack = AppLifecycleListener(
       onResume: () {
         _findYouQuietly();
+        unawaited(_openLink());
         // Android forgets it with the window, and this may be a new one.
         if (_drive.active) ScreenAwake.keepOn(true);
         setState(() {});
@@ -387,6 +389,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       _onRegionsChanged();
       if (!widget.training) _maybeShowOnboarding();
       _findYouQuietly();
+      unawaited(_openLink());
       // A trip that the car started before this screen was there.
       if (_directions.isOpen) _onDirectionsChanged();
       if (_drive.active) _onDriveChanged();
@@ -509,10 +512,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final covered = IntroOverlay.covers(context);
+    if (_covered && !covered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openLink());
+      });
+    }
+    _covered = covered;
     if (widget.training || _tourTaken || !IntroOverlay.wantsTour(context)) return;
     _tourTaken = _touring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeTour());
   }
+
+  /// The intro was over this screen when last looked.
+  bool _covered = false;
 
   /// The tour is up, or comes up after this frame: a warning waits for it.
   bool _touring = false;
@@ -1972,6 +1985,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('End the trip first.'), persist: false));
     return true;
+  }
+
+  /// A place tapped in another app: the way there, or a search for it.
+  Future<void> _openLink() async {
+    // It keeps until the intro has gone: that would lie over the search.
+    if (widget.training || IntroOverlay.covers(context)) return;
+    final link = await takeGeoLink();
+    if (link == null) return;
+    while (!_regions.loaded) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (!mounted || _onTrip()) return;
+    if (link.at case final at?) {
+      if (_draft != null) _stopPlacing();
+      await _openDirections(at, link.words.isEmpty ? 'The place you opened' : link.words);
+    } else {
+      _openSearch(link.words);
+    }
   }
 
   /// Ctrl F. A key pressed by habit is no reason to lose a half-made report.

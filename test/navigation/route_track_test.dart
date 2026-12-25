@@ -48,6 +48,16 @@ RoutePlan _closeTurns() {
 }
 
 void main() {
+  test('a car beside the road faces along it before it sets off', () {
+    final beside = LatLng(sw.latitude - 0.00018, sw.longitude + 0.002); // 20 m from South St.
+    final track = RouteTrack(routerFor(town()).plan(beside, ne, TravelMode.car));
+    expect(track.bearingAt(0), closeTo(90, 1));
+    expect(NavTracker(track).update(beside).heading, closeTo(90, 1));
+    // From the middle of a field, the way to the road comes first.
+    final far = LatLng(sw.latitude - 0.0009, sw.longitude + 0.002);
+    expect(RouteTrack(routerFor(town()).plan(far, ne, TravelMode.car)).bearingAt(0), closeTo(0, 5));
+  });
+
   test('a route becomes one line with each step placed along it', () {
     final plan = _walk();
     final track = RouteTrack(plan);
