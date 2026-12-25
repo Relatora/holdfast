@@ -78,7 +78,8 @@ CAR_ONEWAY, BIKE_ONEWAY = 1, 2
 IN_MILES = 4
 # What a car comes to at the edge's end, and at its start when it is driven
 # backwards.
-STOP_AT_END, STOP_AT_START, LIGHT_AT_END, LIGHT_AT_START = 8, 16, 32, 64
+AT_END = {"stop": 8, "traffic_signals": 32, "level_crossing": 128}
+AT_START = {"stop": 16, "traffic_signals": 64, "level_crossing": 256}
 
 # Road classes, in the order the app indexes them. Must match
 # RoadClass in lib/routing/routing_graph.dart.
@@ -148,7 +149,10 @@ def query_for(bbox: list[float]) -> str:
 .ways out body qt;
 node(w.ways);
 out skel qt;
-node(w.ways)["highway"~"^(stop|traffic_signals)$"];
+(
+  node(w.ways)["highway"~"^(stop|traffic_signals)$"];
+  node(w.ways)["railway"="level_crossing"];
+);
 out body qt;
 node["railway"~"^(station|halt)$"]{area};
 out body qt;
@@ -219,8 +223,11 @@ def oneway_flags(tags: dict[str, str]) -> tuple[int, bool]:
 
 
 def sign_of(tags: dict[str, str]) -> tuple[str, str] | None:
-    """Whether a node is a stop sign or a traffic light, and for whom:
-    "forward", "backward", "both", "all" (a stop from every side) or ""."""
+    """Whether a node is a stop sign, a traffic light or a railway crossing,
+    and for whom: "forward", "backward", "both", "all" (a stop from every side)
+    or ""."""
+    if tags.get("railway") == "level_crossing":
+        return "level_crossing", ""
     kind = tags.get("highway")
     direction = tags.get("direction", "")
     if kind == "traffic_signals":
@@ -246,11 +253,12 @@ def faces(refs, at, sign, flags, reverse, arms, coords) -> tuple[bool, bool]:
         ahead, back = back, ahead
     if arms.get(refs[at], 0) >= 3:
         # On the junction: which of the roads a direction is about, nobody can
-        # tell. Lights are for all of them, a stop only if it says so.
-        ahead = back = kind == "traffic_signals" or direction.endswith("all") or (ahead and back)
+        # tell. Lights are for all of them, and so is a railway; a stop only if
+        # it says so.
+        ahead = back = kind != "stop" or direction.endswith("all") or (ahead and back)
     elif ahead or back:
         pass
-    elif kind == "traffic_signals":
+    elif kind != "stop":
         ahead = back = True
     elif flags & CAR_ONEWAY:
         ahead = True
@@ -458,9 +466,9 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
                 shape = simplify(segment)[1:-1]
                 at_ends = 0
                 if (end := faced(i))[1]:
-                    at_ends |= LIGHT_AT_END if end[0] == "traffic_signals" else STOP_AT_END
+                    at_ends |= AT_END[end[0]]
                 if (begin := faced(start))[2]:
-                    at_ends |= LIGHT_AT_START if begin[0] == "traffic_signals" else STOP_AT_START
+                    at_ends |= AT_START[begin[0]]
                 edges.append((vertex(refs[start]), vertex(refs[i]), round(length * 10),
                               modes, flags | at_ends, cls, speed, name_id, shape))
             start = i

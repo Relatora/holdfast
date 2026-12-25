@@ -83,7 +83,7 @@ class AppTrip {
     announcer = Announcer(
       drive: drive,
       destination: () => directions.destinationLabel,
-      on: () => settings.spokenDirections,
+      sound: () => settings.driveSound,
     );
   }
 

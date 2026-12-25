@@ -26,6 +26,7 @@ import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../theme/app_theme_mode.dart';
 import '../vehicle/vehicle.dart';
+import '../voice/cues.dart' show DriveSound;
 import '../trip/app_trip.dart';
 import '../weather/weather_alert.dart';
 import 'car_frame.dart';
@@ -67,8 +68,8 @@ class PhoneTrip implements CarHost {
     this.hasMap = _always,
     this.theme = _usual,
     this.vehicle = _car,
-    this.spoken = _always,
-    this.setSpoken,
+    this.driveSound = _spoken,
+    this.setDriveSound,
     this.onCar,
     this.readPlaces = _nothing,
     void Function(String)? say,
@@ -113,8 +114,11 @@ class PhoneTrip implements CarHost {
       finder: trip.finder,
       map: () => trip.carMap,
     ),
-    spoken: () => trip.settings.spokenDirections,
-    setSpoken: (on) => trip.settings.spokenDirections = on,
+    driveSound: () => trip.settings.driveSound,
+    setDriveSound: (how) {
+      trip.settings.driveSound = how;
+      trip.announcer.sample();
+    },
     startDrive: trip.start,
     endDrive: trip.end,
     vote: trip.answer,
@@ -140,6 +144,7 @@ class PhoneTrip implements CarHost {
   /// Whether there is a map on the device to work with.
   final bool Function() hasMap;
   static bool _always() => true;
+  static DriveSound _spoken() => DriveSound.voice;
 
   final CarTheme Function() theme;
   static CarTheme _usual() => CarTheme.graphite;
@@ -195,8 +200,8 @@ class PhoneTrip implements CarHost {
   /// What the car's lists are filled from.
   final CarPlaces list;
 
-  final bool Function() spoken;
-  final void Function(bool)? setSpoken;
+  final DriveSound Function() driveSound;
+  final void Function(DriveSound)? setDriveSound;
   final void Function(DriveSource) startDrive;
   final void Function() endDrive;
   final void Function(HazardAhead, VoteKind?) vote;
@@ -317,6 +322,8 @@ class PhoneTrip implements CarHost {
       planned: track == null ? _planned() : null,
       progress: progress,
       speedMps: drive.speedMps,
+      over: drive.overLimit,
+      sign: drive.signAhead,
       // A preview passes hazards nobody is near: no votes from it.
       alert: drive.preview ? null : drive.alert,
       destination: directions.destinationLabel,
@@ -347,7 +354,7 @@ class PhoneTrip implements CarHost {
       along: progress?.alongMeters ?? 0,
       now: now,
       clock: clock,
-      spoken: spoken(),
+      sound: driveSound(),
     );
   }
 
@@ -514,8 +521,8 @@ class PhoneTrip implements CarHost {
   }
 
   @override
-  Future<String?> speak({required bool on}) async {
-    setSpoken?.call(on);
+  Future<String?> sound([DriveSound? how]) async {
+    setDriveSound?.call(how ?? driveSound().next);
     return null;
   }
 

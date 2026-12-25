@@ -40,6 +40,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 # The voice that comes with Windows (voice_channel.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "sapi.lib")
+# Short sounds in its place (voice_channel.cpp).
+target_link_libraries(${BINARY_NAME} PRIVATE "winmm.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

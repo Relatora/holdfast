@@ -12,6 +12,7 @@ import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
 import '../theme/app_theme_mode.dart';
+import '../voice/cues.dart' show DriveSound;
 
 /// User preferences that survive restarts, exposed as a [ChangeNotifier] so
 /// widgets rebuild when a setting changes.
@@ -46,7 +47,7 @@ class AppSettings extends ChangeNotifier {
   static const _kSawVehicleHint = 'sawVehicleHint';
   static const _kCarTheme = 'carTheme';
   static const _kTouchFeedback = 'touchFeedback';
-  static const _kSpokenDirections = 'spokenDirections';
+  static const _kSpokenDirections = 'spokenDirections', _kDriveSound = 'driveSound';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
   static const _kHiddenLayers = 'hiddenLayers';
@@ -145,10 +146,13 @@ class AppSettings extends ChangeNotifier {
   bool get sawVehicleHint => _prefs.getBool(_kSawVehicleHint) ?? false;
   set sawVehicleHint(bool value) => _prefs.setBool(_kSawVehicleHint, value);
 
-  /// Turns, hazards ahead and the arrival are said out loud while driving.
-  bool get spokenDirections => _prefs.getBool(_kSpokenDirections) ?? true;
-  set spokenDirections(bool value) {
-    _prefs.setBool(_kSpokenDirections, value);
+  /// How turns, hazards ahead and the arrival are told while driving. Before
+  /// there were short sounds it was a voice or nothing.
+  DriveSound get driveSound =>
+      DriveSound.values.asNameMap()[_prefs.getString(_kDriveSound)] ??
+      (_prefs.getBool(_kSpokenDirections) ?? true ? DriveSound.voice : DriveSound.off);
+  set driveSound(DriveSound value) {
+    _prefs.setString(_kDriveSound, value.name);
     notifyListeners();
   }
 

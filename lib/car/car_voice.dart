@@ -8,6 +8,7 @@ library;
 import 'package:latlong2/latlong.dart';
 
 import '../links/geo_link.dart';
+import '../voice/cues.dart' show DriveSound;
 import '../voice/drive_voice.dart' show spokenDistance;
 import 'car_link.dart';
 import 'car_places.dart';
@@ -34,7 +35,7 @@ enum CarPage {
 
 /// What the car shows for it: a page, and a line of words.
 class CarHeard {
-  const CarHeard({this.page, this.words = '', this.says, this.reported});
+  const CarHeard({this.page, this.words = '', this.says, this.reported, this.kind});
 
   final CarPage? page;
   final String words;
@@ -43,11 +44,15 @@ class CarHeard {
   /// What has been put on the map, to be taken back if it was misheard.
   final String? reported;
 
+  /// Which kind that is, for its picture.
+  final String? kind;
+
   Map<String, Object?> get values => {
     'page': ?page?.name,
     if (words.isNotEmpty) 'words': words,
     'says': ?says,
     'reported': ?reported,
+    'kind': ?kind,
   };
 }
 
@@ -170,10 +175,10 @@ class CarVoice {
         await host.end();
         return const CarHeard(page: CarPage.map);
       case 'mute':
-        await host.speak(on: false);
+        await host.sound(DriveSound.off);
         return const CarHeard(says: 'Spoken directions are off.');
       case 'unmute':
-        await host.speak(on: true);
+        await host.sound(DriveSound.voice);
         return _tell('Spoken directions are on.');
       case 'follow_mode':
         return const CarHeard(page: CarPage.map);
@@ -238,7 +243,7 @@ class CarVoice {
     final failed = await host.report(meant.id);
     if (failed != null) return _tell(failed);
     say('${meant.title} reported.');
-    return CarHeard(reported: meant.title);
+    return CarHeard(reported: meant.title, kind: meant.id);
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:holdfast/car/car_link.dart';
 import 'package:holdfast/car/car_places.dart';
 import 'package:holdfast/car/car_text.dart';
 import 'package:holdfast/car/car_voice.dart';
+import 'package:holdfast/voice/cues.dart' show DriveSound;
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/router.dart';
@@ -39,7 +40,7 @@ class _Host implements CarHost {
   @override
   Future<String?> report(String kind) => _did('report $kind');
   @override
-  Future<String?> speak({required bool on}) => _did('speak $on');
+  Future<String?> sound([DriveSound? how]) => _did('sound ${how?.name}');
   @override
   Future<String?> end() => _did('end');
   @override
@@ -203,7 +204,7 @@ void main() {
       expect((await voice.hear('geo.action:?act=$act')).values, isNotEmpty, reason: act);
     }
     expect((await voice.hear('nonsense')).says, isNotNull);
-    expect(host.asked, containsAll(['end', 'speak false', 'speak true']));
+    expect(host.asked, containsAll(['end', 'sound off', 'sound voice']));
   });
 
   test('time is said the way people say it', () {

@@ -12,6 +12,7 @@ import '../hazards/hazard.dart';
 import '../location/locator.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import 'road_watch.dart';
 import 'route_track.dart';
 
 /// Where the positions come from.
@@ -82,6 +83,16 @@ class DriveController extends ChangeNotifier {
   /// The limit posted where you are, while you are on the route.
   SpeedLimit? get speedLimit =>
       _progress?.state == NavState.guiding ? _track?.limitAt(_progress!.alongMeters) : null;
+
+  /// The stop sign or railway crossing you are about to come to.
+  SignAhead? get signAhead => _signAhead;
+  SignAhead? _signAhead;
+  SignWatch _signs = SignWatch();
+
+  /// You have been going faster than [speedLimit] for some seconds.
+  bool get overLimit => _overLimit;
+  bool _overLimit = false;
+  SpeedWatch _speeds = SpeedWatch();
 
   /// Whether the road here goes by miles an hour.
   bool get inMiles => _track?.milesAt(_progress?.alongMeters ?? 0) ?? false;
@@ -172,6 +183,10 @@ class DriveController extends ChangeNotifier {
     _rerouteFailed = false;
     _answered.clear();
     _speedMps = null;
+    _signs = SignWatch();
+    _signAhead = null;
+    _speeds = SpeedWatch();
+    _overLimit = false;
     switch (source) {
       case DriveSource.device:
         _follow = locator.follow().listen(
@@ -251,6 +266,9 @@ class DriveController extends ChangeNotifier {
       _rerouteFailed = false;
     }
     _progress = progress;
+    _signAhead = _signs.update(_track!, progress, pace);
+    final speed = _speedMps;
+    _overLimit = _speeds.update(speed == null ? null : speed * 3.6, speedLimit, now);
     if (progress.state == NavState.arrived) _stopFeeds();
     notifyListeners();
   }

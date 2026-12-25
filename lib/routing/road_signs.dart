@@ -34,10 +34,14 @@ int speedNumber(double kmh, {required bool miles}) => (miles ? kmh / 1.609 : kmh
 /// What a car comes to at a junction, or before one.
 enum RoadSign {
   stop('Stop sign'),
-  light('Traffic light');
+  light('Traffic light'),
+  rail('Railway crossing');
 
   const RoadSign(this.label);
   final String label;
+
+  /// Drivers are warned before they come to it.
+  bool get warns => this != light;
 }
 
 /// How a speed limit is posted, so that ours looks like the one outside.

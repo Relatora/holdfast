@@ -24,6 +24,8 @@ data class CarNow(
     val next: Turn?,
     val then: Turn?,
     val alert: Ahead?,
+    /** The stop sign or railway crossing you are about to come to. */
+    val sign: SignAhead?,
 ) {
     enum class Mode { LOOKING, GUIDING, OFF_ROUTE, ARRIVED }
 
@@ -38,6 +40,8 @@ data class CarNow(
 
     /** [asks]: whether the driver can say if it is still there. */
     data class Ahead(val id: String, val title: String, val meters: Double, val asks: Boolean = true)
+
+    data class SignAhead(val kind: RoadSign, val meters: Double)
 
     companion object {
         fun of(m: Map<*, *>): CarNow {
@@ -84,35 +88,58 @@ data class CarNow(
                         asks = it["asks"] != false,
                     )
                 },
+                sign = (m["sign"] as Map<*, *>?)?.let {
+                    val kind = RoadSign.named(it["kind"]) ?: return@let null
+                    SignAhead(kind, (it["meters"] as Number).toDouble())
+                },
             )
         }
     }
 }
 
+/** What stands on the road ahead, as lib/routing/road_signs.dart names it. */
+enum class RoadSign(val title: String) {
+    STOP("Stop sign"),
+    LIGHT("Traffic lights"),
+    RAIL("Railway crossing");
+
+    /** What the phone calls it. */
+    val id = name.lowercase()
+
+    companion object {
+        fun named(id: Any?) = entries.firstOrNull { it.id == id }
+    }
+}
+
 /**
  * The road of a trip, how far along it the stops are, where they and the end
- * are, and how far along the stop signs and traffic lights.
+ * are, and how far along which signs.
  */
 class CarRoute(
     val line: DoubleArray,
     val stops: DoubleArray,
     val places: DoubleArray,
-    val stopSigns: DoubleArray,
-    val lights: DoubleArray,
+    val signs: Map<RoadSign, DoubleArray>,
 ) {
     companion object {
         fun of(m: Map<*, *>) = CarRoute(
             m["line"] as DoubleArray,
             m["stops"] as DoubleArray? ?: DoubleArray(0),
             m["places"] as DoubleArray? ?: DoubleArray(0),
-            m["stop"] as DoubleArray? ?: DoubleArray(0),
-            m["light"] as DoubleArray? ?: DoubleArray(0),
+            RoadSign.entries.associateWith { m[it.id] as DoubleArray? ?: DoubleArray(0) },
         )
     }
 }
 
+/** How directions are told, as lib/voice/cues.dart names it, and as the button says it. */
+enum class DriveSound(val title: String) {
+    VOICE("Voice"),
+    TONES("Sounds"),
+    OFF("Silent"),
+}
+
 /** The places a trip still calls at, the end last. */
-data class CarTrip(val places: List<Place>, val minutes: Double, val distance: String, val arrive: String, val spoken: Boolean) {
+data class CarTrip(val places: List<Place>, val minutes: Double, val distance: String, val arrive: String, val sound: DriveSound) {
     data class Place(val title: String, val detail: String)
 
     companion object {
@@ -124,7 +151,7 @@ data class CarTrip(val places: List<Place>, val minutes: Double, val distance: S
             (m["minutes"] as Number).toDouble(),
             m["distance"] as String,
             m["arrive"] as String,
-            m["spoken"] != false,
+            DriveSound.entries.firstOrNull { it.name.lowercase() == m["sound"] } ?: DriveSound.VOICE,
         )
     }
 }

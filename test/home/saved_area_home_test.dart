@@ -3,11 +3,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/deck/answer_deck.dart';
+import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/home/spot_sheet.dart';
 import 'package:holdfast/navigation/drive_view.dart';
+import 'package:holdfast/navigation/report_cheer.dart';
 import 'package:holdfast/navigation/road_sign_view.dart';
+import 'package:holdfast/navigation/sound_button.dart';
 import 'package:holdfast/regions/region.dart' show formatBytes;
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
@@ -17,6 +20,7 @@ import 'package:holdfast/routing/router.dart' show TravelMode;
 import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/voice/cues.dart' show DriveSound;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -200,6 +204,67 @@ void main() {
     expect(tester.getRect(sign).bottom, lessThan(tester.getRect(speed).top));
     expect(tester.getRect(speed).overlaps(tester.getRect(find.byType(DrivePuck))), isFalse);
     expect(find.byType(RoadSignMarker), findsWidgets);
+
+    // The one button goes round the three ways of telling directions.
+    final settings = Provider.of<AppSettings>(tester.element(speed), listen: false);
+    for (final (sound, icon) in const [
+      (DriveSound.voice, Icons.volume_up_rounded),
+      (DriveSound.tones, Icons.music_note_rounded),
+      (DriveSound.off, Icons.volume_off_rounded),
+    ]) {
+      expect(settings.driveSound, sound);
+      expect(find.byIcon(icon), findsOneWidget);
+      await tester.tap(find.byType(SoundButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(settings.driveSound, DriveSound.voice);
+
+    // What you report comes up large, and is gone by itself.
+    await tester.tap(find.byTooltip('Report a hazard where you are'));
+    await work();
+    await tester.tap(find.text('Police'));
+    await work();
+    await tester.tap(find.text('Report it here'));
+    final cheer = find.byType(ReportCheer);
+    for (var i = 0; i < 20 && cheer.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.widget<ReportCheer>(cheer).type, HazardType.police);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(ReportCheer.time);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(cheer, findsNothing);
+
+    // The stop sign down the road: large, and clear of what else there is.
+    final warning = find.byType(SignWarning);
+    for (var i = 0; i < 200 && warning.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.widget<SignWarning>(warning).ahead.sign, RoadSign.stop);
+    void clear() {
+      // The edge of its box is only the glow around you.
+      expect(tester.getRect(warning).overlaps(tester.getRect(find.byType(DrivePuck)).deflate(12)), isFalse);
+      for (final other in [find.byType(SoundButton), find.byType(ManeuverSign), sign, speed]) {
+        expect(tester.getRect(warning).overlaps(tester.getRect(other)), isFalse, reason: '$other');
+      }
+    }
+
+    // With the report still open there is less room.
+    expect(tester.widget<SignWarning>(warning).slim, isTrue);
+    clear();
+    await tester.tap(find.text('Done'));
+    await work();
+    // Back down: the height of the report's panel is forgotten with it.
+    expect(tester.getCenter(find.byType(DrivePuck)).dy, greaterThan(740 * 0.42));
+    expect(tester.widget<SignWarning>(warning).slim, isFalse);
+    clear();
+
     // A wide window has the room for them side by side.
     tester.view.physicalSize = const Size(1280, 760);
     await work();

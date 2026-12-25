@@ -11,7 +11,9 @@ import '../platform/feel.dart';
 import '../platform/pointer.dart';
 import '../car/car_link.dart' show CarLink;
 import '../car/car_theme.dart';
+import '../navigation/sound_button.dart' show soundIcon;
 import '../vehicle/vehicle_sheet.dart';
+import '../voice/cues.dart' show DriveSound;
 import '../borders/border_note.dart';
 import '../notify/notifications.dart';
 import '../reputation/my_reporting_screen.dart';
@@ -149,12 +151,33 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => showCarThemeSheet(context),
             ),
-          FeltSwitchTile(
-            secondary: const Icon(Icons.record_voice_over_rounded),
-            title: const Text('Spoken directions'),
-            subtitle: const Text('Says turns and hazards ahead, in the voice of this device. Works offline.'),
-            value: settings.spokenDirections,
-            onChanged: (value) => settings.spokenDirections = value,
+          ListTile(
+            leading: Icon(soundIcon(settings.driveSound)),
+            title: const Text('Directions out loud'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(switch (settings.driveSound) {
+                  DriveSound.voice => 'Turns, stop signs and hazards ahead, in the voice of this device. Works offline.',
+                  DriveSound.tones => 'A few notes instead of words: down for left, up for right, two knocks for a stop sign.',
+                  DriveSound.off => 'Nothing is heard. The screen still shows it all.',
+                }),
+                const SizedBox(height: 10),
+                SegmentedButton<DriveSound>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final (sound, label) in const [
+                      (DriveSound.voice, 'Voice'),
+                      (DriveSound.tones, 'Sounds'),
+                      (DriveSound.off, 'Silent'),
+                    ])
+                      ButtonSegment(value: sound, icon: Icon(soundIcon(sound)), label: Text(label)),
+                  ],
+                  selected: {settings.driveSound},
+                  onSelectionChanged: (chosen) => settings.driveSound = chosen.single,
+                ),
+              ],
+            ),
           ),
           FeltSwitchTile(
             secondary: const Icon(Icons.zoom_in_rounded),

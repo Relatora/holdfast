@@ -20,7 +20,8 @@ type Network struct {
 
 	stations []station
 
-	// signs are the stop signs and traffic lights, by the node they are at.
+	// signs are the stop signs, traffic lights and railway crossings, by the
+	// node they are at.
 	signs map[uint32]sign
 	arms  []uint8 // see countArms
 }
@@ -59,8 +60,8 @@ func (n *Network) nodesOf(i int, buffer []uint32) []uint32 {
 }
 
 // junctions counts how often each node is used, up to 2. From 2 on it is a
-// vertex: the end of a road, a node that roads share, a stop sign or a traffic
-// light, or where a train stops.
+// vertex: the end of a road, a node that roads share, a sign (see sign.go), or where
+// a train stops.
 // Between two of them a road is one edge however often it bends, which keeps
 // the search fast and the file small.
 func (n *Network) junctions() []uint8 {
@@ -152,7 +153,7 @@ type edge struct {
 	nodes []uint32 // from vertex to vertex; only good during the call
 	// length in metres.
 	length float64
-	flags  uint8
+	flags  uint16
 }
 
 // edges calls visit for every stretch of road, always in the same order.

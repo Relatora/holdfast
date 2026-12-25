@@ -86,7 +86,8 @@ class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(c
             screenManager.push(SearchScreen(carContext, main, SearchScreen.For.STOPPING))
         }
         if (trip.places.size > 2) panel.button("Best order", "order") { change("quickestOrder", null) }
-        panel.button(if (trip.spoken) "Voice off" else "Voice on", "voice") { CarLink.ask("speak", !trip.spoken) {} }
+        // It says how it is now, and a press goes on to the next way.
+        panel.button(trip.sound.title, trip.sound.name.lowercase()) { CarLink.ask("sound", null) {} }
         return panel.build(this, main.map)
     }
 
