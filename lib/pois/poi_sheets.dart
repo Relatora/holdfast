@@ -18,6 +18,7 @@ Future<void> showPlaceSheet(
   Poi poi, {
   double? meters,
   VoidCallback? onDirections,
+  VoidCallback? onAddStop,
   List<AirportImpact> impacts = const [],
   Poi? alternative,
   VoidCallback? onAlternative,
@@ -95,6 +96,18 @@ Future<void> showPlaceSheet(
                 label: const Text('Directions'),
               )),
             ],
+            if (onAddStop != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onAddStop();
+                  },
+                  icon: const Icon(Icons.add_location_alt_rounded),
+                  label: const Text('Add as a stop'),
+                ),
+              ),
             const SizedBox(height: 12),
             for (final (icon, text) in rows)
               ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Icon(icon), title: Text(text)),

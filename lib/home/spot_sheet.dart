@@ -22,8 +22,10 @@ import '../theme/motion.dart';
 /// What to do at the spot.
 enum SpotAction {
   directions(Icons.directions_rounded, 'Directions', 'A route here, around hazards'),
+  stop(Icons.add_location_alt_rounded, 'Add as a stop', 'On the way of the trip you have open'),
   report(Icons.add_alert_rounded, 'Report a hazard', 'Blocked road, fire, leak, eruption…'),
   reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation'),
+  keep(Icons.bookmark_add_rounded, 'Remember this place', 'As home, work or a name of your own, such as Sam\'s house'),
   save(Icons.download_for_offline_rounded, 'Save this area', 'Its map, places and directions, for when there is no connection');
 
   const SpotAction(this.icon, this.title, this.subtitle);
@@ -42,20 +44,57 @@ String formatCoordinates(LatLng p) {
 /// Shows the sheet for [point]. [from] is where you are, when known, for
 /// the distance. [canSave]: there is somewhere to keep an area. Returns the
 /// chosen action, or null when dismissed.
-Future<SpotAction?> showSpotSheet(BuildContext context, LatLng point, {LatLng? from, bool canSave = false}) {
+/// [title] and [address] are for a spot that was found by its address.
+/// [onTrip]: there is a trip to add a stop to. [canKeep]: places can be saved.
+Future<SpotAction?> showSpotSheet(
+  BuildContext context,
+  LatLng point, {
+  LatLng? from,
+  bool canSave = false,
+  bool canKeep = false,
+  bool onTrip = false,
+  String title = 'This spot',
+  String? address,
+}) {
   return showModalBottomSheet<SpotAction>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => _SpotSheet(point: point, from: from, canSave: canSave),
+    builder: (context) => _SpotSheet(
+      point: point,
+      from: from,
+      title: title,
+      address: address,
+      actions: [
+        for (final action in SpotAction.values)
+          if (switch (action) {
+            SpotAction.stop => onTrip,
+            SpotAction.keep => canKeep,
+            SpotAction.save => canSave,
+            _ => true,
+          })
+            action,
+      ],
+    ),
   );
 }
 
 class _SpotSheet extends StatelessWidget {
-  const _SpotSheet({required this.point, required this.from, required this.canSave});
+  const _SpotSheet({
+    required this.point,
+    required this.from,
+    required this.title,
+    required this.address,
+    required this.actions,
+  });
 
   final LatLng point;
   final LatLng? from;
-  final bool canSave;
+  final String title;
+  final String? address;
+  final List<SpotAction> actions;
+
+  /// Those that take a row to themselves.
+  static const _wide = {SpotAction.directions, SpotAction.stop, SpotAction.keep, SpotAction.save};
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +107,7 @@ class _SpotSheet extends StatelessWidget {
         ? null
         : formatDistance(distanceMeters(here.latitude, here.longitude, point.latitude, point.longitude));
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -82,7 +121,8 @@ class _SpotSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('This spot', style: theme.textTheme.titleLarge),
+                      Text(title, style: theme.textTheme.titleLarge),
+                      if (address case final address? when address.isNotEmpty) Text(address),
                       Text(
                         away == null ? coordinates : '$coordinates  ·  $away from you',
                         style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -113,9 +153,9 @@ class _SpotSheet extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final (i, action) in SpotAction.values.where((a) => canSave || a != SpotAction.save).indexed)
+                    for (final (i, action) in actions.indexed)
                       SizedBox(
-                        width: action == SpotAction.directions || action == SpotAction.save ? constraints.maxWidth : width,
+                        width: _wide.contains(action) ? constraints.maxWidth : width,
                         child: switch (CoachTarget('spot.${action.name}', child: _ActionTile(action: action, primary: i == 0))) {
                           final tile when animate => tile
                               .animate(delay: (40 * i).ms)

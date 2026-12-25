@@ -34,6 +34,7 @@ import 'regions/update_watcher.dart';
 import 'reputation/my_reporting_screen.dart';
 import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
+import 'places/saved_places.dart';
 import 'platform/frame_log.dart';
 import 'platform/somebody_looking.dart';
 import 'pois/known_airports.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
   final settings = await AppSettings.load();
   final favorites = await FavoritesStore.load();
   final prefs = await SharedPreferences.getInstance();
+  final places = SavedPlaces.from(prefs);
   startFrameLog(() => settings.tiltedDriving && !settings.batterySaver ? 'tilted' : 'flat');
 
   // Every HTTP client goes through the gate, so offline mode really means
@@ -167,6 +169,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => KnownAirports()),
         Provider<Notifications>.value(value: notifications),
         Provider<AppTrip?>.value(value: trip),
+        ChangeNotifierProvider<SavedPlaces?>.value(value: places),
       ],
       child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro && !trip.drive.active),
     ),

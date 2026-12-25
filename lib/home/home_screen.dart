@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -75,6 +74,9 @@ import '../net/network_gate.dart';
 import '../notify/notifications.dart';
 import '../onboarding/onboarding_carousel.dart';
 import '../onboarding/onboarding_gate.dart';
+import '../places/place_finder.dart';
+import '../places/save_place_sheet.dart';
+import '../places/saved_places.dart';
 import '../placement/address_search.dart';
 import '../placement/place_deck.dart';
 import '../placement/place_flow.dart';
@@ -89,19 +91,18 @@ import '../platform/pointer.dart';
 import '../platform/screen_awake.dart';
 import '../regions/region.dart';
 import '../regions/my_maps_sheet.dart';
-import '../regions/region_files.dart' show SidePack;
 import '../regions/region_store.dart';
 import '../regions/regions_screen.dart';
 import '../routing/directions.dart';
 import '../routing/directions_panel.dart';
 import '../routing/router.dart';
-import '../routing/routing_graph.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_screen.dart';
 import '../theme/app_theme_mode.dart';
 import '../theme/motion.dart';
 import '../theme/switch_theme.dart' show resolveThemeMode;
 import '../training/training_hooks.dart';
+import '../routing/trip_stops.dart';
 import '../trip/app_trip.dart';
 import 'home_deck.dart';
 import 'map_menu.dart';
@@ -233,10 +234,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   Timer? _placeWindTimer;
   String? _placeWindKey;
 
-  /// Street names of the active map, for address search; loaded on the
-  /// first search.
-  StreetIndex? _streets;
-  String? _streetsRegion;
   bool _radarRunning = false;
 
   // ---- The answer panel (see lib/home/home_deck.dart) ----------------------
@@ -1218,37 +1215,76 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     }
   }
 
-  /// Address search for the pin: streets and crossings from the routing
-  /// pack, named places from the POI pack. The routing pack is read once.
+  /// Address search for the pin: streets and crossings, then named places.
   Future<List<AddressResult>> _searchOffline(String query) async {
     final near = _mapCentre;
-    final region = _regions.activeRegion;
-    if (region != null) {
-      if (await _regions.streetsOf(region) case final area?) {
-        return [...await area.search(query, near: near), ...placeResults(_pois.pois, query, near: near)];
-      }
-    }
-    if (region != null && _streetsRegion != region.id) {
-      _streetsRegion = region.id;
-      final bytes = await _regions.files.readPack(region.id, SidePack.routing);
-      _streets = bytes == null ? null : StreetIndex(RoutingGraph.decode(bytes));
-    }
-    final streets = _streets;
     return [
-      if (streets != null) ...streets.crossings(query, near: near),
-      if (streets != null) ...streets.streets(query, near: near),
+      ...await _trip.finder.streets(query, near: near, map: _regions.activeRegion),
       ...placeResults(_pois.pois, query, near: near),
     ];
   }
 
-  /// Full addresses from Photon, or null (no online search) in offline mode
-  /// and in training, which never sends anything anywhere.
-  Future<List<AddressResult>> Function(String)? get _searchOnline {
-    if (widget.training) return null;
-    final gate = context.read<NetworkGate?>();
-    if (gate != null && !gate.online) return null;
-    return (query) =>
-        PhotonClient(client: gate == null ? http.Client() : GatedClient(gate)).search(query, near: _map.camera.center);
+  /// Full addresses, or null (no online search) in offline mode and in
+  /// training, which never sends anything anywhere.
+  Future<List<AddressResult>> Function(String)? get _searchOnline => widget.training || !_trip.finder.online
+      ? null
+      : (query) => _trip.finder.addresses(query, near: _map.camera.center);
+
+  /// Where a search for somewhere to go looks, closest to you first.
+  SearchGround _searchGround() {
+    final near = _meOnMap ?? _mapCentre;
+    return SearchGround(
+      finder: _trip.finder,
+      near: near,
+      map: _mapFor(near) ?? _regions.activeRegion,
+      online: !widget.training,
+    );
+  }
+
+  /// An address was found: shows it, and what can be done with it.
+  void _openAddress(AddressResult hit) {
+    _flyTo(hit.point, math.max(_map.camera.zoom, 16));
+    _openPointMenu(hit.point, title: hit.title, address: hit.subtitle);
+  }
+
+  /// Asks where home or work is, and remembers it.
+  Future<void> _setPlace(PlaceKind kind) async {
+    final found = await PlaceFinderScreen.open(
+      context,
+      title: kind == PlaceKind.home ? 'Where is home?' : 'Where do you work?',
+      ground: _searchGround(),
+      index: _pois,
+      saved: false,
+    );
+    if (found == null || !mounted) return;
+    context.read<SavedPlaces?>()?.save(SavedPlace(kind: kind, name: kind.label, at: found.at, address: found.label));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${kind.label} is ${found.label}.'),
+        persist: false,
+        action: SnackBarAction(label: 'Go there', onPressed: () => _openDirections(found.at, kind.label)),
+      ),
+    );
+  }
+
+  // ---- Stops -----------------------------------------------------------------
+
+  Future<void> _findStop() async {
+    final stop = await PlaceFinderScreen.open(
+      context,
+      title: 'Add a stop',
+      ground: _searchGround(),
+      index: _pois,
+    );
+    if (stop != null && mounted) await _addStop(stop);
+  }
+
+  Future<void> _addStop(TripStop stop) async {
+    void say(String words) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(words)));
+    if (_directions.isFull) return say('A trip can go to ${Directions.maxPlaces} places. Take one out first.');
+    if (_directions.places.any((p) => p.at == stop.at)) return say('${stop.label} is on this trip already.');
+    final there = await _trip.addStop(stop);
+    if (mounted && !there) say('There is no way to ${stop.label} on this map, so the trip is as it was.');
   }
 
   /// Keyboard shortcuts for desktop: the same actions as the buttons.
@@ -1616,6 +1652,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       poi,
       meters: distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude),
       onDirections: () => _openDirections(poi.wayIn, poi.title, viewCenter: viewBefore),
+      onAddStop: _directions.isOpen ? () => _addStop(TripStop(poi.wayIn, poi.title)) : null,
       impacts: impacts,
       alternative: alternative,
       onAlternative: alternative == null ? null : () => _focusPoi(alternative),
@@ -2000,6 +2037,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (_mapFor(to) == null) return _needsMap('Directions to $label need', to);
     _shownDestination = to;
     _wayOutBorder = border;
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar(); // It would lie over Go.
     _makeWayForRoute();
     await _trip.openDirections(to, label, viewCenter: viewCenter, by: by);
   }
@@ -2289,18 +2327,35 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// Long-press (phone) or right-click (desktop) on the map: plan a route
   /// to the spot, report a hazard or add a reading there.
-  Future<void> _openPointMenu(LatLng point) async {
+  Future<void> _openPointMenu(LatLng point, {String? title, String? address}) async {
     Feel.firm();
+    final places = context.read<SavedPlaces?>();
     final choice = await showSpotSheet(
       context,
       point,
       from: _locator.last?.at,
       canSave: _canSaveAreas,
+      canKeep: places != null && !widget.training,
+      onTrip: _directions.isOpen,
+      title: title ?? 'This spot',
+      address: address,
     );
     if (!mounted) return;
     switch (choice) {
       case SpotAction.directions:
-        _openDirections(point, 'the marked spot');
+        _openDirections(point, title ?? 'the marked spot');
+      case SpotAction.stop:
+        _addStop(TripStop(point, title ?? 'the marked spot'));
+      case SpotAction.keep:
+        final kept = await showSavePlaceSheet(
+          context,
+          point,
+          address: [?title, if (address?.isNotEmpty ?? false) address!].join(', '),
+        );
+        if (kept == null || !mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${kept.name} is saved. Find it at the top of the search.')),
+        );
       case SpotAction.report:
         _startPlacing(at: point);
       case SpotAction.reading:
@@ -2880,6 +2935,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               index: _pois,
                               controller: _search,
                               onSelected: _focusPoi,
+                              ground: _searchGround,
+                              onSaved: widget.training ? null : (place) => _openDirections(place.at, place.name),
+                              onAddress: _openAddress,
+                              onSetPlace: widget.training ? null : _setPlace,
                               near: () => _meOnMap ?? _mapCentre,
                               acrossBorder: (places) => _borders.acrossFrom(_meOnMap ?? _mapCentre, places),
                               menu: MapMenuButton(
@@ -3133,6 +3192,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           onAnswer: _answerAlert,
                           onReport: _report,
                           onWalkOn: _directions.parkedAt == null ? null : _walkFromParking,
+                          onAddStop: widget.training ? null : _findStop,
+                          onSkipStop: _trip.skipStop,
                         ),
                         icon: Icons.navigation_rounded,
                       ),
@@ -3141,6 +3202,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         (dial) => DirectionsPanel(
                           directions: _directions,
                           onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
+                          onAddStop: widget.training ? null : _findStop,
                           onGo: () => _startDrive(DriveSource.device),
                           onPreview: () => _startDrive(DriveSource.preview),
                           hazards: all,

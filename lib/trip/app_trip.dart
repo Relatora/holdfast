@@ -20,7 +20,6 @@ import '../borders/border_watch.dart';
 import '../contamination/interpolation.dart';
 import '../contamination/sample.dart';
 import '../contamination/sample_layer.dart' show sampleAvoidAreas;
-
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show HazardStatus;
 import '../hazards/hazard_filter.dart';
@@ -30,8 +29,9 @@ import '../map/map_files.dart';
 import '../map/open_maps.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/drive_controller.dart';
-import '../navigation/route_track.dart' show HazardAhead;
+import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
+import '../placement/address_finder.dart';
 import '../pois/nearby.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -40,6 +40,7 @@ import '../regions/region_store.dart';
 import '../routing/directions.dart';
 import '../routing/router.dart';
 import '../routing/routing_graph.dart';
+import '../routing/trip_stops.dart';
 import '../settings/app_settings.dart';
 import '../voice/announcer.dart';
 import '../weather/weather_service.dart';
@@ -67,6 +68,7 @@ class AppTrip {
       ..hazards = shownHazards
       ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard))
       ..reroute = directions.rerouteFrom
+      ..onStops = directions.visited
       ..addListener(_onDrive);
     directions.addListener(_onDirections);
     // New or expired reports change what a route should avoid.
@@ -381,6 +383,63 @@ class AppTrip {
     return true;
   }
 
+  /// Finds streets and addresses, for the phone and the car.
+  late final AddressFinder finder = AddressFinder(regions: regions, network: network);
+
+  /// Where you are on a trip that is under way, for real.
+  LatLng? get _onTheRoad => drive.active && !drive.preview ? drive.progress?.at ?? me : null;
+
+  /// The trip was changed on the road: guidance takes the new one as soon as
+  /// it has been worked out.
+  bool _changing = false;
+
+  /// Also calls at [stop]. With no trip yet, goes there. False when there is
+  /// no way to it on this map; the trip is then as it was.
+  Future<bool> addStop(TripStop stop) async {
+    if (!directions.isOpen) return openDirections(stop.at, stop.label);
+    if (!directions.covers(stop.at)) return false;
+    return _change(() => directions.addStop(stop, from: _onTheRoad));
+  }
+
+  /// Goes to [places], in that order.
+  Future<bool> setPlaces(List<TripStop> places) =>
+      _change(() => directions.setPlaces(places, from: _onTheRoad));
+
+  /// The next stop isn't needed after all.
+  Future<bool> skipStop() => setPlaces(directions.places.sublist(1));
+
+  Future<bool> findQuickestOrder({bool keepLast = true}) =>
+      _change(() => directions.findQuickestOrder(keepLast: keepLast, here: _onTheRoad));
+
+  Future<bool> _change(Future<void> Function() change) async {
+    final before = directions.places;
+    _changing = _onTheRoad != null;
+    await change();
+    final asked = directions.question;
+    await _worked();
+    // Somewhere else was asked for in the meantime.
+    if (asked != directions.question) return true;
+    _changing = false;
+    if (directions.plan != null || !directions.isOpen) return true;
+    // Nobody is left without a route for having asked for one stop more.
+    if (before.isNotEmpty) await directions.setPlaces(before, from: _onTheRoad);
+    return false;
+  }
+
+  /// Once the directions have come to an answer, looking further included.
+  Future<void> _worked() {
+    if (!directions.busy) return Future.value();
+    final done = Completer<void>();
+    void look() {
+      if (directions.busy) return;
+      directions.removeListener(look);
+      done.complete();
+    }
+
+    directions.addListener(look);
+    return done.future;
+  }
+
   /// How much faster than planned a preview plays: a walk would be dull in
   /// real time, a drive dizzying at ten times.
   static double _previewSpeedUp(TravelMode mode) => switch (mode) {
@@ -397,7 +456,13 @@ class AppTrip {
   }
 
   void end() {
-    if (drive.active) drive.stop();
+    if (!drive.active) return;
+    final here = _onTheRoad, plan = directions.plan, arrived = drive.progress?.state == NavState.arrived;
+    drive.stop();
+    // Some of it is behind you: the way shown from here on is the rest.
+    if (here != null && !arrived && plan != null && plan.stops.length != directions.stops.length) {
+      directions.rerouteFrom(here);
+    }
   }
 
   /// "Still there?" answered: a vote like any other, from where you are.
@@ -417,6 +482,12 @@ class AppTrip {
   void _onDirections() {
     // Directions closed under a running trip: the trip ends too.
     if (!directions.isOpen && drive.active) end();
+    if (_changing && !directions.busy) {
+      if (directions.plan case final plan?) {
+        _changing = false;
+        drive.change(plan);
+      }
+    }
   }
 
   void _onDrive() {

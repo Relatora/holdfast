@@ -9,6 +9,9 @@ import 'package:provider/provider.dart';
 
 import '../credits/ripe_credit.dart';
 import '../favorites/favorites_store.dart';
+import '../places/place_finder.dart';
+import '../places/saved_places.dart';
+import '../placement/address_search.dart';
 import '../platform/pointer.dart';
 import '../theme/motion.dart';
 import '../coach/coach_target.dart';
@@ -27,7 +30,16 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace});
+
+  /// Where to look for streets and addresses, and what to do with one, or
+  /// with a saved place. Without them the search is over the map's places.
+  final SearchGround Function()? ground;
+  final ValueChanged<SavedPlace>? onSaved;
+  final ValueChanged<AddressResult>? onAddress;
+
+  /// Says where home or work is.
+  final ValueChanged<PlaceKind>? onSetPlace;
 
   /// Which of these are across a border from you, to say so.
   final Future<Set<Poi>> Function(List<Poi>)? acrossBorder;
@@ -51,7 +63,7 @@ class PlaceSearchBar extends StatelessWidget {
       searchController: controller,
       builder: (context, controller) => SearchBar(
         controller: controller,
-        hintText: index.isEmpty ? 'Download a map to search' : 'Search Walmart, pharmacy, water…',
+        hintText: index.isEmpty ? 'Download a map to search' : 'Search an address, pharmacy, water…',
         leading: Padding(
           padding: const EdgeInsets.only(left: 6),
           child: Icon(Icons.search_rounded, color: colors.onChrome),
@@ -80,9 +92,24 @@ class PlaceSearchBar extends StatelessWidget {
           onSelected(poi);
         }
 
+        // For what isn't a place on the map: the search closes, and the box
+        // is empty for the next one.
+        void leave(VoidCallback then) {
+          controller.closeView('');
+          FocusManager.instance.primaryFocus?.unfocus();
+          then();
+        }
+
         final query = controller.text.trim();
         if (query.isEmpty) {
-          return [_FavoritesView(index: index, controller: controller, onSelected: select)];
+          return [
+            if (onSaved case final onSaved?)
+              SavedPlacesList(
+                onSelected: (place) => leave(() => onSaved(place)),
+                onSet: onSetPlace == null ? null : (kind) => leave(() => onSetPlace!(kind)),
+              ),
+            _FavoritesView(index: index, controller: controller, onSelected: select),
+          ];
         }
         final matches = index.search(query, near: near?.call());
         final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
@@ -99,7 +126,15 @@ class PlaceSearchBar extends StatelessWidget {
               trailing: StarButton(poi: poi),
               onTap: () => select(poi),
             ),
-          if (matches.isEmpty)
+          if ((ground?.call(), onSaved, onAddress) case (final ground?, final onSaved?, final onAddress?))
+            AddressMatches(
+              query: query,
+              ground: ground,
+              alone: matches.isEmpty,
+              onSaved: (place) => leave(() => onSaved(place)),
+              onAddress: (hit) => leave(() => onAddress(hit)),
+            )
+          else if (matches.isEmpty)
             const ListTile(leading: Icon(Icons.search_off_rounded), title: Text('No places match in this map')),
         ];
       },
@@ -175,7 +210,10 @@ class _FavoritesView extends StatelessWidget {
           return const ListTile(
             leading: Icon(Icons.star_outline_rounded),
             title: Text('No favourites yet'),
-            subtitle: Text('Star a place or save a search, and it will be waiting here, offline.'),
+            subtitle: Text(
+              'Star a place, save a search, or press and hold a friend\'s house on the map to give it a name. '
+              'They will be waiting here, offline.',
+            ),
           );
         }
         return Column(

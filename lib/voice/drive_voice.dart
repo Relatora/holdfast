@@ -17,6 +17,7 @@ class DriveVoice {
   bool _started = false;
   bool _lost = false, _failed = false, _arrived = false;
   final Set<String> _warned = {};
+  int _stopsDone = 0;
 
   /// The turn being told, and how close it was when last told: 3 is well
   /// ahead, 1 is at the turn.
@@ -46,6 +47,12 @@ class DriveVoice {
     }
     _failed = false;
 
+    if (p.stopsDone > _stopsDone) {
+      _stopsDone = p.stopsDone;
+      final next = _stopsDone < track.stops.length ? track.stops[_stopsDone].label : destination;
+      return 'You have reached ${track.stops[_stopsDone - 1].label}. Next, $next.';
+    }
+
     // A hazard goes before a turn: the turn is told again as it gets closer.
     if (alert != null && _warned.add(alert.hazard.id)) return _warn(alert);
 
@@ -65,6 +72,7 @@ class DriveVoice {
   /// Guidance planned again. What was told about the old turns is void.
   void replan(RouteTrack next) {
     track = next;
+    _stopsDone = 0;
     _lost = true;
     _turnAt = null;
     _told = 4;

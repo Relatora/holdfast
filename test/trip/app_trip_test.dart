@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/phone_trip.dart';
+import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
+import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/trip/app_trip.dart';
@@ -31,7 +35,7 @@ void main() {
   late AppTrip trip;
 
   /// The app as a car starts it: a saved area with one road, and no screen.
-  Future<void> start(WidgetTester tester, {bool saved = true}) async {
+  Future<void> start(WidgetTester tester, {bool saved = true, DeviceLocator? locator}) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
     addTearDown(() => folder.deleteSync(recursive: true));
     final pack = PackBuilder()..shared = {};
@@ -63,7 +67,7 @@ void main() {
     }
     regions = RegionStore(files: files, client: MockClient((_) async => http.Response('', 503)));
     await tester.runAsync(regions.load);
-    trip = AppTrip(regions: regions, hazardRepo: hazards, settings: settings, locator: DeviceLocator());
+    trip = AppTrip(regions: regions, hazardRepo: hazards, settings: settings, locator: locator ?? DeviceLocator());
     addTearDown(() {
       trip.dispose();
       hazards.dispose();
@@ -140,6 +144,103 @@ void main() {
     FlutterError.onError = report;
   });
 
+  testWidgets('a stop is added, skipped and reached on the road', (tester) async {
+    final road = _Road();
+    await start(tester, locator: road);
+    LatLng at(double lat) => LatLng(lat, 139.69);
+    const label = 'The end of the road';
+    Future<void> drive(double lat) async {
+      road.go(at(lat));
+      await tester.pump();
+    }
+
+    Future<void> doing(Future<bool> Function() change, {bool can = true}) async {
+      expect(await tester.runAsync(change), can);
+      await tester.pump();
+    }
+
+    road.here = at(35.61);
+    await doing(() => trip.openDirections(at(35.75), label));
+    trip.start(DriveSource.device);
+    await drive(35.62);
+    await doing(() => trip.addStop(TripStop(at(35.70), 'Shop')));
+    expect(trip.drive.track!.stops.single.label, 'Shop', reason: 'guidance has the new way');
+    expect(trip.drive.track!.plan.points.first.latitude, closeTo(35.62, 1e-3), reason: 'from where you are now');
+    await doing(() => trip.addStop(TripStop(at(35.65), 'Fuel')));
+    expect(trip.directions.places.map((p) => p.label), ['Fuel', 'Shop', label]);
+
+    // One there is no way to leaves the trip as it was, still under way.
+    await doing(() => trip.addStop(const TripStop(LatLng(35.65, 140.69), 'Far out')), can: false);
+    expect(trip.directions.places.map((p) => p.label), ['Fuel', 'Shop', label]);
+    expect(trip.drive.track!.stops, hasLength(2));
+
+    await doing(trip.skipStop);
+    expect(trip.drive.track!.stops.single.label, 'Shop');
+    for (var lat = 35.63; lat < 35.7005; lat += 0.001) {
+      await drive(lat);
+    }
+    expect(trip.drive.progress!.stopsDone, 1);
+    expect(trip.directions.stops, isEmpty, reason: 'it is behind you');
+
+    // Ended there, the way that is shown is the rest of it.
+    trip.end();
+    await tester.pump();
+    expect(trip.directions.plan!.stops, isEmpty);
+    expect(trip.directions.plan!.points.first.latitude, closeTo(35.70, 2e-3));
+  });
+
+  testWidgets('home is set once, and is then two taps away', (tester) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final road = _Road()..here = const LatLng(35.61, 139.69);
+    await start(tester, locator: road);
+    final places = SavedPlaces.from(await SharedPreferences.getInstance());
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 860);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppSettings>.value(value: settings),
+          ChangeNotifierProvider<HazardRepository>.value(value: hazards),
+          ChangeNotifierProvider<RegionStore>.value(value: regions),
+          ChangeNotifierProvider<FavoritesStore>.value(value: await FavoritesStore.load()),
+          ChangeNotifierProvider<SavedPlaces?>.value(value: places),
+          Provider<AppTrip?>.value(value: trip),
+        ],
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
+    await work(tester);
+
+    await tester.tap(find.byType(SearchBar));
+    await work(tester);
+    await tester.tap(find.text('Tap to set').first);
+    await work(tester);
+    expect(find.text('Where is home?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'long r');
+    await work(tester);
+    await tester.tap(find.text('Long Road'));
+    await work(tester);
+    expect(places.home!.address, 'Long Road');
+    expect(find.text('Home is Long Road.'), findsOneWidget);
+
+    await tester.tap(find.byType(SearchBar));
+    await work(tester);
+    await tester.tap(find.text('Home'));
+    await work(tester);
+    expect(trip.directions.destinationLabel, 'Home');
+    expect(trip.directions.plan, isNotNull);
+
+    await tester.tap(find.text('Add a stop'));
+    await work(tester);
+    expect(find.text('Home'), findsWidgets, reason: 'saved places are offered as a stop too');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+    FlutterError.onError = report;
+  });
+
   testWidgets('with no map on the phone the car says so', (tester) async {
     await start(tester, saved: false);
     final scene = PhoneTrip.of(trip).scene();
@@ -160,4 +261,22 @@ void main() {
     expect(looking, isTrue);
     debugDefaultTargetPlatformOverride = null;
   });
+}
+
+/// A device that is wherever the test puts it.
+class _Road extends DeviceLocator {
+  final _fixes = StreamController<Fix>.broadcast();
+  LatLng here = const LatLng(0, 0);
+  Fix get _fix => Fix(at: here, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now());
+
+  void go(LatLng to) {
+    here = to;
+    _fixes.add(_fix);
+  }
+
+  @override
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1), bool ask = true}) => _fixes.stream;
+
+  @override
+  Future<LocateResult> gps() async => Located(_fix);
 }
