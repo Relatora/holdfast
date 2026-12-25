@@ -236,6 +236,35 @@ streets ahead are read before the last ones are let go, and the first new
 route after that, which holds up the screen. They need a real or pretend drive
 through a saved area.
 
+### Other places
+
+On the running server and a PC, 24 December 2026. London was left out: what it
+would add is mostly its size. Its map alone is 354 MB for 100 km, so a phone
+would download about 500 MB, right at the limit.
+
+| | Ready, downloads included | Files for the phone, without the world | Directions |
+|---|---|---|---|
+| Sarnia and Port Huron, 50 km | 8.5 minutes, from three files of 1.7 GB together | 52 MB | over the bridge and on to Mount Clemens: right |
+| Gobi, Mongolia, 100 km | under 10 minutes, behind Sarnia in the queue | 3 MB | right; the nearly empty squares are fine |
+| Taveuni, Fiji, 50 km | about 1 minute | 3 MB | right on each side of the date line, **none across it** (#248) |
+
+The server took 2.1 GB of memory at most, for Sarnia. Population counts are
+still missing where they weren't here already: their server is still away.
+
+All of Ontario, to see how far one map can go: its 517 squares hold 69 MB of
+streets, made in 19 seconds. The trips below were planned from nothing on a PC,
+reading included, and took the app no more memory than one across Tokyo.
+
+| By car | Length | Time to plan |
+|---|---|---|
+| Windsor to Toronto | 372 km | 1.1 s |
+| Windsor to Ottawa | 805 km | 1.5 s |
+| Toronto to Thunder Bay | 1,279 km | 1.5 s |
+| Windsor to Kenora | 2,084 km | 1.3 s |
+
+So directions for a whole province are possible. What is missing is a way to
+save one: the app offers circles of up to 100 km.
+
 To repeat it, see `TestArea` and `TestAreaRoutes` in `server/osm/area_test.go`.
 
 ## Cost
