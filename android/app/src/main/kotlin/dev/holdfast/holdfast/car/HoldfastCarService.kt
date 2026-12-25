@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.car.app.AppManager
 import androidx.car.app.CarAppService
 import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
 import androidx.car.app.Session
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.NavigationManagerCallback
@@ -132,7 +133,11 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
 
     override fun onCreateScreen(intent: Intent): Screen = MapScreen(carContext, map, onLocationAllowed)
 
-    override fun onCarConfigurationChanged(newConfiguration: Configuration) = dress()
+    override fun onCarConfigurationChanged(newConfiguration: Configuration) {
+        dress()
+        // The pictures on a list are coloured for the light they were made in.
+        carContext.getCarService(ScreenManager::class.java).top.invalidate()
+    }
 
     /** The car says when it is dark; night vision is chosen on the phone. */
     private fun dress() {

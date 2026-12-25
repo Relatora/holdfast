@@ -19,7 +19,7 @@ import 'package:holdfast/routing/router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../borders/border_tiles.dart';
-import '../routing/router_test.dart' show ne, routerFor, sw, town;
+import '../routing/router_test.dart' show ne, nw, routerFor, sw, town;
 import 'car_water_test.dart' show WaterTile;
 
 /// The other end of the channel: a car that remembers what it was sent.
@@ -114,13 +114,22 @@ void main() {
       loadBasemap: () async => basemap,
       borders: BorderWatch(() async => borderMap),
       mayCross: () => mayCross,
-      openDirections: (poi) => directions.open(
-        to: LatLng(poi.latitude, poi.longitude),
-        label: poi.title,
-        regionId: 'town',
-        avoid: const [],
-        by: TravelMode.car,
-      ),
+      openDirections: (stop) async {
+        await directions.open(to: stop.at, label: stop.label, regionId: 'town', avoid: const [], by: TravelMode.car);
+        return true;
+      },
+      addTo: (stop) async {
+        await directions.addStop(stop);
+        return directions.plan != null;
+      },
+      setPlaces: (places) async {
+        await directions.setPlaces(places);
+        return directions.plan != null;
+      },
+      findQuickestOrder: () async {
+        await directions.findQuickestOrder();
+        return directions.plan != null;
+      },
       // A test has no GPS to follow: the preview stands in for the road.
       startDrive: (_) => drive.start(directions.plan!, source: DriveSource.preview),
       endDrive: drive.stop,
@@ -233,6 +242,69 @@ void main() {
     mayCross = true;
     expect(await car.press('wayOut'), isNull);
     await car.press('end');
+  });
+
+  group('a trip put together in the car', () {
+    List<String> titles(_Car car) => [
+      for (final p in (car.sent('trip').last! as Map)['places'] as List) (p as Map)['title'] as String,
+    ];
+
+    test('is shown first, takes a stop, and then starts', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      pois.add(_poi('Market', PoiCategory.grocery, nw));
+      await link.attach(trip);
+      expect(await car.press('plan', 'Clinic'), isNull);
+      await _tick();
+      expect(drive.active, isFalse);
+      expect(car.now['mode'], 'looking');
+      expect(titles(car), ['Clinic']);
+      expect((car.sent('route').last! as Map)['stops'], isEmpty);
+
+      expect(await car.press('addStop', 'Market'), isNull);
+      await _tick();
+      expect(titles(car), ['Market', 'Clinic'], reason: 'a stop comes before the end');
+      final route = car.sent('route').last! as Map;
+      expect(route['stops'], hasLength(1));
+      expect(route['places'], hasLength(4), reason: 'the stop and the end');
+
+      expect(await car.press('goFirstTo', 1), isNull);
+      await _tick();
+      expect(titles(car), ['Clinic', 'Market']);
+      expect(await car.press('dropPlace', 1), isNull);
+      expect(directions.places.map((p) => p.label), ['Clinic']);
+      expect(await car.press('dropPlace', 5), isNull, reason: 'it was reached since the list was shown');
+
+      expect(await car.press('start'), isNull);
+      await _tick();
+      expect(car.now['mode'], 'guiding');
+      await car.press('end');
+      await _tick();
+      expect(car.sent('trip').last, isNull);
+    });
+
+    test('is not sent again for every metre', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      await link.attach(trip);
+      await car.press('go', 'Clinic');
+      await _tick();
+      final sent = car.sent('trip').length;
+      hazardChanges.value++;
+      await _tick();
+      // The clock may have reached the next minute meanwhile.
+      expect(car.sent('trip').length, lessThanOrEqualTo(sent + 1));
+      await car.press('end');
+    });
+
+    test('ends when its last place is left out', () async {
+      final car = _Car();
+      addTearDown(car.dispose);
+      await link.attach(trip);
+      await car.press('plan', 'Clinic');
+      expect(await car.press('dropPlace', 0), isNull);
+      expect(directions.isOpen, isFalse);
+    });
   });
 
   test('a car that asks before the app is ready is told so', () async {

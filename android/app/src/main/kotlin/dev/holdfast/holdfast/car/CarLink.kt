@@ -21,7 +21,10 @@ object CarLink {
         private set
     var now: CarNow? = null
         private set
-    var route: DoubleArray? = null
+    var route: CarRoute? = null
+        private set
+    /** Where the trip goes, planned or under way. */
+    var trip: CarTrip? = null
         private set
     var hazards: List<CarHazard> = emptyList()
         private set
@@ -74,12 +77,14 @@ object CarLink {
                 phoneOpen = false
                 now = null
                 route = null
+                trip = null
                 hazards = emptyList()
                 streets = null
                 water = null
             }
             "now" -> now = CarNow.of(arguments as Map<*, *>)
-            "route" -> route = (arguments as Map<*, *>?)?.get("line") as DoubleArray?
+            "route" -> route = (arguments as Map<*, *>?)?.let(CarRoute::of)
+            "trip" -> trip = (arguments as Map<*, *>?)?.let(CarTrip::of)
             "hazards" -> hazards = (arguments as List<*>).map { CarHazard.of(it as Map<*, *>) }
             "streets" -> streets = CarStreets.of(arguments as Map<*, *>)
             "water" -> water = CarWater.of(arguments as Map<*, *>)

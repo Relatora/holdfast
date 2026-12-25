@@ -26,6 +26,7 @@ import 'package:holdfast/pois/poi.dart' show formatDistance;
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/routing_graph.dart';
+import 'package:holdfast/routing/trip_stops.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
@@ -68,7 +69,8 @@ void main() {
       }
 
       add('attached', null);
-      add('route', carRoute(scene.track));
+      add('route', carRoute(scene.road));
+      add('trip', scene.trip);
       add('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
       add('now', carNow(scene));
       final at = scene.progress?.at ?? scene.at;
@@ -129,6 +131,33 @@ void main() {
         speedMps: 13.4,
         alert: progress.hazards.firstOrNull,
         destination: 'Fire Station 4',
+        trip: carTrip(
+          track,
+          destination: 'Fire Station 4',
+          along: progress.alongMeters,
+          now: now,
+          clock: clock,
+          spoken: true,
+        ),
+      ),
+    );
+
+    // Looked at before setting off, with a stop on the way.
+    const market = LatLng(42.9750, -82.3400);
+    final router = Router(graph);
+    final both = RouteTrack(
+      joinParts([router.plan(home, market, TravelMode.car), router.plan(market, away, TravelMode.car)], ['Market']),
+    );
+    await record(
+      'planned',
+      CarScene(
+        at: home,
+        known: true,
+        says: describeForCar(outlookFor(home, [spill], now: now), clock: clock),
+        hazards: [spill],
+        now: now,
+        planned: both,
+        trip: carTrip(both, destination: 'Fire Station 4', now: now, clock: clock, spoken: true),
       ),
     );
   });

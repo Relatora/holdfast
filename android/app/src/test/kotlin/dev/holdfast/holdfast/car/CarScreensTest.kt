@@ -7,12 +7,16 @@ import androidx.car.app.AppManager
 import androidx.car.app.ScreenManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.OnClickDelegate
 import androidx.car.app.model.Row
+import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.NavigationManager
+import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
@@ -116,7 +120,7 @@ class CarScreensTest {
         Recording.play("looking")
         val card = map().navigationInfo as MessageInfo
         assertEquals(CarLink.now!!.headline, card.title.toString())
-        assertEquals(listOf("Way out", "Places"), map().actionStrip!!.actions.map { it.title.toString() })
+        assertEquals(listOf("Search", "Places", "Way out"), map().actionStrip!!.actions.map { it.title.toString() })
         press("Way out")
         assertEquals("wayOut", asked.last().first)
     }
@@ -160,10 +164,12 @@ class CarScreensTest {
 
     @Test
     fun `one button is in the theme's colour, in cars that can show it`() {
-        play("looking", "theme" to "forest")
+        play("looking", "theme" to "forest", "state" to "clear")
         val main = map().actionStrip!!.actions.filter { it.flags and Action.FLAG_PRIMARY != 0 }
-        assertEquals("Way out", main.single().title.toString())
+        assertEquals("Search", main.single().title.toString())
         assertEquals(CarTheme.FOREST.day.button, main.single().backgroundColor!!.color)
+        play("looking", "state" to "now")
+        assertEquals("Way out", map().actionStrip!!.actions.single { it.flags and Action.FLAG_PRIMARY != 0 }.title.toString())
         level(1)
         assertTrue(map().actionStrip!!.actions.all { it.flags == 0 })
         assertNull(map().mapActionStrip)
@@ -223,19 +229,197 @@ class CarScreensTest {
         assertEquals(listOf("Done"), map().actionStrip!!.actions.map { it.title.toString() })
     }
 
+    /** The phone's answers, by what is asked. */
+    private fun answers(vararg by: Pair<String, Any?>) {
+        val all = by.toMap()
+        CarLink.ask = { what, arguments, done ->
+            asked += what to arguments
+            done(all[what])
+        }
+    }
+
+    private fun place(id: String, icon: String, title: String = id) =
+        mapOf("id" to id, "title" to title, "detail" to "2.1 km", "icon" to icon)
+
+    /** What a page offers, whether or not the car shows it beside the map. */
+    private fun content(): Template = template().let { if (it is MapWithContentTemplate) it.contentTemplate else it }
+
+    private fun tiles() = (content() as GridTemplate).singleList!!.items.map { it as GridItem }
+
+    private fun rows(): List<Row> = when (val page = content()) {
+        is SearchTemplate -> page.itemList!!.items
+        else -> (page as ListTemplate).singleList!!.items
+    }.map { it as Row }
+
+    private fun buttons() = (template() as MapWithContentTemplate).actionStrip!!.actions
+
+    private fun tap(title: String) {
+        val page = content()
+        val delegate = if (page is GridTemplate) {
+            tiles().first { it.title.toString() == title }.onClickDelegate
+        } else {
+            rows().first { it.title.toString() == title }.onClickDelegate
+        }
+        click(delegate!!)
+        show()
+    }
+
+    private fun button(title: String) {
+        click(buttons().first { it.title.toString() == title }.onClickDelegate!!)
+        show()
+    }
+
     @Test
-    fun `lists places and drives to the one you pick`() {
+    fun `places are one tap away, those not set yet can be`() {
         Recording.play("looking")
-        answer = listOf(mapOf("id" to "n1", "title" to "Bluewater Health", "detail" to "Medical, 2.1 km north, stays clear"))
+        answers("shortcuts" to listOf(place("work", "work", "Work"), place("s", "other", "Sam's house"), place("g", "fuel")))
         press("Places")
         show()
-        val list = template() as ListTemplate
-        val row = list.singleList!!.items.single() as Row
-        assertEquals("Bluewater Health", row.title.toString())
-        answer = null
-        click(row.onClickDelegate!!)
+        assertEquals(listOf("Nearest", "Set home", "Work", "Sam's house", "g"), tiles().map { it.title.toString() })
+        assertEquals(listOf("Search"), buttons().map { it.title.toString() })
+        tap("Sam's house")
+        assertEquals("plan" to "s", asked.last { it.first == "plan" })
+        assertTrue(screens.top is TripScreen)
+    }
+
+    @Test
+    fun `the nearest place is driven to at once`() {
+        Recording.play("looking")
+        answers("places" to listOf(place("n1", "medical", "Bluewater Health")))
+        press("Places")
+        show()
+        tap("Nearest")
+        assertEquals("Bluewater Health", rows().single().title.toString())
+        click(rows().single().onClickDelegate!!)
         assertEquals("go" to "n1", asked.last())
         assertTrue(template() is NavigationTemplate)
+    }
+
+    @Test
+    fun `search looks as you type, and further once you are done`() {
+        Recording.play("looking")
+        answers("search" to listOf(place("a", "address", "12 Main Street")))
+        press("Search")
+        show()
+        val callback = (template() as SearchTemplate).searchCallbackDelegate
+        callback.sendSearchTextChanged("12", object : OnDoneCallback {})
+        callback.sendSearchTextChanged("12 M", object : OnDoneCallback {})
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        fun looked() = asked.filter { it.first == "search" }.map { it.second }
+        assertEquals("the first is what was last typed", mapOf("words" to "12 M", "finished" to false), looked().last())
+        assertEquals(2, looked().size)
+        callback.sendSearchSubmitted("12 Main Street", object : OnDoneCallback {})
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(mapOf("words" to "12 Main Street", "finished" to true), looked().last())
+        tap("12 Main Street")
+        assertEquals("plan" to "a", asked.last { it.first == "plan" })
+    }
+
+    @Test
+    fun `an answer to older words is not shown`() {
+        Recording.play("looking")
+        val waiting = mutableListOf<(Any?) -> Unit>()
+        CarLink.ask = { _, _, done -> waiting += done }
+        press("Search")
+        show()
+        val callback = (template() as SearchTemplate).searchCallbackDelegate
+        callback.sendSearchSubmitted("Second", object : OnDoneCallback {})
+        shadowOf(Looper.getMainLooper()).idle()
+        waiting[1](listOf(place("2", "address")))
+        waiting[0](listOf(place("1", "address")))
+        assertEquals("2", rows().single().title.toString())
+    }
+
+    @Test
+    fun `home is set from the car`() {
+        Recording.play("looking")
+        answers("search" to listOf(place("a", "address", "12 Main Street")))
+        press("Places")
+        show()
+        tap("Set home")
+        tap("12 Main Street")
+        assertEquals("saveAs" to mapOf("kind" to "home", "id" to "a"), asked.last())
+        assertEquals("12 Main Street is now your home.", app.toastsShown.last().toString())
+        assertTrue(template() is NavigationTemplate)
+    }
+
+    /** Opens the trip in the recording of one with a stop, before it starts. */
+    private fun planned() {
+        answers("search" to listOf(place("p", "grocery", "Market")), "shortcuts" to listOf(place("s", "other", "Sam's house")))
+        // The phone has it worked out by the time it answers.
+        Recording.play("planned")
+        press("Places")
+        show()
+        tap("Sam's house")
+    }
+
+    @Test
+    fun `a trip is looked at before it starts`() {
+        planned()
+        assertEquals(listOf("Market", "Fire Station 4"), rows().map { it.title.toString() })
+        assertTrue(rows().first().texts.single().toString().startsWith("Arrive "))
+        assertEquals(listOf("Go", "Add stop", "Voice off"), buttons().map { it.title.toString() })
+        button("Go")
+        assertEquals("start", asked.last().first)
+        assertTrue(template() is NavigationTemplate)
+        assertFalse("it was started, not dropped", asked.any { it.first == "end" })
+    }
+
+    @Test
+    fun `a trip that was only looked at is dropped`() {
+        planned()
+        screens.pop()
+        assertEquals("end", asked.last().first)
+    }
+
+    @Test
+    fun `stops are added, put first and left out`() {
+        planned()
+        button("Add stop")
+        tap("Market")
+        assertEquals("addStop" to "p", asked.last())
+        assertTrue(screens.top is TripScreen)
+        tap("Fire Station 4")
+        assertEquals(listOf("Go here first", "Leave it out"), rows().map { it.title.toString() })
+        tap("Go here first")
+        assertEquals("goFirstTo" to 1, asked.last())
+        tap("Market")
+        assertEquals("the first is first already", listOf("Leave it out"), rows().map { it.title.toString() })
+        tap("Leave it out")
+        assertEquals("dropPlace" to 0, asked.last())
+    }
+
+    @Test
+    fun `a trip under way is changed without ending it`() {
+        Recording.play("guiding")
+        press("Trip")
+        show()
+        assertEquals(listOf("Add stop", "Voice off"), buttons().map { it.title.toString() })
+        button("Voice off")
+        assertEquals("speak" to false, asked.last())
+        screens.pop()
+        assertFalse(asked.any { it.first == "end" })
+    }
+
+    @Test
+    fun `an older car gets the same choices on pages of their own`() {
+        for (level in listOf(1, 5)) {
+            level(level)
+            planned()
+            assertTrue(template() is ListTemplate)
+            assertEquals(
+                listOf("Go", "Add stop", "Voice off", "Market", "Fire Station 4"),
+                rows().map { it.title.toString() },
+            )
+            tap("Market")
+            screens.popToRoot()
+            press("Places")
+            show()
+            assertEquals("Search", tiles().first().title.toString())
+            tap("Search")
+            assertTrue(template() is SearchTemplate)
+            screens.popToRoot()
+        }
     }
 
     @Test
@@ -273,7 +457,8 @@ class CarScreensTest {
         answer = "Holdfast can't tell where you are."
         press("Places")
         show()
-        assertEquals(answer, (template() as ListTemplate).singleList!!.noItemsMessage.toString())
+        tap("Nearest")
+        assertEquals(answer, (content() as ListTemplate).singleList!!.noItemsMessage.toString())
     }
 
     @Test

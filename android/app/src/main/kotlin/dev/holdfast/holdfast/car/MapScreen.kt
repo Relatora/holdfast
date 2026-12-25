@@ -35,7 +35,7 @@ import java.util.TimeZone
  */
 class MapScreen(
     carContext: CarContext,
-    private val map: CarMap,
+    internal val map: CarMap,
     private val onLocationAllowed: () -> Unit = {},
 ) : Screen(carContext) {
     /** The phone is working something out for us. */
@@ -114,7 +114,7 @@ class MapScreen(
                 .build()
         }
         val template = NavigationTemplate.Builder().setActionStrip(actions(now)).setBackgroundColor(field(now))
-        if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_2) template.setMapActionStrip(mapActions())
+        if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_2) template.setMapActionStrip(map.actions())
         val next = now.next
         when {
             busy || now.mode == CarNow.Mode.OFF_ROUTE ->
@@ -192,36 +192,43 @@ class MapScreen(
             .apply { if (first) mainButton(carContext) }
             .build()
         val strip = ActionStrip.Builder()
+        val safe = now.state == CarNow.State.CLEAR
         when (now.mode) {
             CarNow.Mode.LOOKING -> strip
-                .addAction(button("Way out", first = true) { request("wayOut") })
-                .addAction(button("Places") { screenManager.push(PlacesScreen(carContext, this)) })
+                // With something here or coming, the way out matters most.
+                .addAction(button("Search", first = safe) { open(SearchScreen(carContext, this, SearchScreen.For.GOING)) })
+                .addAction(button("Places") { open(PlacesScreen(carContext, this)) })
+                .addAction(button("Way out", first = !safe) { request("wayOut") })
             CarNow.Mode.ARRIVED -> strip.addAction(button("Done", first = true) { request("end") })
             else -> strip
-                .addAction(button("End") { request("end") })
+                .addAction(button("Trip", first = true) { open(TripScreen(carContext, this)) })
                 .addAction(button("Way out") { request("wayOut") })
+                .addAction(button("End") { request("end") })
         }
         return strip.build()
     }
 
-    private fun mapActions(): ActionStrip = ActionStrip.Builder()
-        .addAction(Action.PAN)
-        .addAction(Action.Builder().setIcon(CarIcons.zoomIn).setOnClickListener { map.zoomBy(1.6f) }.build())
-        .addAction(Action.Builder().setIcon(CarIcons.zoomOut).setOnClickListener { map.zoomBy(1 / 1.6f) }.build())
-        .addAction(Action.Builder().setIcon(CarIcons.recentre).setOnClickListener { map.recentre() }.build())
-        .build()
-
     /** Has the phone do [what], and says so here if it can't. */
     internal fun request(what: String, arguments: Any? = null) {
+        map.recentre()
+        working(what, arguments) {}
+    }
+
+    /** [request], and then [done] if the phone could. */
+    internal fun working(what: String, arguments: Any?, done: () -> Unit) {
         if (busy) return
         busy = true
-        map.recentre()
         refresh()
-        CarLink.ask(what, arguments) { problem ->
+        tell(what, arguments) { did ->
             busy = false
-            if (problem is String) CarToast.makeText(carContext, problem, CarToast.LENGTH_LONG).show()
             refresh()
+            if (did) done()
         }
+    }
+
+    /** Not while the phone is busy: what it answers may close the page again. */
+    private fun open(screen: Screen) {
+        if (!busy) screenManager.push(screen)
     }
 
     // --- "Still there?"

@@ -1,0 +1,130 @@
+/// What the car can search and pick a place from.
+///
+/// It is the same search as the phone's (lib/places/place_finder.dart),
+/// without its widgets: the car draws its own lists and may be all there is.
+library;
+
+import 'package:latlong2/latlong.dart';
+
+import '../favorites/favorites_store.dart';
+import '../placement/address_finder.dart';
+import '../placement/address_search.dart';
+import '../places/saved_places.dart';
+import '../pois/poi.dart';
+import '../pois/poi_index.dart';
+import '../regions/region.dart';
+import '../routing/trip_stops.dart';
+
+/// A place as a car's list shows it. [icon] names the picture (CarIcons.kt).
+typedef CarPlace = ({String id, String title, String detail, String icon});
+
+class CarPlaces {
+  CarPlaces({required this.pois, this.saved, this.favorites, this.finder, this.map = _none});
+
+  final PoiIndex Function() pois;
+  final SavedPlaces? saved;
+  final FavoritesStore? favorites;
+  final AddressFinder? finder;
+
+  /// The map to look for streets on.
+  final Region? Function() map;
+  static Region? _none() => null;
+
+  /// What the car was last shown, so that a pick needs only an id.
+  final _offered = <String, TripStop>{};
+
+  /// More than a car's list has room for, whatever the car.
+  static const _most = 12;
+
+  /// Where [id], out of a list the car was given, is.
+  TripStop? find(String id) => _offered[id] ?? switch (pois().byId(id)) {
+    final poi? => TripStop(poi.wayIn, poi.title),
+    null => null,
+  };
+
+  CarPlace offer(String id, TripStop stop, {required String detail, required String icon}) {
+    if (_offered.length > 300) _offered.clear();
+    _offered[id] = stop;
+    return (id: id, title: stop.label, detail: detail, icon: icon);
+  }
+
+  CarPlace _saved(SavedPlace place, LatLng near) => offer(
+    place.kind == PlaceKind.other ? 'saved:${place.name}' : place.kind.name,
+    TripStop(place.at, place.name),
+    detail: _with(place.address == place.name ? '' : place.address, place.at, near),
+    icon: place.kind.name,
+  );
+
+  CarPlace _poi(Poi poi, LatLng near) => offer(
+    poi.id,
+    TripStop(poi.wayIn, poi.title),
+    detail: _with(poi.shortKind, poi.wayIn, near),
+    icon: poi.category.id,
+  );
+
+  /// "Grocery, 2.1 km"
+  static String _with(String what, LatLng at, LatLng near) {
+    final meters = distanceMeters(near.latitude, near.longitude, at.latitude, at.longitude);
+    return [if (what.isNotEmpty) what, formatDistance(meters)].join(', ');
+  }
+
+  /// Home, work, the places you gave a name, then those you starred.
+  List<CarPlace> shortcuts(LatLng near) => [
+    for (final place in saved?.all ?? const <SavedPlace>[]) _saved(place, near),
+    for (final poi in favorites?.places ?? const <Poi>[]) _poi(poi, near),
+  ].take(_most).toList();
+
+  /// What [query] could mean: your own places, places on the map, streets.
+  /// Every letter typed asks again, and none of them leaves the phone.
+  ///
+  /// [finished] says the words are all there: then full addresses are looked
+  /// up too, if there is a connection. Null when that failed and nothing else
+  /// was found.
+  Future<List<CarPlace>?> search(String query, {required LatLng near, bool finished = false}) async {
+    final words = query.trim();
+    if (words.isEmpty) return shortcuts(near);
+    final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, near)];
+    final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, near)];
+    final streets = words.length < 2 ? const <AddressResult>[] : await finder?.streets(words, near: near, map: map()) ?? const [];
+    var failed = false;
+    var addresses = const <AddressResult>[];
+    if (finished) {
+      try {
+        addresses = await finder?.addresses(words, near: near) ?? const [];
+      } on Exception {
+        failed = true;
+      }
+    }
+    CarPlace found(AddressResult hit) => offer(
+      'at:${hit.point.latitude},${hit.point.longitude}',
+      TripStop(hit.point, hit.title),
+      detail: _with(hit.subtitle, hit.point, near),
+      icon: hit.source == AddressSource.online || hit.source == AddressSource.place ? 'address' : 'street',
+    );
+    // "12 Main Street" means that door, not a shop with "12" in its name.
+    final exact = AddressFinder.looksLikeAddress(words);
+    final all = [
+      ...mine,
+      if (exact) ...addresses.map(found),
+      // Two or three streets of a name are enough; there is a shop to find too.
+      if (exact) ...streets.take(3).map(found),
+      ...places.take(streets.isEmpty && addresses.isEmpty ? _most : 4),
+      if (!exact) ...streets.take(4).map(found),
+      if (!exact) ...addresses.map(found),
+    ];
+    if (all.isEmpty && failed) return null;
+    final seen = <String>{};
+    return [
+      for (final place in all)
+        if (seen.add(place.id)) place,
+    ].take(_most).toList();
+  }
+
+  /// Makes the place [id] your home or work.
+  bool saveAs(PlaceKind kind, String id) {
+    final stop = find(id), saved = this.saved;
+    if (stop == null || saved == null) return false;
+    saved.save(SavedPlace(kind: kind, name: kind.label, at: stop.at, address: stop.label));
+    return true;
+  }
+}

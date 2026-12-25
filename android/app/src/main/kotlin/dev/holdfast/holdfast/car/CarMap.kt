@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -18,6 +19,8 @@ import android.os.SystemClock
 import android.view.Surface
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -42,6 +45,13 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private var surface: Surface? = null
     private var area = Rect()
     private var dp = 1f
+
+    /** Shows the whole trip, north up, instead of where you are. */
+    var overview = false
+        set(value) {
+            field = value
+            recentre()
+        }
 
     /** How much of the driver's own zoom is on top of the usual one. */
     private var zoom = 1f
@@ -76,6 +86,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private var names = emptyList<NameAt>()
     private var hazards = emptyList<HazardShape>()
     private var route: PathMeasure? = null
+
+    /** How far along the road its stops are, and where they and the end are. */
+    private var stops = DoubleArray(0)
+    private var ends = emptyList<PointF>()
 
     // --- You, eased from one position to the next
 
@@ -169,7 +183,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
     }
 
     private fun loadRoute() {
-        route = CarLink.route?.takeIf { it.size >= 4 }?.let { PathMeasure(path(it), false) }
+        val way = CarLink.route?.takeIf { it.line.size >= 4 }
+        route = way?.let { PathMeasure(path(it.line), false) }
+        stops = way?.stops ?: DoubleArray(0)
+        ends = way?.places?.let { at -> List(at.size / 2) { PointF(east(at[it * 2 + 1]), south(at[it * 2])) } }.orEmpty()
     }
 
     private fun moveTo(now: CarNow) {
@@ -230,6 +247,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) = zoomBy(scaleFactor)
 
+    /** Pan, zoom and back to you: beside the map on every screen that has one. */
+    fun actions(): ActionStrip = ActionStrip.Builder()
+        .addAction(Action.PAN)
+        .addAction(Action.Builder().setIcon(CarIcons.zoomIn).setOnClickListener { zoomBy(1.6f) }.build())
+        .addAction(Action.Builder().setIcon(CarIcons.zoomOut).setOnClickListener { zoomBy(1 / 1.6f) }.build())
+        .addAction(Action.Builder().setIcon(CarIcons.recentre).setOnClickListener { recentre() }.build())
+        .build()
+
     // --- The surface
 
     override fun onSurfaceAvailable(container: SurfaceContainer) {
@@ -289,9 +314,11 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     internal fun draw(canvas: Canvas, area: Rect, dp: Float) {
         canvas.drawColor(colors.land)
-        val pose = pose() ?: return
+        val you = pose() ?: return
         val now = CarLink.now ?: return
-        val guiding = now.mode != CarNow.Mode.LOOKING
+        val whole = if (overview) whole(area, dp) else null
+        val guiding = now.mode != CarNow.Mode.LOOKING && whole == null
+        val pose = whole ?: you
 
         // You sit low on the screen while driving: the road ahead matters.
         val youX = area.exactCenterX() + dragX
@@ -334,7 +361,17 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         route?.let { road ->
             val ahead = Path()
-            road.getSegment(min(pose.along, road.length), road.length, ahead, true)
+            if (!guiding && whole == null) return@let // Planned, and not being looked at.
+            val from = if (now.mode == CarNow.Mode.LOOKING) 0f else you.along
+            val next = stops.firstOrNull { it > from + 1 }?.toFloat() ?: road.length
+            // After the next stop it is another drive: there, but quieter.
+            if (next < road.length) {
+                val later = Path()
+                road.getSegment(next, road.length, later, true)
+                stroke(later, colors.routeCasing, 11f)
+                stroke(later, colors.later, 6f)
+            }
+            road.getSegment(min(from, next), next, ahead, true)
             stroke(ahead, colors.routeCasing, 14f)
             stroke(ahead, colors.route, 9f)
         }
@@ -350,6 +387,21 @@ class CarMap(private val context: Context) : SurfaceCallback {
             toScreen.mapPoints(at)
             mark(canvas, h.label, h.confirmed, at[0], at[1], dp, area, taken)
         }
+        if (whole != null && now.known) {
+            at[0] = you.x
+            at[1] = you.y
+            toScreen.mapPoints(at)
+            taken += RectF(at[0] - 14 * dp, at[1] - 14 * dp, at[0] + 14 * dp, at[1] + 14 * dp)
+        }
+        if (guiding || whole != null) {
+            ends.forEachIndexed { i, end ->
+                if (i < stops.size && now.mode != CarNow.Mode.LOOKING && stops[i] <= you.along) return@forEachIndexed
+                at[0] = end.x
+                at[1] = end.y
+                toScreen.mapPoints(at)
+                pin(canvas, if (i < stops.size) "${i + 1}" else null, at[0], at[1], dp, taken)
+            }
+        }
         var shown = 0
         for (name in names) {
             if (shown == MAX_NAMES) break
@@ -359,7 +411,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
             if (text(canvas, name.text, at[0], at[1], 15 * dp, area, taken)) shown++
         }
 
-        if (now.known) you(canvas, youX, youY, guiding, dp)
+        if (now.known) {
+            at[0] = you.x
+            at[1] = you.y
+            toScreen.mapPoints(at)
+            you(canvas, at[0], at[1], guiding, dp)
+        }
 
         // The streets are OpenStreetMap's, and its licence asks for this.
         label.textAlign = Paint.Align.RIGHT
@@ -406,6 +463,49 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawCircle(x, y + r * 0.5f, 1.4f * dp, fill)
         taken += RectF(x - r, y - r, x + r, y + r)
         text(canvas, name, x, y + r + 16 * dp, 16 * dp, area, taken)
+    }
+
+    /** From where the whole trip can be seen, or null when there is none. */
+    private fun whole(area: Rect, dp: Float): Pose? {
+        val road = route ?: return null
+        val all = RectF()
+        Path().also { road.getSegment(0f, road.length, it, true) }.computeBounds(all, false)
+        for (end in ends) all.union(end.x, end.y)
+        val room = 40 * dp
+        val fit = min(
+            max(1f, area.width() - 2 * room) / max(300f, all.width()),
+            max(1f, area.height() - 2 * room) / max(300f, all.height()),
+        )
+        return Pose(all.centerX(), all.centerY(), heading = 0f, along = 0f, scale = fit / max(1f, area.height() * 0.72f))
+    }
+
+    /** A stop has its number on it, the end of the trip a flag. */
+    private fun pin(canvas: Canvas, number: String?, x: Float, y: Float, dp: Float, taken: MutableList<RectF>) {
+        val r = 13 * dp
+        val top = y - 34 * dp
+        for ((color, more) in listOf(colors.routeCasing to 2.5f * dp, colors.route to 0f)) {
+            line.color = color
+            line.strokeWidth = 3 * dp + 2 * more
+            canvas.drawLine(x, y, x, top, line)
+            fill.color = color
+            canvas.drawCircle(x, top, r + more, fill)
+        }
+        if (number != null) {
+            label.textSize = 18 * dp
+            label.color = colors.routeCasing
+            canvas.drawText(number, x, top + 6.3f * dp, label)
+        } else {
+            fill.color = colors.routeCasing
+            canvas.drawRect(x - 5 * dp, top - 7 * dp, x - 3.2f * dp, top + 7.5f * dp, fill)
+            val flag = Path().apply {
+                moveTo(x - 4 * dp, top - 7 * dp)
+                lineTo(x + 7 * dp, top - 3 * dp)
+                lineTo(x - 4 * dp, top + 1.5f * dp)
+                close()
+            }
+            canvas.drawPath(flag, fill)
+        }
+        taken += RectF(x - r, top - r, x + r, y)
     }
 
     /** False when it would run off the map or over another name. */

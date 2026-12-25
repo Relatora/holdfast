@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
 import 'car_frame.dart';
+import 'car_places.dart';
 import 'car_water.dart';
 
 /// What the car asks of the phone's trip. Requests return null once done,
@@ -38,7 +40,29 @@ abstract interface class CarHost {
   /// The nearest places worth driving to, best first, or why there is no
   /// telling.
   Future<({List<CarPlace> places, String? problem})> places();
+
+  /// Home, work, saved places and favourites, and what a search finds; or
+  /// why there is no telling. [finished]: the words are all there.
+  Future<({List<CarPlace> places, String? problem})> shortcuts();
+  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished});
+
+  /// Makes a place out of a list your home or work.
+  Future<String?> saveAs(String kind, String placeId);
+
+  /// Works out the way to a place out of a list, to be looked at first;
+  /// [start] then sets off, and [go] does both at once.
+  Future<String?> plan(String placeId);
+  Future<String?> start();
   Future<String?> go(String placeId);
+
+  /// Changes to the trip, on the road or before it. Places are counted from
+  /// the next one.
+  Future<String?> addStop(String placeId);
+  Future<String?> goFirstTo(int place);
+  Future<String?> dropPlace(int place);
+  Future<String?> quickestOrder();
+
+  Future<String?> speak({required bool on});
   Future<String?> wayOut();
 
   /// Plays the trip instead of following the device: how a car app is
@@ -75,6 +99,7 @@ class CarLink {
   // What the car already has.
   RouteTrack? _track;
   String? _hazards;
+  String? _trip;
   LatLng? _streetsAt;
   RoutingGraph? _streetsOf;
   bool _readingStreets = false;
@@ -113,6 +138,7 @@ class CarLink {
     // A car that has just connected has nothing yet.
     _track = null;
     _hazards = null;
+    _trip = null;
     _streetsAt = null;
     _streetsOf = null;
     _waterAt = null;
@@ -134,9 +160,15 @@ class CarLink {
     final host = _host;
     if (host == null || !_connected) return;
     final scene = host.scene();
-    if (first || !identical(scene.track, _track)) {
-      _track = scene.track;
-      _send('route', carRoute(scene.track));
+    if (first || !identical(scene.road, _track)) {
+      _track = scene.road;
+      _send('route', carRoute(scene.road));
+    }
+    // Times of arrival change by the minute, not by the metre.
+    final trip = jsonEncode(scene.trip);
+    if (first || trip != _trip) {
+      _trip = trip;
+      _send('trip', scene.trip);
     }
     // The feeds cover a continent, and the car's map a few kilometres.
     final center = scene.progress?.at ?? scene.at;
@@ -208,13 +240,23 @@ class CarLink {
     final host = _host;
     if (host == null) return 'Holdfast is still starting. Try again.';
     return switch (call.method) {
-      'places' => switch (await host.places()) {
-        (places: _, :final String problem) => problem,
-        (:final places, problem: _) => [
-          for (final (:id, :title, :detail) in places) {'id': id, 'title': title, 'detail': detail},
-        ],
-      },
+      'places' => _list(await host.places()),
+      'shortcuts' => _list(await host.shortcuts()),
+      'search' => _list(
+        await host.search(
+          (call.arguments as Map)['words'] as String,
+          finished: (call.arguments as Map)['finished'] as bool,
+        ),
+      ),
+      'saveAs' => host.saveAs((call.arguments as Map)['kind'] as String, (call.arguments as Map)['id'] as String),
+      'plan' => host.plan(call.arguments as String),
+      'start' => host.start(),
       'go' => host.go(call.arguments as String),
+      'addStop' => host.addStop(call.arguments as String),
+      'goFirstTo' => host.goFirstTo(call.arguments as int),
+      'dropPlace' => host.dropPlace(call.arguments as int),
+      'quickestOrder' => host.quickestOrder(),
+      'speak' => host.speak(on: call.arguments as bool),
       'wayOut' => host.wayOut(),
       'preview' => host.preview(),
       'end' => host.end(),
@@ -225,6 +267,13 @@ class CarLink {
       _ => throw MissingPluginException(call.method),
     };
   }
+
+  static Object _list(({List<CarPlace> places, String? problem}) found) =>
+      found.problem ??
+      [
+        for (final (:id, :title, :detail, :icon) in found.places)
+          {'id': id, 'title': title, 'detail': detail, 'icon': icon},
+      ];
 
   Future<Object?> _send(String method, [Object? arguments]) async {
     try {

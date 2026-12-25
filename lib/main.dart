@@ -143,6 +143,8 @@ Future<void> main() async {
     locator: locator,
     network: network,
     weather: weather,
+    saved: places,
+    favorites: favorites,
   );
   if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
   await somebodyLooking();
