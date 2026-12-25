@@ -104,7 +104,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private class Way(val road: RoadLine, val fork: Float, val label: String)
 
     /** Where their tags are on the screen, to be pressed. */
-    private var tags = emptyList<RectF>()
+    internal var tags = emptyList<RectF>()
+        private set
 
     /** How far along the road its stops are, and where they and the end are. */
     private var stops = DoubleArray(0)
@@ -311,9 +312,18 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     /** A tag that is pressed is the way you go. */
     override fun onClick(x: Float, y: Float) {
-        val way = tags.indexOfFirst { it.contains(x, y) }
-        if (way >= 0) CarLink.ask("takeWay", way) {}
+        val way = tagAt(x, y)
+        if (way != null) CarLink.ask("takeWay", way) {}
     }
+
+    /** Which way's tag was meant: a finger in a moving car needs more room than the tag takes up. */
+    internal fun tagAt(x: Float, y: Float): Int? = tags.indices
+        .filter { !tags[it].isEmpty }
+        .filter {
+            abs(x - tags[it].centerX()) <= max(tags[it].width(), TOUCH * dp) / 2 &&
+                abs(y - tags[it].centerY()) <= max(tags[it].height(), TOUCH * dp) / 2
+        }
+        .minByOrNull { hypot(x - tags[it].centerX(), y - tags[it].centerY()) }
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) = zoomBy(scaleFactor)
 
@@ -1058,6 +1068,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
         /** From this many dp on, a map has room for everything at its full size. */
         const val FULL_WIDTH = 440f
         const val FULL_HEIGHT = 330f
+
+        /** The least that can be pressed while driving, in dp, as Google has it for cars. */
+        const val TOUCH = 76f
 
         /** Smaller than this, a sign can't be read from the driver's seat. */
         const val SMALLEST = 0.55f

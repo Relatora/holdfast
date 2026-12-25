@@ -264,15 +264,16 @@ class DetourWatch extends ChangeNotifier {
     final track = drive.track, along = drive.progress?.alongMeters;
     if (!identical(offer, _offer) || track == null || along == null) return;
     _withdraw();
-    // No worse than what was agreed to.
-    if (plan != null &&
-        _leadsRound(offer.hazard, plan, track) &&
-        (offer.past != null || _pastOn(plan, offer.hazard, track, along) == null)) {
-      return take(plan);
+    if (plan == null || !_leadsRound(offer.hazard, plan, track)) {
+      // Too late: it is an alert like any other from here.
+      _settled.add(offer.hazard.id);
+      return;
     }
-    if (offer.way.forkMeters > along) return take(offer.way.plan);
-    // Too late: it is an alert like any other from here.
-    _settled.add(offer.hazard.id);
+    final past = _pastOn(plan, offer.hazard, track, along);
+    if (past == null || past == offer.past) return take(plan);
+    // Something came up on the way round since. That isn't what was agreed
+    // to, and the way that was offered may lead into it: asked anew.
+    return look();
   }
 
   /// Stays on this road. Too late once it is being left.
