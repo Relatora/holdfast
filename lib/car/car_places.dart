@@ -80,11 +80,14 @@ class CarPlaces {
   /// [finished] says the words are all there: then full addresses are looked
   /// up too, if there is a connection. Null when that failed and nothing else
   /// was found.
-  Future<List<CarPlace>?> search(String query, {required LatLng near, bool finished = false}) async {
+  ///
+  /// It looks [near] a place, and says how far each is [from] you.
+  Future<List<CarPlace>?> search(String query, {required LatLng near, LatLng? from, bool finished = false}) async {
+    final you = from ?? near;
     final words = query.trim();
-    if (words.isEmpty) return shortcuts(near);
-    final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, near)];
-    final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, near)];
+    if (words.isEmpty) return shortcuts(you);
+    final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
+    final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, you)];
     final streets = words.length < 2 ? const <AddressResult>[] : await finder?.streets(words, near: near, map: map()) ?? const [];
     var failed = false;
     var addresses = const <AddressResult>[];
@@ -98,7 +101,7 @@ class CarPlaces {
     CarPlace found(AddressResult hit) => offer(
       'at:${hit.point.latitude},${hit.point.longitude}',
       TripStop(hit.point, hit.title),
-      detail: _with(hit.subtitle, hit.point, near),
+      detail: _with(hit.subtitle, hit.point, you),
       icon: hit.source == AddressSource.online || hit.source == AddressSource.place ? 'address' : 'street',
     );
     // "12 Main Street" means that door, not a shop with "12" in its name.

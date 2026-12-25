@@ -20,6 +20,9 @@ enum CarPage {
   /// The search, with [CarHeard.words] looked up.
   search,
 
+  /// The same, for a stop on the trip that is on.
+  addStop,
+
   /// The way to the place with the id [CarHeard.words], to be looked at first.
   plan,
   trip,
@@ -60,9 +63,10 @@ class CarVoice {
   /// Says something out loud. Whoever asks a question is looking at the road.
   final void Function(String) say;
 
-  Future<CarHeard> hear(String link) async {
+  /// [search] is what the assistant calls it when nobody said to go there.
+  Future<CarHeard> hear(String link, {bool search = false}) async {
     if (GeoLink.action(link) case (:final act, :final fields)) return _act(act, fields);
-    final place = GeoLink.parse(link);
+    final place = GeoLink.parse(link, search: search);
     if (place == null) return _tell(_cannot);
     return _go(place);
   }
@@ -78,15 +82,30 @@ class CarVoice {
 
   Future<CarHeard> _go(GeoLink link) async {
     final words = searchWords(link.words);
+    // A trip that is on ends only when somebody asks to go elsewhere, not for
+    // a look at another place.
+    final onTrip = host.scene().track != null;
+    final looking = link.wish == GeoWish.look;
+    if (onTrip && looking) {
+      return words.isEmpty ? _tell('Ask to add it as a stop, or end the trip first.') : CarHeard(page: CarPage.addStop, words: words);
+    }
     final String id, title;
     if (link.at case final at?) {
       title = words.isEmpty ? 'The place you asked for' : words;
       id = offer(at, title);
     } else {
-      final (:places, problem: _) = await host.search(words, finished: true);
+      final (:places, problem: _) = await host.search(words, finished: true, near: link.near);
       final sure = theOne(words, places);
-      // It might be another one of that name: to be picked, not guessed.
-      if (sure == null) return CarHeard(page: CarPage.search, words: words);
+      if (sure == null) {
+        // Not on this map: whoever sent it may have known where it is. To be
+        // looked at, because it could also be no more than the area.
+        if (link.near case final near? when places.isEmpty && !onTrip && _elsewhere(near)) {
+          return CarHeard(page: CarPage.plan, words: offer(near, words));
+        }
+        // It might be another one of that name: to be picked, not guessed.
+        final stop = onTrip && link.wish == GeoWish.addStop;
+        return CarHeard(page: stop ? CarPage.addStop : CarPage.search, words: words);
+      }
       (id: id, title: title, detail: _, icon: _) = sure;
     }
     switch (link.wish) {
@@ -107,6 +126,11 @@ class CarVoice {
         // Shown only: the directions are being said already.
         return CarHeard(page: CarPage.map, says: "Holdfast can't avoid $avoid yet. Check the way before you follow it.");
     }
+  }
+
+  /// Not simply where you are.
+  bool _elsewhere(LatLng at) {
+    return const Distance().distance(host.scene().at, at) > 300;
   }
 
   /// "Restaurants nearby" is a search for restaurants: near is where it looks.

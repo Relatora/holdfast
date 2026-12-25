@@ -56,6 +56,7 @@ class CarScreensTest {
     /** What was asked of the phone, and what it answers. */
     private val asked = mutableListOf<Pair<String, Any?>>()
     private var answer: Any? = null
+    private val answers = mutableMapOf<String, Any?>()
     private val holdfast = HoldfastSession()
     private lateinit var session: SessionController
 
@@ -66,7 +67,7 @@ class CarScreensTest {
         car.updateHandshakeInfo(androidx.car.app.HandshakeInfo("test", 7))
         CarLink.ask = { what, arguments, done ->
             asked += what to arguments
-            done(answer)
+            done(if (what in answers) answers[what] else answer)
         }
         session = SessionController(holdfast, car, Intent()).moveToState(Lifecycle.State.RESUMED)
         show()
@@ -146,8 +147,8 @@ class CarScreensTest {
     }
 
     /** What the assistant hands over for "Hey Google…". */
-    private fun hey(link: String) {
-        holdfast.onNewIntent(Intent("androidx.car.app.action.NAVIGATE", Uri.parse(link)))
+    private fun hey(link: String, action: String = "androidx.car.app.action.NAVIGATE") {
+        holdfast.onNewIntent(Intent(action, Uri.parse(link)))
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -159,7 +160,7 @@ class CarScreensTest {
         hey("geo:0,0?q=home")
         assertTrue(asked("hear").isEmpty())
         Recording.play("looking")
-        assertEquals(listOf("geo:0,0?q=home"), asked("hear"))
+        assertEquals(listOf(mapOf("link" to "geo:0,0?q=home", "search" to false)), asked("hear"))
         Recording.play("looking")
         assertEquals("only once", 1, asked("hear").size)
     }
@@ -179,6 +180,19 @@ class CarScreensTest {
         hey("geo:0,0?q=Main+Street")
         assertTrue(screens.top is SearchScreen)
         assertEquals(mapOf("words" to "Main Street", "finished" to true), asked("search").last())
+    }
+
+    @Test
+    fun `a stop that could be several places is added, and the trip goes on`() {
+        Recording.play("guiding")
+        answers["hear"] = mapOf("page" to "addStop", "words" to "coffee")
+        answers["search"] = listOf(mapOf("id" to "a", "title" to "Coffee House", "detail" to "1 km", "icon" to "food"))
+        hey("geo:0,0?q=coffee&intent=add_a_stop")
+        show()
+        val found = (template() as SearchTemplate).itemList!!.items.first() as Row
+        click(found.onClickDelegate!!)
+        assertEquals("a", asked("addStop").single())
+        assertTrue(asked("plan").isEmpty())
     }
 
     @Test
@@ -207,6 +221,13 @@ class CarScreensTest {
         answer = mapOf("page" to "map")
         hey("geo:0,0?q=home")
         assertEquals("not after it: that would end the new one", listOf("end", "hear"), asked.map { it.first })
+    }
+
+    @Test
+    fun `a search is told from a place to go to`() {
+        Recording.play("looking")
+        hey("geo:0,0?q=home", Intent.ACTION_VIEW)
+        assertEquals(mapOf("link" to "geo:0,0?q=home", "search" to true), asked("hear").single())
     }
 
     @Test
