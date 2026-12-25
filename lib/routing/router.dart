@@ -66,6 +66,7 @@ class RouteLeg {
     required this.steps,
     this.limits = const [],
     this.signs = const [],
+    this.paces = const [],
   });
   final LegKind kind;
   final List<LatLng> points;
@@ -79,6 +80,11 @@ class RouteLeg {
 
   /// The signs a drive comes to, each at one of [points].
   final List<(int, RoadSign)> signs;
+
+  /// How long a metre takes, in seconds: each from the stretch that ends at
+  /// one of [points] on, until the next. Empty where it is the same all the
+  /// way.
+  final List<(int, double)> paces;
 }
 
 /// A place a trip calls at on its way, after so many of its [legs].
@@ -171,6 +177,8 @@ class Router {
   /// way through a cloud is then the only one left: a road somebody can't
   /// take is no way out. Only when no road at all stays on this side, or
   /// when [mayCross], does it go over, and [RoutePlan.crossesBorder] says so.
+  ///
+  /// With [heading], in degrees, it doesn't begin by turning round.
   RoutePlan plan(
     LatLng from,
     LatLng to,
@@ -178,7 +186,17 @@ class Router {
     List<Avoid> avoid = const [],
     Borders? borders,
     bool mayCross = false,
+    double? heading,
   }) {
+    _heading = heading;
+    try {
+      return _planWithin(from, to, mode, avoid, borders, mayCross);
+    } finally {
+      _heading = null;
+    }
+  }
+
+  RoutePlan _planWithin(LatLng from, LatLng to, TravelMode mode, List<Avoid> avoid, Borders? borders, bool mayCross) {
     if (borders == null || borders.isEmpty) return _planAround(from, to, mode, avoid);
     if (!mayCross && !borders.between(from, to)) {
       _closed = _overBorder(borders);
@@ -199,6 +217,93 @@ class Router {
       through: plan.through,
       crossesBorder: plan.legs.any((leg) => borders.crossedBy(leg.points)),
     );
+  }
+
+  /// The best way to [to], and then up to [most] others that are worth
+  /// showing beside it: mostly another road, and not much slower.
+  ///
+  /// Each is a search of its own, done when it is asked for, so the screen can
+  /// go on in between. A road costs more with every way that has used it,
+  /// which is what makes the next search look for another one. With [heading]
+  /// they all set off that way: nobody driving wants to hear of a road behind.
+  Iterable<RoutePlan> ways(
+    LatLng from,
+    LatLng to,
+    TravelMode mode, {
+    double? heading,
+    List<Avoid> avoid = const [],
+    Borders? borders,
+    bool mayCross = false,
+    int most = 2,
+  }) sync* {
+    final worn = Uint8List(graph.edgeCount), kept = <Set<int>>[];
+    RoutePlan? best;
+    // Two more tries than are wanted: the first road found beside another is
+    // often the lane that runs along it.
+    for (var tries = 0; tries < most + 3 && kept.length <= most; tries++) {
+      final RoutePlan plan;
+      final List<WayPiece> way;
+      _worn = tries == 0 ? null : worn;
+      try {
+        plan = this.plan(from, to, mode, avoid: avoid, borders: borders, mayCross: mayCross, heading: heading);
+        way = _lastWay;
+      } on NoRouteException {
+        return;
+      } finally {
+        _worn = null;
+      }
+      for (final piece in way) {
+        if (worn[piece.edge] < _wornPrice.length - 1) worn[piece.edge]++;
+      }
+      if (best == null || _worthShowing(plan, way, best, kept)) {
+        best ??= plan;
+        kept.add({for (final piece in way) piece.edge});
+        yield plan;
+      }
+    }
+  }
+
+  /// Whether somebody would thank you for [plan] beside the ways in [kept], of
+  /// which [best] is the quickest.
+  static bool _worthShowing(RoutePlan plan, List<WayPiece> way, RoutePlan best, List<Set<int>> kept) {
+    if (!best.through.containsAll(plan.through) || plan.crossesBorder && !best.crossesBorder) return false;
+    if (plan.duration > best.duration * 1.4 + const Duration(minutes: 1)) return false;
+    if (plan.steps.any((step) => step.turn == Turn.uTurn)) return false;
+    for (final other in kept) {
+      // One long stretch on another road. A way that leaves the other for a
+      // block here and there is the same way with more turns.
+      var apart = 0.0, run = 0.0, longest = 0.0;
+      for (final piece in way) {
+        if (other.contains(piece.edge)) {
+          run = 0;
+        } else {
+          apart += piece.meters;
+          run += piece.meters;
+          longest = math.max(longest, run);
+        }
+      }
+      if (longest < math.max(400, plan.meters * 0.2) || longest < apart * 0.5) return false;
+    }
+    return true;
+  }
+
+  /// How often each road has been used by the ways found so far, while others
+  /// are looked for, and what it costs then.
+  Uint8List? _worn;
+  static const _wornPrice = [1.0, 1.4, 1.8, 2.2];
+
+  /// The roads of the last way that was found.
+  List<WayPiece> _lastWay = const [];
+
+  /// Where a trip that is under way is heading, while it is planned anew.
+  double? _heading;
+
+  /// Whether [piece] can be set off along without turning round first.
+  bool _goesOn(WayPiece piece) {
+    final heading = _heading;
+    if (heading == null || piece.meters < 1) return true;
+    final off = (const Distance().bearing(piece.shape[0], piece.shape[1]) - heading + 540) % 360 - 180;
+    return off.abs() < 110;
   }
 
   /// How far it is on foot to [to] from each of [from], along the streets;
@@ -287,11 +392,11 @@ class Router {
     return roads;
   }
 
-  RoutePlan _planAround(LatLng from, LatLng to, TravelMode mode, List<Avoid> avoid) {
+  RoutePlan _planAround(LatLng from, LatLng to, TravelMode mode, List<Avoid> given) {
     // The wildfire lists cover a continent and this graph a city, and each
     // area costs a pass over every road.
-    avoid = [
-      for (final a in avoid)
+    final avoid = [
+      for (final a in given)
         if (_byTheMap(a, _nearMeters)) a,
     ];
     // Streets bow out past their ends, hence the kilometre to spare.
@@ -299,7 +404,7 @@ class Router {
       for (final a in avoid)
         if (_byTheMap(a, 1000)) a,
     ];
-    final blocked = _blockedEdges(_areas);
+    final blocked = _blockedFor(given);
     try {
       final legs = _plan(from, to, mode, blocked);
       return RoutePlan(mode: mode, legs: legs, avoided: _crossed(legs, avoid, within: _nearMeters).length);
@@ -313,7 +418,8 @@ class Router {
           mode: mode,
           legs: legs,
           avoided: _crossed(legs, avoid, within: _nearMeters).difference(through).length,
-          throughHazard: true,
+          // Not when it only sets off from a road that has one further back.
+          throughHazard: through.isNotEmpty,
           through: through,
         );
       } finally {
@@ -341,8 +447,16 @@ class Router {
   /// What the route goes through, or comes [within] metres of.
   Set<Object> _crossed(List<RouteLeg> legs, List<Avoid> avoid, {double within = 0}) => {
     for (final a in avoid)
-      if (legs.any((leg) => leg.points.any((p) => _metres(p, a.center) <= a.radiusMeters + within))) a.source ?? a,
+      if (legs.any((leg) => _comesWithin(leg.points, _Reach(a, within)))) a.source ?? a,
   };
+
+  static bool _comesWithin(List<LatLng> line, _Reach reach) {
+    for (var i = 0; i < line.length; i++) {
+      final a = line[math.max(0, i - 1)], b = line[i];
+      if (reach.touches(a.latitude * 1e6, a.longitude * 1e6, b.latitude * 1e6, b.longitude * 1e6)) return true;
+    }
+    return false;
+  }
 
   /// The corners of the graph, in millionths of a degree.
   late final ({int south, int north, int west, int east}) _bounds = () {
@@ -390,6 +504,7 @@ class Router {
     if (way == null) {
       throw NoRouteException('No ${profile.noun} connects these two points in this map.');
     }
+    _lastWay = way;
     return _toLeg(way, profile, from, to);
   }
 
@@ -404,7 +519,7 @@ class Router {
     }
 
     for (final (vertex, piece) in _waysOff(start, profile)) {
-      offer(starts, vertex, piece);
+      if (_goesOn(piece)) offer(starts, vertex, piece);
     }
     for (final (vertex, piece) in _waysOnto(end, profile)) {
       offer(ends, vertex, piece);
@@ -417,7 +532,7 @@ class Router {
       if (start.along == end.along) return const [];
       if (profile.allows(graph, start.edge, backwards)) {
         direct = _part(start, end);
-        directCost = price(direct);
+        if (_goesOn(direct)) directCost = price(direct);
       }
     }
     final found = _astar(
@@ -498,7 +613,7 @@ class Router {
     var danger = 0;
     if (blocked != null && blocked[piece.edge] != 0) {
       for (final area in _areas) {
-        if (piece.shape.any((p) => _metres(p, area.center) <= area.radiusMeters)) {
+        if (_comesWithin(piece.shape, _Reach(area))) {
           danger = math.max(danger, area.core ? _inCore : _inCloud);
         }
       }
@@ -886,6 +1001,7 @@ class Router {
     final via = Int32List(n)..fillRange(0, n, -1);
     final done = Uint8List(n);
     double estimate(int v) => _metresV(v, goalPoint) / profile.topSpeed;
+    final worn = _worn;
 
     final open = _MinHeap();
     for (final MapEntry(key: v, value: already) in starts.entries) {
@@ -913,7 +1029,11 @@ class Router {
         if (danger != 0 && !_lastResort) continue;
         final next = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];
         final candidate =
-            cost[v] + _dangerPrice(danger) * graph.lengthMeters(edge) / profile.speed(graph, edge);
+            cost[v] +
+            _dangerPrice(danger) *
+                (worn == null ? 1 : _wornPrice[worn[edge]]) *
+                graph.lengthMeters(edge) /
+                profile.speed(graph, edge);
         if (candidate < cost[next]) {
           cost[next] = candidate;
           via[next] = half;
@@ -1065,32 +1185,75 @@ class Router {
 
   // ---- Hazards -------------------------------------------------------------
 
-  /// Marks every edge with a vertex or shape point inside an avoid area.
-  /// A cheap bounding-box test runs first, so only nearby points pay for a
-  /// real distance check.
+  (List<Avoid>, Uint8List?)? _blockedBy;
+
+  /// [_blockedEdges] for [_areas], those of [given] that are on this map. Kept
+  /// for the next plan: a trip with stops, or one looked at beside others,
+  /// goes round the same things every time.
+  Uint8List? _blockedFor(List<Avoid> given) {
+    if (_blockedBy case (final of, final blocked) when identical(of, given)) return blocked;
+    final blocked = _blockedEdges(_areas);
+    _blockedBy = (given, blocked);
+    return blocked;
+  }
+
+  /// Marks every edge that comes into an avoid area, also where it only passes
+  /// through: a tree lies half way down a straight street as often as at its
+  /// corner.
+  ///
+  /// There can be hundreds of areas and half a million streets, and this is
+  /// done while somebody drives. So the map is cut into squares, and a street
+  /// is only held against the areas in its own.
   Uint8List? _blockedEdges(List<Avoid> avoid) {
     if (avoid.isEmpty) return null;
-    final blocked = Uint8List(graph.edgeCount);
+    const side = 64;
+    final south = _bounds.south, west = _bounds.west;
+    final perRow = (_bounds.north - south) / side + 1, perColumn = (_bounds.east - west) / side + 1;
+    int row(num lat) => ((lat - south) / perRow).floor().clamp(0, side - 1);
+    int column(num lon) => ((lon - west) / perColumn).floor().clamp(0, side - 1);
+    final squares = List<List<_Reach>?>.filled(side * side, null);
     for (final area in avoid) {
-      final mark = area.core ? _inCore : _inCloud;
-      final dLat = area.radiusMeters / 111000 * 1e6;
-      final dLon = dLat / math.max(0.1, math.cos(area.center.latitude * math.pi / 180));
-      final cLat = area.center.latitude * 1e6, cLon = area.center.longitude * 1e6;
-      bool inside(int lat, int lon) =>
-          (lat - cLat).abs() <= dLat &&
-          (lon - cLon).abs() <= dLon &&
-          distanceMeters(lat / 1e6, lon / 1e6, area.center.latitude, area.center.longitude) <= area.radiusMeters;
-      for (var e = 0; e < graph.edgeCount; e++) {
-        if (blocked[e] >= mark) continue;
-        final a = graph.edgeFrom[e], b = graph.edgeTo[e];
-        var hit = inside(graph.vertexLat[a], graph.vertexLon[a]) || inside(graph.vertexLat[b], graph.vertexLon[b]);
-        for (var i = graph.shapeStart[e]; !hit && i < graph.shapeStart[e + 1]; i++) {
-          hit = inside(graph.shapeLat[i], graph.shapeLon[i]);
+      final reach = _Reach(area);
+      for (var r = row(reach.south); r <= row(reach.north); r++) {
+        for (var c = column(reach.west); c <= column(reach.east); c++) {
+          (squares[r * side + c] ??= []).add(reach);
         }
-        if (hit) blocked[e] = mark;
+      }
+    }
+
+    final blocked = Uint8List(graph.edgeCount);
+    for (var e = 0; e < graph.edgeCount; e++) {
+      final a = graph.edgeFrom[e], b = graph.edgeTo[e], first = graph.shapeStart[e], end = graph.shapeStart[e + 1];
+      var low = math.min(graph.vertexLat[a], graph.vertexLat[b]), high = math.max(graph.vertexLat[a], graph.vertexLat[b]);
+      var left = math.min(graph.vertexLon[a], graph.vertexLon[b]), right = math.max(graph.vertexLon[a], graph.vertexLon[b]);
+      for (var i = first; i < end; i++) {
+        low = math.min(low, graph.shapeLat[i]);
+        high = math.max(high, graph.shapeLat[i]);
+        left = math.min(left, graph.shapeLon[i]);
+        right = math.max(right, graph.shapeLon[i]);
+      }
+      final lastRow = row(high), lastColumn = column(right);
+      for (var r = row(low); r <= lastRow; r++) {
+        for (var c = column(left); c <= lastColumn; c++) {
+          for (final reach in squares[r * side + c] ?? const <_Reach>[]) {
+            if (blocked[e] < reach.mark && _edgeComesInto(reach, a, b, first, end)) blocked[e] = reach.mark;
+          }
+        }
       }
     }
     return blocked;
+  }
+
+  bool _edgeComesInto(_Reach reach, int a, int b, int first, int end) {
+    var lat = graph.vertexLat[a].toDouble(), lon = graph.vertexLon[a].toDouble();
+    for (var i = first; i <= end; i++) {
+      final nextLat = (i < end ? graph.shapeLat[i] : graph.vertexLat[b]).toDouble();
+      final nextLon = (i < end ? graph.shapeLon[i] : graph.vertexLon[b]).toDouble();
+      if (reach.touches(lat, lon, nextLat, nextLon)) return true;
+      lat = nextLat;
+      lon = nextLon;
+    }
+    return false;
   }
 
   // ---- Turning a path into a leg -------------------------------------------
@@ -1099,12 +1262,18 @@ class Router {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
     final limits = <(int, SpeedLimit?)>[], signs = <(int, RoadSign)>[];
+    final toRoad = 1 / profile.snapSpeed, paces = [(1, toRoad)];
+    void goAt(int point, double pace) {
+      if (paces.last.$2 != pace) paces.add((point, pace));
+    }
+
     for (final WayPiece(:edge, :shape, meters: length, :sign) in way) {
       if (profile == _Profile.car) {
         final limit = graph.limitOf(edge);
         if (limits.isEmpty || limits.last.$2 != limit) limits.add((points.length, limit));
         if (sign != null) signs.add((points.length + shape.length - 1, sign));
       }
+      goAt(points.length + 1, 1 / profile.speed(graph, edge));
       points.addAll(shape);
       meters += length;
       seconds += length / profile.speed(graph, edge);
@@ -1113,7 +1282,10 @@ class Router {
     // or a lake, would be one to follow that nobody can.
     final short = profile == _Profile.car && way.isNotEmpty && _metres(points.last, to) > setBackMeters;
     final arrive = short ? points.last : to;
-    if (!short) points.add(to);
+    if (!short) {
+      goAt(points.length, toRoad);
+      points.add(to);
+    }
 
     // The walk from the exact start point to the network, and from the
     // network to the exact destination, at the profile's speed.
@@ -1147,6 +1319,8 @@ class Router {
       steps: steps,
       limits: limits,
       signs: signs,
+      // A train's time is an estimate for the whole of its ride.
+      paces: boardAt == null ? paces : const [],
     );
   }
 
@@ -1242,6 +1416,48 @@ enum _Profile {
   /// Speed off the network: the stretch from the exact start point to the
   /// nearest road is on foot, or at a crawl for vehicles.
   double get snapSpeed => this == _Profile.car ? 5 : 1.35;
+}
+
+/// The ground within an area to avoid, and so many metres more, in the
+/// millionths of a degree the graph is in. Every road is held against every
+/// area, so what is far away has to be told quickly.
+class _Reach {
+  _Reach(Avoid area, [double within = 0])
+    : _lat = area.center.latitude * 1e6,
+      _lon = area.center.longitude * 1e6,
+      _meters = area.radiusMeters + within,
+      _dLat = (area.radiusMeters + within) / _perUnit,
+      mark = area.core ? Router._inCore : Router._inCloud,
+      _perLon = _perUnit * math.max(0.1, math.cos(area.center.latitude * math.pi / 180));
+
+  /// Metres in a millionth of a degree of latitude.
+  static const _perUnit = 0.111195;
+
+  final double _lat, _lon, _meters, _dLat, _perLon;
+  late final double _dLon = _meters / _perLon;
+
+  /// What a road that comes in is marked with.
+  final int mark;
+
+  double get south => _lat - _dLat;
+  double get north => _lat + _dLat;
+  double get west => _lon - _dLon;
+  double get east => _lon + _dLon;
+
+  /// Whether the straight line from the first place to the second comes in.
+  bool touches(double latA, double lonA, double latB, double lonB) {
+    final south = latA - _lat, north = latB - _lat;
+    if (south > _dLat && north > _dLat || south < -_dLat && north < -_dLat) return false;
+    final west = lonA - _lon, east = lonB - _lon;
+    if (west > _dLon && east > _dLon || west < -_dLon && east < -_dLon) return false;
+    // In metres from the middle, which is near enough to flat this close by.
+    final ax = west * _perLon, ay = south * _perUnit;
+    final dx = east * _perLon - ax, dy = north * _perUnit - ay;
+    final square = dx * dx + dy * dy;
+    final t = square == 0 ? 0.0 : (-(ax * dx + ay * dy) / square).clamp(0.0, 1.0);
+    final x = ax + t * dx, y = ay + t * dy;
+    return x * x + y * y <= _meters * _meters;
+  }
 }
 
 /// Binary min-heap of (priority, vertex) without per-entry objects.

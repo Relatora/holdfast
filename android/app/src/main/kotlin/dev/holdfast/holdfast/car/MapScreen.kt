@@ -29,6 +29,7 @@ import androidx.car.app.versioning.CarAppApiLevels
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.TimeZone
+import kotlin.math.max
 
 /**
  * The car's one main screen. Not driving, it answers "am I safe here?" and
@@ -49,8 +50,12 @@ class MapScreen(
     private val asked = mutableSetOf<String>()
     private var asking: Pair<Int, String>? = null
 
+    /** The hazard a way round is being offered for. */
+    private var offering: String? = null
+
     private val listener = CarLink.Listener { what ->
         if (what == "now" || what == "attached" || what == "detached") {
+            offer(CarLink.now?.detour)
             ask(CarLink.now?.alert)
             warn(CarLink.now)
             refresh()
@@ -317,6 +322,44 @@ class MapScreen(
         }
     }
 
+    // --- A way round what is on the road
+
+    /**
+     * Offers it once, with the car's own bar running down. The phone goes by
+     * its own clock, so it goes round also where the car shows no alerts.
+     */
+    private fun offer(detour: CarNow.Detour?) {
+        if (detour?.id == offering) return
+        val alerts = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5
+        if (offering != null && alerts) carContext.getCarService(AppManager::class.java).dismissAlert(DETOUR)
+        offering = detour?.id
+        if (detour == null) return
+        if (alerts) carContext.getCarService(AppManager::class.java).showAlert(detourAlert(detour)) else say("${detour.title}. ${detour.cost}")
+    }
+
+    internal fun detourAlert(detour: CarNow.Detour): Alert {
+        fun button(title: String, go: Boolean) = Action.Builder().setTitle(title).setOnClickListener {
+            CarLink.ask("detour", go) {}
+        }
+        return Alert.Builder(
+            DETOUR,
+            CarText.create("${detour.title}, ${CarFormat.spoken(detour.meters)}"),
+            max(MIN_ALERT_MILLIS, detour.left ?: ASK_MILLIS),
+        )
+            .setSubtitle(CarText.create(detour.cost))
+            .addAction(button("Go around", true).apply { mainButton(carContext) }.build())
+            .addAction(button("Stay on", false).build())
+            .setCallback(object : AlertCallback {
+                // Waved away is a no. Run out is not: the phone goes round.
+                override fun onCancel(reason: Int) {
+                    if (reason == AlertCallback.REASON_USER_ACTION) CarLink.ask("detour", false) {}
+                }
+
+                override fun onDismiss() = Unit
+            })
+            .build()
+    }
+
     // --- "Still there?"
 
     private fun ask(ahead: CarNow.Ahead?) {
@@ -365,6 +408,8 @@ class MapScreen(
 
         /** The alert's number; the others have a hazard's. */
         const val REPORTED = 1
+        const val DETOUR = 2
+        const val MIN_ALERT_MILLIS = 1_000L
 
         /** Longer than the slowest phone takes to start the app. */
         const val START_MILLIS = 30_000L

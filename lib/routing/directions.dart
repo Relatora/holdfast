@@ -666,6 +666,96 @@ class Directions extends ChangeNotifier {
     return plan;
   }
 
+  /// The best way on from [from], heading so many degrees, and others beside
+  /// it: each all the way to the end. They differ up to the next stop, and
+  /// from there on it is the same trip. One search at a time, so the screen
+  /// goes on in between.
+  Future<List<RoutePlan>> waysFrom(LatLng from, double heading) async {
+    final router = _router, mine = _question, by = mode;
+    if (!isOpen || router == null || by == TravelMode.train || !_knows(_pointsFrom(from))) return const [];
+    final found = <RoutePlan>[];
+    try {
+      final ways = router.ways(
+        from,
+        places.first.at,
+        by,
+        heading: heading,
+        avoid: _avoid,
+        borders: _borders,
+        mayCross: mayCross?.call() ?? false,
+      );
+      for (final way in ways) {
+        found.add(_goOn(router, way));
+        await Future<void>.delayed(Duration.zero);
+        if (mine != _question || by != mode) return const [];
+      }
+    } on NoRouteException {
+      return const []; // To a later stop.
+    }
+    return found;
+  }
+
+  /// [first] goes to the next place, and this from there to the end.
+  RoutePlan _goOn(Router router, RoutePlan first) {
+    final to = places;
+    return joinParts(
+      [first, for (var i = 1; i < to.length; i++) _leg(router, to[i - 1].at, to[i].at)],
+      [for (final stop in _stops) stop.label],
+    );
+  }
+
+  /// A way on from [from] that keeps out of [source] (see [Avoid.source]) and
+  /// of everything else that is known, or null. It only begins by turning
+  /// round when it has to, and where every way has something on it, [source]
+  /// is the one to miss.
+  Future<RoutePlan?> around(LatLng from, double heading, Object source) async {
+    final points = _pointsFrom(from), mine = _question, by = mode;
+    if (!isOpen || by == TravelMode.train) return null;
+    final avoid = [
+      for (final a in _avoid) Avoid(a.center, a.radiusMeters, source: a.source, core: a.source == source),
+    ];
+    RoutePlan? look() {
+      final router = _router;
+      if (router == null || !_knows(points)) return null;
+      for (final way in [heading, null]) {
+        try {
+          final first = router.plan(
+            from,
+            places.first.at,
+            by,
+            avoid: avoid,
+            borders: _borders,
+            mayCross: mayCross?.call() ?? false,
+            heading: way,
+          );
+          final plan = _goOn(router, first);
+          if (!plan.through.contains(source)) return plan;
+        } on NoRouteException {
+          // Not without turning round, or not at all.
+        }
+      }
+      return null;
+    }
+
+    final plan = look();
+    if (plan != null || _area == null || _wide || _readingTrip != null) return plan;
+    // The way round may be over side roads that were left out.
+    await _readFor(points, wide: true);
+    return mine == _question && by == mode ? look() : null;
+  }
+
+  /// Guidance has gone over to [way].
+  void take(RoutePlan way) {
+    if (!isOpen) return;
+    plan = way;
+    error = null;
+    notifyListeners();
+  }
+
+  /// What is known of the hazards while a trip is under way: the next plan
+  /// keeps out of them, and the road stays the one you are on.
+  void learn(List<Avoid> avoid) => _setAvoid(avoid);
+
   /// New hazard reports arrived: plan again around them.
   void updateAvoid(List<Avoid> avoid) {
     if (!isOpen) return;

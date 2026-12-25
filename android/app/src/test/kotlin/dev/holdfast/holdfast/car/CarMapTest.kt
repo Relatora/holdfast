@@ -207,6 +207,37 @@ class CarMapTest {
     }
 
     @Test
+    fun `other ways are fainter than yours, and a press on their tag takes one`() {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        val asked = mutableListOf<Pair<String, Any?>>()
+        CarLink.ask = { what, arguments, _ -> asked += what to arguments }
+        map.colors = CarTheme.GRAPHITE.dusk
+        map.clock = { SUNSET }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("guiding")
+        CarLink.unlisten(listener)
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        map.draw(Canvas(bitmap), AREA, 1.33f)
+        save("ways", bitmap)
+        assertTrue("recorded with some", CarLink.ways.isNotEmpty())
+        assertTrue(CarTheme.GRAPHITE.dusk.later in colors(bitmap))
+
+        // The whole map is pressed on: the tags answer, each for its own way.
+        for (x in 0 until 1280 step 12) for (y in 0 until 720 step 12) map.onClick(x.toFloat(), y.toFloat())
+        assertTrue(asked.isNotEmpty())
+        assertTrue(asked.all { it.first == "takeWay" && it.second as Int in CarLink.ways.indices })
+
+        // With only the road left there is nothing to press.
+        asked.clear()
+        CarLink.receive("ways", emptyList<Any>())
+        map.update("ways")
+        map.draw(Canvas(bitmap), AREA, 1.33f)
+        for (x in 0 until 1280 step 12) for (y in 0 until 720 step 12) map.onClick(x.toFloat(), y.toFloat())
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
     fun `thanks for a report with a bubble that is gone in a moment`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
         map.colors = CarTheme.GRAPHITE.dusk

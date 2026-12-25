@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/car/car_frame.dart' show carNow;
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard.dart';
@@ -15,8 +16,10 @@ import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
+import 'package:holdfast/routing/router.dart' show TravelMode;
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/navigation/drive_view.dart' show DrivePuck, OtherWaySign;
 import 'package:holdfast/navigation/report_cheer.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/trip/app_trip.dart';
@@ -29,6 +32,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../areas/area_fakes.dart';
+import '../hazards/confirmed.dart';
+import '../photo.dart';
 import '../routing/pack_builder.dart';
 
 void main() {
@@ -37,12 +42,22 @@ void main() {
   late RegionStore regions;
   late AppTrip trip;
 
-  /// The app as a car starts it: a saved area with one road, and no screen.
-  Future<void> start(WidgetTester tester, {bool saved = true, DeviceLocator? locator}) async {
+  /// The app as a car starts it: a saved area with one road, or with a way
+  /// round the middle of it, and no screen.
+  Future<void> start(WidgetTester tester, {bool saved = true, bool bypass = false, DeviceLocator? locator}) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
     addTearDown(() => folder.deleteSync(recursive: true));
     final pack = PackBuilder()..shared = {};
-    pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road');
+    if (bypass) {
+      final [s, f, j, e] = [for (final lat in [35.60, 35.624, 35.654, 35.76]) pack.vertex(lat, 139.69)];
+      pack
+        ..edge(s, f, name: 'Long Road')
+        ..edge(f, j, name: 'Long Road')
+        ..edge(j, e, name: 'Long Road')
+        ..edge(f, j, name: 'Side Road', shape: const [LatLng(35.6245, 139.696), LatLng(35.6535, 139.696)]);
+    } else {
+      pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road');
+    }
     final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
     SharedPreferences.setMockInitialValues({
       'onboardingDismissed': true,
@@ -76,6 +91,30 @@ void main() {
       hazards.dispose();
       regions.dispose();
     });
+  }
+
+  /// The phone, with the app on it.
+  Future<void> screen(WidgetTester tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 860);
+    addTearDown(tester.view.reset);
+    await ownLetters(tester);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppSettings>.value(value: settings),
+          ChangeNotifierProvider<HazardRepository>.value(value: hazards),
+          ChangeNotifierProvider<RegionStore>.value(value: regions),
+          Provider<AppTrip?>.value(value: trip),
+        ],
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   Future<void> work(WidgetTester tester) async {
@@ -199,6 +238,134 @@ void main() {
     await tester.pump();
     expect(trip.directions.plan!.stops, isEmpty);
     expect(trip.directions.plan!.points.first.latitude, closeTo(35.70, 2e-3));
+  });
+
+  testWidgets('another way is on the map while you drive, and is taken by pressing it or turning into it', (tester) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final road = _Road()..here = const LatLng(35.615, 139.69);
+    await start(tester, bypass: true, locator: road);
+    await screen(tester);
+    trip.directions.mode = TravelMode.car;
+    Future<void> drive() async {
+      await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+      trip.start(DriveSource.device);
+      road.go(const LatLng(35.6215, 139.69));
+      await work(tester);
+      await work(tester);
+    }
+
+    await drive();
+    final sign = find.byType(OtherWaySign);
+    expect(trip.ways.ways.single.label, startsWith('+'));
+    expect(sign, findsOneWidget);
+    expect(tester.getRect(sign).overlaps(tester.getRect(find.byType(DrivePuck)).deflate(12)), isFalse);
+    await photo(tester, 'other-way');
+    await tester.tap(sign);
+    await work(tester);
+    expect(trip.drive.track!.points, contains(const LatLng(35.6245, 139.696)));
+    expect(trip.directions.plan, same(trip.drive.track!.plan), reason: 'the panel is about the same road');
+    trip.end();
+    await work(tester);
+
+    // Turning into it says as much, without waiting to be told that it is off
+    // the route.
+    await drive();
+    final plan = trip.ways.ways.single.plan;
+    for (final lon in [139.6915, 139.6925, 139.6935, 139.695]) {
+      road.go(LatLng(35.624 + (lon - 139.69) / 12, lon));
+      await work(tester);
+    }
+    expect(trip.drive.track!.plan, same(plan));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('a road that is reported blocked on the way is gone round, unless you say no', (tester) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final road = _Road()..here = const LatLng(35.605, 139.69);
+    await start(tester, bypass: true, locator: road);
+    final heard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('holdfast/voice'), (call) async {
+      if (call.method == 'say') heard.add(call.arguments as String);
+      return true;
+    });
+    await screen(tester);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.6105, 139.69));
+    await work(tester);
+    heard.clear();
+
+    // One person's word is shown, and nobody is sent round it.
+    final tree = confirmed(HazardType.roadBlocked, const LatLng(35.64, 139.69));
+    hazards.receive(tree.take(1));
+    await work(tester);
+    expect(trip.detours.offer, isNull);
+    hazards.receive(tree.skip(1));
+    await work(tester);
+    expect(trip.detours.offer, isNotNull);
+    expect(heard, [matches(r'^Road blocked in .* Going around takes \d+ minutes? longer\.$')]);
+    expect(find.text('Road blocked ahead'), findsOneWidget);
+    expect(find.textContaining('Going around takes'), findsOneWidget);
+    expect(find.text('Go around'), findsOneWidget);
+    expect(find.byType(OtherWaySign), findsNothing, reason: 'one thing at a time');
+    await photo(tester, 'detour');
+
+    // The car offers the same, and its answer counts for both.
+    final car = PhoneTrip.of(trip);
+    final scene = carNow(car.scene())['detour']! as Map;
+    expect(scene['title'], 'Road blocked ahead');
+    expect(scene['left'], inInclusiveRange(1000, 10000));
+    await car.detour(go: false);
+    await work(tester);
+    expect(find.text('Go around'), findsNothing);
+    await tester.pump(const Duration(seconds: 12));
+    expect(trip.drive.track!.points, isNot(contains(const LatLng(35.6245, 139.696))));
+    trip.end();
+    await work(tester);
+
+    // The next trip keeps out of it from the start.
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    expect(trip.directions.plan!.points, contains(const LatLng(35.6245, 139.696)));
+    trip.directions.close();
+
+    // With something on the other road too, nobody is sent there unasked.
+    hazards.receive(gone());
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.6105, 139.69));
+    await work(tester);
+    hazards.receive(confirmed(HazardType.flood, const LatLng(35.64, 139.696), id: 'rumour').take(1));
+    hazards.receive(confirmed(HazardType.roadBlocked, const LatLng(35.63, 139.69), id: 'rocks'));
+    await work(tester);
+    expect(trip.detours.offer!.cost, endsWith('past another hazard: flood.'));
+    expect(trip.detours.offer!.thinking, isNull);
+    trip.end();
+    hazards.receive([...gone(id: 'rumour'), ...gone(id: 'rocks')]);
+    expect(trip.allHazards(), isEmpty);
+
+    // Nobody says no.
+    expect(trip.allHazards(), isEmpty);
+    await work(tester);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.6105, 139.69));
+    await work(tester);
+    hazards.receive(confirmed(HazardType.powerLines, const LatLng(35.64, 139.69), id: 'wires'));
+    await work(tester);
+    expect(find.text('Go around'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+    await work(tester);
+    expect(trip.detours.offer, isNull);
+    expect(trip.drive.track!.points, contains(const LatLng(35.6245, 139.696)));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+    FlutterError.onError = report;
   });
 
   testWidgets('home is set once, and is then two taps away', (tester) async {

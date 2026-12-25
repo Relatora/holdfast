@@ -97,6 +97,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private var hazards = emptyList<HazardShape>()
     private var route: RoadLine? = null
 
+    /** The other ways there, by where they turn off your road. */
+    private var ways = emptyList<Way>()
+
+    private class Way(val road: RoadLine, val fork: Float, val label: String)
+
+    /** Where their tags are on the screen, to be pressed. */
+    private var tags = emptyList<RectF>()
+
     /** How far along the road its stops are, and where they and the end are. */
     private var stops = DoubleArray(0)
     private var ends = emptyList<PointF>()
@@ -139,6 +147,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
             loadStreets()
             loadHazards()
             loadRoute()
+            loadWays()
         }
         if (originLat.isNaN()) return
         when (what) {
@@ -146,6 +155,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
             "streets" -> loadStreets()
             "hazards" -> loadHazards()
             "route" -> loadRoute()
+            "ways" -> loadWays()
             "now" -> if (now != null) moveTo(now)
         }
         redraw()
@@ -200,19 +210,27 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     private fun loadRoute() {
         val way = CarLink.route?.takeIf { it.line.size >= 4 }
-        route = way?.line?.let { line ->
-            // On a long road the flat metres of the map drift from the real
-            // ones, and the phone counts in those.
-            val along = FloatArray(line.size / 2)
-            for (i in 1 until along.size) {
-                val east = (line[i * 2 + 1] - line[i * 2 - 1]) * cos(Math.toRadians(line[i * 2]))
-                along[i] = along[i - 1] + (hypot(line[i * 2] - line[i * 2 - 2], east) * REAL_METERS_PER_DEGREE).toFloat()
-            }
-            RoadLine(strand(line).points, along)
-        }
+        route = way?.line?.let(::roadLine)
         stops = way?.stops ?: DoubleArray(0)
         signs = way?.signs.orEmpty().flatMap { (sign, at) -> at.map { it.toFloat() to sign } }.sortedBy { it.first }
         ends = way?.places?.let { at -> List(at.size / 2) { PointF(east(at[it * 2 + 1]), south(at[it * 2])) } }.orEmpty()
+    }
+
+    private fun roadLine(line: DoubleArray): RoadLine {
+        // On a long road the flat metres of the map drift from the real
+        // ones, and the phone counts in those.
+        val along = FloatArray(line.size / 2)
+        for (i in 1 until along.size) {
+            val east = (line[i * 2 + 1] - line[i * 2 - 1]) * cos(Math.toRadians(line[i * 2]))
+            along[i] = along[i - 1] + (hypot(line[i * 2] - line[i * 2 - 2], east) * REAL_METERS_PER_DEGREE).toFloat()
+        }
+        return RoadLine(strand(line).points, along)
+    }
+
+    private fun loadWays() {
+        ways = CarLink.ways.filter { it.line.size >= 4 }.map {
+            Way(roadLine(it.line), it.fork.toFloat(), it.label)
+        }
     }
 
     private fun moveTo(now: CarNow) {
@@ -288,6 +306,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
         dragX -= distanceX
         dragY -= distanceY
         redraw()
+    }
+
+    /** A tag that is pressed is the way you go. */
+    override fun onClick(x: Float, y: Float) {
+        val way = tags.indexOfFirst { it.contains(x, y) }
+        if (way >= 0) CarLink.ask("takeWay", way) {}
     }
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) = zoomBy(scaleFactor)
@@ -402,6 +426,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
             if (!guiding && whole == null) return@let // Planned, and not being looked at.
             val from = if (now.mode == CarNow.Mode.LOOKING) 0f else min(you.along, road.length)
             val next = stops.firstOrNull { it > from + 1 }?.toFloat() ?: road.length
+            if (now.mode == CarNow.Mode.GUIDING) for (other in ways) {
+                // Counted from where it turns off, so you are that far before its start.
+                val here = from - other.fork
+                way(canvas, ground, other.road, here, 0f, other.road.length, colors.routeCasing, 11 * dp * broad)
+                way(canvas, ground, other.road, here, 0f, other.road.length, colors.later, 7 * dp * broad)
+            }
             fun way(start: Float, end: Float, color: Int, width: Float) = way(canvas, ground, road, from, start, end, color, width * dp * broad)
             // After the next stop it is another drive: there, but quieter.
             if (next < road.length) {
@@ -459,6 +489,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 val at = spot(end.x, end.y)?.takeIf { it.size > TOO_FAR } ?: return@forEachIndexed
                 pin(canvas, if (i < stops.size) "${i + 1}" else null, at.x, at.y, dp * at.upright(), taken)
             }
+        }
+        tags = if (!guiding || now.mode != CarNow.Mode.GUIDING) emptyList() else ways.map { way ->
+            // Near where it turns off, or the next place along it with room.
+            TAG_METERS.filter { it <= way.road.length / 2 || it == TAG_METERS.last() }.firstNotNullOfOrNull {
+                val along = min(it, way.road.length / 2)
+                val at = spot(way.road.x(along), way.road.y(along))?.takeIf { spot -> spot.size > TOO_FAR }
+                at?.let { tag(canvas, way.label, at, dp, room, taken) }
+            } ?: RectF()
         }
         var shown = 0
         for (name in names) {
@@ -912,6 +950,33 @@ class CarMap(private val context: Context) : SurfaceCallback {
         taken += RectF(x - r, top - r, x + r, y)
     }
 
+    /** What another way takes, on a tag that stands on it. Null when there is no room for one. */
+    private fun tag(canvas: Canvas, words: String, at: Spot, dp: Float, area: Rect, taken: MutableList<RectF>): RectF? {
+        val unit = dp * at.upright()
+        label.textSize = 20 * unit
+        val half = label.measureText(words) / 2 + 12 * unit
+        val box = RectF(at.x - half, at.y - 44 * unit, at.x + half, at.y - 10 * unit)
+        if (box.left < area.left || box.right > area.right || box.top < area.top || at.y > area.bottom) return null
+        if (taken.any { RectF.intersects(it, box) }) return null
+        taken += box
+        shape.rewind()
+        shape.addRoundRect(box, 10 * unit, 10 * unit, Path.Direction.CW)
+        val point = Path().apply {
+            moveTo(at.x - 8 * unit, box.bottom - 1)
+            lineTo(at.x + 8 * unit, box.bottom - 1)
+            lineTo(at.x, at.y)
+            close()
+        }
+        shape.op(point, Path.Op.UNION)
+        line.color = colors.later
+        line.strokeWidth = 5 * unit
+        canvas.drawPath(shape, line)
+        fill.color = colors.halo
+        canvas.drawPath(shape, fill)
+        write(canvas, words, at.x, box.bottom - 10 * unit, 20 * unit, colors.text)
+        return box
+    }
+
     /** False when it would run off the map or over another name. */
     private fun text(canvas: Canvas, words: String, x: Float, y: Float, size: Float, area: Rect, taken: MutableList<RectF>): Boolean {
         label.textSize = size
@@ -968,6 +1033,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         /** Things drawn smaller than this, as a share of their size here, are left out. */
         const val TOO_FAR = 0.12f
+
+        /** How far down another way its tag may stand, best first. */
+        val TAG_METERS = listOf(180f, 120f, 260f, 360f, 70f, 500f, 700f, 1000f)
 
         /** How far down the road its signs show, and how many. */
         const val SIGNS_AHEAD = 1200f

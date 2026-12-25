@@ -518,6 +518,37 @@ class CarScreensTest {
     }
 
     @Test
+    fun `a way round what is on the road is offered with the time that is left`() {
+        fun offer(left: Long?) = Recording.play("guiding") { method, map ->
+            if (method == "now") {
+                map["detour"] = mapOf(
+                    "id" to "tree",
+                    "title" to "Road blocked ahead",
+                    "meters" to 800.0,
+                    "cost" to "Going around takes 3 minutes longer.",
+                    "left" to left,
+                )
+            }
+        }
+        offer(9000)
+        val detour = CarLink.now!!.detour!!
+        val alert = (screens.top as MapScreen).detourAlert(detour)
+        assertTrue(alert.title.toString().startsWith("Road blocked ahead, "))
+        assertEquals("Going around takes 3 minutes longer.", alert.subtitle.toString())
+        assertEquals(9000L, alert.durationMillis)
+        assertEquals(listOf("Go around", "Stay on"), alert.actions.map { it.title.toString() })
+        click(alert.actions[0].onClickDelegate!!)
+        click(alert.actions[1].onClickDelegate!!)
+        assertEquals(listOf(true, false), asked("detour"))
+
+        // One that waits to be wanted is up for as long as any question.
+        offer(null)
+        assertTrue((screens.top as MapScreen).detourAlert(CarLink.now!!.detour!!).durationMillis >= 9000)
+        Recording.play("guiding")
+        assertNull(CarLink.now!!.detour)
+    }
+
+    @Test
     fun `a report is two taps, and one more to take it back`() {
         Recording.play("guiding")
         answers("reportKinds" to listOf(place("crash", "crash", "Crash"), place("volcano", "nobody drew this", "New")))

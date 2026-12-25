@@ -26,6 +26,8 @@ data class CarNow(
     val alert: Ahead?,
     /** The stop sign or railway crossing you are about to come to. */
     val sign: SignAhead?,
+    /** Something is on the road, and there is a way round it. */
+    val detour: Detour? = null,
 ) {
     enum class Mode { LOOKING, GUIDING, OFF_ROUTE, ARRIVED }
 
@@ -40,6 +42,9 @@ data class CarNow(
 
     /** [asks]: whether the driver can say if it is still there. */
     data class Ahead(val id: String, val title: String, val meters: Double, val asks: Boolean = true)
+
+    /** Taken by itself in [left] milliseconds, unless that is null. */
+    data class Detour(val id: String, val title: String, val meters: Double, val cost: String, val left: Long?)
 
     data class SignAhead(val kind: RoadSign, val meters: Double)
 
@@ -92,6 +97,15 @@ data class CarNow(
                     val kind = RoadSign.named(it["kind"]) ?: return@let null
                     SignAhead(kind, (it["meters"] as Number).toDouble())
                 },
+                detour = (m["detour"] as Map<*, *>?)?.let {
+                    Detour(
+                        it["id"] as String,
+                        it["title"] as String,
+                        (it["meters"] as Number).toDouble(),
+                        it["cost"] as String,
+                        (it["left"] as Number?)?.toLong(),
+                    )
+                },
             )
         }
     }
@@ -127,6 +141,17 @@ class CarRoute(
             m["stops"] as DoubleArray? ?: DoubleArray(0),
             m["places"] as DoubleArray? ?: DoubleArray(0),
             RoadSign.entries.associateWith { m[it.id] as DoubleArray? ?: DoubleArray(0) },
+        )
+    }
+}
+
+/** Another way there: it turns off [fork] metres along the road, and [label] is what it takes. */
+class CarWay(val line: DoubleArray, val fork: Double, val label: String) {
+    companion object {
+        fun of(m: Map<*, *>) = CarWay(
+            m["line"] as DoubleArray,
+            (m["fork"] as Number).toDouble(),
+            m["label"] as String,
         )
     }
 }

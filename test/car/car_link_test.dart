@@ -16,6 +16,8 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/navigation/other_ways.dart';
+import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/routing/directions.dart';
@@ -25,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../borders/border_tiles.dart';
+import '../navigation/bypass.dart' as bypass;
 import '../routing/router_test.dart' show ne, nw, routerFor, sw, town;
 import 'car_water_test.dart' show WaterTile;
 
@@ -238,6 +241,29 @@ void main() {
     expect(car.sent('route').last, isNull);
     expect(car.now['mode'], 'looking');
     await car.press('connected', false);
+  });
+
+  test('the other ways and a way round are the phone\'s, and so is the answer', () async {
+    final streets = routerFor(bypass.town());
+    final along = streets.plan(bypass.start, bypass.end, TravelMode.car);
+    final track = RouteTrack(along);
+    final side = streets.ways(bypass.start, bypass.end, TravelMode.car).last;
+    final way = OtherWay.beside(track, side, along: 0)!;
+    final [sent] = carWays([way]);
+    expect((sent['line']! as Float64List).length, way.line.length * 2);
+    expect(sent['fork'], way.forkMeters);
+    expect(sent['label'], way.label);
+    // The channel takes it.
+    expect(() => const StandardMessageCodec().encodeMessage([sent]), returnsNormally);
+
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    expect(car.sent('ways'), [isEmpty]);
+    // Pressed too late, when there are none any more: nothing happens.
+    expect(await car.press('takeWay', 0), isNull);
+    expect(await car.press('detour', true), isNull);
+    expect(drive.active, isFalse);
   });
 
   test('without your location it says so instead of guiding you', () async {

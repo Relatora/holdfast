@@ -267,14 +267,26 @@ class DeckActions extends StatelessWidget {
 /// button is filled; the rest are outlined. Without a [label] it is square,
 /// with [tooltip] saying what it does.
 class DeckButton extends StatelessWidget {
-  const DeckButton({super.key, this.label, this.icon, this.tooltip, required this.onPressed, this.main = false, this.coach})
-    : assert(label != null || tooltip != null, 'an icon alone needs a tooltip');
+  const DeckButton({
+    super.key,
+    this.label,
+    this.icon,
+    this.tooltip,
+    required this.onPressed,
+    this.main = false,
+    this.coach,
+    this.countdown,
+  }) : assert(label != null || tooltip != null, 'an icon alone needs a tooltip');
 
   final String? label;
   final IconData? icon;
   final String? tooltip;
   final VoidCallback? onPressed;
   final bool main;
+
+  /// It presses itself: the button fills up, over so long in all, of which so
+  /// much is left.
+  final ({Duration total, Duration left})? countdown;
 
   /// What a drill's demo knows it by.
   final String? coach;
@@ -296,37 +308,41 @@ class DeckButton extends StatelessWidget {
         color: fill,
         shape: shape,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          focusColor: ink.withValues(alpha: 0.2),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: 54, minWidth: label == null ? 54 : 0),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) Icon(icon, size: 24, color: ink),
-                  if (icon != null && label != null) const SizedBox(width: 7),
-                  if (label case final label?)
-                    Flexible(
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.4,
-                        child: () {
-                          final text = Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            style: TextStyle(color: ink, fontSize: 17, height: 1.1, fontWeight: FontWeight.w600),
-                          );
-                          // One word can't wrap, so in a narrow button it
-                          // shrinks to fit instead of breaking.
-                          return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
-                        }(),
+        child: _FillingUp(
+          countdown: countdown,
+          color: ink,
+          child: InkWell(
+            onTap: onPressed,
+            focusColor: ink.withValues(alpha: 0.2),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: 54, minWidth: label == null ? 54 : 0),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) Icon(icon, size: 24, color: ink),
+                    if (icon != null && label != null) const SizedBox(width: 7),
+                    if (label case final label?)
+                      Flexible(
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.4,
+                          child: () {
+                            final text = Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              style: TextStyle(color: ink, fontSize: 17, height: 1.1, fontWeight: FontWeight.w600),
+                            );
+                            // One word can't wrap, so in a narrow button it
+                            // shrinks to fit instead of breaking.
+                            return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
+                          }(),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -335,6 +351,50 @@ class DeckButton extends StatelessWidget {
     );
     final marked = coach == null ? button : CoachTarget(coach!, child: button);
     return tooltip == null ? marked : Tooltip(message: tooltip, child: marked);
+  }
+}
+
+/// How far a button that presses itself has got, behind its words.
+class _FillingUp extends StatelessWidget {
+  const _FillingUp({required this.countdown, required this.color, required this.child});
+
+  final ({Duration total, Duration left})? countdown;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final countdown = this.countdown;
+    if (countdown == null) return child;
+    final (:total, :left) = countdown;
+    return Stack(
+      // The button is as wide as it is without this.
+      fit: StackFit.passthrough,
+      children: [
+        // Shown with animations off as well: it says how long there is.
+        Positioned.fill(
+          child: ExcludeSemantics(
+            child: RepaintBoundary(
+              child: TweenAnimationBuilder(
+                tween: Tween(begin: 1 - left.inMilliseconds / total.inMilliseconds, end: 1.0),
+                duration: left,
+                builder: (_, full, _) => FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: full.clamp(0.0, 1.0),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.16),
+                      border: Border(bottom: BorderSide(color: color, width: 5)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
   }
 }
 

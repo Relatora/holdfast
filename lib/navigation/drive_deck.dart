@@ -12,6 +12,7 @@ import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart' show Turn;
 import '../weather/weather_alert.dart';
+import 'detour.dart';
 import 'drive_answer.dart';
 import 'drive_controller.dart';
 import 'drive_view.dart' show formatClock;
@@ -35,9 +36,13 @@ class DriveDeck extends StatefulWidget {
     this.onWalkOn,
     this.onAddStop,
     this.onSkipStop,
+    this.detours,
   });
 
   final DriveController drive;
+
+  /// Offers a way round what is on the road.
+  final DetourWatch? detours;
 
   /// The weather alerts where you are. Only one that says to take shelter
   /// is worth taking the road's place for.
@@ -79,7 +84,7 @@ class _DriveDeckState extends State<DriveDeck> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.drive,
+    listenable: Listenable.merge([widget.drive, widget.detours]),
     builder: (context, _) {
       final drive = widget.drive;
       final track = drive.track;
@@ -90,7 +95,8 @@ class _DriveDeckState extends State<DriveDeck> {
       final along = progress?.alongMeters ?? 0;
       final arrived = progress?.state == NavState.arrived;
       final looking = drive.peekMeters;
-      final alert = arrived || looking != null ? null : drive.alert;
+      final detour = arrived ? null : widget.detours?.offer;
+      final alert = arrived || looking != null || detour != null ? null : drive.alert;
       String clock(DateTime t) => formatClock(context, t);
 
       var says = describeDrive(
@@ -107,12 +113,16 @@ class _DriveDeckState extends State<DriveDeck> {
       }
       if (looking != null) says = _lookingAt(track, looking, says.state, clock);
       if (alert != null) says = _asking(alert, says, preview: drive.preview);
+      if (detour != null) {
+        final away = formatTurnDistance(math.max(0, detour.atMeters - along));
+        says = Statement(detour.title, 'On your road in $away. ${detour.cost}', OutlookState.soon);
+      }
       final arrival = now.add(Duration(milliseconds: ((track.totalSeconds - track.secondsAt(along)) * 1000).round()));
       final length = track.length <= 0 ? 1.0 : track.length;
 
       return AnswerDeck(
         state: says.state,
-        asks: alert?.hazard.id ?? (arrived ? 'arrived' : null),
+        asks: detour?.hazard.id ?? alert?.hazard.id ?? (arrived ? 'arrived' : null),
         dial: (field) => TimeDial(
           value: ((looking ?? along) / length).clamp(0.0, 1.0),
           onChanged: arrived ? null : (v) => drive.peek(v * length),
@@ -126,7 +136,7 @@ class _DriveDeckState extends State<DriveDeck> {
         ),
         children: [
           DeckSentence(says.headline, detail: _detail(says.detail, drive), small: true),
-          if (_steps && !arrived && alert == null)
+          if (_steps && !arrived && alert == null && detour == null)
             _StepsLeft(
               track: track,
               along: along,
@@ -135,7 +145,18 @@ class _DriveDeckState extends State<DriveDeck> {
               onAddStop: drive.preview ? null : widget.onAddStop,
               onSkipStop: drive.preview ? null : widget.onSkipStop,
             ),
-          if (alert != null)
+          if (detour != null)
+            DeckActions([
+              DeckButton(
+                key: ValueKey(detour),
+                label: 'Go around',
+                main: true,
+                countdown: detour.thinking == null ? null : (total: detour.thinking!, left: detour.left!),
+                onPressed: widget.detours!.accept,
+              ),
+              DeckButton(label: 'Stay on', tooltip: 'Stay on this road', onPressed: widget.detours!.decline),
+            ])
+          else if (alert != null)
             DeckActions([
               if (drive.preview || !alert.asks)
                 DeckButton(label: 'Carry on', main: true, onPressed: () => widget.onAnswer(alert, null))

@@ -14,6 +14,8 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
+import '../navigation/detour.dart';
+import '../navigation/other_ways.dart';
 import '../navigation/road_watch.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show formatDistance;
@@ -46,6 +48,8 @@ class CarScene {
     this.over = false,
     this.sign,
     this.alert,
+    this.ways = const [],
+    this.detour,
     this.destination = '',
     this.preview = false,
     this.nightVision = false,
@@ -73,6 +77,10 @@ class CarScene {
   final NavProgress? progress;
   final double? speedMps;
   final HazardAhead? alert;
+
+  /// The other ways there, and the way round something that is offered now.
+  final List<OtherWay> ways;
+  final Detour? detour;
   final String destination;
   final bool preview;
   final bool nightVision;
@@ -151,6 +159,14 @@ Map<String, Object?> carNow(CarScene s) {
       ),
     },
     if (s.sign case final sign?) 'sign': {'kind': sign.sign.name, 'meters': sign.meters},
+    if (s.detour case final detour?)
+      'detour': {
+        'id': detour.hazard.id,
+        'title': detour.title,
+        'meters': math.max(0.0, detour.atMeters - (progress?.alongMeters ?? 0)),
+        'cost': detour.cost,
+        'left': detour.left?.inMilliseconds,
+      },
     if (s.alert case final alert?)
       'alert': {'id': alert.hazard.id, 'title': alert.title, 'meters': alert.aheadMeters, 'asks': alert.asks},
   };
@@ -171,6 +187,17 @@ Map<String, Object?>? carRoute(RouteTrack? track) => track == null || track.poin
           ]),
         'places': flat([for (final stop in track.stops) track.pointAt(stop.alongMeters), track.points.last]),
       };
+
+/// The other ways there: the line of each, how far down the road it turns off,
+/// and what is written on it.
+List<Map<String, Object?>> carWays(Iterable<OtherWay> ways) => [
+  for (final way in ways)
+    {
+      'line': flat(way.line),
+      'fork': way.forkMeters,
+      'label': way.label,
+    },
+];
 
 /// The places [track] calls at, for the car's list of them: those still
 /// ahead of [along], with when you get there.
