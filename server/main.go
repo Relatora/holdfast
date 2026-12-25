@@ -104,6 +104,7 @@ func main() {
 		server.world = NewWorld(outages, eruptions)
 		server.world.Run(ctx)
 	}
+	var countries *GeofabrikBuilder
 	if os.Getenv("AREAS") != "off" && server.planet != nil {
 		workers, err := strconv.Atoi(envOr("AREA_WORKERS", "2"))
 		if err != nil || workers < 1 {
@@ -118,14 +119,15 @@ func main() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			log.Fatalf("areas: %v", err)
 		}
-		server.areas = NewAreas(ctx, dir, &GeofabrikBuilder{
+		countries = &GeofabrikBuilder{
 			Dir:       dir,
 			Countries: newCountryFiles(envOr("COUNTRY_FILES_DIR", filepath.Join(regionsDir, ".osm"))),
 			Planet:    server.planet.URL,
 			Python:    envOr("PYTHON", "python"),
 			ToolsDir:  envOr("TOOLS_DIR", "../tool"),
 			Workers:   workers,
-		})
+		}
+		server.areas = NewAreas(ctx, dir, countries)
 	}
 	catalogPath := envOr("CATALOG", "../assets/regions/catalog.json")
 	if catalog, err := LoadCatalog(catalogPath); err != nil {
@@ -140,6 +142,9 @@ func main() {
 			ToolsDir: envOr("TOOLS_DIR", "../tool"),
 			OutDir:   regionsDir,
 			Cells:    os.Getenv("OPENCELLID_TOKEN") != "",
+		}
+		if countries != nil {
+			builder.Streets = countries.BuildCity
 		}
 		if !builder.Cells {
 			log.Printf("offline tower positioning off: set OPENCELLID_TOKEN (free at opencellid.org)")

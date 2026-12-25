@@ -84,27 +84,44 @@ func (r *reader) readRelations(f *File) error {
 	type part struct {
 		track  []int64
 		places []outline
+		rules  []turnRule
 	}
 	known := r.knownOutlines('r')
+	ruled := map[int64]bool{}
+	for _, rule := range r.network.rules {
+		ruled[rule.id] = true
+	}
 	return each(f, kindRelations, r.workers, func(b *block) (part, error) {
 		var p part
-		err := b.relations(func(id int64, tags tagSource, members func() ([]memberKind, []int64, error)) error {
+		err := b.relations(func(id int64, tags tagSource, members func() ([]member, error)) error {
 			tag := text(tags)
+			if rules := rulesOf(id, tag); len(rules) > 0 {
+				all, err := members()
+				if err != nil {
+					return err
+				}
+				for _, rule := range rules {
+					if rule, ok := rule.withMembers(all); ok {
+						p.rules = append(p.rules, rule)
+					}
+				}
+				return nil
+			}
 			train, role := trainRoutes[tag("route")], roleOf(tag)
 			if !train && role == noRole {
 				return nil
 			}
-			kinds, ids, err := members()
+			all, err := members()
 			if err != nil {
 				return err
 			}
 			var ways, nodes []int64
-			for i, k := range kinds {
-				switch k {
+			for _, m := range all {
+				switch m.kind {
 				case memberWay:
-					ways = append(ways, ids[i])
+					ways = append(ways, m.id)
 				case memberNode:
-					nodes = append(nodes, ids[i])
+					nodes = append(nodes, m.id)
 				}
 			}
 			if train {
@@ -117,6 +134,11 @@ func (r *reader) readRelations(f *File) error {
 		})
 		return p, err
 	}, func(p part) {
+		for _, rule := range p.rules {
+			if !ruled[rule.id] {
+				r.network.rules = append(r.network.rules, rule)
+			}
+		}
 		for _, way := range p.track {
 			r.passenger[way] = true
 		}

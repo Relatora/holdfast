@@ -33,6 +33,9 @@ type GeofabrikBuilder struct {
 	ToolsDir  string
 	Workers   int
 
+	// One country at a time: reading one takes a gigabyte or two.
+	reading sync.Mutex
+
 	mu     sync.Mutex
 	list   osm.Extracts
 	listed time.Time
@@ -104,6 +107,8 @@ func (b *GeofabrikBuilder) BuildStreets(ctx context.Context, squares []osm.Squar
 		return err
 	}
 	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
 	started := time.Now()
 	data, err := osm.Read(paths, b.Workers)
 	if err != nil {
@@ -136,9 +141,45 @@ func (b *GeofabrikBuilder) BuildStreets(ctx context.Context, squares []osm.Squar
 	return nil
 }
 
-// write puts a file in place at once, so that nobody downloads half of it.
+// BuildCity writes a city map's streets, <dir>/<id>.routing.bin.
+func (b *GeofabrikBuilder) BuildCity(ctx context.Context, dir string, region CatalogRegion) error {
+	list, err := b.extracts(ctx)
+	if err != nil {
+		return err
+	}
+	area := osm.Box{West: region.BBox[0], South: region.BBox[1], East: region.BBox[2], North: region.BBox[3]}
+	var sources []string
+	for _, e := range list.Within(area) {
+		sources = append(sources, e.ID)
+	}
+	if len(sources) == 0 {
+		return errors.New("no country file has this place")
+	}
+	paths, release, err := b.countries(ctx, sources)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	data, err := osm.Read(paths, b.Workers)
+	if err != nil {
+		return err
+	}
+	pack := data.Network.Within(area)
+	log.Printf("prepare %s: streets from %v in %s", region.ID, sources, time.Since(started).Round(time.Second))
+	data = nil
+	runtime.GC()
+	return writeWhole(filepath.Join(dir, region.ID+".routing.bin"), pack)
+}
+
 func (b *GeofabrikBuilder) write(name string, raw []byte) error {
-	path := filepath.Join(b.Dir, name)
+	return writeWhole(filepath.Join(b.Dir, name), raw)
+}
+
+// writeWhole puts a file in place at once, so that nobody downloads half of it.
+func writeWhole(path string, raw []byte) error {
 	if err := os.WriteFile(path+".part", raw, 0o644); err != nil {
 		return err
 	}

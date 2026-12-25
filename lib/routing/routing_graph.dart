@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 
 import 'road_signs.dart';
+import 'turn_rules.dart';
 
 /// Mode bits on an edge. Must match `tool/build_routing.py`.
 abstract final class ModeBits {
@@ -99,6 +100,7 @@ class RoutingGraph {
     required this.shapeLat,
     required this.shapeLon,
     required this.stations,
+    this.turnNotes = const [],
   }) {
     _buildAdjacency();
   }
@@ -117,6 +119,12 @@ class RoutingGraph {
   final Int32List shapeStart, shapeLat, shapeLon;
 
   final List<Station> stations;
+
+  /// The turns a car may not make, as the pack has them.
+  final List<TurnNote> turnNotes;
+
+  /// The same for the search, worked out when a route first needs it.
+  late final TurnRules turns = TurnRules(this);
 
   /// Compressed adjacency: vertex v's half-edges are
   /// adjacency[adjacencyStart[v] .. adjacencyStart[v+1]], each encoded as
@@ -181,9 +189,8 @@ class RoutingGraph {
   /// Decodes a routing pack. Throws [RoutingFormatException] on a file this
   /// version doesn't understand rather than misreading it.
   factory RoutingGraph.decode(Uint8List bytes) {
-    // What a square has at its end, on how it joins the next, is for
-    // `TripStreets`.
-    final r = PackReader(bytes)..header();
+    final r = PackReader(bytes);
+    final version = r.header();
 
     final names = List.generate(r.uint(), (_) => r.text());
 
@@ -225,6 +232,9 @@ class RoutingGraph {
     }
 
     final stations = r.stations();
+    // How a square joins the next is for `TripStreets`.
+    if (version >= 2) r.joins();
+    final turns = r.turns(vLat, vLon);
 
     return RoutingGraph(
       names: names,
@@ -242,6 +252,7 @@ class RoutingGraph {
       shapeLat: Int32List.fromList(sLat),
       shapeLon: Int32List.fromList(sLon),
       stations: stations,
+      turnNotes: turns,
     );
   }
 }

@@ -19,6 +19,7 @@ import '../areas/square.dart';
 import '../map/distance.dart';
 import 'router.dart';
 import 'routing_graph.dart';
+import 'turn_rules.dart';
 
 /// How much to keep of an area's streets.
 class StreetLimits {
@@ -330,6 +331,7 @@ class _Joined {
   final names = <String>[];
   final _nameOf = <String, int>{};
   final stations = <Station>[];
+  final turns = <TurnNote>[];
 
   /// The junctions on the edge of a square, by OpenStreetMap's number: the
   /// square next to it has them too.
@@ -388,6 +390,9 @@ class _Joined {
       from[e] = vertex(from[e]);
       to[e] = vertex(to[e]);
     }
+    for (final turn in r.turns(pack.lat, pack.lon)) {
+      if (vertexOf[turn.junction] >= 0) turns.add(turn.at(vertexOf[turn.junction]));
+    }
   }
 
   RoutingGraph graph() => RoutingGraph(
@@ -406,6 +411,7 @@ class _Joined {
     shapeLat: shapeLat.take(),
     shapeLon: shapeLon.take(),
     stations: stations,
+    turnNotes: turns,
   );
 }
 

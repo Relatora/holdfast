@@ -24,6 +24,8 @@ type Network struct {
 	// node they are at.
 	signs map[uint32]sign
 	arms  []uint8 // see countArms
+
+	rules []turnRule // see turn.go
 }
 
 // missing is the latitude of a node that a way names but the file doesn't have.
@@ -207,6 +209,8 @@ func (n *Network) squareOf(e edge) Square {
 func (n *Network) Routes(wanted []Square) map[Square][]byte {
 	usage := n.junctions()
 
+	turns, _ := n.turns(usage)
+
 	// Which square each edge is in, and which vertices have edges in several.
 	const nowhere = math.MaxUint32
 	number := func(s Square) uint32 { return uint32(s.X)<<16 | uint32(s.Y) }
@@ -235,7 +239,7 @@ func (n *Network) Routes(wanted []Square) map[Square][]byte {
 	next := 0
 	n.edges(usage, func(e edge) {
 		if p := packs[squareOf[next]]; p != nil {
-			p.add(n, e)
+			p.add(n, e, turns[next])
 		}
 		next++
 	})
@@ -251,12 +255,41 @@ func (n *Network) Routes(wanted []Square) map[Square][]byte {
 	return out
 }
 
+// Box is an area on the map, in degrees.
+type Box struct{ West, South, East, North float64 }
+
+func (b Box) holds(lat, lon int32) bool {
+	y, x := degrees(lat), degrees(lon)
+	return y >= b.South && y <= b.North && x >= b.West && x <= b.East
+}
+
 // Whole is the network as a single pack, what tool/build_routing.py writes.
-func (n *Network) Whole() []byte {
+func (n *Network) Whole() []byte { return n.Within(Box{-180, -90, 180, 90}) }
+
+// Within is every street that comes into an area, from one end to the other, as a
+// single pack: a city map's.
+func (n *Network) Within(area Box) []byte {
 	usage := n.junctions()
+	turns, _ := n.turns(usage)
+	inside := make([]bool, len(n.roads))
+	for i := range n.roads {
+		inside[i] = slices.ContainsFunc(n.refs[n.start[i]:n.start[i+1]], func(node uint32) bool {
+			return n.lat[node] != missing && area.holds(n.lat[node], n.lon[node])
+		})
+	}
 	p := newPack()
-	n.edges(usage, func(e edge) { p.add(n, e) })
-	p.stations = n.stations
+	next := 0
+	n.edges(usage, func(e edge) {
+		if inside[e.road] {
+			p.add(n, e, turns[next])
+		}
+		next++
+	})
+	for _, s := range n.stations {
+		if area.holds(s.lat, s.lon) {
+			p.stations = append(p.stations, s)
+		}
+	}
 	return p.encode(n, nil)
 }
 
@@ -268,6 +301,9 @@ func (n *Network) Whole() []byte {
 //
 //	count, then (vertex index, zigzag node number)...   # both as the difference
 //	                                                    # from the one before
+//
+// Both can go on with more parts, each its number, its length in bytes and its
+// content. The only one so far is the forbidden turns (see turn.go).
 type pack struct {
 	names    []string
 	nameOf   map[string]uint64
@@ -276,6 +312,7 @@ type pack struct {
 	count    uint64 // of edges
 	edges    writer
 	stations []station
+	turns    []turn
 	shape    []int
 }
 
@@ -293,7 +330,9 @@ func (p *pack) vertex(node uint32) uint64 {
 	return v
 }
 
-func (p *pack) add(n *Network, e edge) {
+// add puts in an edge, and the forbidden turns that begin on it.
+func (p *pack) add(n *Network, e edge, turns []turn) {
+	p.turns = append(p.turns, turns...)
 	r := n.roads[e.road]
 	name := uint64(0) // none
 	if r.name != "" {
@@ -350,9 +389,19 @@ func (p *pack) encode(n *Network, shared []bool) []byte {
 		w.sint(micro(s.lon))
 		w.text(s.name)
 	}
-	if shared == nil {
-		return w
+	if shared != nil {
+		p.joins(n, shared, &w)
 	}
+	if part := p.turnsPart(n); part != nil {
+		w.uint(partTurns)
+		w.uint(uint64(len(part)))
+		w = append(w, part...)
+	}
+	return w
+}
+
+// joins writes the vertices shared with other squares.
+func (p *pack) joins(n *Network, shared []bool, w *writer) {
 	var joins []int
 	for i, node := range p.vertices {
 		if shared[node] {
@@ -366,7 +415,6 @@ func (p *pack) encode(n *Network, shared []bool) []byte {
 		w.sint(n.ids[p.vertices[i]] - id)
 		last, id = i, n.ids[p.vertices[i]]
 	}
-	return w
 }
 
 // writer builds a row of variable-length numbers.

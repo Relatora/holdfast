@@ -500,23 +500,32 @@ const (
 	memberRelation
 )
 
-// relations calls visit for every relation, with its members' kinds and ids.
-func (b *block) relations(visit func(id int64, tags tagSource, members func() ([]memberKind, []int64, error)) error) error {
+// member is one of a relation's: what it is, and what for.
+type member struct {
+	kind memberKind
+	id   int64
+	role string
+}
+
+// relations calls visit for every relation. members are decoded only when
+// called.
+func (b *block) relations(visit func(id int64, tags tagSource, members func() ([]member, error)) error) error {
 	return b.elements(4, func(id int64, tags tagSource, data map[int][]byte) error {
-		return visit(id, tags, func() ([]memberKind, []int64, error) {
+		return visit(id, tags, func() ([]member, error) {
 			ids, err := deltas(data[9])
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			raw, err := varints(data[10], nil)
-			if err != nil || len(raw) != len(ids) {
-				return nil, nil, errTruncated
+			kinds, err1 := varints(data[10], nil)
+			roles, err2 := varints(data[8], nil)
+			if err1 != nil || err2 != nil || len(kinds) != len(ids) || len(roles) != len(ids) {
+				return nil, errTruncated
 			}
-			kinds := make([]memberKind, len(raw))
-			for i, k := range raw {
-				kinds[i] = memberKind(k)
+			members := make([]member, len(ids))
+			for i, id := range ids {
+				members[i] = member{memberKind(kinds[i]), id, string(b.text(roles[i]))}
 			}
-			return kinds, ids, nil
+			return members, nil
 		})
 	})
 }

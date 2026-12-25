@@ -536,6 +536,9 @@ type ToolBuilder struct {
 	Python   string // interpreter, e.g. "python"
 	ToolsDir string // the repo's tool/ directory
 	OutDir   string // the regions directory
+	// Streets writes a region's streets from country files; nil to always use
+	// build_routing.py.
+	Streets func(ctx context.Context, dir string, region CatalogRegion) error
 	// Cells is true when OPENCELLID_TOKEN is set, which build_cells.py
 	// reads from the environment it inherits.
 	Cells bool
@@ -549,7 +552,17 @@ func (b ToolBuilder) BuildPois(ctx context.Context, region CatalogRegion) error 
 	return b.run(ctx, "import_pois.py", region.ID)
 }
 
+// BuildRoutes makes the streets from country files if it can. The tool asks a
+// public service for them, which knows nothing of forbidden turns, but is there
+// when those files can't be had.
 func (b ToolBuilder) BuildRoutes(ctx context.Context, region CatalogRegion) error {
+	if b.Streets != nil {
+		err := b.Streets(ctx, b.OutDir, region)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		log.Printf("prepare %s: no streets from country files, so without forbidden turns: %v", region.ID, err)
+	}
 	return b.run(ctx, "build_routing.py", region.ID)
 }
 
