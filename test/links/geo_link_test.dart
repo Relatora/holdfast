@@ -4,16 +4,16 @@ import 'package:latlong2/latlong.dart';
 
 void main() {
   test('reads places the way other apps and the assistant write them', () {
-    void reads(String link, {LatLng? at, String words = '', GeoWish wish = GeoWish.go, String avoid = ''}) {
+    void reads(String link, {LatLng? at, LatLng? near, String words = '', GeoWish wish = GeoWish.go, String avoid = ''}) {
       final read = GeoLink.parse(link);
       expect(read, isNotNull, reason: link);
-      expect((read!.at, read.words, read.wish, read.avoid), (at, words, wish, avoid), reason: link);
+      expect((read!.at, read.near, read.words, read.wish, read.avoid), (at, near, words, wish, avoid), reason: link);
     }
 
     // The examples on Google's page.
     reads('geo:0,0?q=1600+Amphitheatre+parkway&mode=b&intent=add_a_stop', words: '1600 Amphitheatre parkway', wish: GeoWish.addStop);
     reads('geo:0,0?q=googleplex&avoid=tf', words: 'googleplex', avoid: 'tf');
-    reads('geo:1.1,2.2?q=Starbucks+on+Main+Street&mode=w&intent=navigation', at: const LatLng(1.1, 2.2), words: 'Starbucks on Main Street');
+    reads('geo:1.1,2.2?q=Starbucks+on+Main+Street&mode=w&intent=navigation', near: const LatLng(1.1, 2.2), words: 'Starbucks on Main Street');
     reads('geo:47.61594547836694,-122.20373173098756?entry=assistant', at: const LatLng(47.61594547836694, -122.20373173098756));
     reads('geo.offline:0,0?q=home&intent=directions', words: 'home', wish: GeoWish.look);
     // What phones' own apps send.
@@ -23,6 +23,12 @@ void main() {
     reads('geo:0,0?q=Caf%C3%A9%20%26%20Bar', words: 'Café & Bar');
     // An address is no position, however many numbers it has.
     reads('geo:0,0?q=12%2C%20Main%20Street', words: '12, Main Street');
+  });
+
+  test('a search is only looked at, unless it says otherwise', () {
+    expect(GeoLink.parse('geo:0,0?q=restaurants+nearby', search: true)!.wish, GeoWish.look);
+    expect(GeoLink.parse('geo:1.1,2.2', search: true)!.wish, GeoWish.look);
+    expect(GeoLink.parse('geo:0,0?q=home&intent=navigation', search: true)!.wish, GeoWish.go);
   });
 
   test('anything else is no place', () {

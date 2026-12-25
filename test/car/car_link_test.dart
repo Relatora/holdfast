@@ -175,6 +175,25 @@ void main() {
     await car.press('connected', false);
   });
 
+  test('a place asked for near somewhere is still looked for there on the search page', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    pois
+      ..clear()
+      ..addAll([
+        Poi(id: 'here', name: 'Shell', category: PoiCategory.fuel, latitude: sw.latitude, longitude: sw.longitude),
+        Poi(id: 'there', name: 'Shell', category: PoiCategory.fuel, latitude: ne.latitude, longitude: ne.longitude),
+      ]);
+    await link.attach(trip);
+    Future<List<Object?>> found() async => [
+      for (final place in await car.press('search', {'words': 'Shell', 'finished': true}) as List) (place as Map)['id'],
+    ];
+    expect(await found(), ['here', 'there']);
+    final heard = await car.press('hear', {'link': 'geo:${ne.latitude},${ne.longitude}?q=Shell', 'search': false});
+    expect(heard, {'page': 'search', 'words': 'Shell'}, reason: 'two of that name');
+    expect(await found(), ['there', 'here']);
+  });
+
   test('a trip started in the car is the phone\'s trip', () async {
     final car = _Car();
     addTearDown(car.dispose);

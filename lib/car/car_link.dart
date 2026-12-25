@@ -45,9 +45,10 @@ abstract interface class CarHost {
   Future<({List<CarPlace> places, String? problem})> places();
 
   /// Home, work, saved places and favourites, and what a search finds; or
-  /// why there is no telling. [finished]: the words are all there.
+  /// why there is no telling. [finished]: the words are all there. [near] is
+  /// where to look, when that isn't where you are.
   Future<({List<CarPlace> places, String? problem})> shortcuts();
-  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished});
+  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished, LatLng? near});
 
   /// Makes a place out of a list your home or work.
   Future<String?> saveAs(String kind, String placeId);
@@ -75,7 +76,8 @@ abstract interface class CarHost {
   Future<String?> wayOut();
 
   /// Does what was asked by voice: [link] is how the assistant puts it.
-  Future<CarHeard> hear(String link);
+  /// As a [search], it is only looked for.
+  Future<CarHeard> hear(String link, {bool search});
 
   /// Plays the trip instead of following the device: how a car app is
   /// tested without driving.
@@ -279,7 +281,10 @@ class CarLink {
       'report' => host.report(call.arguments as String),
       'takeBack' => host.takeBack(),
       'wayOut' => host.wayOut(),
-      'hear' => (await host.hear(call.arguments as String)).values,
+      'hear' => (await host.hear(
+        (call.arguments as Map)['link'] as String,
+        search: (call.arguments as Map)['search'] as bool,
+      )).values,
       'preview' => host.preview(),
       'end' => host.end(),
       'answer' => host.answer(

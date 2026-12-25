@@ -2001,6 +2001,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (_draft != null) _stopPlacing();
       await _openDirections(at, link.words.isEmpty ? 'The place you opened' : link.words);
     } else {
+      if (link.near case final near?) _flyTo(near, 14);
       _openSearch(link.words);
     }
   }

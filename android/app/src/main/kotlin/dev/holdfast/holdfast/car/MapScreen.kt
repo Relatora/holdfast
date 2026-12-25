@@ -268,26 +268,28 @@ class MapScreen(
     // --- "Hey Google"
 
     /** What was asked for by voice, and when: it may be what started the app. */
-    private var heard: Pair<String, Long>? = null
+    private var heard: Heard? = null
+
+    private class Heard(val link: String, val search: Boolean, val at: Long)
 
     /** Does what the assistant passes on, as soon as that is possible. */
-    internal fun hear(link: String) {
-        heard = link to SystemClock.uptimeMillis()
+    internal fun hear(link: String, search: Boolean) {
+        heard = Heard(link, search, SystemClock.uptimeMillis())
         // Not at once: this may be the very screen that is being opened.
         main.post(::obey)
     }
 
     private fun obey() {
-        val (link, at) = heard ?: return
+        val asked = heard ?: return
         if (busy || !locationAllowed() || !CarLink.phoneOpen || CarLink.now == null) return
         heard = null
         // Nobody waits this long and still wants it to happen by itself.
-        if (SystemClock.uptimeMillis() - at > PATIENCE_MILLIS) return
+        if (SystemClock.uptimeMillis() - asked.at > PATIENCE_MILLIS) return
         // A page about another trip goes first: closing it ends that trip.
-        if (!link.startsWith("geo.action")) screenManager.popToRoot()
+        if (!asked.link.startsWith("geo.action")) screenManager.popToRoot()
         busy = true
         refresh()
-        CarLink.ask("hear", link) { answer ->
+        CarLink.ask("hear", mapOf("link" to asked.link, "search" to asked.search)) { answer ->
             busy = false
             refresh()
             if (answer is String) say(answer)
@@ -307,6 +309,7 @@ class MapScreen(
         map.recentre()
         when (page) {
             "search" -> open(SearchScreen(carContext, this, SearchScreen.For.GOING, words))
+            "addStop" -> open(SearchScreen(carContext, this, SearchScreen.For.STOPPING, words))
             "plan" -> TripScreen.plan(this, this, words)
             "trip" -> open(TripScreen(carContext, this))
             "report" -> open(ReportScreen(carContext, this))

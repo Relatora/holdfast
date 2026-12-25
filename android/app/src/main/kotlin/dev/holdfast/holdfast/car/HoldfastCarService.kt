@@ -143,7 +143,7 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
     /** "Hey Google, take me home" comes as a link. */
     private fun hear(intent: Intent) {
         val link = intent.data ?: return
-        if (link.scheme.orEmpty().startsWith("geo")) main?.hear(link.toString())
+        if (link.scheme.orEmpty().startsWith("geo")) main?.hear(link.toString(), search = intent.action == Intent.ACTION_VIEW)
     }
 
     override fun onCarConfigurationChanged(newConfiguration: Configuration) {

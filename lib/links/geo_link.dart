@@ -3,6 +3,7 @@
 /// `geo.action:?act=report_crash`.
 ///
 /// https://developer.android.com/develop/devices/assistant/intents-assistant-nav-app
+/// https://developer.android.com/guide/components/google-maps-intents
 library;
 
 import 'package:latlong2/latlong.dart';
@@ -10,26 +11,34 @@ import 'package:latlong2/latlong.dart';
 /// What to do with the place.
 enum GeoWish { look, go, addStop }
 
-/// A place, by its position, by words to search for, or both.
+/// A place, by its position or by words to search for.
 class GeoLink {
-  const GeoLink({this.at, this.words = '', this.wish = GeoWish.go, this.avoid = ''});
+  const GeoLink({this.at, this.near, this.words = '', this.wish = GeoWish.go, this.avoid = ''});
 
+  /// Where the place is, with [words] for its name. Null when it has to be
+  /// found by its words.
   final LatLng? at;
+
+  /// Where to look for [words]: "coffee near here" has where you are now.
+  /// Never a place to go to by itself.
+  final LatLng? near;
   final String words;
   final GeoWish wish;
 
   /// Of f, h and t: ferries, highways and tolls.
   final String avoid;
 
-  /// Null when [link] is no `geo:` link, or says nothing.
-  static GeoLink? parse(String link) {
+  /// Null when [link] is no `geo:` link, or says nothing. One that was sent as
+  /// a [search] is only looked at, unless it says otherwise.
+  static GeoLink? parse(String link, {bool search = false}) {
     final (uri, fields) = _read(link);
     // ".offline" is what the assistant adds when it has no connection itself.
     if (uri == null || (uri.scheme != 'geo' && uri.scheme != 'geo.offline')) return null;
     var words = (fields['q'] ?? '').trim();
     // Null Island stands for "no position": the words say where.
-    var at = _position(uri.path);
-    if (at != null && at.latitude == 0 && at.longitude == 0) at = null;
+    var near = _position(uri.path);
+    if (near != null && near.latitude == 0 && near.longitude == 0) near = null;
+    var at = words.isEmpty ? near : null;
     // A pin dropped by hand: "42.97,-82.39(Cabin)".
     final pin = RegExp(r'^(-?[\d.]+\s*,\s*-?[\d.]+)\s*(?:\((.*)\))?$').firstMatch(words);
     if (pin != null && _position(pin[1]!) != null) {
@@ -39,10 +48,12 @@ class GeoLink {
     if (at == null && words.isEmpty) return null;
     return GeoLink(
       at: at,
+      near: at == null ? near : null,
       words: words,
       wish: switch (fields['intent']) {
         'directions' => GeoWish.look,
         'add_a_stop' => GeoWish.addStop,
+        null when search => GeoWish.look,
         _ => GeoWish.go,
       },
       avoid: fields['avoid'] ?? '',

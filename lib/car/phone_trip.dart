@@ -410,13 +410,24 @@ class PhoneTrip implements CarHost {
       (places: list.shortcuts(await _near()), problem: null);
 
   @override
-  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished}) async {
-    final found = await list.search(query, near: await _near(), finished: finished);
+  Future<({List<CarPlace> places, String? problem})> search(
+    String query, {
+    required bool finished,
+    LatLng? near,
+  }) async {
+    final you = await _near();
+    // The car's search page asks again with the same words, and nothing else.
+    if (near != null) _asked = (words: query, near: near);
+    final where = _asked?.words == query ? _asked!.near : you;
+    final found = await list.search(query, near: where, from: you, finished: finished);
     return (
       places: found ?? const <CarPlace>[],
       problem: found == null ? 'Addresses could not be looked up. Check your connection.' : null,
     );
   }
+
+  /// What was asked for by voice, and where.
+  ({String words, LatLng near})? _asked;
 
   static const _gone = 'That place is no longer on your map.';
 
@@ -560,7 +571,10 @@ class PhoneTrip implements CarHost {
   );
 
   @override
-  Future<CarHeard> hear(String link) => _voice.hear(link);
+  Future<CarHeard> hear(String link, {bool search = false}) {
+    _asked = null;
+    return _voice.hear(link, search: search);
+  }
 
   @override
   Future<String?> preview() async {

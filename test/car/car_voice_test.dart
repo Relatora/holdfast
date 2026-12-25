@@ -8,6 +8,7 @@ import 'package:holdfast/car/car_voice.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../routing/router_test.dart' show ne, routerFor, sw, town;
 
@@ -26,8 +27,8 @@ class _Host implements CarHost {
   @override
   CarScene scene() => now;
   @override
-  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished}) async {
-    asked.add('search $query');
+  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished, LatLng? near}) async {
+    asked.add(near == null ? 'search $query' : 'search $query near ${near.latitude}');
     return (places: found, problem: null);
   }
 
@@ -101,10 +102,44 @@ void main() {
   });
 
   test('a position needs no search', () async {
-    await voice.hear('geo:45.1,-75.2?q=Cabin');
+    await voice.hear('geo:0,0?q=45.1,-75.2(Cabin)');
     expect(host.asked, ['go at:45.1|Cabin']);
     expect((await voice.hear('geo:45.1,-75.2?intent=directions')).page, CarPage.plan);
     expect(host.asked, hasLength(1), reason: 'only looked at');
+  });
+
+  test('a position with words is where to look, not where to go', () async {
+    final here = '${sw.latitude},${sw.longitude}';
+    host.found = [_place('a', 'Starbucks', detail: '1 km'), _place('b', 'Starbucks', detail: '2 km')];
+    expect((await voice.hear('geo:$here?q=Starbucks')).values, {'page': 'search', 'words': 'Starbucks'});
+    expect(host.asked, ['search Starbucks near ${sw.latitude}']);
+    host.found = [_place('home', 'Home', icon: 'home')];
+    await voice.hear('geo:$here?q=Home');
+    expect(host.asked.last, 'go home');
+    // Nothing of that name on this map: never off to where you already are.
+    host.found = [];
+    expect((await voice.hear('geo:$here?q=Cabin')).page, CarPage.search);
+    // Somewhere else it may be the place itself: shown, not driven to.
+    expect((await voice.hear('geo:45.1,-75.2?q=Cabin')).values, {'page': 'plan', 'words': 'at:45.1|Cabin'});
+    expect(host.asked.where((a) => a.startsWith('go')), ['go home']);
+  });
+
+  test('a trip that is on goes on while another place is looked for', () async {
+    final track = RouteTrack(routerFor(town()).plan(sw, ne, TravelMode.car));
+    host.now = CarScene(at: sw, known: true, says: lostForCar, hazards: const [], now: DateTime.utc(2026), track: track);
+    host.found = [_place('a', 'Shell'), _place('b', 'Shell')];
+    const asStop = {'page': 'addStop', 'words': 'Shell'};
+    expect((await voice.hear('geo:0,0?q=Shell', search: true)).values, asStop);
+    expect((await voice.hear('geo:0,0?q=Shell&intent=add_a_stop')).values, asStop);
+    expect((await voice.hear('geo:45.1,-75.2?intent=directions')).says, contains('end the trip first'));
+    // Asking to go there is another matter.
+    expect((await voice.hear('geo:0,0?q=Shell')).page, CarPage.search);
+  });
+
+  test('a search shows the one place it finds, and does not set off', () async {
+    host.found = [_place('c', 'Clinic')];
+    expect((await voice.hear('geo:0,0?q=Clinic', search: true)).values, {'page': 'plan', 'words': 'c'});
+    expect(host.asked, ['search Clinic']);
   });
 
   test('"restaurants nearby" is a search', () async {
