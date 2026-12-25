@@ -135,6 +135,7 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
         subtitle: Text(switch ((wind.source, startsAt)) {
           (WindSource.forecast, final DateTime at) => 'Forecast wind at ${formatClock(at)}',
           (WindSource.forecast, null) => 'From a weather forecast',
+          (WindSource.estimate, _) => 'Wind forecast for this place. Nobody there has reported it.',
           (WindSource.manual, _) => 'Reported by hand',
         }),
       ),

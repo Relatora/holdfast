@@ -65,6 +65,12 @@ enum WindSource {
 
   /// A weather forecast for the hazard's position (online only).
   forecast,
+
+  /// Looked up by the app for a hazard that came with no wind at all. It is
+  /// Holdfast's estimate and nobody's report, so it draws the cloud and
+  /// warns of it but never takes a choice away (see `RealHazards.firm`).
+  /// Held on the device only: it is never sent to anyone.
+  estimate,
 }
 
 /// Radiation, in levels a non-specialist can act on. Each maps to a dose

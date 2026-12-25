@@ -2583,6 +2583,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     // The air where the panel is looking. A drill has its own weather.
     final airQuality = widget.training ? null : context.watch<AirQuality?>();
     if (hasMap) airQuality?.want(place.at);
+    if (!widget.training) _hazardRepo.lookingAt?.call(place.at);
     final weather = context.watch<WeatherAlerts?>();
     if (hasMap) weather?.want(place.at);
     final alerts = weather?.at(place.at) ?? const <WeatherAlert>[];

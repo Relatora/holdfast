@@ -7,6 +7,9 @@
 /// can exercise with a fake clock.
 library;
 
+// Each needs the other: the typed views of a report's details are next door.
+import 'hazard_details.dart';
+
 /// How hazards are grouped, so a report starts with "what kind of thing"
 /// and a map can be filtered down to what matters to you.
 enum HazardCategory {
@@ -287,6 +290,14 @@ class Hazard {
 
   Hazard withVote(HazardVote vote) => copyWith(votes: [...votes, vote]);
 
+  /// It with any estimated wind taken off, at every place it was reported.
+  Hazard get withoutEstimates {
+    Hazard bare(Hazard h) => h.wind?.source == WindSource.estimate
+        ? h.copyWith(details: {...h.details}..remove('wind'))
+        : h;
+    return bare(this).copyWith(alsoAt: [for (final place in alsoAt) bare(place)]);
+  }
+
   Hazard copyWith({
     String? id,
     HazardSeverity? severity,
@@ -350,4 +361,12 @@ extension RealHazards on Iterable<Hazard> {
   /// are, but must not decide anything real: which hospital is still in reach,
   /// when to leave, or whether an airport is open.
   Iterable<Hazard> get real => where((h) => !h.isDemo);
+
+  /// What may take a choice away from somebody: hiding a hospital, ruling
+  /// out a way to safety or calling a trip too late.
+  ///
+  /// The demos are left out, and so is any cloud drawn from a wind the app
+  /// only estimated: the fire itself still counts, but a forecast alone is
+  /// too thin to send somebody away from help on.
+  Iterable<Hazard> get firm => real.map((h) => h.withoutEstimates);
 }

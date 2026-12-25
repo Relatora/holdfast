@@ -21,6 +21,7 @@ import 'centre/world_feed.dart';
 import 'config.dart';
 import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
+import 'hazards/hazard_winds.dart';
 import 'net/network_gate.dart';
 import 'location/cell_pack.dart';
 import 'location/locator.dart';
@@ -126,6 +127,20 @@ Future<void> main() async {
     if (hazards.syncStatus == SyncStatus.synced) unawaited(regions.serverAnswered());
   });
   await hazards.load();
+
+  // Most of what drifts arrives with no wind: an official wildfire is a
+  // position and a size, and a report made by hand holds the wind of the
+  // minute it was made. This looks the wind up for those places and keeps
+  // a day of it, so their smoke has a cloud, a time it reaches you and
+  // something moving in it, offline as well.
+  final hazardWinds = HazardWinds(prefs: prefs, settings: settings, gate: network);
+  hazards.localWind = hazardWinds.forHazard;
+  hazards.lookingAt = hazardWinds.lookNear;
+  hazardWinds.addListener(hazards.windsChanged);
+  hazards.addListener(() => hazardWinds.want(hazards.hazards));
+  hazards.windsChanged();
+  hazardWinds.want(hazards.hazards);
+
   UpdateWatcher(regions: regions, settings: settings, notifications: notifications).start();
 
   final weather = WeatherAlerts(

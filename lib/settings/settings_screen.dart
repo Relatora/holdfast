@@ -222,8 +222,9 @@ class SettingsScreen extends StatelessWidget {
             secondary: const Icon(Icons.air_rounded),
             title: const Text('Fetch wind for hazards'),
             subtitle: const Text(
-              'When online, "Use current wind" asks Open-Meteo for the wind at a hazard, now or at a planned time. '
-              'Only the hazard\'s position is sent.',
+              'When online, Holdfast asks Open-Meteo for the wind where fires and leaks are, so their smoke has a '
+              'cloud on the map. A day of it is kept for when you are offline. Only the place, rounded to about '
+              '11 km, is sent.',
             ),
             value: settings.fetchWind,
             onChanged: (value) => settings.fetchWind = value,

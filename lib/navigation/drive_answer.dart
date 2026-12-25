@@ -20,6 +20,8 @@ class RoadCheck {
   RoadCheck._(this.track, this.points);
 
   factory RoadCheck(RouteTrack track, Iterable<Hazard> hazards, {required DateTime now}) {
+    // Telling a driver to turn round takes more than an estimated wind.
+    final known = [for (final h in hazards) h.withoutEstimates];
     const pieces = 160;
     final horizon = now.add(outlookHorizon);
     return RoadCheck._(track, [
@@ -28,7 +30,7 @@ class RoadCheck {
           final along = track.length * i / pieces;
           DateTime? arrives;
           Hazard? by;
-          for (final hazard in hazards) {
+          for (final hazard in known) {
             final at = arrivalAt(hazard, track.pointAt(along));
             if (at != null && !at.isAfter(horizon) && (arrives == null || at.isBefore(arrives))) {
               arrives = at;

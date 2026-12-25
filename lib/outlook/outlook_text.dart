@@ -118,11 +118,16 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
   final you = here ? 'you' : 'this spot';
   final first = outlook.first;
 
+  // A wind nobody there reported: where the cloud goes is Holdfast's guess.
+  bool guessed(Threat threat) => threat.hazard.wind?.source == WindSource.estimate;
+
   String sure(Threat threat, String text) => threat.hazard.isDemo
       ? '$text This is a demo, not a real hazard.'
-      : threat.confirmed
-      ? text
-      : '$text This is one report, not confirmed yet.';
+      : !threat.confirmed
+      ? '$text This is one report, not confirmed yet.'
+      : guessed(threat)
+      ? '$text Estimated from the wind forecast.'
+      : text;
 
   if (state == OutlookState.now) {
     final inside = outlook.here(at);
@@ -140,8 +145,11 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     if (threat.hazard.wildfire case final fire? when !drifted && threat.metersAway > avoidRadiusMeters(type)) {
       return Statement(
         here ? 'A wildfire may be where you are' : 'A wildfire may be at this spot',
-        sure(threat, '${sentenceCase(describeFire(fire))}. Its edge isn\'t known here: follow local orders, '
-            'and leave if you see it coming.$more'),
+        sure(
+          threat,
+          '${sentenceCase(describeFire(fire))}. Its edge isn\'t known here: follow local orders, '
+          'and leave if you see it coming.$more',
+        ),
         state,
       );
     }
@@ -159,7 +167,12 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
       final what = drifted ? 'in ${driftInSentence(type)}' : 'in the danger area';
       headline = 'At ${clock(at)} ${here ? 'you would be' : 'this spot is'} $what';
     } else if (drifted) {
-      headline = here ? 'You are in ${driftInSentence(type)}' : 'This spot is in ${driftInSentence(type)}';
+      final you = here ? 'you' : 'this spot';
+      headline = guessed(threat)
+          ? '${driftName(type)} is likely reaching $you'
+          : here
+          ? 'You are in ${driftInSentence(type)}'
+          : 'This spot is in ${driftInSentence(type)}';
     } else {
       headline = '${type.label} ${here ? 'where you are' : 'at this spot'}';
     }
@@ -187,7 +200,8 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
             : '${driftName(type)} reaches $you in $left',
         sure(
           first,
-          'About ${clock(arrives)}, at the wind reported. Leave before then, or get indoors and shut the windows.',
+          'About ${clock(arrives)}, at the ${guessed(first) ? 'wind forecast' : 'wind reported'}. '
+          'Leave before then, or get indoors and shut the windows.',
         ),
         state,
       );

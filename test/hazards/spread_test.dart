@@ -70,7 +70,7 @@ void main() {
     test('parses the current wind', () async {
       final service = WindService(client: MockClient((request) async {
         expect(request.url.host, 'api.open-meteo.com');
-        expect(request.url.queryParameters['latitude'], '45.4200');
+        expect(request.url.queryParameters['latitude'], '45.4', reason: 'rounded to about 11 km');
         return http.Response('{"current":{"wind_speed_10m":10.6,"wind_direction_10m":274}}', 200);
       }));
       final wind = await service.current(45.42, -75.69);

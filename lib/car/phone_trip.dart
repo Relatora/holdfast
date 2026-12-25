@@ -92,6 +92,8 @@ class PhoneTrip implements CarHost {
     weather: (at) {
       // Nobody else asks while the phone's own screen is closed.
       trip.weather?.want(at);
+      // So that the fires near the car get their wind first.
+      trip.hazardRepo.lookingAt?.call(at);
       return trip.weather?.at(at) ?? const [];
     },
     isConfirmed: trip.isConfirmed,
