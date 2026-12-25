@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import 'road_signs.dart';
+
 /// Mode bits on an edge. Must match `tool/build_routing.py`.
 abstract final class ModeBits {
   static const foot = 1;
@@ -19,10 +21,17 @@ abstract final class ModeBits {
   static const rail = 8;
 }
 
-/// One-way flags: the edge may only be travelled from → to by that mode.
-abstract final class OnewayBits {
-  static const car = 1;
-  static const bike = 2;
+/// Flags on an edge. Must match `tool/build_routing.py`.
+abstract final class EdgeFlags {
+  /// The edge may only be travelled from → to by that mode.
+  static const carOneway = 1, bikeOneway = 2;
+
+  /// The limit is posted in miles an hour.
+  static const miles = 4;
+
+  /// What a car comes to at the end of the edge, and at its start when it is
+  /// driven the other way.
+  static const stopAtEnd = 8, stopAtStart = 16, lightAtEnd = 32, lightAtStart = 64;
 }
 
 /// Road classes, indexed exactly as `CLASSES` in `tool/build_routing.py`.
@@ -81,7 +90,7 @@ class RoutingGraph {
     required this.edgeTo,
     required this.edgeLengthDm,
     required this.edgeModes,
-    required this.edgeOneway,
+    required this.edgeFlags,
     required this.edgeClass,
     required this.edgeMaxSpeed,
     required this.edgeName,
@@ -100,7 +109,7 @@ class RoutingGraph {
   final Int32List vertexLat, vertexLon;
 
   final Int32List edgeFrom, edgeTo, edgeLengthDm, edgeName;
-  final Uint8List edgeModes, edgeOneway, edgeClass, edgeMaxSpeed;
+  final Uint8List edgeModes, edgeFlags, edgeClass, edgeMaxSpeed;
 
   /// Edge e's shape points are shapeLat/Lon[shapeStart[e] .. shapeStart[e+1]].
   final Int32List shapeStart, shapeLat, shapeLon;
@@ -122,6 +131,20 @@ class RoutingGraph {
   RoadClass classOf(int edge) => RoadClass.values[edgeClass[edge]];
 
   double lengthMeters(int edge) => edgeLengthDm[edge] / 10;
+
+  /// The posted limit of [edge], when the map has it.
+  SpeedLimit? limitOf(int edge) => edgeMaxSpeed[edge] == 0
+      ? null
+      : SpeedLimit(edgeMaxSpeed[edge], miles: edgeFlags[edge] & EdgeFlags.miles != 0);
+
+  /// What a car comes to at the end of [edge], or at its start when it is
+  /// driven [backwards].
+  RoadSign? signAtEnd(int edge, {required bool backwards}) {
+    final flags = edgeFlags[edge];
+    if (flags & (backwards ? EdgeFlags.lightAtStart : EdgeFlags.lightAtEnd) != 0) return RoadSign.light;
+    if (flags & (backwards ? EdgeFlags.stopAtStart : EdgeFlags.stopAtEnd) != 0) return RoadSign.stop;
+    return null;
+  }
 
   /// The edge's full polyline in the direction it is travelled.
   List<LatLng> shape(int edge, {bool backwards = false}) {
@@ -208,7 +231,7 @@ class RoutingGraph {
       edgeTo: to,
       edgeLengthDm: length,
       edgeModes: modes,
-      edgeOneway: oneway,
+      edgeFlags: oneway,
       edgeClass: cls,
       edgeMaxSpeed: speed,
       edgeName: name,

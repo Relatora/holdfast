@@ -10,14 +10,18 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import 'router.dart' show RouteStep, Turn;
+import 'road_signs.dart';
 import 'routing_graph.dart';
 
 /// A stretch of one street, in the direction it is travelled.
 class WayPiece {
-  const WayPiece(this.edge, this.shape, this.meters);
+  const WayPiece(this.edge, this.shape, this.meters, {this.sign});
   final int edge;
   final List<LatLng> shape;
   final double meters;
+
+  /// What a car comes to at the end of it.
+  final RoadSign? sign;
 }
 
 /// Pieces told as one step: a street under one name, or a ramp up to where it

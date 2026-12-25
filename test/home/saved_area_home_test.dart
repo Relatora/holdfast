@@ -1,13 +1,20 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/home/spot_sheet.dart';
+import 'package:holdfast/navigation/drive_view.dart';
+import 'package:holdfast/navigation/road_sign_view.dart';
 import 'package:holdfast/regions/region.dart' show formatBytes;
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
+import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/road_signs.dart';
+import 'package:holdfast/routing/router.dart' show TravelMode;
+import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
@@ -128,6 +135,75 @@ void main() {
     expect(files.streets, {'9-454-201'});
     expect(find.textContaining('can have them'), findsNothing);
     expect(find.textContaining('min on foot'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 40));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('a drive shows the limit beside your speed, and the signs ahead', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('holdfast');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pack = PackBuilder()..shared = {};
+    // North from the middle of the map, where a trip starts here.
+    final v = [for (final lat in [35.60, 35.6805, 35.683, 35.76]) pack.vertex(lat, 139.69)];
+    pack
+      ..edge(v[0], v[1], name: 'Long Road', maxSpeed: 60, oneway: EdgeFlags.lightAtEnd)
+      ..edge(v[1], v[2], name: 'Long Road', maxSpeed: 60, oneway: EdgeFlags.stopAtEnd)
+      ..edge(v[2], v[3], name: 'Long Road');
+    final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
+    final files = FakeFiles()..streetsIn = streets.path;
+    await files.download(
+      regionId: '9-454-201',
+      basemap: Uri(),
+      pois: Uri(),
+      packs: {SidePack.routing: Uri()},
+      onProgress: (_, _) {},
+      cancel: DownloadCancel(),
+    );
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    // In its own letters: those of the tests are twice as wide, and the
+    // panel would take the room of what this is about.
+    await tester.runAsync(() async {
+      for (final (family, file) in [('Barlow', 'Barlow-Medium'), ('Barlow Condensed', 'BarlowCondensed-Bold')]) {
+        final font = File('assets/fonts/$file.ttf').readAsBytesSync();
+        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(font)))).load();
+      }
+    });
+    await home(tester, saved: true, on: files);
+    Future<void> work() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // A small phone.
+    tester.view.physicalSize = const Size(360, 740);
+    await tester.pump();
+    await tester.longPressAt(const Offset(180, 200));
+    await work();
+    await tester.tap(find.text('Directions'));
+    await work();
+    await tester.tap(find.byIcon(DirectionsPanel.iconFor(TravelMode.car)));
+    await work();
+    await tester.tap(find.text('Preview'));
+    // Onto the road first: the way there has no limit.
+    final sign = find.byType(SpeedLimitSign);
+    for (var i = 0; i < 20 && sign.evaluate().isEmpty; i++) {
+      await work();
+    }
+    final speed = find.byType(SpeedBubble);
+    expect(tester.widget<SpeedLimitSign>(sign).limit, const SpeedLimit(60));
+    expect(tester.widget<SpeedLimitSign>(sign).look, LimitLook.ring);
+    expect(tester.getRect(sign).bottom, lessThan(tester.getRect(speed).top));
+    expect(tester.getRect(speed).overlaps(tester.getRect(find.byType(DrivePuck))), isFalse);
+    expect(find.byType(RoadSignMarker), findsWidgets);
+    // A wide window has the room for them side by side.
+    tester.view.physicalSize = const Size(1280, 760);
+    await work();
+    expect(tester.getRect(sign).right, lessThan(tester.getRect(speed).left));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 40));

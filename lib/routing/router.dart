@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../map/distance.dart';
 import '../borders/borders.dart';
+import 'road_signs.dart';
 import 'routing_graph.dart';
 import 'steps.dart';
 
@@ -63,12 +64,21 @@ class RouteLeg {
     required this.meters,
     required this.duration,
     required this.steps,
+    this.limits = const [],
+    this.signs = const [],
   });
   final LegKind kind;
   final List<LatLng> points;
   final double meters;
   final Duration duration;
   final List<RouteStep> steps;
+
+  /// The posted limits of a drive, each from one of [points] on until the
+  /// next; null where none is known.
+  final List<(int, SpeedLimit?)> limits;
+
+  /// The signs a drive comes to, each at one of [points].
+  final List<(int, RoadSign)> signs;
 }
 
 /// A place a trip calls at on its way, after so many of its [legs].
@@ -428,7 +438,12 @@ class Router {
 
   List<WayPiece> _whole(List<int> path) => [
     for (final half in path)
-      WayPiece(half >> 1, graph.shape(half >> 1, backwards: (half & 1) == 1), graph.lengthMeters(half >> 1)),
+      WayPiece(
+        half >> 1,
+        graph.shape(half >> 1, backwards: (half & 1) == 1),
+        graph.lengthMeters(half >> 1),
+        sign: graph.signAtEnd(half >> 1, backwards: (half & 1) == 1),
+      ),
   ];
 
   /// The ends of its street that can be gone to from [spot], and the way.
@@ -469,6 +484,8 @@ class Router {
       backwards ? points.reversed.toList() : points,
       // The share of the road's own length, which was measured in full.
       (last.along - first.along) * graph.lengthMeters(first.edge),
+      // Only when it goes all the way to where the sign is.
+      sign: b.along == (backwards ? 0 : 1) ? graph.signAtEnd(first.edge, backwards: backwards) : null,
     );
   }
 
@@ -1081,7 +1098,13 @@ class Router {
   RouteLeg _toLeg(List<WayPiece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
-    for (final WayPiece(:edge, :shape, meters: length) in way) {
+    final limits = <(int, SpeedLimit?)>[], signs = <(int, RoadSign)>[];
+    for (final WayPiece(:edge, :shape, meters: length, :sign) in way) {
+      if (profile == _Profile.car) {
+        final limit = graph.limitOf(edge);
+        if (limits.isEmpty || limits.last.$2 != limit) limits.add((points.length, limit));
+        if (sign != null) signs.add((points.length + shape.length - 1, sign));
+      }
       points.addAll(shape);
       meters += length;
       seconds += length / profile.speed(graph, edge);
@@ -1116,7 +1139,15 @@ class Router {
 
     var duration = Duration(seconds: seconds.round());
     if (boardAt != null) duration += boardingWait;
-    return RouteLeg(kind: profile.kind, points: points, meters: meters, duration: duration, steps: steps);
+    return RouteLeg(
+      kind: profile.kind,
+      points: points,
+      meters: meters,
+      duration: duration,
+      steps: steps,
+      limits: limits,
+      signs: signs,
+    );
   }
 
   static String _distance(double meters) =>
@@ -1156,10 +1187,10 @@ enum _Profile {
   bool allows(RoutingGraph graph, int edge, bool backwards) {
     if (graph.edgeModes[edge] & bit == 0) return false;
     if (!backwards) return true;
-    final oneway = graph.edgeOneway[edge];
+    final flags = graph.edgeFlags[edge];
     return switch (this) {
-      _Profile.car => oneway & OnewayBits.car == 0,
-      _Profile.bike => oneway & OnewayBits.bike == 0,
+      _Profile.car => flags & EdgeFlags.carOneway == 0,
+      _Profile.bike => flags & EdgeFlags.bikeOneway == 0,
       _ => true, // pedestrians and trains aren't bound by one-way streets
     };
   }

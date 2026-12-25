@@ -100,6 +100,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private var stops = DoubleArray(0)
     private var ends = emptyList<PointF>()
 
+    /** How far along the road its signs are, and whether each is a traffic light. */
+    private var signs = emptyList<Pair<Float, Boolean>>()
+
     // --- You, eased from one position to the next
 
     private class Pose(val x: Float, val y: Float, val heading: Float, val along: Float, val scale: Float)
@@ -206,6 +209,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
             RoadLine(strand(line).points, along)
         }
         stops = way?.stops ?: DoubleArray(0)
+        signs = way?.run { stopSigns.map { it.toFloat() to false } + lights.map { it.toFloat() to true } }
+            .orEmpty().sortedBy { it.first }
         ends = way?.places?.let { at -> List(at.size / 2) { PointF(east(at[it * 2 + 1]), south(at[it * 2])) } }.orEmpty()
     }
 
@@ -410,6 +415,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
             val r = (if (whole != null) 14 else if (guiding) 26 else YOU) * dp
             taken += RectF(here.x - r, here.y - r, here.x + r, here.y + r)
         }
+        val speed = now.speed?.takeIf { guiding }
+        val gauge = speed?.let { gauge(it, area, dp) }
+        if (gauge != null) taken += gauge
         for (h in hazards) {
             val at = spot(h.x, h.y) ?: continue
             if (at.size > TOO_FAR) mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken)
@@ -418,6 +426,16 @@ class CarMap(private val context: Context) : SurfaceCallback {
             val turn = now.next?.takeIf { it.kind !in NO_SIGN }
             val at = turn?.let { route?.run { spot(x(you.along + it.meters.toFloat()), y(you.along + it.meters.toFloat())) } }
             if (at != null && at.size > TOO_FAR) gate(canvas, turn.kind, at, dp, taken)
+        }
+        if (now.mode == CarNow.Mode.GUIDING && guiding) {
+            val road = route
+            val ahead = signs.filter { it.first >= you.along - 5 && it.first <= you.along + SIGNS_AHEAD }.take(MAX_SIGNS)
+            if (road != null) for ((along, light) in ahead) {
+                val at = spot(road.x(along), road.y(along))?.takeIf { it.size > TOO_FAR } ?: continue
+                val unit = dp * at.upright()
+                // Beside the road: on it stands the sign of the next turn.
+                roadSign(canvas, light, at.x + 44 * unit, at.y, unit, taken)
+            }
         }
         if (guiding || whole != null) {
             ends.forEachIndexed { i, end ->
@@ -444,6 +462,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 you(canvas, here.x, here.y, guiding, dp)
             }
         }
+
+        if (gauge != null) gauge(canvas, speed, gauge, dp)
 
         // The streets are OpenStreetMap's, and its licence asks for this.
         label.textAlign = Paint.Align.RIGHT
@@ -590,6 +610,106 @@ class CarMap(private val context: Context) : SurfaceCallback {
         taken += RectF(at.x - r, middle - r, at.x + r, at.y)
     }
 
+    /** Whether everything has to be red, for eyes used to the dark. */
+    private val red get() = colors.sky == Sky.RED
+    private val signWhite get() = if (red) colors.halo else 0xFFFFFFFF.toInt()
+    private val signBlack get() = if (red) colors.text else 0xFF14171A.toInt()
+    private val signRed get() = if (red) colors.danger else 0xFFC4122F.toInt()
+
+    /**
+     * A stop sign or a traffic light on its post, unless something nearer is
+     * in front of it. They differ in shape, not only in colour.
+     */
+    private fun roadSign(canvas: Canvas, light: Boolean, x: Float, y: Float, dp: Float, taken: MutableList<RectF>) {
+        val middle = y - 38 * dp
+        val half = (if (light) 12 else 20) * dp
+        val head = RectF(x - half, middle - 21 * dp, x + half, middle + 21 * dp)
+        val hidden = taken.any {
+            val both = RectF()
+            both.setIntersect(it, head) && both.width() * both.height() > 0.3f * head.width() * head.height()
+        }
+        if (hidden) return
+        taken += head
+        line.color = signWhite
+        line.strokeWidth = 6 * dp
+        canvas.drawLine(x, y, x, middle, line)
+        line.color = signBlack
+        line.strokeWidth = 3 * dp
+        canvas.drawLine(x, y, x, middle, line)
+        if (light) {
+            for ((color, more) in listOf(signWhite to 1.8f * dp, signBlack to 0f)) {
+                fill.color = color
+                val case = RectF(x - 10 * dp - more, middle - 20 * dp - more, x + 10 * dp + more, middle + 20 * dp + more)
+                canvas.drawRoundRect(case, 6 * dp + more, 6 * dp + more, fill)
+            }
+            // All three lit: which one is, nobody has told us.
+            LAMPS.forEachIndexed { i, lamp ->
+                fill.color = if (red) colors.halo else lamp
+                canvas.drawCircle(x, middle + (i - 1) * 12.5f * dp, 4.8f * dp, fill)
+            }
+        } else {
+            for ((color, radius) in listOf(signBlack to 19f, signWhite to 17.4f, signRed to 15.2f)) {
+                shape.rewind()
+                for (i in 0 until 8) {
+                    val turn = (Math.PI / 8 + i * Math.PI / 4).toFloat()
+                    val out = radius * dp / cos(Math.PI / 8).toFloat()
+                    if (i == 0) shape.moveTo(x + out * cos(turn), middle + out * sin(turn))
+                    else shape.lineTo(x + out * cos(turn), middle + out * sin(turn))
+                }
+                shape.close()
+                fill.color = color
+                canvas.drawPath(shape, fill)
+            }
+            label.textSize = 14.5f * dp
+            label.color = signWhite
+            canvas.drawText("STOP", x, middle + 5 * dp, label)
+        }
+    }
+
+    /** Where your speed goes, with the limit's sign beside it: the corner by the road. */
+    private fun gauge(speed: CarNow.Speed, area: Rect, dp: Float): RectF {
+        val wide = (if (speed.limit == null) 84 else 84 + 66) * dp
+        val left = area.left + 12 * dp
+        val bottom = area.bottom - 12 * dp
+        return RectF(left, bottom - 84 * dp, left + wide, bottom)
+    }
+
+    private fun gauge(canvas: Canvas, speed: CarNow.Speed, box: RectF, dp: Float) {
+        fill.color = colors.halo
+        canvas.drawRoundRect(box, 18 * dp, 18 * dp, fill)
+        val middle = box.centerY()
+        if (speed.limit != null) {
+            val x = box.left + 40 * dp
+            fill.color = signWhite
+            if (speed.plate) {
+                val plate = RectF(x - 29 * dp, middle - 35 * dp, x + 29 * dp, middle + 35 * dp)
+                canvas.drawRoundRect(plate, 8 * dp, 8 * dp, fill)
+                plate.inset(3.5f * dp, 3.5f * dp)
+                line.color = signBlack
+                line.strokeWidth = 2 * dp
+                canvas.drawRoundRect(plate, 5 * dp, 5 * dp, line)
+                write(canvas, if (speed.unit == "mph") "LIMIT" else "MAX", x, middle - 13 * dp, 16 * dp, signBlack)
+                write(canvas, "${speed.limit}", x, middle + 23 * dp, 40 * dp, signBlack)
+            } else {
+                canvas.drawCircle(x, middle, 33 * dp, fill)
+                line.color = signRed
+                line.strokeWidth = 7 * dp
+                canvas.drawCircle(x, middle, 29 * dp, line)
+                write(canvas, "${speed.limit}", x, middle + 11 * dp, 32 * dp, signBlack)
+            }
+        }
+        val x = box.right - 42 * dp
+        val color = if (speed.over) colors.danger else colors.text
+        write(canvas, "${speed.now}", x, middle + 10 * dp, 48 * dp, color)
+        write(canvas, speed.unit, x, middle + 29 * dp, 17 * dp, color)
+    }
+
+    private fun write(canvas: Canvas, words: String, x: Float, y: Float, size: Float, color: Int) {
+        label.textSize = size
+        label.color = color
+        canvas.drawText(words, x, y, label)
+    }
+
     /** A warning triangle: solid once the report is confirmed, hollow and broken until then. */
     private fun mark(
         canvas: Canvas,
@@ -727,6 +847,11 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         /** Things drawn smaller than this, as a share of their size here, are left out. */
         const val TOO_FAR = 0.12f
+
+        /** How far down the road its signs show, and how many. */
+        const val SIGNS_AHEAD = 1200f
+        const val MAX_SIGNS = 5
+        val LAMPS = intArrayOf(0xFFFF4B3E.toInt(), 0xFFFFC02E.toInt(), 0xFF3DDC74.toInt())
 
         /** Widths of a line to size 1; the last band is for what is nearer than you. */
         const val BANDS = 4f

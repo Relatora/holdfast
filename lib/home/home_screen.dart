@@ -70,6 +70,7 @@ import '../navigation/drive_controller.dart';
 import '../navigation/drive_deck.dart';
 import '../navigation/drive_view.dart';
 import '../navigation/tilt.dart';
+import '../navigation/road_sign_view.dart';
 import '../navigation/route_track.dart';
 import '../net/network_gate.dart';
 import '../notify/notifications.dart';
@@ -96,6 +97,7 @@ import '../regions/region_store.dart';
 import '../regions/regions_screen.dart';
 import '../routing/directions.dart';
 import '../routing/directions_panel.dart';
+import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_screen.dart';
@@ -2422,6 +2424,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   // ---- Build -----------------------------------------------------------------
 
+  /// How fast you go, next to how fast you may: nothing there where the map
+  /// doesn't know.
+  Widget _speedAndLimit(Axis direction) {
+    final speed = _drive.speedMps, limit = _drive.speedLimit, at = _drive.progress?.at;
+    if (speed == null || _drive.track?.plan.mode == TravelMode.walk) return const SizedBox.shrink();
+    final kmh = speed * 3.6;
+    return Flex(
+      direction: direction,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (limit != null && at != null) ...[
+          SpeedLimitSign(limit: limit, look: LimitLook.at(limit, at.latitude, at.longitude)),
+          const SizedBox.square(dimension: 8),
+        ],
+        SpeedBubble(kmh: kmh, miles: _drive.inMiles, over: limit?.isBrokenBy(kmh) ?? false),
+      ],
+    );
+  }
+
   /// Back, or Esc: out of the innermost thing that is open.
   void _stepBack() {
     if (_menu.isOpen) return _menu.close();
@@ -2837,6 +2858,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                       ),
                                     ),
                                   ),
+                              if ((_drive.track, _drive.progress) case (final track?, final progress?)
+                                  when progress.state == NavState.guiding)
+                                for (final sign in track.signsAhead(progress.alongMeters))
+                                  StandingSign(
+                                    at: track.pointAt(sign.alongMeters),
+                                    size: RoadSignMarker.size,
+                                    child: IgnorePointer(child: RoadSignMarker(sign.sign)),
+                                  ),
                               if (_drive.track?.points.lastOrNull case final end?)
                                 StandingSign(
                                   at: end,
@@ -3023,10 +3052,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                   ),
                 ),
 
-                // While guiding: your speed on the panel's shoulder, which way
-                // up, and the way back after looking around. A long list of
-                // steps can leave no room for them under the sign; in a
-                // drill there is a second bar up there as well.
+                // On a phone your speed has the other side, clear of your
+                // arrow in the middle.
+                if (driving && !wide && _mapRoom >= (_hazardRepo.isSandbox ? 438 : 378))
+                  Positioned(
+                    left: 12,
+                    bottom: _deckHeight.value + 10,
+                    child: _riding(
+                      ListenableBuilder(listenable: _drive, builder: (_, _) => _speedAndLimit(Axis.vertical)),
+                    ),
+                  ),
+                // On the right, the voice, which way up, and the way back
+                // after looking around. A long list of steps can leave no
+                // room for them under the sign; in a drill there is a second
+                // bar up there as well.
                 if (driving && !wide && _mapRoom < (_hazardRepo.isSandbox ? 438 : 378))
                   const SizedBox.shrink()
                 else if (driving)
@@ -3038,11 +3077,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       ListenableBuilder(
                         listenable: _drive,
                         builder: (context, _) {
-                          final speed = _drive.speedMps;
-                          final walking = _drive.track?.plan.mode == TravelMode.walk;
                           final spoken = settings.spokenDirections;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               FloatingActionButton(
                                 heroTag: 'voice',
@@ -3070,10 +3108,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                 onPressed: _drive.toggleHeadingUp,
                                 child: Icon(_drive.headingUp ? Icons.navigation_rounded : Icons.explore_rounded),
                               ),
-                              if (speed != null && !walking) ...[
-                                const SizedBox(height: 12),
-                                SpeedBubble(kmh: speed * 3.6),
-                              ],
+                              if (wide) ...[const SizedBox(height: 12), _speedAndLimit(Axis.horizontal)],
                             ],
                           );
                         },

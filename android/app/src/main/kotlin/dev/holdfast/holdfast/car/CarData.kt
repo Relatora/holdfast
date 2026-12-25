@@ -9,6 +9,7 @@ data class CarNow(
     val known: Boolean,
     val heading: Float,
     val kmh: Int?,
+    val speed: Speed?,
     val state: State,
     val headline: String,
     val detail: String,
@@ -28,6 +29,9 @@ data class CarNow(
 
     /** The answer: nothing reaches you, something will, it has. */
     enum class State { CLEAR, SOON, NOW }
+
+    /** What you go and may go, in the [unit] of the road; [plate] as in America, or else a red ring. */
+    data class Speed(val now: Int, val unit: String, val limit: Int?, val over: Boolean, val plate: Boolean)
 
     /** A turn, and how far to it (or, for the one after, between the two). */
     data class Turn(val kind: String, val text: String, val meters: Double)
@@ -53,6 +57,9 @@ data class CarNow(
                 known = m["known"] == true,
                 heading = number("heading").toFloat(),
                 kmh = (m["kmh"] as Number?)?.toInt(),
+                speed = (m["speed"] as Number?)?.let {
+                    Speed(it.toInt(), m["unit"] as String, (m["limit"] as Number?)?.toInt(), m["over"] == true, m["plate"] == true)
+                },
                 state = when (m["state"]) {
                     "now" -> State.NOW
                     "soon" -> State.SOON
@@ -82,13 +89,24 @@ data class CarNow(
     }
 }
 
-/** The road of a trip, how far along it the stops are, and where they and the end are. */
-class CarRoute(val line: DoubleArray, val stops: DoubleArray, val places: DoubleArray) {
+/**
+ * The road of a trip, how far along it the stops are, where they and the end
+ * are, and how far along the stop signs and traffic lights.
+ */
+class CarRoute(
+    val line: DoubleArray,
+    val stops: DoubleArray,
+    val places: DoubleArray,
+    val stopSigns: DoubleArray,
+    val lights: DoubleArray,
+) {
     companion object {
         fun of(m: Map<*, *>) = CarRoute(
             m["line"] as DoubleArray,
             m["stops"] as DoubleArray? ?: DoubleArray(0),
             m["places"] as DoubleArray? ?: DoubleArray(0),
+            m["stop"] as DoubleArray? ?: DoubleArray(0),
+            m["light"] as DoubleArray? ?: DoubleArray(0),
         )
     }
 }

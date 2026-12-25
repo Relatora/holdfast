@@ -285,9 +285,17 @@ func (r *reader) collectNodes() {
 
 func (r *reader) readNodes(f *File) error {
 	n := r.network
+	type signAt struct {
+		node uint32
+		sign sign
+	}
 	type part struct {
 		stations []station
 		places   []element
+		signs    []signAt
+	}
+	if n.signs == nil {
+		n.signs = map[uint32]sign{}
 	}
 	known := map[int64]bool{}
 	for _, e := range r.found {
@@ -310,13 +318,17 @@ func (r *reader) readNodes(f *File) error {
 			for next < len(n.ids) && n.ids[next] < id {
 				next++
 			}
-			if next < len(n.ids) && n.ids[next] == id {
+			needed := next < len(n.ids) && n.ids[next] == id
+			if needed {
 				n.lat[next], n.lon[next] = lat, lon
 			}
 			if len(tags.keys) == 0 {
 				return
 			}
 			tag := text(tags)
+			if s := signOf(tag); s != 0 && needed {
+				p.signs = append(p.signs, signAt{uint32(next), s})
+			}
 			if kind := tag("railway"); kind == "station" || kind == "halt" {
 				if name := tag("name"); name != "" {
 					p.stations = append(p.stations, station{lat, lon, name})
@@ -332,6 +344,9 @@ func (r *reader) readNodes(f *File) error {
 			if !seen[s] {
 				n.stations = append(n.stations, s)
 			}
+		}
+		for _, s := range p.signs {
+			n.signs[s.node] = s.sign
 		}
 		for _, e := range p.places {
 			if !known[e.id] {

@@ -48,14 +48,21 @@ class CarMapTest {
         CarLink.receive("detached", null)
     }
 
-    private fun picture(name: String, scene: String, colors: CarColors, overview: Boolean = false, time: Long = SUNSET): Bitmap {
+    private fun picture(
+        name: String,
+        scene: String,
+        colors: CarColors,
+        overview: Boolean = false,
+        time: Long = SUNSET,
+        change: (String, MutableMap<Any?, Any?>) -> Unit = { _, _ -> },
+    ): Bitmap {
         val map = CarMap(RuntimeEnvironment.getApplication())
         map.colors = colors
         map.clock = { time }
         map.overview = overview
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
-        Recording.play(scene)
+        Recording.play(scene, change)
         CarLink.unlisten(listener)
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         map.draw(Canvas(bitmap), AREA, 1.33f)
@@ -137,6 +144,39 @@ class CarMapTest {
         canvas.drawBitmap(signs.number(3).icon!!.bitmap!!, 140f, 700f, null)
         canvas.drawBitmap(signs.quiet("home").icon!!.bitmap!!, 280f, 700f, null)
         save("signs", sheet)
+    }
+
+    @Test
+    fun `shows your speed beside the limit, and the signs down the road`() {
+        val stopRed = 0xFFC4122F.toInt()
+        val lamp = 0xFF3DDC74.toInt()
+        val palette = CarTheme.GRAPHITE.day
+        fun driving(name: String, colors: CarColors = palette, limit: Int?, over: Boolean = false, plate: Boolean = true) =
+            picture("speed-$name", "guiding", colors) { method, sent ->
+                if (method == "now") {
+                    if (limit == null) sent.remove("limit") else sent["limit"] = limit
+                    sent["over"] = over
+                    sent["plate"] = plate
+                }
+                if (method == "route") {
+                    // At the corner ahead; the one after it is behind the sign of the turn.
+                    sent[if (over) "stop" else "light"] = doubleArrayOf(1130.0)
+                    sent[if (over) "light" else "stop"] = doubleArrayOf(1100.0 + 350)
+                }
+            }
+        /** Where your speed is written, and the limit's sign. */
+        fun Bitmap.corner() = colors(Bitmap.createBitmap(this, AREA.left, AREA.bottom - 130, 220, 130))
+        val within = driving("plate", limit = 50)
+        val over = driving("over", limit = 40, over = true)
+        assertTrue(lamp in colors(within) && stopRed !in colors(within))
+        assertTrue(stopRed in colors(over) && lamp !in colors(over))
+        assertFalse(palette.danger in within.corner())
+        assertTrue("over the limit", palette.danger in over.corner())
+        assertTrue("a red ring", stopRed in driving("ring", limit = 50, plate = false).corner())
+        assertFalse("no limit known, no sign", driving("unknown", limit = null).sameAs(within))
+        for (color in colors(driving("night", CarTheme.nightVision, limit = 40, over = true, plate = false))) {
+            assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
+        }
     }
 
     @Test

@@ -17,10 +17,20 @@ const (
 	rail
 )
 
-// One-way flags: that mode may only travel in the edge's own direction.
+// Flags of an edge. Versions of the app that don't know the later ones pass
+// over them, so new packs still open there.
 const (
+	// That mode may only travel in the edge's own direction.
 	carOneway = 1 << iota
 	bikeOneway
+	// The limit is posted in miles an hour.
+	inMiles
+	// What a car comes to at the edge's end, and at its start when it is
+	// driven backwards (see sign.go).
+	stopAtEnd
+	stopAtStart
+	lightAtEnd
+	lightAtStart
 )
 
 // classes are the kinds of road, in the order the app numbers them.
@@ -117,7 +127,10 @@ func roadOf(id int64, tag tagReader, passenger bool) (road, bool) {
 		}
 	}
 	r.flags, r.reversed = onewayOf(tag)
-	r.speed = speedOf(tag("maxspeed"))
+	speed, miles := speedOf(tag("maxspeed"))
+	if r.speed = speed; miles {
+		r.flags |= inMiles
+	}
 	if r.name = tag("name"); r.name == "" {
 		r.name = tag("ref")
 	}
@@ -175,16 +188,17 @@ func onewayOf(tag tagReader) (flags uint8, reversed bool) {
 }
 
 // speedOf reads a posted limit in km/h; 0 when there is none, or none that is
-// a number ("signals", "RU:urban").
-func speedOf(raw string) uint8 {
+// a number ("signals", "RU:urban"). miles: the sign itself is in miles an hour.
+func speedOf(raw string) (kmh uint8, miles bool) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	miles, isMiles := strings.CutSuffix(raw, "mph")
-	value, err := strconv.ParseFloat(strings.TrimSpace(miles), 64)
+	number, miles := strings.CutSuffix(raw, "mph")
+	value, err := strconv.ParseFloat(strings.TrimSpace(number), 64)
 	if err != nil || math.IsNaN(value) || value < 0 {
-		return 0
+		return 0, false
 	}
-	if isMiles {
+	if miles {
 		value = math.RoundToEven(value * 1.609)
 	}
-	return uint8(min(255, value))
+	kmh = uint8(min(255, value))
+	return kmh, miles && kmh > 0
 }

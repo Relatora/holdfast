@@ -19,6 +19,10 @@ type Network struct {
 	lat, lon []int32 // ten-millionths of a degree; missing when unknown
 
 	stations []station
+
+	// signs are the stop signs and traffic lights, by the node they are at.
+	signs map[uint32]sign
+	arms  []uint8 // see countArms
 }
 
 // missing is the latitude of a node that a way names but the file doesn't have.
@@ -55,10 +59,12 @@ func (n *Network) nodesOf(i int, buffer []uint32) []uint32 {
 }
 
 // junctions counts how often each node is used, up to 2. From 2 on it is a
-// vertex: the end of a road, a node that roads share, or where a train stops.
+// vertex: the end of a road, a node that roads share, a stop sign or a traffic
+// light, or where a train stops.
 // Between two of them a road is one edge however often it bends, which keeps
 // the search fast and the file small.
 func (n *Network) junctions() []uint8 {
+	n.arms = n.countArms()
 	usage := make([]uint8, len(n.lat))
 	use := func(node uint32) { usage[node] = min(2, usage[node]+1) }
 	var buffer []uint32
@@ -67,8 +73,13 @@ func (n *Network) junctions() []uint8 {
 		if len(buffer) < 2 {
 			continue
 		}
+		signs := len(n.signs) > 0 && n.roads[i].modes&car != 0
 		for _, node := range buffer {
 			use(node)
+			// A sign is a place to stop at, so it has to be a place.
+			if signs && n.signs[node] != 0 {
+				usage[node] = 2
+			}
 		}
 		usage[buffer[0]], usage[buffer[len(buffer)-1]] = 2, 2
 	}
@@ -141,6 +152,7 @@ type edge struct {
 	nodes []uint32 // from vertex to vertex; only good during the call
 	// length in metres.
 	length float64
+	flags  uint8
 }
 
 // edges calls visit for every stretch of road, always in the same order.
@@ -158,7 +170,7 @@ func (n *Network) edges(usage []uint8, visit func(edge)) {
 				continue
 			}
 			if length > 0 {
-				visit(edge{i, buffer[start : j+1], length})
+				visit(edge{i, buffer[start : j+1], length, n.roads[i].flags | n.signFlags(i, buffer, start, j)})
 			}
 			start, length = j, 0
 		}
@@ -296,7 +308,7 @@ func (p *pack) add(n *Network, e edge) {
 	p.count++
 	for _, value := range []uint64{
 		p.vertex(from), p.vertex(to), uint64(math.RoundToEven(e.length * 10)),
-		uint64(r.modes), uint64(r.flags), uint64(r.class), uint64(r.speed), name, uint64(len(p.shape)),
+		uint64(r.modes), uint64(e.flags), uint64(r.class), uint64(r.speed), name, uint64(len(p.shape)),
 	} {
 		p.edges.uint(value)
 	}

@@ -11,7 +11,7 @@ small graph the app can search with A*:
   not 40 edges, which keeps the search fast and the file small.
 * **Edges** carry everything the four travel modes need: which modes may use
   them (foot, bicycle, car, rail), one-way rules per mode, the road class and
-  any posted speed limit (the app turns these into travel times), the
+  any posted speed limit (the app shows it, and turns it into a travel time), the
   street name for step-by-step directions, and the simplified shape for
   drawing the route.
 * **Stations** (railway=station/halt) let the app plan walk → train → walk.
@@ -25,10 +25,14 @@ Format (all integers varint; coordinates in micro-degrees):
     strings:  count, then (byte length, UTF-8 bytes)...
     vertices: count, then (zigzag dlat, zigzag dlon)...   # delta from previous
     edges:    count, then per edge:
-              from, to, length (decimetres), modes, oneway flags, class,
+              from, to, length (decimetres), modes, flags, class,
               maxspeed (km/h, 0 = unknown), name (string index + 1, 0 = none),
               shape point count, (zigzag dlat, zigzag dlon)...  # from "from"
     stations: count, then (zigzag lat, zigzag lon, byte length, UTF-8 name)...
+
+The flags are one-way for cars and bicycles, whether the limit is posted in
+miles an hour, and the stop signs and traffic lights at the edge's two ends.
+Apps that don't know the later ones pass over them.
 
 Usage:
     python tool/build_routing.py sarnia
@@ -67,8 +71,14 @@ FORMAT_VERSION = 1
 
 # Mode bits. Must match lib/routing/routing_graph.dart.
 FOOT, BIKE, CAR, RAIL = 1, 2, 4, 8
-# One-way flags: the edge may only be travelled from -> to by this mode.
+# Edge flags. Must match lib/routing/routing_graph.dart.
+# One-way: the edge may only be travelled from -> to by this mode.
 CAR_ONEWAY, BIKE_ONEWAY = 1, 2
+# The limit is posted in miles an hour.
+IN_MILES = 4
+# What a car comes to at the edge's end, and at its start when it is driven
+# backwards.
+STOP_AT_END, STOP_AT_START, LIGHT_AT_END, LIGHT_AT_START = 8, 16, 32, 64
 
 # Road classes, in the order the app indexes them. Must match
 # RoadClass in lib/routing/routing_graph.dart.
@@ -138,6 +148,8 @@ def query_for(bbox: list[float]) -> str:
 .ways out body qt;
 node(w.ways);
 out skel qt;
+node(w.ways)["highway"~"^(stop|traffic_signals)$"];
+out body qt;
 node["railway"~"^(station|halt)$"]{area};
 out body qt;
 rel["route"~"^(train|light_rail|subway)$"]{area};
@@ -204,6 +216,59 @@ def oneway_flags(tags: dict[str, str]) -> tuple[int, bool]:
     if not bike_both_ways:
         flags |= BIKE_ONEWAY
     return flags, oneway == "-1"
+
+
+def sign_of(tags: dict[str, str]) -> tuple[str, str] | None:
+    """Whether a node is a stop sign or a traffic light, and for whom:
+    "forward", "backward", "both", "all" (a stop from every side) or ""."""
+    kind = tags.get("highway")
+    direction = tags.get("direction", "")
+    if kind == "traffic_signals":
+        direction = tags.get("traffic_signals:direction") or direction
+    elif kind != "stop":
+        return None
+    if direction == "all":
+        direction = "both"
+    if direction not in ("forward", "backward", "both"):
+        direction = "all" if kind == "stop" and tags.get("stop") == "all" else ""
+    elif direction != "both" and kind == "stop" and tags.get("stop") == "all":
+        direction += " all"
+    return kind, direction
+
+
+def faces(refs, at, sign, flags, reverse, arms, coords) -> tuple[bool, bool]:
+    """For whom the sign at refs[at] is, of those who drive along the road one
+    way and the other. The same rules as server/osm/sign.go."""
+    kind, direction = sign
+    ahead = direction.startswith("forward") or direction == "both"
+    back = direction.startswith("backward") or direction == "both"
+    if reverse:
+        ahead, back = back, ahead
+    if arms.get(refs[at], 0) >= 3:
+        # On the junction: which of the roads a direction is about, nobody can
+        # tell. Lights are for all of them, a stop only if it says so.
+        ahead = back = kind == "traffic_signals" or direction.endswith("all") or (ahead and back)
+    elif ahead or back:
+        pass
+    elif kind == "traffic_signals":
+        ahead = back = True
+    elif flags & CAR_ONEWAY:
+        ahead = True
+    else:
+        # A stop sign stands right before the junction it is for.
+        to_next, to_last = _to_junction(refs, at, 1, arms, coords), _to_junction(refs, at, -1, arms, coords)
+        ahead, back = to_next < to_last, to_last < to_next
+    return ahead, back and not flags & CAR_ONEWAY
+
+
+def _to_junction(refs, at, step, arms, coords) -> float:
+    total, j = 0.0, at + step
+    while 0 <= j < len(refs):
+        total += metres(coords[refs[j - step]], coords[refs[j]])
+        if arms.get(refs[j], 0) >= 3:
+            return total
+        j += step
+    return 1e9
 
 
 def maxspeed_kmh(tags: dict[str, str]) -> int:
@@ -303,10 +368,13 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
     ways: list[tuple[list[int], dict[str, str]]] = []
     stations: list[tuple[float, float, str]] = []
     passenger_ids: set[int] = set()
+    signs: dict[int, tuple[str, str]] = {}
     for element in data["elements"]:
         if element["type"] == "node":
             coords[element["id"]] = (element["lat"], element["lon"])
             tags = element.get("tags")
+            if tags and (sign := sign_of(tags)):
+                signs[element["id"]] = sign
             if tags and tags.get("railway") in ("station", "halt") and tags.get("name"):
                 stations.append((element["lat"], element["lon"], tags["name"]))
         elif element["type"] == "way" and "nodes" in element:
@@ -321,6 +389,8 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
 
     # A node becomes a graph vertex when it ends a way or is shared by two.
     usage: dict[int, int] = {}
+    # How many ways a car can leave a node by: from 3 on it is a junction.
+    arms: dict[int, int] = {}
     usable = []
     rail_ways: list[list[int]] = []
     for way_id, refs, tags in ways:
@@ -333,6 +403,12 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
             usage[r] = usage.get(r, 0) + 1
         usage[refs[0]] += 1
         usage[refs[-1]] += 1
+        if modes & CAR:
+            for i, r in enumerate(refs):
+                arms[r] = arms.get(r, 0) + (1 if i in (0, len(refs) - 1) else 2)
+                # A sign is a place to stop at, so it has to be a vertex.
+                if r in signs:
+                    usage[r] += 2
         if modes == RAIL:
             rail_ways.append(refs)
 
@@ -363,6 +439,14 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
         if name:
             name_id = strings.setdefault(name, len(strings)) + 1
         speed = maxspeed_kmh(tags)
+        if speed and tags["maxspeed"].strip().lower().endswith("mph"):
+            flags |= IN_MILES
+
+        def faced(at: int) -> tuple[str, bool, bool]:
+            if not modes & CAR or refs[at] not in signs:
+                return "", False, False
+            sign = signs[refs[at]]
+            return (sign[0], *faces(refs, at, sign, flags, reverse, arms, coords))
 
         start = 0
         for i in range(1, len(refs)):
@@ -372,8 +456,13 @@ def build(data: dict) -> tuple[bytes, dict[str, int]]:
             length = sum(metres(segment[j], segment[j + 1]) for j in range(len(segment) - 1))
             if length > 0:
                 shape = simplify(segment)[1:-1]
+                at_ends = 0
+                if (end := faced(i))[1]:
+                    at_ends |= LIGHT_AT_END if end[0] == "traffic_signals" else STOP_AT_END
+                if (begin := faced(start))[2]:
+                    at_ends |= LIGHT_AT_START if begin[0] == "traffic_signals" else STOP_AT_START
                 edges.append((vertex(refs[start]), vertex(refs[i]), round(length * 10),
-                              modes, flags, cls, speed, name_id, shape))
+                              modes, flags | at_ends, cls, speed, name_id, shape))
             start = i
 
     w = Writer()

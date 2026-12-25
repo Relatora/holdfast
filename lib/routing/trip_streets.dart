@@ -397,7 +397,7 @@ class _Joined {
     edgeTo: to.take(),
     edgeLengthDm: length.take(),
     edgeModes: modes.take(),
-    edgeOneway: oneway.take(),
+    edgeFlags: oneway.take(),
     edgeClass: cls.take(),
     edgeMaxSpeed: speed.take(),
     edgeName: name.take(),

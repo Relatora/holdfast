@@ -19,6 +19,7 @@ import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show distanceMeters;
+import '../routing/road_signs.dart';
 import '../routing/routing_graph.dart';
 import '../vehicle/vehicle.dart';
 import 'car_theme.dart';
@@ -82,6 +83,10 @@ class CarScene {
 
   RouteTrack? get road => track ?? planned;
 
+  /// The limit posted where you are, and whether people go by miles there.
+  SpeedLimit? get limit => mode == CarMode.guiding ? track?.limitAt(progress?.alongMeters ?? 0) : null;
+  bool get inMiles => track?.milesAt(progress?.alongMeters ?? 0) ?? false;
+
   CarMode get mode => switch ((track, progress?.state)) {
     (null, _) => CarMode.looking,
     (_, NavState.offRoute) => CarMode.offRoute,
@@ -108,6 +113,15 @@ Map<String, Object?> carNow(CarScene s) {
     'known': s.known || progress != null,
     'heading': progress?.heading ?? 0.0,
     'kmh': s.speedMps == null ? null : (s.speedMps! * 3.6).round(),
+    if (s.speedMps case final speed? when s.mode == CarMode.guiding || s.mode == CarMode.offRoute) ...{
+      'speed': speedNumber(speed * 3.6, miles: s.inMiles),
+      'unit': s.inMiles ? 'mph' : 'km/h',
+      if (s.limit case final limit?) ...{
+        'limit': limit.number,
+        'over': limit.isBrokenBy(speed * 3.6),
+        'plate': LimitLook.at(limit, (progress?.at ?? s.at).latitude, (progress?.at ?? s.at).longitude) == LimitLook.plate,
+      },
+    },
     'state': s.says.state.name,
     'headline': s.says.headline,
     'detail': s.says.detail,
@@ -132,12 +146,18 @@ Map<String, Object?> carNow(CarScene s) {
 }
 
 /// The road of the trip, sent once for each plan: the line, how far along
-/// it each stop is, and where the stops and the end are.
+/// it each stop is, where the stops and the end are, and how far along the
+/// stop signs and traffic lights.
 Map<String, Object?>? carRoute(RouteTrack? track) => track == null || track.points.isEmpty
     ? null
     : {
         'line': flat(track.points),
         'stops': Float64List.fromList([for (final stop in track.stops) stop.alongMeters]),
+        for (final sign in RoadSign.values)
+          sign.name: Float64List.fromList([
+            for (final s in track.signs)
+              if (s.sign == sign) s.alongMeters,
+          ]),
         'places': flat([for (final stop in track.stops) track.pointAt(stop.alongMeters), track.points.last]),
       };
 
