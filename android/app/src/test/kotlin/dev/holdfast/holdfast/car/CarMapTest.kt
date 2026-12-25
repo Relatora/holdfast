@@ -2,6 +2,7 @@ package dev.holdfast.holdfast.car
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
@@ -18,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -342,6 +344,8 @@ class CarMapTest {
             CarLink.receive("hazards", kinds.mapIndexed { i, kind ->
                 mapOf(
                     "id" to kind, "kind" to kind, "label" to kind, "confirmed" to confirmed, "radius" to 1.0,
+                    // Yours, as the map tells where those are.
+                    "mine" to kind,
                     "lat" to you.lat + (1.5 - i / 7) * 0.0052, "lon" to you.lon + (i % 7 - 3) * 0.0056,
                     "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
                 )
@@ -356,12 +360,54 @@ class CarMapTest {
         for ((name, colors) in listOf("dusk" to CarTheme.GRAPHITE.dusk, "day" to CarTheme.GRAPHITE.day, "night" to CarTheme.nightVision)) {
             val solid = draw(name, colors, true)
             val hollow = draw("$name-hollow", colors, false)
-            for (kind in listOf("fire", "flood", "police")) {
-                val color = HazardSigns.color(kind, colors)
-                assertTrue("$kind, $name", solid.count(color) > 300)
-                assertTrue("$kind, $name, hollow", hollow.count(color) < solid.count(color) / 3)
+            for (kind in kinds) {
+                val at = map.mine.single { it.id == kind }.box
+                fun around(b: Bitmap) = Bitmap.createBitmap(b, at.left.toInt(), at.top.toInt(), at.width().toInt(), at.height().toInt())
+                assertTrue("$kind, $name", colors(around(solid)).size > 40)
+                if (name != "night") assertTrue("$kind, $name, whole", around(solid).count(HazardSigns.color(kind, colors)) > 20)
+                assertTrue("$kind, $name, hollow", around(solid).unlike(around(hollow)) > if (name == "night") 6 else 12)
             }
         }
+    }
+
+    @Test
+    fun `the signs move while you stand, and hold still while you drive`() {
+        fun moves(stopped: Boolean, silence: Long = 3000): Boolean {
+            val map = CarMap(RuntimeEnvironment.getApplication())
+            CarLink.ask = { _, _, _ -> }
+            map.clock = { SUNSET }
+            val listener = CarLink.Listener(map::update)
+            CarLink.listen(listener)
+            Recording.play("looking") { what, sent -> if (what == "now") sent["stopped"] = stopped }
+            CarLink.unlisten(listener)
+            SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + silence)
+            val you = CarLink.now!!
+            CarLink.receive("hazards", listOf(mapOf(
+                "id" to "p", "kind" to "police", "label" to "Police", "confirmed" to true, "radius" to 1.0,
+                "lat" to you.lat + 0.0005, "lon" to you.lon - 0.0008, "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
+            )))
+            map.update("hazards")
+            val seen = (0 until 6).map {
+                SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 200)
+                Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888).also { b -> map.draw(Canvas(b), AREA, 1.33f) }
+            }
+            if (stopped && silence < 5000) save("stopped", seen[1])
+            return seen.any { !it.sameAs(seen[0]) }
+        }
+        assertTrue(moves(stopped = true))
+        assertFalse(moves(stopped = false))
+        assertFalse("no news for a while", moves(stopped = true, silence = 8000))
+    }
+
+    /** How far apart two pictures are, a pixel, on average: 0 to 255. */
+    private fun Bitmap.unlike(other: Bitmap): Double {
+        var sum = 0L
+        for (y in 0 until height) for (x in 0 until width) {
+            val a = getPixel(x, y)
+            val b = other.getPixel(x, y)
+            sum += abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))
+        }
+        return sum / 3.0 / (width * height)
     }
 
     private fun Bitmap.count(color: Int): Int {
@@ -390,7 +436,8 @@ class CarMapTest {
         map.cheer("police")
         val middle = after("large", 700)
         assertFalse(middle.sameAs(before))
-        assertTrue(HazardSigns.color("police", CarTheme.GRAPHITE.dusk) in colors(Bitmap.createBitmap(middle, 740, 290, 130, 130)))
+        val dome = colors(Bitmap.createBitmap(middle, 740, 290, 130, 130))
+        assertTrue("the red dome", dome.any { Color.red(it) > 190 && Color.green(it) < 50 && Color.blue(it) < 60 })
         after("leaving", 600)
         assertTrue("the map is back", after("gone", 300).sameAs(before))
     }

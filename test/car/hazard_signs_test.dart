@@ -19,6 +19,8 @@ void main() {
     expect(colors, {for (final type in HazardType.values) type.name: type.color});
     for (final type in HazardType.values) {
       if (type != HazardType.other) expect(pictures, contains('"${type.name}" to "M'), reason: type.name);
+      final film = File('android/app/src/main/assets/car/signs/${type.name}.webp');
+      expect(film.existsSync(), isTrue, reason: '${type.name}: run tool/render_car_signs_test.dart and tool/pack_car_signs.py');
     }
   });
 }

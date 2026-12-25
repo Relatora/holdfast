@@ -42,6 +42,7 @@ class CarScene {
     required this.now,
     this.unconfirmed = const {},
     this.mine = const {},
+    this.stopped = false,
     this.track,
     this.planned,
     this.progress,
@@ -72,6 +73,10 @@ class CarScene {
 
   /// The ids of those you reported and can take back.
   final Set<String> mine;
+
+  /// Standing still with no trip under way. The signs move only then: what
+  /// moves on the screen draws the eye off the road.
+  final bool stopped;
 
   /// The trip under way.
   final RouteTrack? track;
@@ -134,6 +139,7 @@ Map<String, Object?> carNow(CarScene s) {
     'lon': (progress?.at ?? s.at).longitude,
     'known': s.known || progress != null,
     'heading': progress?.heading ?? 0.0,
+    'stopped': s.stopped,
     'kmh': s.speedMps == null ? null : (s.speedMps! * 3.6).round(),
     if (s.speedMps case final speed? when s.mode == CarMode.guiding || s.mode == CarMode.offRoute) ...{
       'speed': speedNumber(speed * 3.6, miles: s.inMiles),

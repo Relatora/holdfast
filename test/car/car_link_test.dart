@@ -98,6 +98,7 @@ void main() {
   late List<Hazard> mine;
   late SavedPlaces saved;
   late PhoneTrip trip;
+  late _Road road;
   late CarLink link;
   late (Vehicle, VehicleColor) vehicle;
 
@@ -117,7 +118,7 @@ void main() {
     place = (at: sw, here: true);
     pois = [_poi('Clinic', PoiCategory.medical, ne)];
     hazardChanges = ValueNotifier(0);
-    drive = DriveController(locator: DeviceLocator())..hazards = (() => hazards);
+    drive = DriveController(locator: road = _Road())..hazards = (() => hazards);
     directions = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => here);
     trip = PhoneTrip(
       drive: drive,
@@ -193,6 +194,40 @@ void main() {
     expect(car.now['mode'], 'looking');
     expect(car.now['headline'], isNotEmpty);
     await car.press('connected', false);
+  });
+
+  test('signs may move once the car has stood a while, and not on a trip', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    final now = DateTime.now();
+    Future<bool> stopped({required double speed}) async {
+      for (var s = 11; s >= 0; s--) {
+        road.fixes.add(
+          Fix(
+            at: sw,
+            accuracyMeters: 5,
+            source: FixSource.gps,
+            time: now.subtract(Duration(seconds: s)),
+            speedMps: s == 0 ? speed : null,
+          ),
+        );
+      }
+      drive.locator.notifyListeners();
+      await _tick();
+      // What the car was really sent.
+      return car.now['stopped']! as bool;
+    }
+
+    expect(car.now['stopped'], isFalse);
+    expect(await stopped(speed: 0), isTrue);
+    expect(await stopped(speed: 9), isFalse);
+
+    expect(await stopped(speed: 0), isTrue);
+    await directions.open(to: ne, label: 'Clinic', regionId: 'town', avoid: const [], by: TravelMode.car);
+    drive.start(directions.plan!, source: DriveSource.device);
+    await _tick();
+    expect(car.now['stopped'], isFalse);
   });
 
   test('a place asked for near somewhere is still looked for there on the search page', () async {
@@ -593,4 +628,12 @@ void main() {
       [0, 0, 0],
     );
   });
+}
+
+/// Positions as the test sends them.
+class _Road extends DeviceLocator {
+  final fixes = StreamController<Fix>.broadcast();
+
+  @override
+  Stream<Fix> follow({Duration interval = const Duration(seconds: 1), bool ask = true}) => fixes.stream;
 }
