@@ -77,9 +77,7 @@ class RouteTrack {
     final limits = <(double, SpeedLimit?)>[];
     final signs = <TrackSign>[];
     for (final (i, leg) in plan.legs.indexed) {
-      // Planned speed of this leg, spread evenly over its length: a train
-      // leg is fast, the walks to and from the station slow.
-      final secondsPerMeter = leg.meters <= 0 ? 0.0 : leg.duration.inMilliseconds / 1000 / leg.meters;
+      final paceAt = _pacesOf(leg);
       final legStart = points.length;
       // Where each of the leg's points is along the route.
       final reached = <double>[];
@@ -98,7 +96,7 @@ class RouteTrack {
         if (n == 1 && leg.kind != LegKind.rail && d < accessMeters) accesses.add(points.length - 1);
         points.add(p);
         along.add(along.last + d);
-        seconds.add(seconds.last + d * secondsPerMeter);
+        seconds.add(seconds.last + d * paceAt(n));
       }
       // A step starts where the route passes closest to it, searching
       // forward from the previous step so a route that doubles back on
@@ -126,6 +124,28 @@ class RouteTrack {
       }
     }
     return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, signs);
+  }
+
+  /// How many seconds a metre takes on the stretch of [leg] that ends at one of
+  /// its points: a motorway is quicker than the streets on the way to it. All
+  /// of them together come to the leg's own time.
+  static double Function(int point) _pacesOf(RouteLeg leg) {
+    final planned = leg.duration.inMilliseconds / 1000, paces = leg.paces;
+    if (paces.isEmpty) {
+      final same = leg.meters <= 0 ? 0.0 : planned / leg.meters;
+      return (_) => same;
+    }
+    final each = List.filled(leg.points.length, 0.0);
+    var total = 0.0, next = 0;
+    for (var i = 1; i < each.length; i++) {
+      while (next + 1 < paces.length && paces[next + 1].$1 <= i) {
+        next++;
+      }
+      each[i] = paces[next].$2;
+      total += each[i] * _meters(leg.points[i - 1], leg.points[i]);
+    }
+    final scale = total <= 0 ? 0.0 : planned / total;
+    return (point) => each[point] * scale;
   }
 
   /// Two of the same sign closer than this are for one junction.
@@ -188,6 +208,33 @@ class RouteTrack {
   }
 
   double get length => _along.isEmpty ? 0 : _along.last;
+
+  /// How far along the route its [point]th point is.
+  double alongOf(int point) => _along[point];
+
+  /// The route's points from [along] on, each with how far along it is; where
+  /// it comes by twice, the first time.
+  Map<LatLng, double> pointsFrom(double along) {
+    final found = <LatLng, double>{};
+    for (final (i, point) in points.indexed) {
+      if (_along[i] >= along) found.putIfAbsent(point, () => _along[i]);
+    }
+    return found;
+  }
+
+  /// Where the stretch between [from] and [to] metres first comes within
+  /// [radius] metres of [center], or null when it never does.
+  double? entersAt(LatLng center, double radius, {required double from, required double to}) {
+    if (points.length < 2) return null;
+    for (var i = _segmentAt(from); i < points.length - 1 && _along[i] <= to; i++) {
+      if (_crossing(center, points[i], points[i + 1], radius) case (final tIn, final tOut)) {
+        final span = _along[i + 1] - _along[i], enters = _along[i] + span * tIn;
+        if (_along[i] + span * tOut < from || enters > to) continue;
+        return math.max(enters, from);
+      }
+    }
+    return null;
+  }
 
   /// The planned time from the start to [meters] along the route.
   Duration timeAt(double meters) => Duration(seconds: secondsAt(meters).round());
@@ -335,6 +382,15 @@ class RouteTrack {
   final t = len2 <= 0 ? 0.0 : ((px * bx + py * by) / len2).clamp(0.0, 1.0);
   final dx = px - bx * t, dy = py - by * t;
   return (t, math.sqrt(dx * dx + dy * dy));
+}
+
+/// How far [p] is from the nearest part of [line].
+double metersFromLine(List<LatLng> line, LatLng p) {
+  var least = double.infinity;
+  for (var i = 0; i + 1 < line.length; i++) {
+    least = math.min(least, _project(p, line[i], line[i + 1]).$2);
+  }
+  return least;
 }
 
 double _meters(LatLng a, LatLng b) => const Distance().as(LengthUnit.Meter, a, b);

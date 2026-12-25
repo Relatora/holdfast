@@ -22,6 +22,7 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/map/resilient_tile_provider.dart';
 import 'package:holdfast/navigation/drive_answer.dart';
+import 'package:holdfast/navigation/other_ways.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/pois/poi.dart' show formatDistance;
@@ -75,6 +76,7 @@ void main() {
       add('trip', scene.trip);
       add('vehicle', carVehicle(scene.vehicle, scene.paint.color));
       add('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
+      add('ways', carWays(scene.ways));
       add('now', carNow(scene));
       final at = scene.progress?.at ?? scene.at;
       add('streets', carStreets(graph, at));
@@ -133,6 +135,16 @@ void main() {
         progress: progress,
         speedMps: 13.4,
         alert: progress.hazards.firstOrNull,
+        ways: [
+          for (final way in Router(graph).ways(
+            progress.at,
+            away,
+            TravelMode.car,
+            heading: progress.heading,
+            avoid: avoidAreas([spill]),
+          ))
+            ?OtherWay.beside(track, way, along: progress.alongMeters),
+        ],
         destination: 'Fire Station 4',
         trip: carTrip(
           track,

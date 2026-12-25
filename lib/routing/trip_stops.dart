@@ -49,6 +49,7 @@ RoutePlan joinParts(List<RoutePlan> parts, List<String> calls) {
           duration: last.duration,
           limits: last.limits,
           signs: last.signs,
+          paces: last.paces,
           steps: [
             ...last.steps.take(last.steps.length - 1),
             RouteStep(instruction: 'Stop at ${calls[i]}', meters: end.meters, turn: end.turn, at: end.at),

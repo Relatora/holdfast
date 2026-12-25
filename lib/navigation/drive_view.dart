@@ -16,13 +16,14 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 
 import '../location/locator.dart';
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import 'other_ways.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
 import '../theme/app_theme.dart';
@@ -513,6 +514,90 @@ List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
       ],
     ),
   ];
+}
+
+/// The other ways there, under the route and fainter than it.
+Widget otherWaysLayer(Iterable<OtherWay> ways, MapPalette map) => PolylineLayer(
+  polylines: [
+    for (final way in ways)
+      Polyline(
+        points: way.line,
+        strokeWidth: 7,
+        color: Color.alphaBlend(map.route.withValues(alpha: 0.5), map.routeCasing),
+        borderStrokeWidth: 2.5,
+        borderColor: map.routeCasing.withValues(alpha: 0.8),
+      ),
+  ],
+);
+
+/// How much longer another way takes, standing where it turns off. Pressed,
+/// it is the way you go.
+class OtherWaySign extends StatelessWidget {
+  const OtherWaySign(this.way, {super.key, required this.onTap});
+
+  final OtherWay way;
+  final VoidCallback onTap;
+
+  static const size = Size(150, 54);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = HoldfastColors.of(context);
+    return Semantics(
+      button: true,
+      label: 'Another way, ${extraWords(way.extra)}. Go that way.',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: CustomPaint(
+            painter: _WayTagPainter(fill: colors.chrome, edge: colors.map.route),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 7, 14, 15),
+              child: Text(
+                way.label,
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(color: colors.onChrome, fontSize: 18, height: 1.1, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tag with a point at the bottom, on the road it is about.
+class _WayTagPainter extends CustomPainter {
+  const _WayTagPainter({required this.fill, required this.edge});
+  final Color fill, edge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const point = 8.0;
+    final body = Rect.fromLTRB(1.5, 1.5, size.width - 1.5, size.height - point - 1.5), x = size.width / 2;
+    final tag = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(RRect.fromRectAndRadius(body, const Radius.circular(12))),
+      Path()..addPolygon([Offset(x - 8, body.bottom - 1), Offset(x + 8, body.bottom - 1), Offset(x, size.height - 1)], true),
+    );
+    canvas
+      ..drawShadow(tag, const Color(0xFF000000), 3, false)
+      ..drawPath(tag, Paint()..color = fill)
+      ..drawPath(
+        tag,
+        Paint()
+          ..color = edge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_WayTagPainter old) => old.fill != fill || old.edge != edge;
 }
 
 /// The camera's zoom for guiding at [speedMps] in [mode]: close in on

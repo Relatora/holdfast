@@ -16,6 +16,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../hazards/effects/distant.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
+import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
@@ -90,6 +91,12 @@ abstract interface class CarHost {
   /// "Still there?": yes, no, or null when it was waved away.
   Future<String?> answer(String hazardId, {required bool? there});
 
+  /// Goes round what is in the way, or stays on the road.
+  Future<String?> detour({required bool go});
+
+  /// Takes one of the other ways, by its place in the list of them.
+  Future<String?> takeWay(int way);
+
   /// A car's screen came on, or went.
   void connected(bool on);
 }
@@ -115,6 +122,7 @@ class CarLink {
 
   // What the car already has.
   RouteTrack? _track;
+  List<OtherWay>? _ways;
   String? _hazards;
   String? _trip;
   (Vehicle, VehicleColor)? _vehicle;
@@ -181,6 +189,10 @@ class CarLink {
     if (first || !identical(scene.road, _track)) {
       _track = scene.road;
       _send('route', carRoute(scene.road));
+    }
+    if (first || !listEquals(scene.ways, _ways)) {
+      _ways = scene.ways;
+      _send('ways', carWays(scene.ways));
     }
     // Times of arrival change by the minute, not by the metre.
     final trip = jsonEncode(scene.trip);
@@ -275,6 +287,8 @@ class CarLink {
       'plan' => host.plan(call.arguments as String),
       'start' => host.start(),
       'go' => host.go(call.arguments as String),
+      'detour' => host.detour(go: call.arguments as bool),
+      'takeWay' => host.takeWay(call.arguments as int),
       'addStop' => host.addStop(call.arguments as String),
       'goFirstTo' => host.goFirstTo(call.arguments as int),
       'dropPlace' => host.dropPlace(call.arguments as int),

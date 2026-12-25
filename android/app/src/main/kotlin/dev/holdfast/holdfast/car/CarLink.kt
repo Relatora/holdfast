@@ -23,6 +23,8 @@ object CarLink {
         private set
     var route: CarRoute? = null
         private set
+    var ways: List<CarWay> = emptyList()
+        private set
     /** Where the trip goes, planned or under way. */
     var trip: CarTrip? = null
         private set
@@ -80,6 +82,7 @@ object CarLink {
                 phoneOpen = false
                 now = null
                 route = null
+                ways = emptyList()
                 trip = null
                 vehicle = null
                 hazards = emptyList()
@@ -88,6 +91,7 @@ object CarLink {
             }
             "now" -> now = CarNow.of(arguments as Map<*, *>)
             "route" -> route = (arguments as Map<*, *>?)?.let(CarRoute::of)
+            "ways" -> ways = (arguments as List<*>).map { CarWay.of(it as Map<*, *>) }
             "vehicle" -> vehicle = CarVehicle.of(arguments as Map<*, *>)
             "trip" -> trip = (arguments as Map<*, *>?)?.let(CarTrip::of)
             "hazards" -> hazards = (arguments as List<*>).map { CarHazard.of(it as Map<*, *>) }

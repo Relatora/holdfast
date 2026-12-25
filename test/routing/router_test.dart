@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/navigation/route_track.dart' show metersFromLine;
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/routing_graph.dart';
 import 'package:latlong2/latlong.dart';
@@ -226,6 +228,57 @@ void main() {
   });
 
   group('hazards', () {
+    test('routes around what lies half way down a street, with no corner near', () {
+      const tree = Avoid(LatLng(45.005, -74.986), 40, source: 'tree');
+      final router = routerFor(town());
+      final plan = router.plan(sw, ne, TravelMode.walk, avoid: const [tree]);
+      expect(plan.points.any((p) => p.longitude < -75.001), isTrue, reason: 'by West Ave');
+      expect(plan.through, isEmpty);
+      // From just past it, it is behind you: the same street is blocked, and
+      // the way on is not through anything.
+      final past = router.plan(const LatLng(45.007, -74.986), ne, TravelMode.walk, avoid: const [tree]);
+      expect(past.throughHazard, isFalse);
+      expect(past.meters, lessThan(400));
+    });
+
+    test('keeps clear of every one of many hazards, wherever on a street they are', () {
+      final b = PackBuilder(), random = Random(7);
+      const side = 12, step = 0.004;
+      LatLng at(int row, int column) => LatLng(45 + row * step, -75 + column * step);
+      final v = [
+        for (var row = 0; row < side; row++)
+          for (var column = 0; column < side; column++) b.vertex(at(row, column).latitude, at(row, column).longitude),
+      ];
+      for (var row = 0; row < side; row++) {
+        for (var column = 0; column < side; column++) {
+          if (column + 1 < side) b.edge(v[row * side + column], v[row * side + column + 1]);
+          if (row + 1 < side) b.edge(v[row * side + column], v[(row + 1) * side + column]);
+        }
+      }
+      final router = routerFor(b);
+      var clear = 0;
+      for (var n = 0; n < 40; n++) {
+        final avoid = [
+          for (var i = 0; i < 25; i++)
+            Avoid(
+              LatLng(45 + random.nextDouble() * side * step, -75 + random.nextDouble() * side * step),
+              30 + random.nextDouble() * 120,
+              source: i,
+            ),
+        ];
+        final plan = router.plan(at(0, 0), at(side - 1, side - 1), TravelMode.walk, avoid: avoid);
+        final close = {
+          for (final a in avoid)
+            if (metersFromLine(plan.points, a.center) < a.radiusMeters - 1) a.source,
+        };
+        expect(plan.through.containsAll(close), isTrue, reason: 'what it goes through, it says');
+        if (plan.throughHazard) continue;
+        expect(close, isEmpty);
+        clear++;
+      }
+      expect(clear, greaterThan(10));
+    });
+
     test('routes around an area to avoid', () {
       final plan = routerFor(town()).plan(sw, ne, TravelMode.walk, avoid: [Avoid(se, 150)]);
       expect(plan.steps.first.instruction, 'Head north on West Ave');

@@ -2731,10 +2731,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         // guiding, the road ahead bold and the road behind faded.
                         if (driving)
                           ListenableBuilder(
-                            listenable: _drive,
+                            listenable: Listenable.merge([_drive, _trip.ways, _trip.detours]),
                             builder: (context, _) => switch (_drive.track) {
                               final track? => Stack(
-                                children: driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, colors.map),
+                                children: [
+                                  otherWaysLayer([..._trip.ways.ways, ?_trip.detours.offer?.way], colors.map),
+                                  ...driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, colors.map),
+                                ],
                               ),
                               null => const SizedBox.shrink(),
                             },
@@ -2889,6 +2892,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                     at: track.pointAt(sign.alongMeters),
                                     size: RoadSignMarker.size,
                                     child: IgnorePointer(child: RoadSignMarker(sign.sign)),
+                                  ),
+                              // One thing at a time: not while a way round something is offered.
+                              if (_trip.detours.offer == null)
+                                for (final way in _trip.ways.ways)
+                                  StandingSign(
+                                    at: way.labelAt,
+                                    size: OtherWaySign.size,
+                                    child: OtherWaySign(
+                                      way,
+                                      onTap: () {
+                                        Feel.tap();
+                                        _trip.takeWay(way.plan);
+                                      },
+                                    ),
                                   ),
                               if (_drive.track?.points.lastOrNull case final end?)
                                 StandingSign(
@@ -3309,6 +3326,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       null when driving => _deck(
                         (_) => DriveDeck(
                           drive: _drive,
+                          detours: _trip.detours,
                           destination: _directions.destinationLabel,
                           hazards: all,
                           // Without a fix, these are about the middle of the map.

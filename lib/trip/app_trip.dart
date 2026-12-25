@@ -33,6 +33,8 @@ import '../map/map_files.dart';
 import '../map/open_maps.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/drive_controller.dart';
+import '../navigation/detour.dart';
+import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../placement/address_finder.dart';
@@ -73,13 +75,16 @@ class AppTrip {
   }) {
     drive
       ..hazards = shownHazards
-      ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard))
-      ..reroute = directions.rerouteFrom
+      ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard) && !detours.speaksFor(hazard))
+      ..reroute = _reroute
       ..onStops = directions.visited
       ..addListener(_onDrive);
     directions.addListener(_onDirections);
     // New or expired reports change what a route should avoid.
     hazardRepo.addListener(_onHazards);
+    // Both follow the drive from its first moment, asked for or not.
+    ways;
+    detours;
     announcer = Announcer(
       drive: drive,
       destination: () => directions.destinationLabel,
@@ -106,6 +111,18 @@ class AppTrip {
   TripScreen? screen;
 
   late final DriveController drive = DriveController(locator: locator);
+
+  /// The other ways there, and the way round what is on this one.
+  late final OtherWays ways = OtherWays(drive: drive, find: directions.waysFrom);
+  late final DetourWatch detours = DetourWatch(
+    drive: drive,
+    hazards: () => allHazards().where(isConfirmed),
+    everyHazard: allHazards,
+    areasOf: (hazard) => avoidAreas([hazard]),
+    around: (from, heading, hazard) => directions.around(from, heading, hazard.id),
+    take: takeWay,
+    onOffer: (offer) => announcer.offer(offer),
+  );
 
   /// Says the directions out loud, on the phone or through the car.
   late final Announcer announcer;
@@ -152,6 +169,8 @@ class AppTrip {
 
   void dispose() {
     hazardRepo.removeListener(_onHazards);
+    ways.dispose();
+    detours.dispose();
     announcer.dispose();
     drive.dispose();
     directions.dispose();
@@ -368,9 +387,11 @@ class AppTrip {
   List<EstimatedZone> _zones = const [];
 
   void _onHazards() {
-    // While guiding, the route only changes when you leave it: a new
-    // report shows as an alert ahead instead of swapping the road under you.
-    if (!drive.active) directions.updateAvoid(avoidNow());
+    if (!drive.active) return directions.updateAvoid(avoidNow());
+    // While guiding, the road isn't swapped under you: a way round what is on
+    // it is offered, and the next plan knows of it.
+    directions.learn(avoidNow());
+    detours.look();
   }
 
   /// Reports [type] at [at], where you are or just were. A cloud goes with
@@ -478,6 +499,21 @@ class AppTrip {
   void start(DriveSource source) {
     final plan = directions.plan;
     if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+  }
+
+  /// Goes over to [plan], a way from the road you are on to the same places.
+  void takeWay(RoutePlan plan) {
+    if (!drive.active) return;
+    directions.take(plan);
+    drive.change(plan);
+  }
+
+  /// Off the route. Whoever turned into one of the other ways has chosen it.
+  RoutePlan? _reroute(LatLng at) {
+    final way = ways.under(at);
+    if (way == null) return directions.rerouteFrom(at);
+    directions.take(way.plan);
+    return way.plan;
   }
 
   void end() {

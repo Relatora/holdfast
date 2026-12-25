@@ -47,6 +47,10 @@ class DriveController extends ChangeNotifier {
   DriveSource _source = DriveSource.device;
   StreamSubscription<Fix>? _follow;
   Timer? _playback;
+  RouteSimulator? _sim;
+
+  /// How far into [_sim] the clock started.
+  Duration _simFrom = Duration.zero;
   final _clock = Stopwatch();
 
   NavProgress? _progress;
@@ -201,7 +205,8 @@ class DriveController extends ChangeNotifier {
           },
         );
       case DriveSource.preview:
-        final sim = RouteSimulator(_track!, speedUp: speedUp);
+        _sim = RouteSimulator(_track!, speedUp: speedUp);
+        _simFrom = Duration.zero;
         _clock
           ..reset()
           ..start();
@@ -209,7 +214,7 @@ class DriveController extends ChangeNotifier {
         // separate animation, and still cheap.
         _playback = Timer.periodic(const Duration(milliseconds: 100), (_) {
           if (!_clock.isRunning) return;
-          final frame = sim.at(_clock.elapsed);
+          final frame = _sim!.at(_simFrom + _clock.elapsed);
           // The planned pace, not the playback's: the bubble shows how
           // fast you'd really be going.
           _speedMps = frame.speedMps;
@@ -228,8 +233,17 @@ class DriveController extends ChangeNotifier {
   /// Somebody has changed where the trip goes: on along [plan] from here.
   void change(RoutePlan plan) {
     final at = _lastAt;
-    if (!active || preview) return;
+    if (!active) return;
+    final before = now;
     _setTrack(plan);
+    if (preview && at != null) {
+      // The playback goes on from the same place, at the same time of day.
+      final track = _track!, seconds = track.secondsAt(track.snap(at).alongMeters);
+      _sim = RouteSimulator(track, speedUp: _speedUp);
+      _simFrom = Duration(milliseconds: (seconds / _speedUp * 1000).round());
+      _startedAt = before.subtract(Duration(milliseconds: (seconds * 1000).round()));
+      _clock.reset();
+    }
     _reroutes++;
     _rerouteFailed = false;
     if (at != null) return _update(at);

@@ -12,8 +12,10 @@ import '../borders/border_side.dart';
 import '../location/locator.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../home/home_deck.dart' show compassTo, reachableFirst, wayOutFrom;
+import '../navigation/detour.dart';
 import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
+import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart' show Statement;
@@ -74,7 +76,9 @@ class PhoneTrip implements CarHost {
     this.readPlaces = _nothing,
     void Function(String)? say,
     this.reports,
-  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]),
+    this.ways,
+    this.detours,
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours]),
        list = list ?? CarPlaces(pois: pois),
        _say = say ?? _silent;
 
@@ -121,6 +125,8 @@ class PhoneTrip implements CarHost {
     },
     startDrive: trip.start,
     endDrive: trip.end,
+    ways: trip.ways,
+    detours: trip.detours,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
@@ -139,6 +145,8 @@ class PhoneTrip implements CarHost {
 
   final DriveController drive;
   final Directions directions;
+  final OtherWays? ways;
+  final DetourWatch? detours;
   final List<Hazard> Function() hazards;
 
   /// Whether there is a map on the device to work with.
@@ -326,6 +334,9 @@ class PhoneTrip implements CarHost {
       sign: drive.signAhead,
       // A preview passes hazards nobody is near: no votes from it.
       alert: drive.preview ? null : drive.alert,
+      detour: detours?.offer,
+      // One thing at a time.
+      ways: detours?.offer == null ? ways?.ways ?? const [] : [detours!.offer!.way],
       destination: directions.destinationLabel,
       preview: drive.preview,
       nightVision: nightVision(),
@@ -583,6 +594,23 @@ class PhoneTrip implements CarHost {
   Future<CarHeard> hear(String link, {bool search = false}) {
     _asked = null;
     return _voice.hear(link, search: search);
+  }
+
+  @override
+  Future<String?> detour({required bool go}) async {
+    go ? await detours?.accept() : detours?.decline();
+    return null;
+  }
+
+  @override
+  Future<String?> takeWay(int way) async {
+    if (detours?.offer != null) {
+      await detours!.accept();
+    } else if (ways?.ways.elementAtOrNull(way) case final chosen?) {
+      directions.take(chosen.plan);
+      drive.change(chosen.plan);
+    }
+    return null;
   }
 
   @override

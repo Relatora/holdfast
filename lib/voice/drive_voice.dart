@@ -103,6 +103,13 @@ class DriveVoice {
     return turn;
   }
 
+  /// Something is in the way at [meters], and [cost] is what going round it
+  /// takes. It isn't told of again further on.
+  Told offer(String id, String kind, double meters, String cost) {
+    _warned.add(id);
+    return Told('$kind in ${spokenDistance(meters)}. $cost', Cue.hazard);
+  }
+
   /// Guidance planned again. What was told about the old turns is void.
   void replan(RouteTrack next) {
     track = next;

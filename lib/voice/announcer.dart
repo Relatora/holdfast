@@ -1,3 +1,4 @@
+import '../navigation/detour.dart';
 import '../navigation/drive_controller.dart';
 import '../platform/feel.dart';
 import '../navigation/route_track.dart';
@@ -48,6 +49,18 @@ class Announcer {
     if (told == null) return;
     // Felt at each turn, muted or not.
     if (told.atTurn && !drive.preview) Feel.firm();
+    _tell(told);
+  }
+
+  /// A way round something is offered.
+  void offer(Detour detour) {
+    final told = _voice?.offer(detour.hazard.id, detour.hazard.kindLabel, detour.aheadMeters, detour.cost);
+    if (told == null) return;
+    Feel.warn();
+    _tell(told);
+  }
+
+  void _tell(Told told) {
     final Told(:words, :cue) = told;
     switch (sound()) {
       case DriveSound.voice when words != null:
