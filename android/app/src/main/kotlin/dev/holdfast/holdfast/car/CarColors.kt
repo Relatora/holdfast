@@ -28,6 +28,9 @@ data class CarColors(
     /** The card when something is coming, and when it is here. The same in every theme. */
     val soonCard: Int = 0xFF7A4300.toInt(),
     val nowCard: Int = 0xFFB3261E.toInt(),
+    /** Over the road ahead; and what it turns into as the light goes, where it does. */
+    val sky: Sky = Sky.DAY,
+    val night: Sky? = null,
 ) {
     fun card(state: CarNow.State) = when (state) {
         CarNow.State.CLEAR -> card
@@ -79,6 +82,8 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             card = 0xFF2D373F.toInt(),
             warning = 0xFFFFB627.toInt(),
             danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.DUSK,
+            night = Sky.NIGHT,
         ),
     ),
 
@@ -117,6 +122,8 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             card = 0xFF145A3B.toInt(),
             warning = 0xFFFFB627.toInt(),
             danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.DUSK,
+            night = Sky.NIGHT,
         ),
     ),
 
@@ -155,6 +162,8 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             card = 0xFF2B2D63.toInt(),
             warning = 0xFFFFB627.toInt(),
             danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.VIOLET_DUSK,
+            night = Sky.VIOLET_NIGHT,
         ),
     ),
 
@@ -193,6 +202,8 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             card = 0xFF2D373F.toInt(),
             warning = 0xFFFFB627.toInt(),
             danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.DUSK,
+            night = Sky.NIGHT,
         ),
     ),
 
@@ -231,6 +242,8 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             card = 0xFF2D373F.toInt(),
             warning = 0xFFFFB627.toInt(),
             danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.DUSK,
+            night = Sky.NIGHT,
         ),
     );
 
@@ -254,6 +267,7 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             danger = 0xFFFF2200.toInt(),
             soonCard = 0xFF1C0400.toInt(),
             nowCard = 0xFF3D0900.toInt(),
+            sky = Sky.RED,
         )
 
         /** What the phone has chosen, as it looks by day or after dark. */

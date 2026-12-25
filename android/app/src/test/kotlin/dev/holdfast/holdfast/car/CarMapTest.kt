@@ -36,6 +36,11 @@ class CarMapTest {
 
         /** The car's card takes the left; the map is told to keep clear of it. */
         val AREA = Rect(430, 90, 1180, 720)
+
+        /** Sarnia in the middle of a day, as the sun sets, and at night. */
+        const val NOON = 1_780_333_200_000
+        const val SUNSET = 1_780_362_600_000
+        const val MIDNIGHT = 1_780_376_400_000
     }
 
     @After
@@ -43,9 +48,10 @@ class CarMapTest {
         CarLink.receive("detached", null)
     }
 
-    private fun picture(name: String, scene: String, colors: CarColors, overview: Boolean = false): Bitmap {
+    private fun picture(name: String, scene: String, colors: CarColors, overview: Boolean = false, time: Long = SUNSET): Bitmap {
         val map = CarMap(RuntimeEnvironment.getApplication())
         map.colors = colors
+        map.clock = { time }
         map.overview = overview
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
@@ -88,6 +94,32 @@ class CarMapTest {
         assertTrue(palette.route in whole)
         assertTrue("the way on from the stop", palette.later in whole)
         assertTrue("not on the map of where you are", palette.route !in colors(picture("planned-closed", "planned", palette)))
+    }
+
+    @Test
+    fun `the road runs to a horizon under the sky of the hour`() {
+        val palette = CarTheme.GRAPHITE.dusk
+        val sunset = picture("guiding-sunset", "guiding", palette)
+        val night = picture("guiding-midnight", "guiding", palette, time = MIDNIGHT)
+        fun light(color: Int) = (color shr 16 and 0xFF) + (color shr 8 and 0xFF) + (color and 0xFF)
+        // Beside the compass, just over the horizon.
+        val (x, y) = AREA.left + 5 to AREA.top + AREA.height() / 4 - 3
+        assertTrue(light(sunset.getPixel(x, y)) > 2 * light(night.getPixel(x, y)))
+        // A day palette at night, as a car can be set to: still a day sky.
+        assertEquals(
+            picture("day", "guiding", CarTheme.GRAPHITE.day, time = NOON).getPixel(x, y),
+            picture("day", "guiding", CarTheme.GRAPHITE.day, time = MIDNIGHT).getPixel(x, y),
+        )
+        // Looking around is flat: no sky.
+        assertTrue(light(picture("looking-dusk", "looking", palette).getPixel(x, y)) < light(sunset.getPixel(x, y)))
+        for (theme in CarTheme.entries) picture("theme-${theme.name.lowercase()}", "guiding", theme.dusk)
+    }
+
+    @Test
+    fun `you are what you picked on the phone, in its colour`() {
+        val amber = 0xFFFFB627.toInt()
+        assertTrue(amber in colors(picture("guiding-day", "guiding", CarTheme.GRAPHITE.day)))
+        assertFalse("a dot while looking", amber in colors(picture("looking-day", "looking", CarTheme.GRAPHITE.day)))
     }
 
     @Test

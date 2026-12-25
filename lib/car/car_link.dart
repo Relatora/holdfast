@@ -19,8 +19,10 @@ import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
+import '../vehicle/vehicle.dart';
 import 'car_frame.dart';
 import 'car_places.dart';
+import 'car_vehicle.dart';
 import 'car_water.dart';
 
 /// What the car asks of the phone's trip. Requests return null once done,
@@ -106,6 +108,7 @@ class CarLink {
   RouteTrack? _track;
   String? _hazards;
   String? _trip;
+  (Vehicle, VehicleColor)? _vehicle;
   LatLng? _streetsAt;
   RoutingGraph? _streetsOf;
   bool _readingStreets = false;
@@ -175,6 +178,11 @@ class CarLink {
     if (first || trip != _trip) {
       _trip = trip;
       _send('trip', scene.trip);
+    }
+    final vehicle = (scene.vehicle, scene.paint);
+    if (first || vehicle != _vehicle) {
+      _vehicle = vehicle;
+      _send('vehicle', carVehicle(scene.vehicle, scene.paint.color));
     }
     // The feeds cover a continent, and the car's map a few kilometres.
     final center = scene.progress?.at ?? scene.at;

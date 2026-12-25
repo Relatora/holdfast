@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/borders/border_watch.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_link.dart';
+import 'package:holdfast/car/car_vehicle.dart';
 import 'package:holdfast/car/car_reports.dart';
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/hazards/effects/danger_zone.dart';
@@ -17,6 +18,7 @@ import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/vehicle/vehicle.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../borders/border_tiles.dart';
@@ -89,6 +91,7 @@ void main() {
   late List<String> takenBack;
   late PhoneTrip trip;
   late CarLink link;
+  late (Vehicle, VehicleColor) vehicle;
 
   setUp(() {
     hazards = [];
@@ -98,6 +101,7 @@ void main() {
     basemap = null;
     borderMap = null;
     mayCross = false;
+    vehicle = (Vehicle.pickup, VehicleColor.red);
     here = sw;
     place = (at: sw, here: true);
     pois = [_poi('Clinic', PoiCategory.medical, ne)];
@@ -115,6 +119,7 @@ void main() {
       locate: () async => here,
       clock: (t) => '${t.hour}:${t.minute}',
       nightVision: () => false,
+      vehicle: () => vehicle,
       loadStreets: () => directions.streets('town'),
       loadBasemap: () async => basemap,
       borders: BorderWatch(() async => borderMap),
@@ -254,6 +259,20 @@ void main() {
     mayCross = true;
     expect(await car.press('wayOut'), isNull);
     await car.press('end');
+  });
+
+  test('the car has your vehicle, and gets another when you pick one', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    expect(car.sent('vehicle').single, carVehicle(Vehicle.pickup, VehicleColor.red.color));
+    hazardChanges.value++;
+    await _tick();
+    expect(car.sent('vehicle'), hasLength(1), reason: 'not with every position');
+    vehicle = (Vehicle.camper, VehicleColor.red);
+    hazardChanges.value++;
+    await _tick();
+    expect(car.sent('vehicle').last, carVehicle(Vehicle.camper, VehicleColor.red.color));
   });
 
   group('a trip put together in the car', () {

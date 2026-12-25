@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_text.dart';
+import 'package:holdfast/car/car_vehicle.dart';
 import 'package:holdfast/car/car_water.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
@@ -71,6 +72,7 @@ void main() {
       add('attached', null);
       add('route', carRoute(scene.road));
       add('trip', scene.trip);
+      add('vehicle', carVehicle(scene.vehicle, scene.paint.color));
       add('hazards', carHazards(scene.hazards, now: scene.now, unconfirmed: scene.unconfirmed));
       add('now', carNow(scene));
       final at = scene.progress?.at ?? scene.at;

@@ -49,6 +49,17 @@ object CarIcons {
         return Maneuver.Builder(type).setIcon(icon { turn(it, turn) }).build()
     }
 
+    /** The same arrow in [color], on a square of [ARROW] across. */
+    internal fun arrow(canvas: Canvas, turn: String, color: Int) {
+        stroke.color = color
+        fill.color = color
+        turn(canvas, turn)
+        stroke.color = Color.WHITE
+        fill.color = Color.WHITE
+    }
+
+    internal const val ARROW = SIZE
+
     val zoomIn by lazy { icon { plus(it, vertical = true) } }
     val zoomOut by lazy { icon { plus(it, vertical = false) } }
 

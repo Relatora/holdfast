@@ -21,10 +21,11 @@ import '../pois/poi.dart';
 import '../places/saved_places.dart' show PlaceKind;
 import '../pois/poi_index.dart';
 import '../routing/directions.dart';
-import '../routing/router.dart' show TravelMode;
+import '../routing/router.dart';
 import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../theme/app_theme_mode.dart';
+import '../vehicle/vehicle.dart';
 import '../trip/app_trip.dart';
 import '../weather/weather_alert.dart';
 import 'car_frame.dart';
@@ -64,6 +65,7 @@ class PhoneTrip implements CarHost {
     this.weather = _noWeather,
     this.hasMap = _always,
     this.theme = _usual,
+    this.vehicle = _car,
     this.spoken = _always,
     this.setSpoken,
     this.onCar,
@@ -115,6 +117,7 @@ class PhoneTrip implements CarHost {
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
+    vehicle: () => (trip.settings.vehicle, trip.settings.vehicleColor),
     onCar: (on) => trip.inCar = on,
     reports: CarReports(
       file: trip.reportHere,
@@ -136,6 +139,10 @@ class PhoneTrip implements CarHost {
 
   final CarTheme Function() theme;
   static CarTheme _usual() => CarTheme.graphite;
+
+  /// What you drive, as picked on the phone.
+  final (Vehicle, VehicleColor) Function() vehicle;
+  static (Vehicle, VehicleColor) _car() => (Vehicle.car, VehicleColor.amber);
 
   /// A car has come, or gone.
   final void Function(bool on)? onCar;
@@ -287,6 +294,7 @@ class PhoneTrip implements CarHost {
     } else {
       says = hasMap() ? findingForCar : noMapForCar;
     }
+    final (chosen, paint) = vehicle();
     return CarScene(
       at: at,
       known: here,
@@ -307,6 +315,8 @@ class PhoneTrip implements CarHost {
       preview: drive.preview,
       nightVision: nightVision(),
       theme: theme(),
+      vehicle: Vehicle.on(track?.kindAt(progress?.alongMeters ?? 0) ?? LegKind.car, chosen),
+      paint: paint,
       trip: _trip(track, progress, now),
     );
   }

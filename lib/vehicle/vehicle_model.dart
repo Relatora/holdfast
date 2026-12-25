@@ -27,6 +27,9 @@ class VehicleModel {
   final List<_Slice> _slices;
   final double length, width;
 
+  /// The outlines it is stacked up from: a height, and what is painted there.
+  Iterable<(double z, List<(Path, Color)> shapes)> get slices => _slices.map((s) => (s.z, s.shapes));
+
   /// People are drawn larger than life beside cars, or they'd be lost on
   /// the road.
   final double size;
