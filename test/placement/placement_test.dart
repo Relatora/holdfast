@@ -174,6 +174,13 @@ void main() {
       expect(result.subtitle, contains('need a connection'));
     });
 
+    test('on a map that has house numbers it says that this is not among them', () {
+      String said(HouseNumber house) =>
+          StreetIndex(town()).streets('123 Main St', near: const LatLng(42.97, -82.40), house: house).first.subtitle;
+      expect(said(HouseNumber.missing), 'Street (number 123 isn’t on your map)');
+      expect(said(HouseNumber.found), 'Street on your map');
+    });
+
     test('crossings: "&", "and" and "at" all work', () {
       final index = StreetIndex(town());
       for (final q in ['Main St & 2nd Ave', 'main and 2nd', 'Main at 2nd', 'elm & main']) {

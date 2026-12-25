@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,6 +25,7 @@ type fakeBuilder struct {
 	failPois   bool
 	failRoutes bool
 	cells      bool // a tower source is configured
+	addresses  bool // there are country files
 	maps       atomic.Int32
 }
 
@@ -51,6 +53,12 @@ func (b *fakeBuilder) BuildPois(_ context.Context, r CatalogRegion) error {
 
 func (b *fakeBuilder) BuildPopulation(_ context.Context, r CatalogRegion) error {
 	return os.WriteFile(filepath.Join(b.dir, r.ID+".population.bin"), []byte("HFPP"), 0o644)
+}
+
+func (b *fakeBuilder) BuildsAddresses() bool { return b.addresses }
+
+func (b *fakeBuilder) BuildAddresses(_ context.Context, r CatalogRegion) error {
+	return os.WriteFile(filepath.Join(b.dir, r.ID+".addresses.bin"), []byte("HFAD"), 0o644)
 }
 
 func (b *fakeBuilder) BuildsCells() bool { return b.cells }
@@ -407,6 +415,46 @@ func TestAnOlderPlacesFormatRebuildsOnlyTheList(t *testing.T) {
 	waitFor(t, p, "sarnia")
 	if b.maps.Load() != 1 {
 		t.Fatal("a month later the map itself was not refreshed")
+	}
+}
+
+func TestAMapFromBeforeHouseNumbersGetsOnlyThose(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir(), addresses: true}
+	hostSarnia(t, b.dir, 5*24*time.Hour)
+	os.Remove(filepath.Join(b.dir, "sarnia.addresses.bin"))
+	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(`{"format":2,"pois":[]}`), 0o644)
+	map1 := mapBuiltAt(b.dir, "sarnia")
+	p := newPreparer(t, b)
+	now, month := time.Now(), 30*24*time.Hour
+	if due := p.refreshDue(now, month); !slices.Equal(due, []string{"sarnia"}) {
+		t.Fatalf("due = %v, want [sarnia]", due)
+	}
+	if job := waitFor(t, p, "sarnia"); job.State != JobDone {
+		t.Fatalf("job = %+v", job)
+	}
+	if b.maps.Load() != 0 || !mapBuiltAt(b.dir, "sarnia").Equal(map1) {
+		t.Error("the map was rebuilt for house numbers")
+	}
+	if data, _ := os.ReadFile(filepath.Join(b.dir, "sarnia.routing.bin")); string(data) != "old" {
+		t.Error("the streets were rebuilt for house numbers")
+	}
+	if !p.exists("sarnia.addresses.bin") {
+		t.Fatal("no house numbers")
+	}
+	if due := p.refreshDue(now.Add(48*time.Hour), month); len(due) != 0 {
+		t.Errorf("due again: %v", due)
+	}
+	routes := (&Server{store: NewMemoryStore(), regionsDir: b.dir, preparer: p}).Routes()
+	get := func(path string) string {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w.Body.String()
+	}
+	if index := get("/regions/index.json"); !strings.Contains(index, `"addressesBytes":4`) {
+		t.Errorf("apps aren't told: %s", index)
+	}
+	if got := get("/regions/sarnia.addresses.bin"); got != "HFAD" {
+		t.Errorf("apps get %q", got)
 	}
 }
 

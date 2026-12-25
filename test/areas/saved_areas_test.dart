@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/areas/saved_area.dart';
 import 'package:holdfast/areas/saved_areas.dart';
 import 'package:holdfast/net/network_gate.dart';
+import 'package:holdfast/regions/region_files.dart' show SidePack;
 import 'package:holdfast/regions/region_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -304,6 +305,47 @@ void main() {
     expect(seen, containsAll([5000, 10000]));
     expect(store.byId(area.id)!.hasStreets, isTrue);
     expect(store.updateAvailable(store.byId(area.id)!), isFalse);
+  });
+
+  test('an area from before there were house numbers gets those, and nothing twice', () async {
+    final store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    server.asked.clear();
+    await store.refreshHosted();
+    expect(server.asked.last, startsWith('POST'), reason: 'a server only makes what it is asked for');
+    expect(store.updateAvailable(store.byId(area.id)!), isFalse, reason: 'this one has none');
+
+    server.addresses = true;
+    await store.refreshHosted();
+    final now = store.byId(area.id)!;
+    expect(store.updateIsAddresses(now), isTrue);
+    expect(store.updateIsStreets(now), isFalse);
+    expect(store.updateSizeOf(now), 1400);
+    files.fetched.clear();
+    await store.update(now);
+    expect(files.fetched.map((f) => (f.id, f.map)), [('9-1-1', null), ('9-1-2', null)]);
+    expect(files.addresses, {'9-1-1', '9-1-2'});
+    expect(await store.packSources(store.byId(area.id)!, SidePack.addresses), hasLength(2));
+    expect(store.updateAvailable(store.byId(area.id)!), isFalse);
+
+    // Complete, it only looks. And that is still so after a restart.
+    server.asked.clear();
+    final again = await open();
+    await again.refreshHosted();
+    expect(server.asked, everyElement(startsWith('GET')));
+    expect(again.updatable, isEmpty);
+  });
+
+  test('a new area comes with its house numbers', () async {
+    server.addresses = true;
+    final store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    expect(files.addresses, {'9-1-1', '9-1-2'});
+    expect(store.updateAvailable(store.byId(area.id)!), isFalse);
+    await store.remove(store.byId(area.id)!);
+    expect(files.addresses, isEmpty);
   });
 
   test('areas saved at the same moment are two areas', () async {

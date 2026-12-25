@@ -258,9 +258,11 @@ func (n *Network) Routes(wanted []Square) map[Square][]byte {
 // Box is an area on the map, in degrees.
 type Box struct{ West, South, East, North float64 }
 
-func (b Box) holds(lat, lon int32) bool {
-	y, x := degrees(lat), degrees(lon)
-	return y >= b.South && y <= b.North && x >= b.West && x <= b.East
+func (b Box) holds(lat, lon int32) bool { return b.Holds(degrees(lat), degrees(lon)) }
+
+// Holds tells whether a place is in the area.
+func (b Box) Holds(lat, lon float64) bool {
+	return lat >= b.South && lat <= b.North && lon >= b.West && lon <= b.East
 }
 
 // Whole is the network as a single pack, what tool/build_routing.py writes.

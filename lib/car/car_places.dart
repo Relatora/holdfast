@@ -89,7 +89,7 @@ class CarPlaces {
     if (words.isEmpty) return shortcuts(you);
     final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
     final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, you)];
-    final streets = words.length < 2 ? const <AddressResult>[] : await finder?.streets(words, near: near, map: map()) ?? const [];
+    final onMap = words.length < 2 ? const <AddressResult>[] : await finder?.streets(words, near: near, map: map()) ?? const [];
     var failed = false;
     var addresses = const <AddressResult>[];
     if (finished) {
@@ -99,14 +99,19 @@ class CarPlaces {
         failed = true;
       }
     }
+    final streets = [for (final hit in onMap) if (hit.source != AddressSource.door) hit];
+    addresses = withKnownDoors(words, addresses, onMap, near: near);
     CarPlace found(AddressResult hit) => offer(
       'at:${hit.point.latitude},${hit.point.longitude}',
       TripStop(hit.point, hit.title),
       detail: _with(hit.subtitle, hit.point, you),
-      icon: hit.source == AddressSource.online || hit.source == AddressSource.place ? 'address' : 'street',
+      icon: switch (hit.source) {
+        AddressSource.online || AddressSource.place || AddressSource.door => 'address',
+        AddressSource.street || AddressSource.crossing => 'street',
+      },
     );
     // "12 Main Street" means that door, not a shop with "12" in its name.
-    final exact = AddressFinder.looksLikeAddress(words);
+    final exact = AddressFinder.looksLikeAddress(words) || addresses.any((hit) => hit.source == AddressSource.door);
     final all = [
       ...mine,
       if (exact) ...addresses.map(found),

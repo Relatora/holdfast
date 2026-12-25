@@ -144,7 +144,7 @@ func main() {
 			Cells:    os.Getenv("OPENCELLID_TOKEN") != "",
 		}
 		if countries != nil {
-			builder.Streets = countries.BuildCity
+			builder.Streets, builder.Addresses = countries.BuildCity, countries.CityAddresses
 		}
 		if !builder.Cells {
 			log.Printf("offline tower positioning off: set OPENCELLID_TOKEN (free at opencellid.org)")

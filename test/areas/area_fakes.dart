@@ -17,6 +17,10 @@ class FakeFiles implements RegionFiles {
   /// The squares whose streets are here.
   final streets = <String>{};
 
+  /// And those whose house numbers are, and the file they are all in.
+  final addresses = <String>{};
+  String? addressesIn;
+
   /// The real file with them, for tests that read it.
   String? streetsIn;
 
@@ -44,6 +48,10 @@ class FakeFiles implements RegionFiles {
     if (packs.containsKey(SidePack.routing)) {
       onPacks?.call(5000);
       streets.add(regionId);
+    }
+    if (packs.containsKey(SidePack.addresses)) {
+      onPacks?.call(packs.containsKey(SidePack.routing) ? 5700 : 700);
+      addresses.add(regionId);
     }
     if (basemap == null) return;
     final size = sizeOf(regionId);
@@ -75,7 +83,11 @@ class FakeFiles implements RegionFiles {
   @override
   Future<String?> readPois(String regionId) async => saved[regionId];
   @override
-  Future<String?> packSource(String regionId, SidePack pack) async => streets.contains(regionId) ? streetsIn ?? 'files/$regionId.streets' : null;
+  Future<String?> packSource(String regionId, SidePack pack) async => switch (pack) {
+    SidePack.routing when streets.contains(regionId) => streetsIn ?? 'files/$regionId.streets',
+    SidePack.addresses when addresses.contains(regionId) => addressesIn ?? 'files/$regionId.addresses',
+    _ => null,
+  };
 
   @override
   Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
@@ -85,6 +97,7 @@ class FakeFiles implements RegionFiles {
   Future<void> delete(String regionId) async {
     saved.remove(regionId);
     streets.remove(regionId);
+    addresses.remove(regionId);
     deleted.add(regionId);
   }
 }
@@ -98,6 +111,9 @@ class FakeAreaServer {
   final state = <String, String>{};
   final builtAt = <String, DateTime>{};
   int world = 45;
+
+  /// It makes house numbers.
+  bool addresses = false;
 
   /// Squares take this many looks to be prepared once asked for.
   int looks = 2;
@@ -136,7 +152,7 @@ class FakeAreaServer {
               'id': id,
               'state': state[id] ?? 'missing',
               if (state[id] == 'ready') ...{
-                'bytes': {'map': 1000, 'places': 10, 'streets': 5000},
+                'bytes': {'map': 1000, 'places': 10, 'streets': 5000, if (addresses) 'addresses': 700},
                 'builtAt': (builtAt[id] ?? built).toIso8601String(),
               },
               if (state[id] == 'failed') 'error': 'no data there',

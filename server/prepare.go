@@ -122,6 +122,11 @@ type Builder interface {
 	BuildsCells() bool
 	// BuildCells writes <dir>/<id>.cells.bin.
 	BuildCells(ctx context.Context, region CatalogRegion) error
+	// BuildsAddresses is false when there are no country files to take them
+	// from.
+	BuildsAddresses() bool
+	// BuildAddresses writes <dir>/<id>.addresses.bin.
+	BuildAddresses(ctx context.Context, region CatalogRegion) error
 }
 
 var (
@@ -265,7 +270,7 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 	defer ticker.Stop()
 	for {
 		for _, id := range p.refreshDue(time.Now(), maxAge) {
-			log.Printf("refresh %s: older than %s, or its places are in an older format", id, maxAge)
+			log.Printf("refresh %s: older than %s, its places are in an older format, or it has no house numbers", id, maxAge)
 		}
 		select {
 		case <-ctx.Done():
@@ -276,8 +281,8 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 }
 
 // refreshDue queues a refresh of every hosted region whose map was built before
-// now-maxAge, and of the places list alone where only that is outdated, and
-// returns their ids. A region queued in the last day is
+// now-maxAge, of the places list alone where only that is outdated, and of the
+// house numbers where only they are missing, and returns their ids. A region queued in the last day is
 // skipped: if its refresh failed (the planet build or Overpass was down),
 // trying again every hour would only add load to a struggling service.
 func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
@@ -289,7 +294,7 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 			continue
 		}
 		old := now.Sub(built) >= maxAge
-		if !old && !p.placesOutdated(region) {
+		if !old && !p.placesOutdated(region) && !p.lacksAddresses(region) {
 			continue
 		}
 		p.mu.Lock()
@@ -298,7 +303,15 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 		if recent {
 			continue
 		}
-		if _, err := p.refresh(id, !old); err != nil {
+		var err error
+		if old || p.placesOutdated(region) {
+			_, err = p.refresh(id, !old)
+		} else {
+			// A map from before there were house numbers: Start makes only what
+			// is missing.
+			_, err = p.Start(id)
+		}
+		if err != nil {
 			continue // streamed, or now too big for this server
 		}
 		p.mu.Lock()
@@ -340,7 +353,7 @@ func BuiltAt(dir, id string) time.Time {
 
 // regionFiles names every file a region can have, the map first.
 func regionFiles(id string) []string {
-	return []string{id + ".pmtiles", id + ".pois.json", id + ".routing.bin", id + ".population.bin", id + ".cells.bin"}
+	return []string{id + ".pmtiles", id + ".pois.json", id + ".routing.bin", id + ".population.bin", id + ".cells.bin", id + addressesSuffix}
 }
 
 // Status reports the job for id. ok is false when there has been no job.
@@ -425,7 +438,16 @@ func (p *Preparer) complete(region CatalogRegion) bool {
 		(!wantsSupplies(region) || p.exists(region.ID+".pois.json")) &&
 		(!wantsRoutes(region) || p.exists(region.ID+".routing.bin")) &&
 		(!wantsPopulation(region) || p.exists(region.ID+".population.bin")) &&
-		(!wantsCells(region) || !p.builder.BuildsCells() || p.exists(region.ID+".cells.bin"))
+		(!wantsCells(region) || !p.builder.BuildsCells() || p.exists(region.ID+".cells.bin")) &&
+		!p.lacksAddresses(region)
+}
+
+// wantsAddresses is true for maps that also have streets to drive.
+func wantsAddresses(region CatalogRegion) bool { return wantsRoutes(region) }
+
+// lacksAddresses tells whether house numbers are still to be made for a region.
+func (p *Preparer) lacksAddresses(region CatalogRegion) bool {
+	return wantsAddresses(region) && p.builder.BuildsAddresses() && !p.exists(region.ID+addressesSuffix)
 }
 
 func (p *Preparer) work(ctx context.Context) {
@@ -505,6 +527,15 @@ func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 		}
 	}
 
+	if wantsAddresses(region) && p.builder.BuildsAddresses() && stale(region.ID+addressesSuffix) {
+		p.update(region.ID, func(j *Job) { j.State, j.Step, j.BytesDone = JobRunning, "addresses", j.BytesTotal })
+		log.Printf("prepare %s: collecting the house numbers", region.ID)
+		if err := p.builder.BuildAddresses(ctx, region); err != nil {
+			log.Printf("prepare %s: addresses failed: %v", region.ID, err)
+			notes = append(notes, "House numbers can only be found with a connection: "+err.Error())
+		}
+	}
+
 	p.update(region.ID, func(j *Job) {
 		j.State, j.Step, j.BytesDone, j.Note = JobDone, "", j.BytesTotal, strings.Join(notes, " ")
 	})
@@ -539,6 +570,9 @@ type ToolBuilder struct {
 	// Streets writes a region's streets from country files; nil to always use
 	// build_routing.py.
 	Streets func(ctx context.Context, dir string, region CatalogRegion) error
+	// Addresses writes a region's house numbers from country files; nil when
+	// there are none.
+	Addresses func(ctx context.Context, dir string, region CatalogRegion) error
 	// Cells is true when OPENCELLID_TOKEN is set, which build_cells.py
 	// reads from the environment it inherits.
 	Cells bool
@@ -568,6 +602,12 @@ func (b ToolBuilder) BuildRoutes(ctx context.Context, region CatalogRegion) erro
 
 func (b ToolBuilder) BuildPopulation(ctx context.Context, region CatalogRegion) error {
 	return b.run(ctx, "build_population.py", region.ID)
+}
+
+func (b ToolBuilder) BuildsAddresses() bool { return b.Addresses != nil }
+
+func (b ToolBuilder) BuildAddresses(ctx context.Context, region CatalogRegion) error {
+	return b.Addresses(ctx, b.OutDir, region)
 }
 
 func (b ToolBuilder) BuildsCells() bool { return b.Cells }

@@ -11,6 +11,7 @@ package main
 //	<id>.pois.json       places
 //	<id>.routing.bin     streets and passenger lines
 //	<id>.population.bin  how many people live where
+//	<id>.addresses.bin   house numbers
 //
 // Zoom 0 to 6 of the map are one file for the whole world, world.pmtiles.
 //
@@ -49,6 +50,9 @@ type SquareBuilder interface {
 	// BuildWorld writes the map of the whole world, up to worldZoom.
 	BuildWorld(ctx context.Context) error
 	BuildPopulation(ctx context.Context, s osm.Square) error
+	// BuildAddresses writes the house numbers of squares, from the same sources
+	// as their streets. A square without any gets a file too.
+	BuildAddresses(ctx context.Context, squares []osm.Square, sources []string) error
 }
 
 // squareParts are the files of a square: what the app calls each, and the end
@@ -58,9 +62,17 @@ var squareParts = []struct{ part, suffix string }{
 	{"places", ".pois.json"},
 	{"streets", ".routing.bin"},
 	{"population", populationSuffix},
+	{"addresses", addressesSuffix},
 }
 
-const populationSuffix = ".population.bin"
+const (
+	populationSuffix = ".population.bin"
+	addressesSuffix  = ".addresses.bin"
+)
+
+// extra is a part that a square can do without: its absence mustn't cost
+// anybody their map, or make them download all of it again when it comes.
+func extra(suffix string) bool { return suffix == populationSuffix || suffix == addressesSuffix }
 
 // areaSizes are the distances on offer, in kilometres. A free choice would let
 // one request ask for a continent.
@@ -77,9 +89,9 @@ const (
 	waitingSquares = 2000
 	// squareAge is when a square is prepared again, if somebody asks for it.
 	squareAge = 30 * 24 * time.Hour
-	// populationPause is how long to wait before asking again for how many
-	// people live in a square, when that couldn't be had.
-	populationPause = 24 * time.Hour
+	// extraPause is how long to wait before trying again to make an extra part
+	// of a square, when that failed.
+	extraPause = 24 * time.Hour
 )
 
 var (
@@ -98,9 +110,9 @@ type Areas struct {
 	// running is the batch being prepared now.
 	running map[osm.Square]bool
 	failed  map[osm.Square]string
-	// unpeopled is when each square was last tried without getting its
-	// population.
-	unpeopled map[osm.Square]time.Time
+	// lacking is when each square was last tried without getting all of its
+	// extra parts.
+	lacking map[osm.Square]time.Time
 	asked     []askedArea
 	wake      chan struct{}
 	// stopped is closed once nothing is being written any more.
@@ -120,7 +132,7 @@ type area struct{ lat, lon, km float64 }
 func NewAreas(ctx context.Context, dir string, builder SquareBuilder) *Areas {
 	a := &Areas{
 		dir: dir, builder: builder,
-		running: map[osm.Square]bool{}, failed: map[osm.Square]string{}, unpeopled: map[osm.Square]time.Time{},
+		running: map[osm.Square]bool{}, failed: map[osm.Square]string{}, lacking: map[osm.Square]time.Time{},
 		wake: make(chan struct{}, 1), stopped: make(chan struct{}),
 	}
 	go a.work(ctx)
@@ -192,20 +204,20 @@ func (a *Areas) fresh(s osm.Square, suffix string) bool {
 
 // files are the sizes of a square's files, and when the oldest and the newest
 // were made: the first says whether it is time to prepare it again, the second
-// whether a device has all there is. Zero when one isn't there. The population doesn't count for either: it is
-// only for estimates, and its absence mustn't cost anybody their map.
+// whether a device has all there is. Zero when one isn't there. Extra parts
+// don't count for either.
 func (a *Areas) files(s osm.Square) (bytes map[string]int64, oldest, newest time.Time) {
 	bytes = map[string]int64{}
 	for _, p := range squareParts {
 		info, err := os.Stat(filepath.Join(a.dir, s.ID()+p.suffix))
 		if err != nil {
-			if p.suffix == populationSuffix {
+			if extra(p.suffix) {
 				continue
 			}
 			return nil, time.Time{}, time.Time{}
 		}
 		bytes[p.part] = info.Size()
-		if p.suffix == populationSuffix {
+		if extra(p.suffix) {
 			continue
 		}
 		t := info.ModTime()
@@ -235,7 +247,7 @@ func (a *Areas) Ask(where area, from string) (AreaStatus, error) {
 			continue
 		}
 		_, built, _ := a.files(s)
-		retry := !a.fresh(s, populationSuffix) && time.Since(a.unpeopled[s]) >= populationPause
+		retry := (!a.fresh(s, populationSuffix) || !a.fresh(s, addressesSuffix)) && time.Since(a.lacking[s]) >= extraPause
 		if time.Since(built) >= squareAge || retry {
 			needed = append(needed, s)
 		}
@@ -365,22 +377,28 @@ func (a *Areas) prepare(ctx context.Context, batch []osm.Square, sources []strin
 	started := time.Now()
 	log.Printf("areas: preparing %d squares from %v", len(batch), sources)
 	failures := map[osm.Square]error{}
-	unpeopled := map[osm.Square]bool{}
-	// Only what is missing or old: a square may be here for its population.
-	var forStreets []osm.Square
+	lacking := map[osm.Square]bool{}
+	// Only what is missing or old: a square may be here for an extra part.
+	var forStreets, forAddresses []osm.Square
 	for _, s := range batch {
 		if !a.fresh(s, ".routing.bin") || !a.fresh(s, ".pois.json") {
 			forStreets = append(forStreets, s)
+		}
+		if !a.fresh(s, addressesSuffix) {
+			forAddresses = append(forAddresses, s)
 		}
 	}
 
 	// Streets keep the processor busy and maps the connection, so they don't
 	// get in each other's way.
-	var streets error
+	var streets, addresses error
 	var both sync.WaitGroup
 	both.Go(func() {
 		if len(forStreets) > 0 {
 			streets = a.builder.BuildStreets(ctx, forStreets, sources)
+		}
+		if len(forAddresses) > 0 {
+			addresses = a.builder.BuildAddresses(ctx, forAddresses, sources)
 		}
 	})
 	both.Go(func() {
@@ -398,7 +416,7 @@ func (a *Areas) prepare(ctx context.Context, batch []osm.Square, sources []strin
 			if !a.fresh(s, populationSuffix) {
 				if err := a.builder.BuildPopulation(ctx, s); err != nil {
 					log.Printf("areas: %s goes without its population: %v", s.ID(), err)
-					unpeopled[s] = true
+					lacking[s] = true
 				}
 			}
 		}
@@ -409,9 +427,15 @@ func (a *Areas) prepare(ctx context.Context, batch []osm.Square, sources []strin
 			failures[s] = streets
 		}
 	}
+	if addresses != nil {
+		log.Printf("areas: %d squares go without their addresses: %v", len(forAddresses), addresses)
+		for _, s := range forAddresses {
+			lacking[s] = true
+		}
+	}
 	a.mu.Lock()
-	for s := range unpeopled {
-		a.unpeopled[s] = time.Now()
+	for s := range lacking {
+		a.lacking[s] = time.Now()
 	}
 	a.mu.Unlock()
 	a.finish(batch, failures)

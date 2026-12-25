@@ -158,11 +158,17 @@ class _AddressMatchesState extends State<AddressMatches> {
   @override
   Widget build(BuildContext context) {
     final saved = context.read<SavedPlaces?>()?.matching(widget.query) ?? const <SavedPlace>[];
-    final asked = _askedFor == widget.query, online = widget.ground.canGoOnline;
+    final asked = _askedFor == widget.query;
+    // Doors the map knows, in one list with those found online.
+    final addresses = asked && _addresses.isNotEmpty
+        ? withKnownDoors(widget.query, _addresses, _streets, near: widget.ground.near)
+        : [for (final hit in _streets) if (hit.source == AddressSource.door) hit];
+    final streets = [for (final hit in _streets) if (hit.source != AddressSource.door) hit];
+    final online = widget.ground.canGoOnline;
     final number = TypedAddress(widget.query).number;
     // The street is known, but not which of its houses this is.
-    final noSuchNumber = number != null && !_addresses.any((hit) => hit.hasNumber(number)) &&
-        [..._addresses, ..._streets].any((hit) => hit.isStreet);
+    final noSuchNumber = number != null && !addresses.any((hit) => hit.hasNumber(number)) &&
+        [...addresses, ...streets].any((hit) => hit.isStreet);
     // Found online a street says which town it is in, so that one is shown.
     String called(AddressResult hit) => normalizeWords(hit.title).join(' ');
     bool isOnline(AddressResult street) => asked && _addresses.any((hit) =>
@@ -178,9 +184,8 @@ class _AddressMatchesState extends State<AddressMatches> {
             subtitle: place.address.isEmpty ? null : Text(place.address),
             onTap: () => widget.onSaved(place),
           ),
-        if (asked)
-          for (final hit in _addresses) _tile(hit),
-        for (final hit in _streets)
+        for (final hit in addresses) _tile(hit),
+        for (final hit in streets)
           if (!isOnline(hit)) _tile(hit),
         if (asked && _asking)
           const ListTile(
@@ -193,7 +198,7 @@ class _AddressMatchesState extends State<AddressMatches> {
             title: Text('Number $number isn’t on the open map'),
             subtitle: const Text('Choose the street, then press and hold the right spot on the map.'),
           )
-        else if (asked && (_failed || _addresses.isEmpty))
+        else if (asked && (_failed || addresses.isEmpty))
           ListTile(
             leading: const Icon(Icons.wrong_location_outlined),
             title: Text(_failed ? 'Addresses could not be looked up' : 'No address found'),
@@ -229,6 +234,7 @@ class _AddressMatchesState extends State<AddressMatches> {
       AddressSource.street => Icons.add_road_rounded,
       AddressSource.crossing => Icons.alt_route_rounded,
       AddressSource.place => Icons.place_rounded,
+      AddressSource.door => Icons.location_on_rounded,
       AddressSource.online => hit.isStreet ? Icons.add_road_rounded : Icons.location_on_rounded,
     }),
     title: Text(hit.title),

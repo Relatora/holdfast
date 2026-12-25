@@ -3,10 +3,10 @@
 ///
 /// Offline first. The downloaded map already holds every street name (the
 /// routing pack) and every named place (the POI pack), so streets,
-/// crossings and places are found with no network at all. House numbers
-/// aren't in the packs; with a connection, and only when online mode
-/// allows, the query goes to Photon (photon.komoot.io), a free geocoder
-/// built on OpenStreetMap.
+/// crossings and places are found with no network at all. So are house
+/// numbers, as far as the map has them (address_book.dart). With a
+/// connection, and only when online mode allows, the query also goes to
+/// Photon (photon.komoot.io), a free geocoder built on OpenStreetMap.
 ///
 /// Plain Dart apart from the HTTP client, so the matching is tested
 /// directly.
@@ -23,7 +23,7 @@ import '../routing/routing_graph.dart';
 import 'typed_address.dart';
 
 /// Where a result came from, which the list shows.
-enum AddressSource { street, crossing, place, online }
+enum AddressSource { street, crossing, place, online, door }
 
 class AddressResult {
   const AddressResult({
@@ -35,6 +35,7 @@ class AddressResult {
     this.street,
     this.town,
     this.isStreet = false,
+    this.isEstimate = false,
   });
 
   final String title;
@@ -51,16 +52,16 @@ class AddressResult {
   /// A whole street, whichever house was asked for.
   final bool isStreet;
 
+  /// Worked out from the houses at both ends of its row: near this place, not
+  /// at it.
+  final bool isEstimate;
+
   /// Whether this is house [number], or its half of a pair: 12A for 12, or
   /// 10-14 for 14. A place can have it in its name ("100 Mile House").
   bool hasNumber(String number) =>
-      _isNumber(number) ||
-      (houseNumber?.toLowerCase().split(RegExp(r'\s*[-–/;,]\s*')) ?? const []).any((own) => _digits(own) == _digits(number)) ||
-      normalizeWords(title).contains(number);
+      (houseNumber != null && sameNumber(houseNumber!, number)) || normalizeWords(title).contains(number);
 
   bool _isNumber(String number) => houseNumber?.toLowerCase().replaceAll(' ', '') == number.replaceAll(' ', '');
-
-  static String _digits(String number) => number.replaceFirst(RegExp(r'\s*[a-z]$'), '');
 
   /// How well this door fits [address]: the more of its street's words were
   /// typed the better, "North" too. Zero is another street altogether: a
@@ -70,10 +71,10 @@ class AddressResult {
     final number = address.number;
     if (number != null && !hasNumber(number)) return 0;
     if (number == null || street == null || houseNumber == null) return 1;
-    final asked = [for (final word in normalizeWords('${address.text} ${address.apart?.text ?? ''}')) _plainLetters(word)];
+    final asked = [for (final word in normalizeWords('${address.text} ${address.apart?.text ?? ''}')) plainLetters(word)];
     final own = normalizeWords(street!);
     bool typed(String word) {
-      final plain = _plainLetters(word);
+      final plain = plainLetters(word);
       return asked.any((a) => a == plain || (a.length > 2 && plain.length > 2 && (plain.startsWith(a) || a.startsWith(plain))));
     }
 
@@ -86,10 +87,91 @@ class AddressResult {
   }
 }
 
+/// What a map says of the house number that was typed: here it is, not among
+/// those it knows, or it came without any.
+enum HouseNumber { found, missing, unknown }
+
+/// Whether the door [own] is number [asked], or its half of a pair.
+bool sameNumber(String own, String asked) {
+  String digits(String number) => number.replaceFirst(RegExp(r'\s*[a-z]$'), '');
+  final mine = own.toLowerCase();
+  return mine.replaceAll(' ', '') == asked.replaceAll(' ', '') ||
+      mine.split(RegExp(r'\s*[-–/;,]\s*')).any((part) => digits(part) == digits(asked));
+}
+
+double _between(AddressResult a, AddressResult b) =>
+    distanceMeters(a.point.latitude, a.point.longitude, b.point.latitude, b.point.longitude);
+
+/// Whether two results are one door, found twice: as a building and as an
+/// address, or on this device and online. Its street can be written in two
+/// ways, but then the door is in the same place.
+bool sameDoor(AddressResult a, AddressResult b) {
+  final one = a.houseNumber, other = b.houseNumber;
+  if (one == null || other == null) return false;
+  if (!sameNumber(one, other.toLowerCase()) && !sameNumber(other, one.toLowerCase())) return false;
+  final apart = _between(a, b);
+  final street = a.street != null && b.street != null && normalizeWords(a.street!).join() == normalizeWords(b.street!).join();
+  return apart < (street ? (a.isEstimate || b.isEstimate ? 1000 : 200) : 40);
+}
+
+/// Around your town. A house further off is mentioned after those here.
+const _nearby = 30000.0;
+
+/// The doors among [found] that [address] can mean: those around here first,
+/// of them the one that fits the words best, then the closest.
+List<AddressResult> rankDoors(Iterable<AddressResult> found, TypedAddress address, LatLng near) {
+  final fitting = [
+    for (final door in found)
+      if (door.fits(address) case final fit when fit > 0)
+        (
+          door: door,
+          fit: fit,
+          meters: distanceMeters(near.latitude, near.longitude, door.point.latitude, door.point.longitude),
+        ),
+  ];
+  fitting.sort((a, b) {
+    final far = (a.meters > _nearby ? 1 : 0) - (b.meters > _nearby ? 1 : 0);
+    if (far != 0) return far;
+    return a.fit != b.fit ? b.fit - a.fit : a.meters.compareTo(b.meters);
+  });
+  return [for (final hit in fitting) hit.door];
+}
+
+/// [found] with those in the town that was typed first, or with [only] nothing
+/// but those, if there are any.
+List<AddressResult> inTypedTownFirst(List<AddressResult> found, TypedAddress address, {bool only = false}) {
+  final typed = ' ${normalizeWords(address.apart?.text ?? address.text).join(' ')} ';
+  bool there(AddressResult r) => r.town != null && typed.contains(' ${normalizeWords(r.town!).join(' ')} ');
+  final first = [for (final r in found) if (there(r)) r];
+  return first.isEmpty ? found : [...first, if (!only) for (final r in found) if (!there(r)) r];
+}
+
+/// What was found [online] for [query], with the doors among [known] that it
+/// doesn't have.
+List<AddressResult> withKnownDoors(
+  String query,
+  List<AddressResult> online,
+  Iterable<AddressResult> known, {
+  required LatLng near,
+}) {
+  final missing = [
+    for (final door in known)
+      if (door.source == AddressSource.door && !online.any((o) => sameDoor(o, door))) door,
+  ];
+  if (missing.isEmpty) return online;
+  final address = TypedAddress(query);
+  final doors = rankDoors([...online.where((r) => r.houseNumber != null), ...missing], address, near);
+  return [
+    ...inTypedTownFirst(doors.isEmpty ? missing : doors, address),
+    for (final other in online)
+      if (!doors.contains(other)) other,
+  ];
+}
+
 final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
 
 /// [word] as somebody without the accents on their keyboard types it.
-String _plainLetters(String word) {
+String plainLetters(String word) {
   const from = 'àáâãäåāăąçćčďèéêëēėęěğìíîïīįıłñńňòóôõöøōőŕřśšşșťțùúûüūůűųýÿźžż';
   const to = 'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrssssttuuuuuuuuyyzzz';
   final plain = StringBuffer();
@@ -183,15 +265,17 @@ class StreetIndex {
   /// [near] (a long road is found where you're looking, not at one end). Two
   /// towns can both have a Main Street: those are two.
   /// A town or postcode after the street doesn't get in the way.
-  List<AddressResult> streets(String query, {required LatLng near, int limit = 6}) {
+  ///
+  /// [house] says what became of the number that was typed.
+  List<AddressResult> streets(String query, {required LatLng near, int limit = 6, HouseNumber house = HouseNumber.unknown}) {
     for (final name in _names(query)) {
-      final found = _called(name, query, near, limit);
+      final found = _called(name, query, near, limit, house);
       if (found.isNotEmpty) return found;
     }
     return const [];
   }
 
-  List<AddressResult> _called(({List<String> words, bool exact}) wanted, String query, LatLng near, int limit) {
+  List<AddressResult> _called(({List<String> words, bool exact}) wanted, String query, LatLng near, int limit, HouseNumber house) {
     final words = wanted.words;
     final hits = <({int name, double meters, LatLng point})>[];
     for (var n = 0; n < graph.names.length; n++) {
@@ -207,12 +291,16 @@ class StreetIndex {
           (_words[a.name].join(' ') == words.join(' ') ? 1 : 0);
       return exact != 0 ? exact : a.meters.compareTo(b.meters);
     });
-    final numbered = TypedAddress(query).number != null;
+    final subtitle = switch (TypedAddress(query).number) {
+      final number? when house == HouseNumber.missing => 'Street (number $number isn’t on your map)',
+      _? when house == HouseNumber.unknown => 'Street (house numbers need a connection)',
+      _ => 'Street on your map',
+    };
     return [
       for (final h in hits.take(limit))
         AddressResult(
           title: graph.names[h.name],
-          subtitle: numbered ? 'Street (house numbers need a connection)' : 'Street on your map',
+          subtitle: subtitle,
           point: h.point,
           source: AddressSource.street,
           isStreet: true,
@@ -427,9 +515,6 @@ class PhotonClient {
   /// More than are shown, as Photon's own order isn't by distance.
   static const _asked = 15;
 
-  /// Around your town. A house further off is mentioned after those here.
-  static const _nearby = 30000.0;
-
   static double _away(AddressResult r, LatLng near) =>
       distanceMeters(near.latitude, near.longitude, r.point.latitude, r.point.longitude);
 
@@ -438,21 +523,14 @@ class PhotonClient {
   static List<AddressResult> _closest(Iterable<AddressResult> found, LatLng near) =>
       [...found]..sort((a, b) => _away(a, near).compareTo(_away(b, near)));
 
-  /// The doors among [found] that [address] can mean: those around here
-  /// first, of them the one that fits the words best, then the closest.
+  /// [rankDoors] of [found]. One door comes as a building and as an address.
   static List<AddressResult> _doors(List<AddressResult> found, TypedAddress address, LatLng near) {
     final seen = <String>{};
-    final fitting = [
-      for (final door in found)
-        if (door.fits(address) case final fit when fit > 0 && seen.add('${door.title}, ${door.subtitle}'))
-          (door: door, fit: fit, meters: _away(door, near)),
-    ];
-    fitting.sort((a, b) {
-      final far = (a.meters > _nearby ? 1 : 0) - (b.meters > _nearby ? 1 : 0);
-      if (far != 0) return far;
-      return a.fit != b.fit ? b.fit - a.fit : a.meters.compareTo(b.meters);
-    });
-    return [for (final hit in fitting) hit.door];
+    return rankDoors(
+      found.where((door) => door.fits(address) > 0 && seen.add('${door.title}, ${door.subtitle}')),
+      address,
+      near,
+    );
   }
 
   /// Streets and places called what was typed: in the town that was typed, or

@@ -374,6 +374,9 @@ class RegionStore extends ChangeNotifier {
   /// The update is the streets that an area was saved without.
   bool updateIsStreets(Region region) => region is SavedArea && areas.updateIsStreets(region);
 
+  /// The update is the house numbers that an area was saved without.
+  bool updateIsAddresses(Region region) => region is SavedArea && areas.updateIsAddresses(region);
+
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [
         for (final region in deviceRegions)
@@ -494,6 +497,12 @@ class RegionStore extends ChangeNotifier {
 
   /// The streets of a region that has them in squares, as a saved area does.
   Future<AreaStreets?> streetsOf(Region region) async => region is SavedArea ? areas.streetsOf(region) : null;
+
+  /// Where the [pack]s of [region] are on this device, for `readSource`: one
+  /// for a map, and for an area one for each of its squares that has it.
+  Future<List<String>> packSources(Region region, SidePack pack) async => [
+    for (final id in region is SavedArea ? region.squares : [region.id]) ?await files.packSource(id, pack),
+  ];
 
   /// The region's POI pack, from disk or (on the web) from the server.
   Future<String?> poisJson(Region region) async {
