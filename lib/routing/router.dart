@@ -12,6 +12,7 @@ import 'package:latlong2/latlong.dart';
 import '../map/distance.dart';
 import '../borders/borders.dart';
 import 'routing_graph.dart';
+import 'steps.dart';
 
 enum TravelMode {
   walk('Walk'),
@@ -384,10 +385,10 @@ class Router {
 
   /// The quickest way from one spot to another: the rest of the street it
   /// starts on, whole streets, and the part of the last one up to the end.
-  List<_Piece>? _wayBetween(_Spot start, _Spot end, _Profile profile, Uint8List? blocked) {
-    double? price(_Piece piece) => _priceOf(piece, profile, blocked);
-    final starts = <int, (_Piece, double)>{}, ends = <int, (_Piece, double)>{};
-    void offer(Map<int, (_Piece, double)> among, int vertex, _Piece piece) {
+  List<WayPiece>? _wayBetween(_Spot start, _Spot end, _Profile profile, Uint8List? blocked) {
+    double? price(WayPiece piece) => _priceOf(piece, profile, blocked);
+    final starts = <int, (WayPiece, double)>{}, ends = <int, (WayPiece, double)>{};
+    void offer(Map<int, (WayPiece, double)> among, int vertex, WayPiece piece) {
       final cost = price(piece);
       if (cost != null && cost < (among[vertex]?.$2 ?? double.infinity)) among[vertex] = (piece, cost);
     }
@@ -399,7 +400,7 @@ class Router {
       offer(ends, vertex, piece);
     }
     // Further along the same street.
-    _Piece? direct;
+    WayPiece? direct;
     double? directCost;
     if (start.edge == end.edge) {
       final backwards = end.along < start.along;
@@ -425,19 +426,19 @@ class Router {
     ].where((piece) => piece.meters > 0).toList();
   }
 
-  List<_Piece> _whole(List<int> path) => [
+  List<WayPiece> _whole(List<int> path) => [
     for (final half in path)
-      _Piece(half >> 1, graph.shape(half >> 1, backwards: (half & 1) == 1), graph.lengthMeters(half >> 1)),
+      WayPiece(half >> 1, graph.shape(half >> 1, backwards: (half & 1) == 1), graph.lengthMeters(half >> 1)),
   ];
 
   /// The ends of its street that can be gone to from [spot], and the way.
-  Iterable<(int, _Piece)> _waysOff(_Spot spot, _Profile profile) => [
+  Iterable<(int, WayPiece)> _waysOff(_Spot spot, _Profile profile) => [
     if (profile.allows(graph, spot.edge, false)) (graph.edgeTo[spot.edge], _part(spot, _spotAtEnd(spot.edge))),
     if (profile.allows(graph, spot.edge, true)) (graph.edgeFrom[spot.edge], _part(spot, _spotAtStart(spot.edge))),
   ];
 
   /// The same the other way: from where [spot] can be come to.
-  Iterable<(int, _Piece)> _waysOnto(_Spot spot, _Profile profile) => [
+  Iterable<(int, WayPiece)> _waysOnto(_Spot spot, _Profile profile) => [
     if (profile.allows(graph, spot.edge, false)) (graph.edgeFrom[spot.edge], _part(_spotAtStart(spot.edge), spot)),
     if (profile.allows(graph, spot.edge, true)) (graph.edgeTo[spot.edge], _part(_spotAtEnd(spot.edge), spot)),
   ];
@@ -452,7 +453,7 @@ class Router {
   );
 
   /// The street between two spots on it, in the direction travelled.
-  _Piece _part(_Spot a, _Spot b) {
+  WayPiece _part(_Spot a, _Spot b) {
     final backwards = b.along < a.along;
     final (first, last) = backwards ? (b, a) : (a, b);
     final shape = graph.shape(first.edge);
@@ -463,7 +464,7 @@ class Router {
       if (_metres(points.last, p) > 0.5 && _metres(p, last.at) > 0.5) points.add(p);
     }
     points.add(last.at);
-    return _Piece(
+    return WayPiece(
       first.edge,
       backwards ? points.reversed.toList() : points,
       // The share of the road's own length, which was measured in full.
@@ -474,7 +475,7 @@ class Router {
   /// What going along [piece] costs in seconds, or null when it may not be
   /// used. Only the part that is travelled counts: a fire at the far end of
   /// a long road is no reason not to leave by the near one.
-  double? _priceOf(_Piece piece, _Profile profile, Uint8List? blocked) {
+  double? _priceOf(WayPiece piece, _Profile profile, Uint8List? blocked) {
     if (piece.meters <= 0) return 0;
     if (_closed?[piece.edge] == 1 && (_closedBy?.$1.crossedBy(piece.shape) ?? true)) return null;
     var danger = 0;
@@ -506,7 +507,7 @@ class Router {
   /// is nothing left to travel.
   (_Spot, _Spot)? _connectedEnds(_Spot start, _Spot end, LatLng from, LatLng to, _Profile profile) {
     final networks = _networksOf(profile);
-    Set<int> networksOf(Iterable<(int, _Piece)> ways) => {for (final (vertex, _) in ways) networks[vertex]};
+    Set<int> networksOf(Iterable<(int, WayPiece)> ways) => {for (final (vertex, _) in ways) networks[vertex]};
     if (networksOf(_waysOff(start, profile)).intersection(networksOf(_waysOnto(end, profile))).isNotEmpty) return null;
     final closed = _closed;
     _closed = null;
@@ -1077,22 +1078,13 @@ class Router {
 
   // ---- Turning a path into a leg -------------------------------------------
 
-  RouteLeg _toLeg(List<_Piece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
+  RouteLeg _toLeg(List<WayPiece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
-    final groups = <_Group>[];
-    for (final _Piece(:edge, :shape, meters: length) in way) {
+    for (final WayPiece(:edge, :shape, meters: length) in way) {
       points.addAll(shape);
       meters += length;
       seconds += length / profile.speed(graph, edge);
-      final label = graph.nameOf(edge) ?? graph.classOf(edge).description;
-      if (groups.isNotEmpty && groups.last.label == label) {
-        groups.last
-          ..meters += length
-          ..end = shape;
-      } else {
-        groups.add(_Group(label, graph.nameOf(edge) != null, length, shape, shape));
-      }
     }
     // A car stops where the road does. A line on from there, over a runway
     // or a lake, would be one to follow that nobody can.
@@ -1120,69 +1112,12 @@ class Router {
             ),
             RouteStep(instruction: 'Get off at ${alightAt.name}', meters: 0, turn: Turn.arrive, at: alightAt.position),
           ]
-        : _steps(groups, arrive);
+        : stepsFor(graph, way, arrive, allows: (edge, backwards) => profile.allows(graph, edge, backwards));
 
     var duration = Duration(seconds: seconds.round());
     if (boardAt != null) duration += boardingWait;
     return RouteLeg(kind: profile.kind, points: points, meters: meters, duration: duration, steps: steps);
   }
-
-  List<RouteStep> _steps(List<_Group> groups, LatLng to) {
-    if (groups.isEmpty) {
-      return [RouteStep(instruction: 'Head straight to the destination', meters: 0, turn: Turn.arrive, at: to)];
-    }
-    final steps = <RouteStep>[];
-    for (var i = 0; i < groups.length; i++) {
-      final g = groups[i];
-      final onto = g.named ? g.label : 'the ${g.label}';
-      if (i == 0) {
-        steps.add(RouteStep(
-          instruction: 'Head ${_compass(_bearing(g.start.first, g.start[1]))} on $onto',
-          meters: g.meters,
-          turn: Turn.start,
-          at: g.start.first,
-        ));
-        continue;
-      }
-      final prev = groups[i - 1].end;
-      final turn = _turn(_bearing(prev[prev.length - 2], prev.last), _bearing(g.start.first, g.start[1]));
-      final verb = switch (turn) {
-        Turn.straight => 'Continue onto',
-        Turn.slightLeft => 'Bear left onto',
-        Turn.left => 'Turn left onto',
-        Turn.sharpLeft => 'Turn sharp left onto',
-        Turn.slightRight => 'Bear right onto',
-        Turn.right => 'Turn right onto',
-        Turn.sharpRight => 'Turn sharp right onto',
-        _ => 'Make a U-turn onto',
-      };
-      steps.add(RouteStep(instruction: '$verb $onto', meters: g.meters, turn: turn, at: g.start.first));
-    }
-    steps.add(RouteStep(instruction: 'Arrive at your destination', meters: 0, turn: Turn.arrive, at: to));
-    return steps;
-  }
-
-  static Turn _turn(double before, double after) {
-    final delta = ((after - before + 540) % 360) - 180; // -180..180, + is right
-    final a = delta.abs();
-    if (a < 20) return Turn.straight;
-    if (a > 160) return Turn.uTurn;
-    final right = delta > 0;
-    if (a < 45) return right ? Turn.slightRight : Turn.slightLeft;
-    if (a < 120) return right ? Turn.right : Turn.left;
-    return right ? Turn.sharpRight : Turn.sharpLeft;
-  }
-
-  static double _bearing(LatLng a, LatLng b) {
-    final lat1 = a.latitude * math.pi / 180, lat2 = b.latitude * math.pi / 180;
-    final dLon = (b.longitude - a.longitude) * math.pi / 180;
-    final y = math.sin(dLon) * math.cos(lat2);
-    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
-    return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
-  }
-
-  static String _compass(double bearing) =>
-      const ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][((bearing + 22.5) % 360 ~/ 45)];
 
   static String _distance(double meters) =>
       meters < 1000 ? '${(meters / 10).round() * 10} m' : '${(meters / 1000).toStringAsFixed(1)} km';
@@ -1205,24 +1140,6 @@ class _Spot {
 
 /// Getting off at one station to go on from another, whose junction is [at].
 typedef _Change = ({Station off, Station on, int at, double seconds});
-
-/// A stretch of one street, in the direction it is travelled.
-class _Piece {
-  const _Piece(this.edge, this.shape, this.meters);
-  final int edge;
-  final List<LatLng> shape;
-  final double meters;
-}
-
-/// Consecutive edges with the same street name, merged into one step.
-class _Group {
-  _Group(this.label, this.named, this.meters, this.start, this.end);
-  final String label;
-  final bool named;
-  double meters;
-  final List<LatLng> start;
-  List<LatLng> end;
-}
 
 /// Who may use an edge, in which direction, and how fast they go on it.
 enum _Profile {

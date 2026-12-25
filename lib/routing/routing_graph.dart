@@ -45,6 +45,17 @@ enum RoadClass {
         RoadClass.rail => 'rail line',
         _ => 'road',
       };
+
+  /// A ramp, or a short lane from one road to another.
+  bool get isLink => switch (this) {
+        RoadClass.motorwayLink || RoadClass.trunkLink || RoadClass.primaryLink ||
+        RoadClass.secondaryLink || RoadClass.tertiaryLink =>
+          true,
+        _ => false,
+      };
+
+  /// A road you merge onto and take an exit from.
+  bool get isFast => this == RoadClass.motorway || this == RoadClass.trunk;
 }
 
 /// A railway station or halt.

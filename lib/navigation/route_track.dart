@@ -575,7 +575,7 @@ String formatTurnDistance(double meters) {
 /// The words of a step split for a sign: the road in large type, the
 /// action above it. "Turn left onto Bank St" is ("Turn left", "Bank St").
 (String, String) signWords(String instruction) {
-  for (final joiner in const [' onto ', ' on ', ' at ', ' to ']) {
+  for (final joiner in const [' to stay on ', ' onto ', ' on ', ' at ', ' to ']) {
     final i = instruction.indexOf(joiner);
     if (i > 0) return (instruction.substring(0, i), instruction.substring(i + joiner.length));
   }
