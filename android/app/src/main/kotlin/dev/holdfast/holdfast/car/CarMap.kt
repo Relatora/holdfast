@@ -23,6 +23,7 @@ import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -381,7 +382,22 @@ class CarMap(private val context: Context) : SurfaceCallback {
         Typeface.DEFAULT_BOLD
     }
 
-    internal fun draw(canvas: Canvas, area: Rect, dp: Float) {
+    /** What nothing may be drawn over: you, the sign you come to, your speed. For the tests. */
+    internal var kept = emptyList<RectF>()
+        private set
+
+    /**
+     * How large signs and lettering are. The car may give the music part of
+     * the screen, and what is left is a small map rather than a corner of a
+     * large one.
+     */
+    private fun fit(area: Rect, dp: Float) =
+        min(area.width() / (FULL_WIDTH * dp), area.height() / (FULL_HEIGHT * dp)).coerceIn(SMALLEST, 1f)
+
+    /** [screenDp] is how many pixels of this screen make a dp. */
+    internal fun draw(canvas: Canvas, area: Rect, screenDp: Float) {
+        val fit = fit(area, screenDp)
+        val dp = screenDp * fit
         canvas.drawColor(colors.land)
         val you = pose() ?: return
         val now = CarLink.now ?: return
@@ -457,13 +473,15 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val here = spot(you.x, you.y)?.takeIf { now.known }
         if (here != null) {
             val r = (if (whole != null) 14 else if (guiding) 26 else YOU) * dp
-            taken += RectF(here.x - r, here.y - r, here.x + r, here.y + r)
+            // Seen from behind, a vehicle stands up from the road it is on.
+            taken += RectF(here.x - r, here.y - (if (guiding) 1.45f else 1f) * r, here.x + r, here.y + r)
         }
         val warning = now.sign?.takeIf { guiding }?.let { it to warning(it, area, dp) }
         if (warning != null) taken += warning.second
         val speed = now.speed?.takeIf { guiding }
         val gauge = speed?.let { gauge(it, area, dp) }
         if (gauge != null) taken += gauge
+        kept = taken.toList()
         for (h in hazards) {
             val at = spot(h.x, h.y) ?: continue
             if (at.size > TOO_FAR) mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken)
@@ -499,10 +517,13 @@ class CarMap(private val context: Context) : SurfaceCallback {
             } ?: RectF()
         }
         var shown = 0
+        val most = ceil(MAX_NAMES * fit).toInt()
+        // Fewer of them on a small map, but none too small to read.
+        val lettering = 15 * max(dp, screenDp * 0.8f)
         for (name in names) {
-            if (shown == MAX_NAMES) break
+            if (shown == most) break
             val at = spot(name.x, name.y)?.takeIf { it.size > 0.3f } ?: continue
-            if (text(canvas, name.text, at.x, at.y, 15 * dp * (if (tilt == null) 1f else at.size.coerceIn(0.95f, 1.3f)), room, taken)) shown++
+            if (text(canvas, name.text, at.x, at.y, lettering * (if (tilt == null) 1f else at.size.coerceIn(0.95f, 1.3f)), room, taken)) shown++
         }
 
         if (here != null) {
@@ -523,7 +544,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         // The streets are OpenStreetMap's, and its licence asks for this.
         label.textAlign = Paint.Align.RIGHT
-        label.textSize = 11 * dp
+        label.textSize = 11 * max(dp, screenDp * 0.8f)
         label.color = alpha(colors.text, 0xB0)
         canvas.drawText("© OpenStreetMap", area.right - 6 * dp, area.bottom - 6 * dp, label)
         label.textAlign = Paint.Align.CENTER
@@ -1033,6 +1054,13 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         /** Things drawn smaller than this, as a share of their size here, are left out. */
         const val TOO_FAR = 0.12f
+
+        /** From this many dp on, a map has room for everything at its full size. */
+        const val FULL_WIDTH = 440f
+        const val FULL_HEIGHT = 330f
+
+        /** Smaller than this, a sign can't be read from the driver's seat. */
+        const val SMALLEST = 0.55f
 
         /** How far down another way its tag may stand, best first. */
         val TAG_METERS = listOf(180f, 120f, 260f, 360f, 70f, 500f, 700f, 1000f)
