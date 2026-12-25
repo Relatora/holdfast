@@ -62,7 +62,6 @@ import '../map/hazard_marker.dart';
 import '../map/location_layer.dart';
 import '../map/poi_marker.dart';
 import '../map/radar_sweep.dart';
-import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../map/saved_area_layers.dart';
 import '../map/topo_background.dart';
 import '../map/world_markers.dart';
@@ -2321,7 +2320,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (_draft != null) {
       _placeStep == PlaceStep.details ? _onPlaceStep(PlaceStep.pin) : _stopPlacing();
     } else if (_drive.active) {
-      _endDrive();
+      // With the car showing the trip too, this only puts the phone away.
+      _trip.inCar ? SystemNavigator.pop() : _endDrive();
     } else if (_directions.isOpen) {
       _directions.close();
     } else if (_view != HomeView.answer) {

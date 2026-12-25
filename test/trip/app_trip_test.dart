@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
@@ -115,10 +116,21 @@ void main() {
     expect(trip.drive.active, isTrue);
     expect(trip.drive.progress!.alongMeters, greaterThan(along));
 
-    // Ended in the car with the screen up: the phone goes back to its map.
+    // Back, while the car shows the trip too, only puts the phone away.
     await tester.pumpWidget(phone(const HomeScreen()));
     await work(tester);
-    final car = PhoneTrip.of(trip);
+    final car = PhoneTrip.of(trip)..connected(true);
+    var left = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') left = true;
+      return null;
+    });
+    await tester.binding.handlePopRoute();
+    await work(tester);
+    expect(left, isTrue);
+    expect(trip.drive.active, isTrue);
+
+    // Ended in the car with the screen up: the phone goes back to its map.
     await car.end();
     await work(tester);
     expect(find.text('End'), findsNothing);

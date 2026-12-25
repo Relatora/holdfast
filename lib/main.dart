@@ -168,7 +168,7 @@ Future<void> main() async {
         Provider<Notifications>.value(value: notifications),
         Provider<AppTrip?>.value(value: trip),
       ],
-      child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro),
+      child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro && !trip.drive.active),
     ),
   );
 }

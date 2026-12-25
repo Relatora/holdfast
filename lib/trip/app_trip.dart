@@ -85,6 +85,9 @@ class AppTrip {
   final NetworkGate? network;
   final WeatherAlerts? weather;
 
+  /// A car is showing the trip.
+  bool inCar = false;
+
   /// The map screen, while it is up.
   TripScreen? screen;
 

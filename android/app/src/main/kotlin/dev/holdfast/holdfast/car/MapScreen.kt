@@ -138,6 +138,7 @@ class MapScreen(
                 carContext.requestPermissions(WHERE) { _, _ ->
                     if (locationAllowed()) {
                         onLocationAllowed()
+                        CarLink.carConnected(true) // Follows you now, not at its next try.
                     } else {
                         val how = "Allow location for Holdfast in your phone's settings."
                         CarToast.makeText(carContext, how, CarToast.LENGTH_LONG).show()

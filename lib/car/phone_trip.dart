@@ -54,6 +54,7 @@ class PhoneTrip implements CarHost {
     required this.vote,
     this.weather = _noWeather,
     this.hasMap = _always,
+    this.onCar,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
 
   /// The car's view of the app's trip.
@@ -86,6 +87,7 @@ class PhoneTrip implements CarHost {
     endDrive: trip.end,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
+    onCar: (on) => trip.inCar = on,
   );
 
   final DriveController drive;
@@ -95,6 +97,9 @@ class PhoneTrip implements CarHost {
   /// Whether there is a map on the device to work with.
   final bool Function() hasMap;
   static bool _always() => true;
+
+  /// A car has come, or gone.
+  final void Function(bool on)? onCar;
   final bool Function(Hazard) isConfirmed;
 
   /// The official weather alerts at a place.
@@ -134,6 +139,7 @@ class PhoneTrip implements CarHost {
   @override
   void connected(bool on) {
     _connected = on;
+    onCar?.call(on);
     if (on) {
       _follow();
     } else {
