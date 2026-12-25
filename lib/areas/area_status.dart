@@ -12,15 +12,15 @@ import '../config.dart';
 enum SquareState { ready, waiting, preparing, failed, missing }
 
 class SquareStatus {
-  const SquareStatus({required this.id, required this.state, this.mapBytes = 0, this.placesBytes = 0, this.builtAt, this.error});
+  const SquareStatus({required this.id, required this.state, this.mapBytes = 0, this.placesBytes = 0, this.streetsBytes = 0, this.builtAt, this.error});
 
   final String id;
   final SquareState state;
 
-  final int mapBytes, placesBytes;
+  final int mapBytes, placesBytes, streetsBytes;
 
   /// What of it the app downloads.
-  int get bytes => mapBytes + placesBytes;
+  int get bytes => mapBytes + placesBytes + streetsBytes;
   final DateTime? builtAt;
   final String? error;
 
@@ -31,6 +31,7 @@ class SquareStatus {
       state: SquareState.values.asNameMap()[json['state']] ?? SquareState.missing,
       mapBytes: (bytes['map'] as num? ?? 0).toInt(),
       placesBytes: (bytes['places'] as num? ?? 0).toInt(),
+      streetsBytes: (bytes['streets'] as num? ?? 0).toInt(),
       builtAt: DateTime.tryParse(json['builtAt'] as String? ?? ''),
       error: json['error'] as String?,
     );

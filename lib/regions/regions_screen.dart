@@ -454,6 +454,8 @@ class _RegionTile extends StatelessWidget {
           isActive ? 'Showing on the map' : '$size · ready',
           if (store.updateError(region) case final error?)
             'Update failed: $error'
+          else if (store.updateIsStreets(region))
+            'Update for directions (${formatBytes(store.updateSizeOf(region))})'
           else if (store.isSmallUpdate(region))
             'Small update available (${formatBytes(store.updateSizeOf(region))})'
           else if (update)

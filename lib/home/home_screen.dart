@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../arrange/arrange_screens.dart';
 import '../contamination/interpolation.dart';
 import '../areas/save_area_screen.dart';
+import '../areas/saved_area.dart';
 import '../map/place_dots.dart';
 import '../terrain/relief_layer.dart';
 import '../terrain/heights.dart';
@@ -291,6 +292,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       final region = _regions.everyMap.where((r) => _regions.dataKey(r) == key).firstOrNull;
       return region == null ? null : _regions.sidePack(region, SidePack.routing);
     },
+    areaStreets: (key) async {
+      final region = _regions.everyMap.where((r) => _regions.dataKey(r) == key).firstOrNull;
+      return region == null ? null : _regions.streetsOf(region);
+    },
     mapCenter: () => _mapCentre,
     // Far enough to the sides for a road that goes around.
     bordersBetween: (from, to) {
@@ -461,6 +466,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   void _onRegionsChanged() {
     _loadSources();
+    _planWithNewStreets();
     final active = _regions.activeRegion;
     final key = active == null ? null : _regions.dataKey(active);
     if (key == _loadedKey) return;
@@ -1287,6 +1293,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   Future<List<AddressResult>> _searchOffline(String query) async {
     final near = _mapCentre;
     final region = _regions.activeRegion;
+    if (region != null) {
+      if (await _regions.streetsOf(region) case final area?) {
+        return [...await area.search(query, near: near), ...placeResults(_pois.pois, query, near: near)];
+      }
+    }
     if (region != null && _streetsRegion != region.id) {
       _streetsRegion = region.id;
       final bytes = await _regions.files.readPack(region.id, SidePack.routing);
@@ -1517,14 +1528,66 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     return (me == null ? null : _mapFor(me)) ?? _regions.activeRegion;
   }
 
-  void _needsMap(String what) => ScaffoldMessenger.of(context).showSnackBar(
+  /// No map to find a way on at [at]: the area around it can be had.
+  void _needsMap(String what, LatLng at) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text('$what the map of that area on this device.'),
       persist: false,
       duration: const Duration(seconds: 8),
-      action: SnackBarAction(label: 'Get maps', onPressed: _openRegions),
+      action: _canSaveAreas
+          ? SnackBarAction(label: 'Save area', onPressed: () => _saveArea(at))
+          : SnackBarAction(label: 'Get maps', onPressed: _openRegions),
     ),
   );
+
+  bool get _canSaveAreas => !widget.training && _regions.files.storesOffline;
+
+  /// How to get the streets that the directions asked for are missing.
+  Widget? _streetsNote() {
+    final to = _directions.destination;
+    if (_routeMap == null || to == null || _directions.error == null || _directions.busy) return null;
+    final map = _regions.byId(_routeMap!.id) ?? _routeMap!;
+    if (map.hasStreets) return null;
+    if (map is SavedArea) {
+      final state = _regions.stateOf(map);
+      if (state.phase == RegionPhase.updating) {
+        return DeckNote(
+          icon: Icons.downloading_rounded,
+          text: 'Getting the streets: ${formatBytes(state.received)} of ${formatBytes(state.total)}.',
+        );
+      }
+      return _regions.updateAvailable(map)
+          ? DeckNote(
+              icon: Icons.download_rounded,
+              text: switch (_regions.updateError(map)) {
+                final error? => 'They did not come: $error.',
+                null => '${map.name} can have them: ${formatBytes(_regions.updateSizeOf(map))} to download.',
+              },
+              action: _regions.updateError(map) == null ? 'Get them' : 'Try again',
+              onAction: () => _regions.update(map),
+            )
+          : DeckNote(
+              icon: Icons.cloud_off_rounded,
+              text: '${map.name} can have them when you are online.',
+            );
+    }
+    if (!_canSaveAreas) {
+      return const DeckNote(icon: Icons.location_city_rounded, text: 'City maps come with them.');
+    }
+    return DeckNote(
+      icon: Icons.download_for_offline_outlined,
+      text: 'Save the area around it, and directions there work with no connection.',
+      action: 'Save area',
+      onAction: () => _saveArea(to),
+    );
+  }
+
+  /// The streets that directions were waiting for have come.
+  void _planWithNewStreets() {
+    final to = _directions.destination;
+    if (to == null || _directions.busy || _directions.plan != null || _routeMap?.hasStreets != false) return;
+    if (_mapFor(to)?.hasStreets ?? false) _openDirections(to, _directions.destinationLabel, border: _wayOutBorder);
+  }
 
   void _closeNearest() => setState(() => _view = HomeView.answer);
 
@@ -1567,7 +1630,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted) return;
     final from = here ?? _mapSpot;
     final map = _mapFor(from);
-    if (map == null) return _needsMap('A way out needs');
+    if (map == null) return _needsMap('A way out needs', from);
     final places = await _readPlacesOf(map);
     if (!mounted) return;
     final hazards = _allHazards(), now = DateTime.now();
@@ -2057,7 +2120,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     nightVision: () => context.read<AppSettings>().themeMode == AppThemeMode.nightVision,
     loadStreets: () async {
       final region = _carMap;
-      return region == null ? null : _directions.streets(_regions.dataKey(region));
+      return region == null ? null : _directions.streets(_regions.dataKey(region), near: _meOnMap ?? _mapCentre);
     },
     loadBasemap: _basemapForCar,
     borders: _borders,
@@ -2113,7 +2176,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _WayOutBorder? border,
   }) async {
     final region = _mapFor(to);
-    if (region == null) return _needsMap('Directions to $label need');
+    if (region == null) return _needsMap('Directions to $label need', to);
     _view = HomeView.answer;
     _dial.value = 0;
     _routeMap = region;
@@ -2303,6 +2366,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       setState(() {});
     }
     _updateTilt();
+    // A preview goes along the route, and never off it.
+    if (_drive.active && !_drive.preview) {
+      if (_drive.progress?.at case final at?) _directions.follow(at);
+    }
     final state = _drive.progress?.state;
     if (state != _lastNavState) {
       if (state == NavState.arrived) Feel.done();
@@ -2417,7 +2484,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       context,
       point,
       from: _locator.last?.at,
-      canSave: !widget.training && _regions.files.storesOffline,
+      canSave: _canSaveAreas,
     );
     if (!mounted) return;
     switch (choice) {
@@ -3265,7 +3332,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           place: place.at,
                           dial: dial,
                           onDial: _onDial,
-                          note: _routeBorderNote(),
+                          note: _streetsNote() ?? _routeBorderNote(),
                         ),
                         icon: Icons.directions_rounded,
                       ),

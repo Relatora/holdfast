@@ -163,7 +163,7 @@ void main() {
     final d = Directions(loadPack: (_) async => null, mapCenter: () => sw, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'ontario', avoid: const []);
     expect(d.plan, isNull);
-    expect(d.error, contains('city'));
+    expect(d.error, contains('no streets'));
   });
 
   test('hazards are avoided at a radius that suits their type', () {

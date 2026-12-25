@@ -12,6 +12,7 @@ import '../areas/saved_area.dart';
 import '../areas/saved_areas.dart';
 import '../map/map_files.dart';
 import '../pois/poi_index.dart';
+import '../routing/area_streets.dart';
 import 'region.dart';
 import 'region_files.dart';
 import 'region_state.dart';
@@ -342,6 +343,9 @@ class RegionStore extends ChangeNotifier {
       ? areas.updateSizeOf(region)
       : isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
 
+  /// The update is the streets that an area was saved without.
+  bool updateIsStreets(Region region) => region is SavedArea && areas.updateIsStreets(region);
+
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [
         for (final region in deviceRegions)
@@ -443,6 +447,9 @@ class RegionStore extends ChangeNotifier {
     return raw == null ? null : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
   }
 
+  /// The streets of a region that has them in squares, as a saved area does.
+  Future<AreaStreets?> streetsOf(Region region) async => region is SavedArea ? areas.streetsOf(region) : null;
+
   /// The region's POI pack, from disk or (on the web) from the server.
   Future<String?> poisJson(Region region) async {
     if (files.storesOffline) {
@@ -462,7 +469,7 @@ class RegionStore extends ChangeNotifier {
   /// One of the region's side packs, from disk or (on the web) from the
   /// server. Null when the region has none.
   Future<Uint8List?> sidePack(Region region, SidePack pack) async {
-    // Areas have none yet.
+    // An area has them by the square: see [streetsOf].
     if (region is SavedArea) return null;
     if (files.storesOffline) {
       final local = await files.readPack(region.id, pack);

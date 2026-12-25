@@ -14,8 +14,10 @@ import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
 import '../location/locator.dart';
 import '../outlook/outlook.dart' show hoursSinceStart;
+import 'area_streets.dart';
 import 'router.dart';
 import 'routing_graph.dart';
+import 'trip_streets.dart';
 
 /// How long a trip might take: a route keeps out of where a cloud is now
 /// and where it will be by then.
@@ -65,6 +67,7 @@ typedef ParkingOption = ({Poi lot, double walkMeters});
 class Directions extends ChangeNotifier {
   Directions({
     required this.loadPack,
+    this.areaStreets,
     required this.mapCenter,
     this.locate = currentLocation,
     this.bordersBetween,
@@ -75,6 +78,11 @@ class Directions extends ChangeNotifier {
   /// Loads the routing pack of a region, by the id it was asked for with
   /// (null when it has none).
   final Future<Uint8List?> Function(String regionId) loadPack;
+
+  /// The streets of a region that has them in squares: a saved area. Null for
+  /// any other. They are too many to have at once, so only what a trip needs
+  /// is read, and again when it goes somewhere else.
+  final Future<AreaStreets?> Function(String regionId)? areaStreets;
 
   /// The middle of the map right now: the fallback start point.
   final LatLng Function() mapCenter;
@@ -110,6 +118,18 @@ class Directions extends ChangeNotifier {
 
   Router? _router;
   String? _routerRegion;
+
+  /// The saved area the streets are from, when they are, and those of them
+  /// that [_router] knows.
+  AreaStreets? _area;
+  TripStreets? _trip;
+
+  /// Counts what was asked to be read, as only the last one still matters.
+  int _asked = 0;
+  (LatLng, LatLng)? _readingTrip;
+
+  /// [_trip] has the side roads too: there is no more to be had.
+  bool _wide = false;
 
   LatLng? destination;
   String destinationLabel = '';
@@ -166,11 +186,10 @@ class Directions extends ChangeNotifier {
     }
     // Closed, or asked for somewhere else, while the pack was read.
     if (destination != to) return;
-    if (_router == null) {
+    if (_router == null && _area == null) {
       busy = false;
       error ??=
-          'Directions aren\'t available for this map yet. They are built for city maps; '
-          'download a city to get them.';
+          'This map has no streets to find a way on.';
       notifyListeners();
       return;
     }
@@ -180,7 +199,7 @@ class Directions extends ChangeNotifier {
     if (destination != to) return;
     notice = null;
     final here = _myLocation;
-    if (here != null && !_router!.covers(here)) {
+    if (here != null && !_covers(here)) {
       // A real position, but outside this map: starting there can only
       // fail, so start from the map view and say why.
       fromMyLocation = false;
@@ -193,7 +212,96 @@ class Directions extends ChangeNotifier {
     final borders = await bordersBetween?.call(from, to);
     if (destination != to) return;
     _borders = borders;
+    await _readAndPlan(from, to);
+  }
+
+  /// Whether a trip can start at [point]. True when it isn't known.
+  bool _covers(LatLng point) => _area?.covers(point) ?? _router?.covers(point) ?? true;
+
+  /// Whether the streets between [from] and [to] are in memory: always, for
+  /// a map that has all of them there.
+  bool _knows(LatLng? from, LatLng? to) {
+    if (_area == null) return true;
+    final trip = _trip;
+    if (trip == null || from == null || to == null) return false;
+    if (mode == TravelMode.train && !trip.changes) return false;
+    return trip.hasAllAround(from) && trip.hasAllAround(to);
+  }
+
+  /// Reads the streets for a trip from [from] to [to], if they aren't here.
+  /// With [ahead] also when they are, as they soon won't be.
+  Future<void> _readFor(LatLng from, LatLng to, {bool wide = false, bool ahead = false}) async {
+    final area = _area;
+    if (area == null || !wide && !ahead && _knows(from, to)) return;
+    final mine = ++_asked;
+    _readingTrip = (from, to);
+    _unreadable = '';
+    try {
+      final trip = await area.between([
+        from,
+        if (to != from) to,
+      ], limits: wide
+          ? StreetLimits.wider
+          : mode == TravelMode.train
+          ? StreetLimits.train
+          : const StreetLimits());
+      if (mine != _asked || !identical(area, _area)) return;
+      _trip = trip;
+      _router = Router(trip.graph);
+      _wide = wide;
+    } on RoutingFormatException catch (e) {
+      if (mine == _asked) _unreadable = '(${e.message})';
+    } catch (e) {
+      debugPrint('Streets unreadable: $e'); // The files are gone, or no memory for them.
+    } finally {
+      if (mine == _asked) _readingTrip = null;
+    }
+  }
+
+  String _unreadable = '';
+
+  /// Plans from [from] to [to] once their streets are here.
+  Future<void> _readAndPlan(LatLng from, LatLng to) async {
+    await _readFor(from, to);
+    if (destination != to || origin != from) return;
+    if (_knows(from, to)) return _replan();
+    if (_readingTrip != null) return; // Asked for anew meanwhile.
+    plan = null;
+    error = ['This area\'s streets could not be read', if (_unreadable.isNotEmpty) _unreadable].join(' ');
+    busy = false;
+    notifyListeners();
+  }
+
+  /// There may be a way, or one around the danger, over roads that were left
+  /// out: a second look with more of them.
+  bool get _worthMore =>
+      _area != null &&
+      !_wide &&
+      _readingTrip == null &&
+      _trip?.whole == false &&
+      mode != TravelMode.train && // All of the rails are there already.
+      (plan == null || plan!.throughHazard);
+
+  Future<void> _lookFurther() async {
+    final from = origin, to = destination, by = mode;
+    if (from == null || to == null) return;
+    busy = true;
+    error = null;
+    notifyListeners();
+    await _readFor(from, to, wide: true);
+    if (destination != to || origin != from) return;
+    // Another way of travelling was picked meanwhile: that is a new question.
+    if (mode != by && !_wide) return;
     _replan();
+  }
+
+  /// Guidance has come to [at]. Reads the streets around there before they
+  /// are needed: leaving the route has to give a new one at once.
+  void follow(LatLng at) {
+    final to = destination;
+    if (_area == null || to == null || _readingTrip != null) return;
+    if (_trip?.hasAllAround(at, spare: 1500) ?? false) return;
+    _readFor(at, to, ahead: true);
   }
 
   Future<void>? _reading;
@@ -208,6 +316,16 @@ class Directions extends ChangeNotifier {
       _reading = () async {
         _router = null;
         _routerRegion = null;
+        _area = null;
+        _trip = null;
+        _asked++;
+        _readingTrip = null;
+        if (await areaStreets?.call(regionId) case final area?) {
+          if (_readingRegion != regionId) return;
+          _area = area;
+          _routerRegion = regionId;
+          return;
+        }
         final bytes = await loadPack(regionId);
         if (bytes == null) return;
         // Decoding a city's 7 MB pack takes a moment: keep it off the UI
@@ -226,12 +344,20 @@ class Directions extends ChangeNotifier {
   }
 
   /// The streets of [regionId], for a map drawn from them (the car's), or
-  /// null when it has no directions data.
-  Future<RoutingGraph?> streets(String regionId) async {
+  /// null when it has no directions data. Of a saved area only those around
+  /// [near] are sure to be among them.
+  Future<RoutingGraph?> streets(String regionId, {LatLng? near}) async {
     try {
       await _ready(regionId);
     } on RoutingFormatException {
       return null; // Said in the panel when a route is asked for.
+    }
+    if (_area != null && near != null && !(_trip?.hasAllAround(near, spare: 1500) ?? false)) {
+      if (destination != null) {
+        follow(near);
+      } else if (_readingTrip == null) {
+        await _readFor(near, near, ahead: true);
+      }
     }
     return _router?.graph;
   }
@@ -247,7 +373,7 @@ class Directions extends ChangeNotifier {
     } on RoutingFormatException {
       return here; // Said in the panel when the route is asked for.
     }
-    return _router?.covers(here) == false ? null : here;
+    return _covers(here) ? here : null;
   }
 
   void setMode(TravelMode value) {
@@ -331,25 +457,38 @@ class Directions extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      if (_router != null && !_router!.covers(here)) {
+      if (!_covers(here)) {
         notice = 'You are outside this map, so the route starts from the map view.';
         notifyListeners();
         return;
       }
     }
     fromMyLocation = value;
-    origin = value ? _myLocation : (_viewCenter ?? mapCenter());
+    final from = origin = value ? _myLocation : (_viewCenter ?? mapCenter()), to = destination;
+    if (from != null && to != null && !_knows(from, to)) {
+      busy = true;
+      notifyListeners();
+      return _readAndPlan(from, to);
+    }
     _replan();
   }
 
   /// Guidance left the route: plan again from [from], where the device is
   /// now. Returns the new plan, or null when there is no way from there.
+  ///
+  /// Null also when the streets there are still being read; the next position
+  /// asks again.
   RoutePlan? rerouteFrom(LatLng from) {
+    if (!_knows(from, destination)) {
+      follow(from);
+      return null;
+    }
     origin = from;
     _myLocation = from;
     fromMyLocation = true;
     notice = null;
-    _replan();
+    _replan(further: false);
+    if (_worthMore && plan == null) _readFor(from, destination!, wide: true);
     return plan;
   }
 
@@ -367,19 +506,41 @@ class Directions extends ChangeNotifier {
     error = null;
     notice = null;
     busy = false;
+    if (_area != null) {
+      // Up to 100 MB, and quick to have again.
+      _trip = null;
+      _router = null;
+      _wide = false;
+      _asked++;
+      _readingTrip = null;
+    }
     notifyListeners();
   }
 
-  void _replan() {
+  /// With [further], it looks again among more roads when these give no good
+  /// way; that takes a moment, and changes the plan when it is done.
+  void _replan({bool further = true}) {
     final router = _router, from = origin, to = destination;
-    if (router == null || from == null || to == null) return;
+    if (router == null && _area == null || from == null || to == null) return;
+    if (!_knows(from, to)) {
+      // Guidance has moved on, and the streets with it. Or they are on their
+      // way already.
+      if (_readingTrip != (from, to)) _readAndPlan(from, to);
+      busy = true;
+      notifyListeners();
+      return;
+    }
     try {
-      plan = router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: mayCross?.call() ?? false);
+      plan = router!.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: mayCross?.call() ?? false);
       error = null;
       if (mode == TravelMode.car && _door == null) _findParking(router, to);
     } on NoRouteException catch (e) {
       plan = null;
       error = e.message;
+    }
+    if (further && _worthMore) {
+      _lookFurther();
+      return;
     }
     busy = false;
     notifyListeners();

@@ -18,6 +18,7 @@ class SavedArea extends Region {
     this.squares = const [],
     this.wanted = true,
     this.upTo,
+    this.hasStreets = false,
     super.approxBytes = 0,
   }) : super(
          level: RegionLevel.area,
@@ -56,6 +57,11 @@ class SavedArea extends Region {
   /// to whatever it is.
   final int? upTo;
 
+  /// Whether the streets of all its squares are here. An area saved before
+  /// they came with it has none, until it is updated.
+  @override
+  final bool hasStreets;
+
   @override
   bool contains(double latitude, double longitude) => _distance(center, LatLng(latitude, longitude)) <= km * 1000;
 
@@ -72,7 +78,7 @@ class SavedArea extends Region {
       }(),
   ];
 
-  SavedArea copyWith({List<String>? squares, bool? wanted, int? Function()? upTo, int? approxBytes}) => SavedArea(
+  SavedArea copyWith({List<String>? squares, bool? wanted, int? Function()? upTo, int? approxBytes, bool? hasStreets}) => SavedArea(
     id: id,
     name: name,
     center: center,
@@ -81,6 +87,7 @@ class SavedArea extends Region {
     wanted: wanted ?? this.wanted,
     upTo: upTo == null ? this.upTo : upTo(),
     approxBytes: approxBytes ?? this.approxBytes,
+    hasStreets: hasStreets ?? this.hasStreets,
   );
 
   Map<String, Object?> toJson() => {

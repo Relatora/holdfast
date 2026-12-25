@@ -63,7 +63,9 @@ void main() {
     // The only map there is, so it is the one in use, like any first map.
     expect(store.activeRegion?.id, area.id);
     expect(store.readyRegions.single.name, 'Tokyo');
-    expect(store.sizeOf(store.activeRegion!), 2020);
+    expect(store.sizeOf(store.activeRegion!), 12020);
+    expect(store.activeRegion!.hasStreets, isTrue);
+    expect((await store.streetsOf(store.activeRegion!))!.sources.keys, ['9-1-1', '9-1-2']);
     final maps = await store.mapFiles();
     expect(maps.regions, isEmpty);
     expect(maps.squares!.maps.keys, ['9-1-1', '9-1-2']);
@@ -260,12 +262,64 @@ void main() {
     files.fetched.clear();
     await store.refreshHosted();
     expect(store.updatable, [region]);
-    expect(store.updateSizeOf(region), 1010);
+    expect(store.updateSizeOf(region), 6010, reason: 'its map, places and streets');
     expect(store.updateKey(region), '${area.id}@2027-01-30T00:00:00.000Z');
     await store.update(region);
     expect(files.fetched.map((f) => f.id), ['9-1-2']);
     expect(store.dataKey(region), isNot(before));
     expect(store.updateAvailable(region), isFalse);
+  });
+
+  test('an area from before it could give directions gets its streets, and nothing twice', () async {
+    var store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    // As 0.22.0 left it. The app starts without a connection.
+    files.streets.clear();
+    gate.online = false;
+    store = await open();
+    final before = store.byId(area.id)!;
+    expect(store.stateOf(before).phase, RegionPhase.ready, reason: 'the map works as it did');
+    expect(before.hasStreets, isFalse);
+    expect(await store.streetsOf(before), isNull);
+    expect(store.updateAvailable(before), isFalse);
+
+    gate.online = true;
+    await store.refreshHosted();
+    expect(store.updatable.map((r) => r.id), [area.id]);
+    expect(store.updateIsStreets(store.byId(area.id)!), isTrue);
+    expect(store.updateKey(store.byId(area.id)!), startsWith('${area.id}@'), reason: 'it can be announced');
+    expect(store.updateSizeOf(store.byId(area.id)!), 10000);
+    files.fetched.clear();
+    final seen = <int>{};
+    store.addListener(() {
+      final state = store.stateOf(store.byId(area.id)!);
+      if (state.phase == RegionPhase.updating) {
+        expect(state.total, 10000);
+        seen.add(state.received);
+      }
+    });
+    await store.update(store.byId(area.id)!);
+    expect(files.fetched.map((f) => (f.id, f.map)), [('9-1-1', null), ('9-1-2', null)]);
+    expect(seen, containsAll([5000, 10000]));
+    expect(store.byId(area.id)!.hasStreets, isTrue);
+    expect(store.updateAvailable(store.byId(area.id)!), isFalse);
+  });
+
+  test('areas saved at the same moment are two areas', () async {
+    gate.online = false;
+    final store = await open();
+    final saved = [for (var i = 0; i < 50; i++) await store.areas.save(_tokyo, 50, 'Tokyo $i')];
+    expect({for (final a in saved) a.id}, hasLength(50));
+  });
+
+  test('two areas with a square in common have its streets once', () async {
+    final store = await open();
+    final tokyo = await store.areas.save(_tokyo, 50, 'Tokyo'), chiba = await store.areas.save(_chiba, 50, 'Chiba');
+    await until(() => phase(store, tokyo) == RegionPhase.ready && phase(store, chiba) == RegionPhase.ready);
+    await store.remove(store.byId(tokyo.id)!);
+    expect(files.streets, {'9-1-2', '9-1-3'});
+    expect(store.byId(chiba.id)!.hasStreets, isTrue);
   });
 
   test('an update that fails leaves the map as it is', () async {

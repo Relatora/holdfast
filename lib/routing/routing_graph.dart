@@ -62,7 +62,7 @@ class RoutingFormatException implements Exception {
 }
 
 class RoutingGraph {
-  RoutingGraph._({
+  RoutingGraph({
     required this.names,
     required this.vertexLat,
     required this.vertexLon,
@@ -81,9 +81,6 @@ class RoutingGraph {
   }) {
     _buildAdjacency();
   }
-
-  static const _magic = 'HFRT';
-  static const supportedVersion = 1;
 
   /// Street names; an edge's [edgeName] is an index into this plus one.
   final List<String> names;
@@ -147,15 +144,9 @@ class RoutingGraph {
   /// Decodes a routing pack. Throws [RoutingFormatException] on a file this
   /// version doesn't understand rather than misreading it.
   factory RoutingGraph.decode(Uint8List bytes) {
-    final r = _Reader(bytes);
-    if (bytes.length < 4 || ascii.decode(bytes.sublist(0, 4), allowInvalid: true) != _magic) {
-      throw const RoutingFormatException('Not a Holdfast routing pack');
-    }
-    r.offset = 4;
-    final version = r.uint();
-    if (version != supportedVersion) {
-      throw RoutingFormatException('Routing pack version $version; this app reads $supportedVersion');
-    }
+    // What a square has at its end, on how it joins the next, is for
+    // `TripStreets`.
+    final r = PackReader(bytes)..header();
 
     final names = List.generate(r.uint(), (_) => r.text());
 
@@ -196,12 +187,9 @@ class RoutingGraph {
       shapeStart[e + 1] = sLat.length;
     }
 
-    final stations = List.generate(r.uint(), (_) {
-      final lat = r.sint(), lon = r.sint();
-      return Station(r.text(), LatLng(lat / 1e6, lon / 1e6));
-    });
+    final stations = r.stations();
 
-    return RoutingGraph._(
+    return RoutingGraph(
       names: names,
       vertexLat: vLat,
       vertexLon: vLon,
@@ -221,6 +209,8 @@ class RoutingGraph {
   }
 }
 
+/// Reads the numbers and texts of a routing pack.
+///
 /// LEB128 varints, zigzag for signed values.
 ///
 /// Decoded with arithmetic, not bit operators, on purpose: compiled to
@@ -228,10 +218,50 @@ class RoutingGraph {
 /// so the classic `(raw >> 1) ^ -(raw & 1)` turns -75.7° into +4219°.
 /// Values stored into an Int32List wrap back by luck; plain ints (station
 /// positions) don't, which put every station off the planet on the web.
-class _Reader {
-  _Reader(this.bytes);
+class PackReader {
+  PackReader(this.bytes);
+
+  static const _magic = 'HFRT';
+
+  /// The newest format this app reads. Version 2 is that of a square: the
+  /// same, with [joins] at the end.
+  static const supportedVersion = 2;
+
   final Uint8List bytes;
   int offset = 0;
+
+  /// Reads the start of the file and gives its version.
+  int header() {
+    if (bytes.length < 4 || ascii.decode(bytes.sublist(0, 4), allowInvalid: true) != _magic) {
+      throw const RoutingFormatException('Not a Holdfast routing pack');
+    }
+    offset = 4;
+    final version = uint();
+    if (version < 1 || version > supportedVersion) {
+      throw RoutingFormatException('Routing pack version $version; this app reads up to $supportedVersion');
+    }
+    return version;
+  }
+
+  List<Station> stations() => List.generate(uint(), (_) {
+    final lat = sint(), lon = sint();
+    return Station(text(), LatLng(lat / 1e6, lon / 1e6));
+  });
+
+  /// The junctions this square shares with others, each with its
+  /// OpenStreetMap number.
+  Map<int, int> joins() {
+    var vertex = 0, node = 0;
+    return {for (var left = uint(); left > 0; left--) vertex += uint(): node += sint()};
+  }
+
+  /// Passes over [count] numbers.
+  void skip(int count) {
+    while (count > 0) {
+      if (offset >= bytes.length) throw const RoutingFormatException('Routing pack is truncated');
+      if (bytes[offset++] < 0x80) count--;
+    }
+  }
 
   int uint() {
     var result = 0, scale = 1;

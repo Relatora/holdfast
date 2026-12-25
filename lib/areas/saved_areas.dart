@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import '../net/network_gate.dart';
 import '../pois/poi_index.dart';
 import '../regions/region_files.dart';
 import '../regions/region_state.dart';
+import '../routing/area_streets.dart';
 import 'area_status.dart';
 import 'saved_area.dart';
 
@@ -58,6 +60,10 @@ class SavedAreas extends ChangeNotifier {
   /// The squares on this device, and which of the server's builds each is.
   final Map<String, DateTime> _have = {};
 
+  /// Those whose streets are here too. Squares from before the app could use
+  /// them came without.
+  final Set<String> _streets = {};
+
   /// Which build a half-downloaded square is of.
   final Map<String, DateTime> _partOf = {};
   bool _haveOverview = false;
@@ -72,6 +78,16 @@ class SavedAreas extends ChangeNotifier {
   final Map<String, int> _revisions = {};
 
   static int _bytes(Iterable<SquareStatus> squares) => squares.fold(0, (sum, s) => sum + s.bytes);
+
+  /// What of [s] still has to come: all of it, only its streets, or nothing.
+  int _toGet(SquareStatus s) {
+    if (!_have.containsKey(s.id) || _isNewer(s)) return s.bytes;
+    return _lacksStreets(s) ? s.streetsBytes : 0;
+  }
+
+  bool _lacksStreets(SquareStatus s) => s.streetsBytes > 0 && _have.containsKey(s.id) && !_streets.contains(s.id);
+
+  int _allToGet(Iterable<SquareStatus> squares) => squares.fold(0, (sum, s) => sum + _toGet(s));
 
   final Map<String, DownloadCancel> _working = {};
   final Map<String, Future<void>> _work = {};
@@ -100,20 +116,27 @@ class SavedAreas extends ChangeNotifier {
     return s.state == SquareState.ready && built != null && have != null && built.isAfter(have);
   }
 
-  /// The squares the server has prepared anew since they were downloaded.
-  List<SquareStatus> _newer(SavedArea area) =>
-      _offline || !isReady(area) ? const [] : [...?_said[area.id]?.squares.where(_isNewer)];
+  /// The squares the server has prepared anew since they were downloaded, and
+  /// those that are here without their streets.
+  List<SquareStatus> _newer(SavedArea area) => _offline || !isReady(area)
+      ? const []
+      : [
+          ...?_said[area.id]?.squares.where((s) => s.state == SquareState.ready && (_isNewer(s) || _lacksStreets(s))),
+        ];
 
   /// What an area with this [status] still takes to download: not what other
   /// areas have brought already.
   int bytesToGet(AreaStatus status) =>
-      _bytes(status.squares.where((s) => !_have.containsKey(s.id))) + (_haveOverview ? 0 : status.worldBytes);
+      _allToGet(status.squares) + (_haveOverview ? 0 : status.worldBytes);
 
   /// The world from afar is here. It comes with the first area.
   bool get hasOverview => _haveOverview;
 
   bool updateAvailable(SavedArea area) => _newer(area).isNotEmpty;
-  int updateSizeOf(SavedArea area) => _bytes(_newer(area));
+  int updateSizeOf(SavedArea area) => _allToGet(_newer(area));
+
+  /// The update brings streets to an area that has none, and nothing else.
+  bool updateIsStreets(SavedArea area) => updateAvailable(area) && !_newer(area).any(_isNewer);
 
   /// When its newest square was prepared on the server.
   DateTime? hostedAt(SavedArea area) =>
@@ -149,6 +172,19 @@ class SavedAreas extends ChangeNotifier {
     return long ? compute(PoiIndex.fromPacks, packs) : PoiIndex.fromPacks(packs);
   }
 
+  /// The streets of an area, for directions; null when it came without.
+  Future<AreaStreets?> streetsOf(SavedArea area) async {
+    final packs = {
+      for (final id in area.squares) id: ?await files.packSource(id, SidePack.routing),
+    };
+    return packs.isEmpty ? null : AreaStreets(packs);
+  }
+
+  /// Notes in each area whether its streets are here.
+  void _countStreets() => _areas = [
+    for (final a in _areas) a.copyWith(hasStreets: isReady(a) && a.squares.every(_streets.contains)),
+  ];
+
   // ---- Starting up -----------------------------------------------------------
 
   Future<void> load() async {
@@ -168,8 +204,13 @@ class SavedAreas extends ChangeNotifier {
     }
     // The files decide, not the list: they may have been cleared.
     for (final id in _have.keys.toList()) {
-      if (!await files.isDownloaded(id)) _have.remove(id);
+      if (!await files.isDownloaded(id)) {
+        _have.remove(id);
+      } else if (await files.packSource(id, SidePack.routing) != null) {
+        _streets.add(id);
+      }
     }
+    _countStreets();
     _haveOverview = _haveOverview && await files.isDownloaded(_overview);
     await _sweep();
     notifyListeners();
@@ -201,7 +242,7 @@ class SavedAreas extends ChangeNotifier {
   /// when they said yes, if there was one to see.
   Future<SavedArea> save(LatLng center, int km, String name, {int? shownBytes}) async {
     final area = SavedArea(
-      id: 'area-${DateTime.now().microsecondsSinceEpoch}',
+      id: _newId(),
       name: name,
       // As exact as the question to the server is.
       center: LatLng(_round(center.latitude).clamp(-85, 85), _round((center.longitude + 180) % 360 - 180)),
@@ -251,6 +292,16 @@ class SavedAreas extends ChangeNotifier {
     await _sweep();
   }
 
+  /// The time, or as soon after it as there is no area with that name yet:
+  /// clocks can say the same twice.
+  String _newId() {
+    var stamp = DateTime.now().microsecondsSinceEpoch;
+    while (byId('area-$stamp') != null) {
+      stamp++;
+    }
+    return 'area-$stamp';
+  }
+
   /// No connection from now on: whatever is on its way waits for the next
   /// [refresh].
   void pause() {
@@ -283,6 +334,7 @@ class SavedAreas extends ChangeNotifier {
     for (final id in {..._have.keys, ..._partOf.keys}.difference(used)) {
       if (!await _delete(id)) continue; // the next start tries again
       _have.remove(id);
+      _streets.remove(id);
       _partOf.remove(id);
     }
     if (_areas.isEmpty && _haveOverview && await _delete(_overview)) _haveOverview = false;
@@ -322,7 +374,12 @@ class SavedAreas extends ChangeNotifier {
     // The server forgets who asked when it restarts, so it is asked again
     // whenever it says that nobody did.
     var ask = !updating, rebuilt = 0;
-    _show(id, RegionState(updating ? RegionPhase.updating : RegionPhase.preparing));
+    _show(
+      id,
+      updating
+          ? RegionState(RegionPhase.updating, total: updateSizeOf(byId(id)!))
+          : const RegionState(RegionPhase.preparing),
+    );
     while (true) {
       try {
         final area = byId(id)!;
@@ -419,14 +476,24 @@ class SavedAreas extends ChangeNotifier {
 
   Future<void> _download(String id, AreaStatus status, bool updating, DownloadCancel cancel) async {
     // Looked up now, not before its turn: another area may have brought some.
-    final needed = [for (final s in status.squares) if (!_have.containsKey(s.id) || _isNewer(s)) s];
+    final needed = [for (final s in status.squares) if (_toGet(s) > 0) s];
     final overview = _haveOverview ? 0 : status.worldBytes;
-    final total = overview + _bytes(updating ? needed : status.squares);
-    var done = total - overview - _bytes(needed);
+    final left = _allToGet(needed), total = overview + (updating ? left : _bytes(status.squares));
+    var done = total - overview - left;
 
-    Future<void> fetch(String name, String remote, int bytes, {int? map, DateTime? built, bool places = false}) async {
+    /// Gets [bytes] in all: the world, a square, or only a square's streets.
+    Future<void> fetch(String name, String remote, int bytes, {SquareStatus? square, DateTime? built}) async {
       if (cancel.isCancelled) throw const DownloadCancelledException();
-      var size = 0;
+      final onlyStreets = square != null && _have.containsKey(name) && !_isNewer(square);
+      var size = 0, packs = 0;
+      void show(int map) => _show(
+        id,
+        RegionState(
+          updating ? RegionPhase.updating : RegionPhase.downloading,
+          received: math.min(total, done + packs + map),
+          total: total,
+        ),
+      );
       // Squares prepared twice are different files: the rest of the one
       // doesn't fit the start of the other.
       final restart = _partOf[name] != null && _partOf[name] != built;
@@ -436,24 +503,25 @@ class SavedAreas extends ChangeNotifier {
       }
       await files.download(
         regionId: name,
-        basemap: Uri.parse('${Config.squaresUrl}/$remote.pmtiles'),
-        pois: places ? Uri.parse('${Config.squaresUrl}/$remote.pois.json') : null,
+        basemap: onlyStreets ? null : Uri.parse('${Config.squaresUrl}/$remote.pmtiles'),
+        pois: square == null || onlyStreets ? null : Uri.parse('${Config.squaresUrl}/$remote.pois.json'),
+        packs: {
+          if ((square?.streetsBytes ?? 0) > 0)
+            SidePack.routing: Uri.parse('${Config.squaresUrl}/${SidePack.routing.fileName(remote)}'),
+        },
         cancel: cancel,
         restart: restart,
         onProgress: (received, all) {
           size = all;
-          _show(
-            id,
-            RegionState(
-              updating ? RegionPhase.updating : RegionPhase.downloading,
-              received: done + received,
-              total: total,
-            ),
-          );
+          show(received);
+        },
+        onPacks: (received) {
+          packs = received;
+          show(0);
         },
       );
       done += bytes;
-      if (size != (map ?? bytes)) throw const _Rebuilt();
+      if (!onlyStreets && size != (square?.mapBytes ?? bytes)) throw const _Rebuilt();
     }
 
     if (overview > 0) {
@@ -463,11 +531,13 @@ class SavedAreas extends ChangeNotifier {
     }
     for (final s in needed) {
       final built = s.builtAt ?? DateTime.now().toUtc();
-      await fetch(s.id, s.id, s.bytes, map: s.mapBytes, built: built, places: true);
+      await fetch(s.id, s.id, _toGet(s), square: s, built: built);
       _have[s.id] = built;
+      if (await files.packSource(s.id, SidePack.routing) != null) _streets.add(s.id);
       _partOf.remove(s.id);
       await _persist();
     }
+    _countStreets();
     if (needed.isEmpty) return;
     // Areas that share a square have new data too.
     final changed = {for (final s in needed) s.id};

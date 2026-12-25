@@ -9,7 +9,7 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
-import '../pois/poi.dart' show distanceMeters;
+import '../map/distance.dart';
 import '../borders/borders.dart';
 import 'routing_graph.dart';
 
@@ -583,19 +583,22 @@ class Router {
 
   // ---- Train ---------------------------------------------------------------
 
-  /// Walk → train → walk, or with one change of line: walk → train → short
-  /// walk between stations → train → walk. A change is needed when lines
-  /// share no track; Ottawa's O-Train Lines 1 and 2, for one, only meet at
-  /// Bayview by a walk between platforms.
+  /// Walk → train → walk, with as many changes of line as it takes, each a
+  /// short walk between stations. A change is needed when lines share no
+  /// track; Ottawa's O-Train Lines 1 and 2, for one, only meet at Bayview by
+  /// a walk between platforms, and a metro has little else.
   List<RouteLeg> _trainLegs(LatLng from, LatLng to, Uint8List? blocked) {
     final usable = _stationVertices();
     if (usable.isEmpty) throw const NoRouteException('This map has no train stations.');
 
     List<(Station, int)> nearest(LatLng point) {
-      final sorted = [...usable]..sort((a, b) => _metres(point, a.$1.position).compareTo(_metres(point, b.$1.position)));
+      final sorted = [
+        for (final s in usable)
+          if (_metres(point, s.$1.position) case final m when m < 8000) (m, s),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
       // Four entries, not three: a station served by two lines appears
       // once per line.
-      return sorted.take(4).where((s) => _metres(point, s.$1.position) < 8000).toList();
+      return [for (final (_, s) in sorted.take(4)) s];
     }
 
     final origins = nearest(from), destinations = nearest(to);
@@ -613,54 +616,146 @@ class Router {
           }
         });
 
-    RouteLeg? ride((Station, int) board, (Station, int) alight) {
-      final found = _astar({board.$2: 0}, {alight.$2: 0}, graph.vertex(alight.$2), _Profile.rail, null);
-      return found == null
-          ? null
-          : _toLeg(_whole(found.path), _Profile.rail, board.$1.position, alight.$1.position, boardAt: board.$1, alightAt: alight.$1);
+    final starts = [
+      for (final s in origins)
+        if (walk(from, s.$1.position) case final way?) (s, way.duration.inSeconds.toDouble()),
+    ];
+    final ends = [
+      for (final s in destinations)
+        if (walk(s.$1.position, to) case final way?) (s, way.duration.inSeconds.toDouble()),
+    ];
+    // A change is found by how far apart the stations are. When there turns
+    // out to be no way between them, look again without it.
+    final noWay = <(Station, Station)>{};
+    while (true) {
+      final rides = _rides(starts, ends, to, noWay);
+      if (rides == null) {
+        throw const NoRouteException('No rail line links stations near the start and the destination.');
+      }
+      final legs = <RouteLeg?>[walk(from, rides.first.board.position)];
+      for (final (i, ride) in rides.indexed) {
+        if (i > 0) {
+          final off = rides[i - 1].alight, on = ride.board;
+          final change = identical(off, on) ? _platformChange(off) : walk(off.position, on.position);
+          if (change == null) noWay.add((off, on));
+          legs.add(change);
+        }
+        legs.add(
+          _toLeg(
+            _whole(ride.path),
+            _Profile.rail,
+            ride.board.position,
+            ride.alight.position,
+            boardAt: ride.board,
+            alightAt: ride.alight,
+          ),
+        );
+      }
+      legs.add(walk(rides.last.alight.position, to));
+      if (!legs.contains(null)) return legs.cast<RouteLeg>();
+    }
+  }
+
+  /// The quickest train rides from one of [starts] to one of [ends], given
+  /// what the walk to or from each takes. Null when no line links them.
+  ///
+  /// Every rail junction counts twice: waiting there for a train, and there
+  /// on one. Only somebody on a train can get off it.
+  List<({Station board, Station alight, List<int> path})>? _rides(
+    List<((Station, int), double)> starts,
+    List<((Station, int), double)> ends,
+    LatLng to,
+    Set<(Station, Station)> noWay,
+  ) {
+    const speed = trainSpeedKmh / 3.6;
+    final wait = boardingWait.inSeconds.toDouble();
+    final cost = <int, double>{}, done = <int>{};
+    // How each was reached: along a track, or by a change of trains.
+    final via = <int, ({int before, int half, Station? off, Station? on})>{};
+    final open = _MinHeap();
+    // The last station is within 8 km of where they are going.
+    double left(int v) => math.max(0, _metresV(v, to) - 8000) / speed;
+    void offer(int state, double so, int before, {int half = -1, Station? off, Station? on}) {
+      if (so >= (cost[state] ?? double.infinity)) return;
+      cost[state] = so;
+      via[state] = (before: before, half: half, off: off, on: on);
+      open.push(so + left(state >> 1), state);
     }
 
-    List<RouteLeg>? best;
-    var bestSeconds = double.infinity;
-    void consider(List<RouteLeg?> legs) {
-      if (legs.contains(null)) return;
-      final seconds = legs.fold<int>(0, (sum, leg) => sum + leg!.duration.inSeconds).toDouble();
-      if (seconds < bestSeconds) {
-        bestSeconds = seconds;
-        best = legs.cast<RouteLeg>();
+    for (final ((station, v), walk) in starts) {
+      offer(v * 2, walk + wait, -1, on: station);
+    }
+    final changes = _changes();
+    int? last;
+    Station? alight;
+    var least = double.infinity;
+    while (open.isNotEmpty && open.least < least) {
+      final state = open.pop();
+      if (!done.add(state)) continue;
+      final v = state >> 1, so = cost[state]!;
+      if (state.isOdd) {
+        for (final ((station, at), walk) in ends) {
+          if (at != v || so + walk >= least) continue;
+          least = so + walk;
+          last = state;
+          alight = station;
+        }
+        for (final (:off, :on, :at, :seconds) in changes[v] ?? const <_Change>[]) {
+          if (!noWay.contains((off, on))) offer(at * 2, so + seconds + wait, state, off: off, on: on);
+        }
+      }
+      for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
+        final half = graph.adjacency[i], edge = half >> 1;
+        if (graph.edgeModes[edge] & ModeBits.rail == 0) continue;
+        final next = half.isOdd ? graph.edgeFrom[edge] : graph.edgeTo[edge];
+        offer(next * 2 + 1, so + graph.lengthMeters(edge) / speed, state, half: half);
       }
     }
+    if (last == null) return null;
 
-    final network = _railNetworks();
-    for (final board in origins) {
-      for (final alight in destinations) {
-        if (identical(board.$1, alight.$1)) continue;
-        final walkIn = walk(from, board.$1.position), walkOut = walk(alight.$1.position, to);
-        if (walkIn == null || walkOut == null) continue;
-        if (network[board.$2] == network[alight.$2]) {
-          consider([walkIn, ride(board, alight), walkOut]);
-          continue;
-        }
-        // Different networks: change at any pair of stations, one on each,
-        // close enough to walk between.
-        for (final change in usable.where((s) => network[s.$2] == network[board.$2])) {
-          for (final onward in usable.where((s) => network[s.$2] == network[alight.$2])) {
-            if (_metres(change.$1.position, onward.$1.position) > maxTransferMeters) continue;
-            consider([
-              walkIn,
-              ride(board, change),
-              identical(change.$1, onward.$1) ? _platformChange(change.$1) : walk(change.$1.position, onward.$1.position),
-              ride(onward, alight),
-              walkOut,
-            ]);
-          }
+    final rides = <({Station board, Station alight, List<int> path})>[];
+    var path = <int>[], state = last;
+    while (state >= 0) {
+      final (:before, :half, :off, :on) = via[state]!;
+      if (half >= 0) {
+        path.add(half);
+      } else {
+        rides.add((board: on!, alight: alight!, path: path.reversed.toList()));
+        path = [];
+        alight = off;
+      }
+      state = before;
+    }
+    return rides.reversed.toList();
+  }
+
+  Map<int, List<_Change>>? _changesAt;
+
+  /// The changes of line there are, by the rail junction of the station to
+  /// get off at: to any station on another network near enough to walk to.
+  Map<int, List<_Change>> _changes() {
+    final existing = _changesAt;
+    if (existing != null) return existing;
+    final network = _railNetworks(), usable = _stationVertices();
+    final byCell = <int, List<(Station, int)>>{};
+    for (final entry in usable) {
+      final at = entry.$1.position;
+      (byCell[_key(at.latitude, at.longitude)] ??= []).add(entry);
+    }
+    final result = <int, List<_Change>>{};
+    for (final (off, v) in usable) {
+      for (final cell in _cellsAround(off.position, maxTransferMeters)) {
+        for (final (on, at) in byCell[cell] ?? const <(Station, int)>[]) {
+          if (network[at] == network[v]) continue;
+          final meters = _metres(off.position, on.position);
+          if (meters > maxTransferMeters) continue;
+          // Streets are never as straight as a bird flies.
+          final seconds = identical(off, on) ? _platformChange(off).duration.inSeconds.toDouble() : meters * 1.3 / 1.35;
+          (result[v] ??= []).add((off: off, on: on, at: at, seconds: seconds));
         }
       }
     }
-    if (best == null) {
-      throw const NoRouteException('No rail line links stations near the start and the destination.');
-    }
-    return best!;
+    return _changesAt = result;
   }
 
   /// Furthest apart two stations can be and still count as a change of line.
@@ -697,6 +792,7 @@ class Router {
       final best = <int, (int, double)>{};
       for (final v in _verticesNear(station.position, _Profile.rail, 400)) {
         final m = _metresV(v, station.position);
+        if (m > 400) continue;
         final current = best[network[v]];
         if (current == null || m < current.$2) best[network[v]] = (v, m);
       }
@@ -1092,6 +1188,9 @@ class _Spot {
   final LatLng at;
   final double off;
 }
+
+/// Getting off at one station to go on from another, whose junction is [at].
+typedef _Change = ({Station off, Station on, int at, double seconds});
 
 /// A stretch of one street, in the direction it is travelled.
 class _Piece {

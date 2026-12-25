@@ -1,0 +1,41 @@
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../areas/square.dart';
+import '../placement/address_search.dart';
+import '../regions/region_files.dart';
+import 'router.dart';
+import 'trip_streets.dart';
+
+/// The streets of a saved area, on this device in one file for each of its
+/// squares. They are read away from the screen: a big city's take seconds.
+class AreaStreets {
+  const AreaStreets(this.sources);
+
+  /// Where each square's file is, by its id.
+  final Map<String, String> sources;
+
+  /// Whether a trip can start or end at [point]. Roads run on a little past
+  /// the edge of the last square, and so may you.
+  bool covers(LatLng point) =>
+      sources.keys.any((id) => (Square.parse(id)?.metersFrom(point) ?? double.infinity) <= Router.maxSnapMeters);
+
+  /// The streets for a trip between [ends], or around one place.
+  Future<TripStreets> between(List<LatLng> ends, {StreetLimits limits = const StreetLimits()}) =>
+      compute(_join, (sources, ends, limits));
+
+  static TripStreets _join((Map<String, String>, List<LatLng>, StreetLimits) asked) {
+    final (sources, ends, limits) = asked;
+    return TripStreets.join([...sources.keys], (id) => readSource(sources[id]!), ends, limits: limits);
+  }
+
+  /// Streets and crossings called [query], those closest to [near] first.
+  Future<List<AddressResult>> search(String query, {required LatLng near}) => compute(_search, (sources, query, near));
+
+  static List<AddressResult> _search((Map<String, String>, String, LatLng) asked) {
+    final (sources, query, near) = asked;
+    final graph = streetsNamed([...sources.keys], (id) => readSource(sources[id]!), StreetIndex.asksFor(query));
+    final index = StreetIndex(graph);
+    return [...index.crossings(query, near: near), ...index.streets(query, near: near)];
+  }
+}

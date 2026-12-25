@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/home/spot_sheet.dart';
+import 'package:holdfast/regions/region.dart' show formatBytes;
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -14,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../areas/area_fakes.dart';
+import '../routing/pack_builder.dart';
 
 void main() {
   Future<void> settle(WidgetTester tester) async {
@@ -23,8 +28,10 @@ void main() {
   }
 
   /// The map screen on a device that has [files], saved as one area.
-  Future<void> home(WidgetTester tester, {required bool saved}) async {
+  /// [map] answers for the map server.
+  Future<RegionStore> home(WidgetTester tester, {required bool saved, FakeFiles? on, MockClient? map}) async {
     SharedPreferences.setMockInitialValues({
+      'onboardingDismissed': true,
       if (saved) ...{
         'savedAreas':
             '{"areas": [{"id": "area-1", "name": "Tokyo", "lat": 35.68, "lon": 139.69, "km": 50, '
@@ -35,17 +42,17 @@ void main() {
     });
     final settings = await AppSettings.load();
     final hazards = HazardRepository.sandbox(deviceId: 'me');
-    final files = FakeFiles();
+    final files = on ?? FakeFiles();
     if (saved) {
       await files.download(
         regionId: '9-454-201',
-        basemap: null,
+        basemap: Uri(),
         pois: Uri(),
         onProgress: (_, _) {},
         cancel: DownloadCancel(),
       );
     }
-    final regions = RegionStore(files: files, client: MockClient((_) async => http.Response('', 503)));
+    final regions = RegionStore(files: files, client: map ?? MockClient((_) async => http.Response('', 503)));
     addTearDown(hazards.dispose);
     addTearDown(regions.dispose);
     await tester.runAsync(regions.load);
@@ -64,7 +71,68 @@ void main() {
       ),
     );
     await settle(tester);
+    return regions;
   }
+
+  testWidgets('directions in an area from before it had streets: it gets them, then the way', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('holdfast');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pack = PackBuilder()..shared = {};
+    // One road through the middle of the map, which is where a trip starts
+    // when the device doesn't say where it is.
+    pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road');
+    final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
+    final files = FakeFiles()
+      ..streetsIn = streets.path
+      ..sizeOf = (id) => id == 'overview' ? 45 : 1000;
+    final server = FakeAreaServer()
+      ..squares['35.6800'] = ['9-454-201']
+      ..state['9-454-201'] = 'ready';
+    // The pretend maps have no file to read pictures from.
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    var online = false;
+    final regions = await home(
+      tester,
+      saved: true,
+      on: files,
+      map: MockClient((r) async => online ? await server.handle(r) : http.Response('', 503)),
+    );
+    // Longer than a real reading takes, and the frames in between.
+    Future<void> work() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.longPressAt(const Offset(206, 300));
+    await work();
+    await tester.tap(find.text('Directions'));
+    await work();
+    expect(find.text('Tokyo can have them when you are online.'), findsOneWidget);
+    expect(find.text('Get them'), findsNothing, reason: 'there is no connection');
+
+    online = true;
+    await tester.runAsync(regions.refreshHosted);
+    await work();
+    expect(find.descendant(of: find.byType(DeckNote), matching: find.textContaining(formatBytes(5000))), findsOneWidget);
+    // The connection goes away just then.
+    files.before = (_, _) async => throw http.ClientException('gone');
+    await tester.tap(find.text('Get them'));
+    await work();
+    expect(find.text('They did not come: No connection to the map server.'), findsOneWidget);
+    files.before = null;
+    await tester.tap(find.text('Try again'));
+    await work();
+    expect(files.streets, {'9-454-201'});
+    expect(find.textContaining('can have them'), findsNothing);
+    expect(find.textContaining('min on foot'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 40));
+    FlutterError.onError = report;
+  });
 
   testWidgets('a saved area is a map like any other', (tester) async {
     await home(tester, saved: true);

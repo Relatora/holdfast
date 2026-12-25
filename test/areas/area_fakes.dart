@@ -11,8 +11,14 @@ class FakeFiles implements RegionFiles {
   final saved = <String, String?>{};
 
   /// Every download, in order, and whether it had to start afresh.
-  final fetched = <({String id, String map, bool restart})>[];
+  final fetched = <({String id, String? map, bool restart})>[];
   final deleted = <String>[];
+
+  /// The squares whose streets are here.
+  final streets = <String>{};
+
+  /// The real file with them, for tests that read it.
+  String? streetsIn;
 
   /// The size each file turns out to have, and what goes wrong getting it.
   int Function(String id) sizeOf = (_) => 1000;
@@ -28,12 +34,18 @@ class FakeFiles implements RegionFiles {
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
+    void Function(int received)? onPacks,
     required DownloadCancel cancel,
     bool restart = false,
   }) async {
-    fetched.add((id: regionId, map: '$basemap', restart: restart));
+    fetched.add((id: regionId, map: basemap?.toString(), restart: restart));
     await before?.call(regionId, cancel);
     if (cancel.isCancelled) throw const DownloadCancelledException();
+    if (packs.containsKey(SidePack.routing)) {
+      onPacks?.call(5000);
+      streets.add(regionId);
+    }
+    if (basemap == null) return;
     final size = sizeOf(regionId);
     onProgress(size ~/ 2, size);
     onProgress(size, size);
@@ -63,12 +75,16 @@ class FakeFiles implements RegionFiles {
   @override
   Future<String?> readPois(String regionId) async => saved[regionId];
   @override
+  Future<String?> packSource(String regionId, SidePack pack) async => streets.contains(regionId) ? streetsIn ?? 'files/$regionId.streets' : null;
+
+  @override
   Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
   @override
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {}
   @override
   Future<void> delete(String regionId) async {
     saved.remove(regionId);
+    streets.remove(regionId);
     deleted.add(regionId);
   }
 }

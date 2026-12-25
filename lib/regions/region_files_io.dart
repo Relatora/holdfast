@@ -7,6 +7,11 @@ import 'package:path_provider/path_provider.dart';
 
 import 'region_files.dart';
 
+Uint8List? readSource(String source) {
+  final file = File(source);
+  return file.existsSync() ? file.readAsBytesSync() : null;
+}
+
 /// Phones and desktops: regions live under the app-support directory as
 /// `<id>.pmtiles`, `<id>.pois.json` and one file per [SidePack].
 ///
@@ -43,6 +48,7 @@ class PlatformRegionFiles implements RegionFiles {
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
+    void Function(int received)? onPacks,
     required DownloadCancel cancel,
     bool restart = false,
   }) async {
@@ -52,10 +58,11 @@ class PlatformRegionFiles implements RegionFiles {
     // update leaves the old map whole.
     final staged = <File>[];
 
-    // The side packs are small, so fetch them first; then the basemap
-    // reports progress for the part that actually takes time.
+    // The side packs first: an update may have nothing else.
     final client = _newClient();
     cancel.onCancel(client.close);
+    var received = 0;
+    var lastReport = DateTime.now();
     try {
       for (final (url, name) in [
         (pois, '$regionId.pois.json'),
@@ -63,11 +70,25 @@ class PlatformRegionFiles implements RegionFiles {
       ]) {
         if (url == null) continue;
         if (cancel.isCancelled) throw const DownloadCancelledException();
-        final response = await client.get(url);
+        final response = await client.send(http.Request('GET', url));
         if (response.statusCode == 200) {
-          final part = File('${(await _file(name)).path}.part');
-          await part.writeAsBytes(response.bodyBytes, flush: true);
+          // Straight to the file: a big city's streets are 40 MB.
+          final part = File('${(await _file(name)).path}.part'), sink = part.openWrite();
+          try {
+            await for (final chunk in response.stream) {
+              sink.add(chunk);
+              received += chunk.length;
+              final now = DateTime.now();
+              if (now.difference(lastReport).inMilliseconds > 100) {
+                onPacks?.call(received);
+                lastReport = now;
+              }
+            }
+          } finally {
+            await sink.close();
+          }
           staged.add(part);
+          onPacks?.call(received);
         } else if (response.statusCode != 404) {
           // 404: this map has none. Anything else is a server in trouble,
           // and a map that silently lacks its places is worse than waiting.
@@ -160,6 +181,12 @@ class PlatformRegionFiles implements RegionFiles {
   Future<Uint8List?> readPack(String regionId, SidePack pack) async {
     final file = await _file(pack.fileName(regionId));
     return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  @override
+  Future<String?> packSource(String regionId, SidePack pack) async {
+    final file = await _file(pack.fileName(regionId));
+    return await file.exists() ? file.path : null;
   }
 
   @override
