@@ -241,10 +241,11 @@ class MapScreen(
      * finger slips easily in a moving car.
      */
     internal fun report(kind: String, title: String) = working("report", kind) {
-        showReported(title)
+        showReported(title, kind)
     }
 
-    private fun showReported(title: String) {
+    private fun showReported(title: String, kind: String) {
+        map.cheer(kind)
         if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
             say("$title is on the map. It can be taken back on your phone.")
         } else {
@@ -301,7 +302,7 @@ class MapScreen(
     /** What came of it: see CarHeard in lib/car/car_voice.dart. */
     private fun show(heard: Map<*, *>) {
         (heard["says"] as String?)?.let(::say)
-        (heard["reported"] as String?)?.let(::showReported)
+        (heard["reported"] as String?)?.let { showReported(it, heard["kind"] as String? ?: "") }
         val words = heard["words"] as String? ?: ""
         val page = heard["page"] as String? ?: return
         if (page == "back" && screenManager.stackSize > 1) return screenManager.pop()

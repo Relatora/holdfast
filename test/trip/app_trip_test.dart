@@ -17,8 +17,10 @@ import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/navigation/report_cheer.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/trip/app_trip.dart';
+import 'package:holdfast/voice/cues.dart' show DriveSound;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -248,6 +250,61 @@ void main() {
     expect(find.text('Home'), findsWidgets, reason: 'saved places are offered as a stop too');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('on the road a report goes at once, with thanks, and can be taken back', (tester) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final road = _Road()..here = const LatLng(35.61, 139.69);
+    await start(tester, locator: road);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 860);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppSettings>.value(value: settings),
+          ChangeNotifierProvider<HazardRepository>.value(value: hazards),
+          ChangeNotifierProvider<RegionStore>.value(value: regions),
+          Provider<AppTrip?>.value(value: trip),
+        ],
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
+    await work(tester);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    // How it is told is up to you.
+    final heard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('holdfast/voice'), (call) async {
+      heard.add(call.method);
+      return true;
+    });
+    settings.driveSound = DriveSound.tones;
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.62, 139.69));
+    await work(tester);
+    expect(heard, ['play']);
+
+    await tester.tap(find.text('Report'));
+    await work(tester);
+    await tester.tap(find.text('Police'));
+    // No countdown: the few milliseconds it takes to be kept.
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.widget<ReportCheer>(find.byType(ReportCheer)).type, HazardType.police);
+    expect(trip.allHazards().single.latitude, closeTo(35.62, 1e-3));
+    await work(tester);
+    await tester.tap(find.text('Take it back'));
+    await work(tester);
+    expect(trip.allHazards(), isEmpty);
+    expect(find.byType(ReportCheer), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
     FlutterError.onError = report;
   });
 

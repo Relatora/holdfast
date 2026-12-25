@@ -70,8 +70,10 @@ import '../navigation/drive_controller.dart';
 import '../navigation/drive_deck.dart';
 import '../navigation/drive_view.dart';
 import '../navigation/tilt.dart';
+import '../navigation/report_cheer.dart';
 import '../navigation/road_sign_view.dart';
 import '../navigation/route_track.dart';
+import '../navigation/sound_button.dart';
 import '../net/network_gate.dart';
 import '../notify/notifications.dart';
 import '../onboarding/onboarding_carousel.dart';
@@ -222,6 +224,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// What the draft became, for "Take it back".
   Hazard? _placed;
+
+  /// Reported on the road just now, and being shown large.
+  Hazard? _cheer;
   bool _filing = false;
 
   /// Puts the panel back by itself: after a quick report, and on the road
@@ -336,6 +341,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The tallest the panel has been this trip. The map tilts around a spot
   /// just above it, which must not jump about as the panel's words change.
   double _drivePanel = 0;
+
+  /// A report is open, or its panel still slides away: how tall that is says
+  /// nothing about the rest of the trip.
+  bool _reportPanel = false;
 
   /// How far the map leans over: 0 flat, 1 fully tilted.
   late final _tilt = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
@@ -854,7 +863,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   void _onDeckSized() {
     if (!mounted) return;
-    if (_drive.active) _drivePanel = math.max(_drivePanel, _deckHeight.value);
+    if (_drive.active && !_reportPanel) _drivePanel = math.max(_drivePanel, _deckHeight.value);
     if (_draft case final draft? when !_drive.active) {
       // The pin stays on its spot, whatever the panel's height does to where
       // the middle of the map is. A flight on its way there ends with this.
@@ -1036,6 +1045,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     Feel.tick();
     setState(() {
       _draft = ReportDraft(at: start.at)..addListener(_onDraft);
+      _reportPanel = true;
       _placeStep = PlaceStep.kind;
       _placeStart = start;
       _placeQuick = start.quick;
@@ -1090,7 +1100,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// has let go of it.
   void _disposeSoon(ReportDraft draft) {
     draft.removeListener(_onDraft);
-    Timer(const Duration(milliseconds: 600), draft.dispose);
+    Timer(const Duration(milliseconds: 600), () {
+      draft.dispose();
+      if (!mounted || _draft != null) return;
+      _reportPanel = false;
+      _onDeckSized();
+    });
   }
 
   /// The draft changed: the kind, the wind, the time, or anything on the
@@ -1109,11 +1124,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _schedulePlaceWind();
   }
 
-  void _onPlaceStep(PlaceStep step) => setState(() {
-    // Looking at the pin or the form is taking over from the countdown.
-    if (step == PlaceStep.pin || step == PlaceStep.details) _placeQuick = false;
-    _placeStep = step;
-  });
+  void _onPlaceStep(PlaceStep step) {
+    setState(() {
+      // Looking at the pin or the form is taking over from the countdown.
+      if (step == PlaceStep.pin || step == PlaceStep.details) _placeQuick = false;
+      _placeStep = step;
+    });
+    // On the road nobody watches a countdown: it goes at once, and can be
+    // taken back for some seconds after.
+    if (step == PlaceStep.sending && _drive.active) unawaited(_reportPlaced());
+  }
 
   /// Files the draft: every report goes through here. [atOnce] is for when
   /// there may be no later: the screen is going away.
@@ -1134,6 +1154,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       final reported = await draft.submit(_hazardRepo, from: _hazardRepo.isSandbox ? null : _locator.last?.at);
       if (reported == null) return;
       Feel.done();
+      if (mounted && _drive.active) setState(() => _cheer = reported);
       // Only now does it count in a drill: the pin can be put away unused.
       TrainingHooks.report(PlacedIncident(reported.type, draft.at));
       if (!mounted || !identical(_draft, draft)) return;
@@ -2241,7 +2262,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         ? Offset((screen.width + deckWideWidth) / 2, screen.height * 0.76)
         : Offset(
             screen.width / 2,
-            (screen.height - _drivePanel - 64).clamp(screen.height * 0.32, screen.height * 0.72),
+            (screen.height - math.max(_drivePanel, _reportPanel ? _deckHeight.value : 0) - 64).clamp(
+              screen.height * 0.32,
+              screen.height * 0.72,
+            ),
           ),
     tilt: Curves.easeInOutCubic.transform(_tilt.value),
   );
@@ -2438,7 +2462,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
           const SizedBox.square(dimension: 8),
         ],
         if (speed != null)
-          SpeedBubble(kmh: speed * 3.6, miles: _drive.inMiles, over: limit?.isBrokenBy(speed * 3.6) ?? false),
+          SpeedBubble(kmh: speed * 3.6, miles: _drive.inMiles, over: _drive.overLimit),
       ],
     );
   }
@@ -2977,11 +3001,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             constraints: BoxConstraints(maxWidth: wide ? deckWideWidth : 560),
                             child: ListenableBuilder(
                               listenable: _drive,
-                              builder: (context, _) => ManeuverSign(
-                                progress: _drive.progress,
-                                destination: _directions.destinationLabel,
-                                problem: _drive.problem,
-                                rerouteFailed: _drive.rerouteFailed,
+                              builder: (context, _) => Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ManeuverSign(
+                                    progress: _drive.progress,
+                                    destination: _directions.destinationLabel,
+                                    problem: _drive.problem,
+                                    rerouteFailed: _drive.rerouteFailed,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 200),
+                                    child: switch (_drive.signAhead) {
+                                      final ahead? => SignWarning(
+                                        ahead,
+                                        key: ValueKey(ahead.at),
+                                        // Reporting moves you up, close under it.
+                                        slim: !wide && _draft != null,
+                                      ),
+                                      null => const SizedBox.shrink(),
+                                    },
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -3077,23 +3120,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       ListenableBuilder(
                         listenable: _drive,
                         builder: (context, _) {
-                          final spoken = settings.spokenDirections;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              FloatingActionButton(
-                                heroTag: 'voice',
-                                elevation: 2,
-                                tooltip: spoken ? 'Mute directions' : 'Say directions out loud',
-                                backgroundColor: colors.chrome,
-                                foregroundColor: colors.onChrome,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                onPressed: () {
-                                  settings.spokenDirections = !spoken;
-                                  if (spoken) _trip.announcer.hush();
+                              SoundButton(
+                                sound: settings.driveSound,
+                                wordsOnLeft: !wide,
+                                onChanged: (sound) {
+                                  settings.driveSound = sound;
+                                  _trip.announcer.sample();
                                 },
-                                child: Icon(spoken ? Icons.volume_up_rounded : Icons.volume_off_rounded),
                               ),
                               const SizedBox(height: 12),
                               FloatingActionButton(
@@ -3381,6 +3418,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                     },
                   ),
                 ),
+
+                if (_cheer case final reported?)
+                  Positioned.fill(
+                    child: ReportCheer(
+                      key: ValueKey(reported.id),
+                      type: reported.type,
+                      // To you, where the report is, wherever you are on the screen.
+                      to: _drive.following ? _tiltGeometry(MediaQuery.sizeOf(context)).pivot : _eye,
+                      onDone: () => setState(() => _cheer = null),
+                    ),
+                  ),
 
                 // Something new to know about, larger than anything else for
                 // as long as it takes to read. On a layer of its own: the map isn't

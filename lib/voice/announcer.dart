@@ -1,21 +1,22 @@
 import '../navigation/drive_controller.dart';
 import '../platform/feel.dart';
 import '../navigation/route_track.dart';
+import 'cues.dart';
 import 'drive_voice.dart';
 import 'speaker.dart';
 
 /// Follows a trip and says the directions out loud, on the phone and in the
 /// car alike: both are the same trip.
 class Announcer {
-  Announcer({required this.drive, required this.destination, required this.on, this.speaker = const Speaker()}) {
+  Announcer({required this.drive, required this.destination, required this.sound, this.speaker = const Speaker()}) {
     drive.addListener(_follow);
   }
 
   final DriveController drive;
   final String Function() destination;
 
-  /// Whether it may speak now.
-  final bool Function() on;
+  /// Whether it speaks now, or how else it tells you.
+  final DriveSound Function() sound;
   final Speaker speaker;
 
   DriveVoice? _voice;
@@ -36,20 +37,40 @@ class Announcer {
     }
     _track = track;
     if (progress == null) return;
-    final words = _voice!.update(
+    final told = _voice!.update(
       progress,
       pace: drive.pace,
       alert: drive.preview ? null : drive.alert,
+      sign: drive.signAhead,
       rerouteFailed: drive.rerouteFailed,
     );
-    // Felt at each turn, muted or not.
-    if (words != null && _voice!.atTurn && !drive.preview) Feel.firm();
     // It keeps up while muted, so that it doesn't start with old news.
-    if (words != null && on()) speaker.say(words);
+    if (told == null) return;
+    // Felt at each turn, muted or not.
+    if (told.atTurn && !drive.preview) Feel.firm();
+    final Told(:words, :cue) = told;
+    switch (sound()) {
+      case DriveSound.voice when words != null:
+        speaker.say(words, after: told.after);
+      case DriveSound.voice || DriveSound.tones:
+        if (cue != null) speaker.play(cue);
+      case DriveSound.off:
+    }
   }
 
-  /// Muted halfway through a sentence.
-  void hush() => speaker.stop();
+  /// The way of telling has just been chosen: here is what it sounds like.
+  void sample() {
+    switch (sound()) {
+      case DriveSound.voice:
+        speaker.say('Spoken directions.');
+      case DriveSound.tones:
+        speaker
+          ..stop()
+          ..play(Cue.route);
+      case DriveSound.off:
+        speaker.stop();
+    }
+  }
 
   void dispose() {
     drive.removeListener(_follow);

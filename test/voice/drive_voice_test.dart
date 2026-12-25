@@ -1,8 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/navigation/road_watch.dart';
 import 'package:holdfast/navigation/route_track.dart';
+import 'package:holdfast/routing/road_signs.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/voice/cues.dart';
 import 'package:holdfast/voice/drive_voice.dart';
 import 'package:holdfast/voice/speaker.dart';
 import 'package:latlong2/latlong.dart';
@@ -10,7 +13,7 @@ import 'package:latlong2/latlong.dart';
 const _far = Distance();
 
 /// Two kilometres east: a turn 1500 m along, another 60 m after it.
-RoutePlan _road({TravelMode mode = TravelMode.car}) {
+RoutePlan _road({TravelMode mode = TravelMode.car, Map<double, RoadSign> signs = const {}}) {
   const a = LatLng(45, -75);
   LatLng at(double m) => _far.offset(a, m, 90);
   return RoutePlan(
@@ -18,7 +21,8 @@ RoutePlan _road({TravelMode mode = TravelMode.car}) {
     legs: [
       RouteLeg(
         kind: mode == TravelMode.car ? LegKind.car : LegKind.walk,
-        points: [a, at(2000)],
+        points: [a, for (final m in signs.keys) at(m), at(2000)],
+        signs: [for (final (i, sign) in signs.values.indexed) (i + 1, sign)],
         meters: 2000,
         duration: Duration(seconds: mode == TravelMode.car ? 130 : 1500),
         steps: [
@@ -33,14 +37,20 @@ RoutePlan _road({TravelMode mode = TravelMode.car}) {
 }
 
 /// Everything said while travelling the whole road at [pace], once a second.
-List<(double, String)> _travel(RoutePlan plan, double pace, {List<Hazard> hazards = const []}) {
+List<(double, String)> _travel(RoutePlan plan, double pace, {List<Hazard> hazards = const []}) => [
+  for (final (at, told) in _told(plan, pace, hazards: hazards))
+    if (told.words case final words?) (at, words),
+];
+
+List<(double, Told)> _told(RoutePlan plan, double pace, {List<Hazard> hazards = const []}) {
+  final signs = SignWatch();
   final track = RouteTrack(plan), tracker = NavTracker(track), voice = DriveVoice(track, destination: 'the shelter');
-  final said = <(double, String)>[];
+  final said = <(double, Told)>[];
   for (var along = 0.0; ; along += pace) {
     final p = tracker.update(track.pointAt(along.clamp(0, track.length)), hazards: hazards);
     final alert = p.hazards.where((h) => h.aheadMeters < 1500).firstOrNull;
-    final words = voice.update(p, pace: pace, alert: alert);
-    if (words != null) said.add((along, words));
+    final told = voice.update(p, pace: pace, alert: alert, sign: signs.update(track, p, pace));
+    if (told != null) said.add((along, told));
     if (along > track.length) return said;
   }
 }
@@ -93,12 +103,53 @@ void main() {
       lost = tracker.update(away);
     }
     expect(lost.state, NavState.offRoute);
-    expect(voice.update(lost, pace: 15), 'You are off the route.');
+    expect(voice.update(lost, pace: 15)?.words, 'You are off the route.');
     expect(voice.update(lost, pace: 15), isNull);
-    expect(voice.update(lost, pace: 15, rerouteFailed: true), startsWith('No other way'));
+    expect(voice.update(lost, pace: 15, rerouteFailed: true)?.words, startsWith('No other way'));
     final next = RouteTrack(_road());
     voice.replan(next);
-    expect(voice.update(NavTracker(next).update(next.pointAt(0)), pace: 15), startsWith('New route.'));
+    expect(voice.update(NavTracker(next).update(next.pointAt(0)), pace: 15)?.words, startsWith('New route.'));
+  });
+
+  test('short sounds say the same with less', () {
+    final told = [for (final (_, t) in _told(_road(), 15)) t];
+    expect(told[1].cue, isNull, reason: 'well ahead there is nothing to do yet');
+    expect([for (final t in told) ?t.cue], [
+      Cue.route,
+      Cue.left,
+      Cue.left,
+      Cue.right,
+      Cue.right,
+      Cue.arrived,
+    ]);
+  });
+
+  test('a railway crossing and a stop sign are told in time, and wait for the sentence before', () {
+    final said = _told(_road(signs: {500: RoadSign.rail, 1000: RoadSign.stop}), 15);
+    final (rail, crossing) = said.firstWhere((s) => s.$2.words == 'Railway crossing ahead.');
+    expect(500 - rail, inInclusiveRange(90, 125), reason: 'seven or eight seconds');
+    expect([crossing.cue, crossing.after], [Cue.railway, true]);
+    final (stop, _) = said.firstWhere((s) => s.$2.words == 'Stop sign ahead.');
+    expect(1000 - stop, inInclusiveRange(90, 125));
+  });
+
+  test('a stop sign right before a turn is told with it, and not again', () {
+    final words = [for (final (_, s) in _travel(_road(signs: {1490: RoadSign.stop}), 15)) s];
+    expect(words, contains('In 200 metres, at the stop sign, turn left onto Fork Rd.'));
+    expect(words.where((w) => w.contains('top sign')), hasLength(1));
+    final lights = [for (final (_, s) in _travel(_road(signs: {1500: RoadSign.light}), 15)) s];
+    expect(lights, contains('In 200 metres, at the traffic lights, turn left onto Fork Rd.'));
+  });
+
+  test('where there is one on every corner, the rest are a knock', () {
+    final said = _told(_road(signs: {300: RoadSign.stop, 500: RoadSign.stop, 700: RoadSign.stop}), 12);
+    final stops = [for (final (_, t) in said) if (t.cue == Cue.stopSign) t.words];
+    expect(stops, ['Stop sign ahead.', null, null]);
+  });
+
+  test('nobody needs telling in a queue that crawls up to the sign', () {
+    final said = _told(_road(signs: {300: RoadSign.stop}), 2);
+    expect(said.where((s) => s.$2.cue == Cue.stopSign), isEmpty);
   });
 
   test('distances are rounded the way people say them', () {
@@ -119,5 +170,8 @@ void main() {
     });
     expect(await const Speaker().say('Turn left.'), isTrue);
     expect(said, ['Turn left.']);
+    expect(await const Speaker().say('Stop sign ahead.', after: true), isTrue);
+    expect(await const Speaker().play(Cue.left), isTrue);
+    expect(said.last, cueSound(Cue.left));
   });
 }

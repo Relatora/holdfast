@@ -2,11 +2,35 @@
 ///
 /// Plain Dart: positions go in, sentences come out, and most of the time
 /// nothing does. Each turn is told up to three times: well ahead, close by,
-/// and at the turn itself.
+/// and at the turn itself. Every sentence has a short sound to go in its
+/// place, for those who want a quieter drive.
 library;
 
+import 'package:latlong2/latlong.dart';
+
+import '../navigation/road_watch.dart';
 import '../navigation/route_track.dart';
+import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import 'cues.dart';
+
+/// Something to tell the driver: in [words], or as a [cue] where those are
+/// not wanted.
+class Told {
+  const Told(this.words, this.cue, {this.after = false, this.atTurn = false});
+
+  /// Null when a sound says enough.
+  final String? words;
+
+  /// Null when it isn't worth a sound.
+  final Cue? cue;
+
+  /// It can wait until the sentence before it is finished.
+  final bool after;
+
+  /// You are at a turn: the moment to feel it, with the phone in a pocket.
+  final bool atTurn;
+}
 
 class DriveVoice {
   DriveVoice(this.track, {required this.destination});
@@ -24,47 +48,57 @@ class DriveVoice {
   double? _turnAt;
   int _told = 4;
 
-  /// You are at a turn: the moment to feel it, with the phone in a pocket.
-  bool get atTurn => _told == 1;
+  /// The sign last told of, and where you were when a stop sign was last put
+  /// into words.
+  SignAhead? _sign;
+  LatLng? _saidStop;
 
-  /// The words for where you are now, or null. [pace] is how fast the road
+  /// What to tell where you are now, or null. [pace] is how fast the road
   /// goes by, in metres a second: faster than [NavProgress] says in a
   /// preview that is played at speed.
-  String? update(NavProgress p, {required double pace, HazardAhead? alert, bool rerouteFailed = false}) {
+  Told? update(
+    NavProgress p, {
+    required double pace,
+    HazardAhead? alert,
+    SignAhead? sign,
+    bool rerouteFailed = false,
+  }) => _news(p, pace, alert, rerouteFailed) ?? _signAhead(p, pace, sign);
+
+  Told? _news(NavProgress p, double pace, HazardAhead? alert, bool rerouteFailed) {
     if (_arrived) return null;
     if (p.state == NavState.arrived) {
       _arrived = true;
-      return 'You have arrived at $destination.';
+      return Told('You have arrived at $destination.', Cue.arrived);
     }
     if (p.state == NavState.offRoute) {
       if (rerouteFailed && !_failed) {
         _failed = _lost = true;
-        return 'No other way from here. Head back to the route.';
+        return const Told('No other way from here. Head back to the route.', Cue.lost);
       }
       if (_lost) return null;
       _lost = true;
-      return 'You are off the route.';
+      return const Told('You are off the route.', Cue.lost);
     }
     _failed = false;
 
     if (p.stopsDone > _stopsDone) {
       _stopsDone = p.stopsDone;
       final next = _stopsDone < track.stops.length ? track.stops[_stopsDone].label : destination;
-      return 'You have reached ${track.stops[_stopsDone - 1].label}. Next, $next.';
+      return Told('You have reached ${track.stops[_stopsDone - 1].label}. Next, $next.', Cue.arrived);
     }
 
     // A hazard goes before a turn: the turn is told again as it gets closer.
-    if (alert != null && _warned.add(alert.hazard.id)) return _warn(alert);
+    if (alert != null && _warned.add(alert.hazard.id)) return Told(_warn(alert), Cue.hazard);
 
     final turn = _turn(p, pace);
     if (_lost) {
       _lost = false;
-      return ['New route.', ?turn].join(' ');
+      return Told(['New route.', ?turn?.words].join(' '), Cue.route);
     }
     if (!_started) {
       _started = true;
       final first = track.steps.firstOrNull;
-      return [if (first != null) '${first.step.instruction}.', ?turn].join(' ');
+      return Told([if (first != null) '${first.step.instruction}.', ?turn?.words].join(' '), Cue.route);
     }
     return turn;
   }
@@ -78,7 +112,34 @@ class DriveVoice {
     _told = 4;
   }
 
-  String? _turn(NavProgress p, double pace) {
+  /// A stop sign or a railway crossing ahead, each told once. Where there is
+  /// a stop sign on every corner a knock is enough, and in a queue that crawls
+  /// up to one nothing is.
+  Told? _signAhead(NavProgress p, double pace, SignAhead? sign) {
+    if (sign == null || sign.isSameAs(_sign)) return null;
+    _sign = sign;
+    if (pace < 3) return null;
+    if (sign.sign == RoadSign.rail) return const Told('Railway crossing ahead.', Cue.railway, after: true);
+    final last = _saidStop;
+    if (last != null && const Distance().distance(last, p.at) < 600) return const Told(null, Cue.stopSign);
+    _saidStop = p.at;
+    return const Told('Stop sign ahead.', Cue.stopSign, after: true);
+  }
+
+  /// The sign that stands right before the turn at [along], in words: a stop
+  /// sign then needs no sentence of its own.
+  String _atSign(NavProgress p, double along) {
+    final sign = track.signs
+        .where((s) => s.sign != RoadSign.rail && s.alongMeters > along - 40 && s.alongMeters < along + 15)
+        .firstOrNull;
+    if (sign == null || sign.alongMeters <= p.alongMeters) return '';
+    if (sign.sign == RoadSign.light) return 'at the traffic lights, ';
+    _sign = SignAhead(sign.sign, sign.alongMeters - p.alongMeters, track.pointAt(sign.alongMeters));
+    _saidStop = p.at;
+    return 'at the stop sign, ';
+  }
+
+  Told? _turn(NavProgress p, double pace) {
     final next = p.next;
     if (next == null) return null;
     if (_turnAt != next.alongMeters) {
@@ -108,10 +169,27 @@ class DriveVoice {
       // The arrival speaks for itself.
       if (next.step.turn == Turn.arrive) return null;
       final then = p.then;
-      return then == null ? '$what.' : '$what, then ${_lower(then.step.instruction)}.';
+      return Told(
+        then == null ? '$what.' : '$what, then ${_lower(then.step.instruction)}.',
+        _cueOf(next.step.turn),
+        atTurn: true,
+      );
     }
-    return 'In ${spokenDistance(away)}, ${_lower(what)}.';
+    // Well ahead there is nothing to do yet, so no sound either.
+    return Told(
+      'In ${spokenDistance(away)}, ${now == 2 ? _atSign(p, next.alongMeters) : ''}${_lower(what)}.',
+      now == 2 ? _cueOf(next.step.turn) : null,
+    );
   }
+
+  static Cue? _cueOf(Turn turn) => switch (turn) {
+    Turn.left || Turn.slightLeft || Turn.sharpLeft => Cue.left,
+    Turn.right || Turn.slightRight || Turn.sharpRight => Cue.right,
+    Turn.straight || Turn.start => Cue.straight,
+    Turn.uTurn => Cue.back,
+    // It has a sound of its own, once you are there.
+    Turn.arrive => null,
+  };
 
   static String _warn(HazardAhead alert) {
     final what = alert.hazard.kindLabel;

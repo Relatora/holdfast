@@ -453,7 +453,7 @@ class CarScreensTest {
         planned()
         assertEquals(listOf("Market", "Fire Station 4"), rows().map { it.title.toString() })
         assertTrue(rows().first().texts.single().toString().startsWith("Arrive "))
-        assertEquals(listOf("Go", "Add stop", "Voice off"), buttons().map { it.title.toString() })
+        assertEquals(listOf("Go", "Add stop", "Voice"), buttons().map { it.title.toString() })
         button("Go")
         assertEquals("start", asked.last().first)
         assertTrue(template() is NavigationTemplate)
@@ -489,9 +489,9 @@ class CarScreensTest {
         Recording.play("guiding")
         press("Trip")
         show()
-        assertEquals(listOf("Add stop", "Voice off"), buttons().map { it.title.toString() })
-        button("Voice off")
-        assertEquals("speak" to false, asked.last())
+        assertEquals(listOf("Add stop", "Voice"), buttons().map { it.title.toString() })
+        button("Voice")
+        assertEquals("sound" to null, asked.last())
         screens.pop()
         assertFalse(asked.any { it.first == "end" })
     }
@@ -503,7 +503,7 @@ class CarScreensTest {
             planned()
             assertTrue(template() is ListTemplate)
             assertEquals(
-                listOf("Go", "Add stop", "Voice off", "Market", "Fire Station 4"),
+                listOf("Go", "Add stop", "Voice", "Market", "Fire Station 4"),
                 rows().map { it.title.toString() },
             )
             tap("Market")

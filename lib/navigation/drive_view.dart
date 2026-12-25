@@ -27,6 +27,7 @@ import 'route_track.dart';
 import '../map/map_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/holdfast_colors.dart';
+import '../theme/motion.dart';
 import '../vehicle/vehicle.dart';
 import '../vehicle/vehicle_model.dart';
 
@@ -233,7 +234,7 @@ class ManeuverSign extends StatelessWidget {
 
 /// Your speed, in a round gauge-like bubble. It turns to the colour of
 /// danger when you go [over] the limit.
-class SpeedBubble extends StatelessWidget {
+class SpeedBubble extends StatefulWidget {
   const SpeedBubble({super.key, required this.kmh, this.miles = false, this.over = false});
   final double kmh;
   final bool miles, over;
@@ -241,32 +242,80 @@ class SpeedBubble extends StatelessWidget {
   static const size = 82.0;
 
   @override
+  State<SpeedBubble> createState() => _SpeedBubbleState();
+}
+
+class _SpeedBubbleState extends State<SpeedBubble> with SingleTickerProviderStateMixin {
+  // One ring as you go over, and no more: the colour stays, the fuss doesn't.
+  late final _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+
+  @override
+  void didUpdateWidget(SpeedBubble old) {
+    super.didUpdateWidget(old);
+    if (widget.over && !old.over && Motion.enabledNow(context)) _ring.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final SpeedBubble(:kmh, :miles, :over) = widget;
     final colors = HoldfastColors.of(context), scheme = Theme.of(context).colorScheme;
     final speed = speedNumber(kmh, miles: miles);
     final ink = over ? scheme.onError : colors.onChrome;
     return Semantics(
       label: '$speed ${miles ? 'miles' : 'kilometres'} an hour${over ? ', over the limit' : ''}',
       excludeSemantics: true,
-      child: Material(
-        color: over ? scheme.error : colors.chrome,
-        shape: const CircleBorder(),
-        elevation: 4,
-        child: SizedBox.square(
-          dimension: size,
-          child: MediaQuery.withNoTextScaling(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('$speed', style: ManeuverSign._display(36, FontWeight.w700, ink)),
-                Text(miles ? 'mph' : 'km/h', style: TextStyle(fontSize: 14, height: 1.1, color: ink)),
-              ],
+      child: CustomPaint(
+        painter: _OverRing(_ring, scheme.error),
+        child: TweenAnimationBuilder(
+          tween: ColorTween(end: over ? scheme.error : colors.chrome),
+          duration: const Duration(milliseconds: 350),
+          builder: (context, ground, child) =>
+              Material(color: ground, shape: const CircleBorder(), elevation: 4, child: child),
+          child: SizedBox.square(
+            dimension: SpeedBubble.size,
+            child: MediaQuery.withNoTextScaling(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('$speed', style: ManeuverSign._display(36, FontWeight.w700, ink)),
+                  Text(miles ? 'mph' : 'km/h', style: TextStyle(fontSize: 14, height: 1.1, color: ink)),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _OverRing extends CustomPainter {
+  _OverRing(this.run, this.color) : super(repaint: run);
+  final Animation<double> run;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (run.value == 1) return;
+    final out = Curves.easeOutCubic.transform(run.value);
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      size.width / 2 + 22 * out,
+      Paint()
+        ..color = color.withValues(alpha: 0.6 * (1 - out))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8 * (1 - out) + 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OverRing old) => old.color != color;
 }
 
 /// You, on the map: your vehicle, facing the way you're going, on a disc of

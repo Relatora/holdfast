@@ -19,7 +19,8 @@ func TestSigns(t *testing.T) {
 		// One-way against the way it is drawn: the lights are for those who
 		// come to Main Street, before it and on it.
 		"Second Street": {inMiles | carOneway | bikeOneway | lightAtEnd, inMiles | carOneway | bikeOneway | lightAtEnd},
-		"Third Street":  {stopAtStart},
+		// Over a railway on its way north.
+		"Third Street": {stopAtStart | railAtEnd, railAtStart},
 		"":              {0, 0}, // no signs for those who don't drive
 	}
 	got := map[string][]uint64{}

@@ -32,6 +32,7 @@ abstract final class EdgeFlags {
   /// What a car comes to at the end of the edge, and at its start when it is
   /// driven the other way.
   static const stopAtEnd = 8, stopAtStart = 16, lightAtEnd = 32, lightAtStart = 64;
+  static const railAtEnd = 128, railAtStart = 256;
 }
 
 /// Road classes, indexed exactly as `CLASSES` in `tool/build_routing.py`.
@@ -109,7 +110,8 @@ class RoutingGraph {
   final Int32List vertexLat, vertexLon;
 
   final Int32List edgeFrom, edgeTo, edgeLengthDm, edgeName;
-  final Uint8List edgeModes, edgeFlags, edgeClass, edgeMaxSpeed;
+  final Uint8List edgeModes, edgeClass, edgeMaxSpeed;
+  final Uint16List edgeFlags;
 
   /// Edge e's shape points are shapeLat/Lon[shapeStart[e] .. shapeStart[e+1]].
   final Int32List shapeStart, shapeLat, shapeLon;
@@ -141,6 +143,7 @@ class RoutingGraph {
   /// driven [backwards].
   RoadSign? signAtEnd(int edge, {required bool backwards}) {
     final flags = edgeFlags[edge];
+    if (flags & (backwards ? EdgeFlags.railAtStart : EdgeFlags.railAtEnd) != 0) return RoadSign.rail;
     if (flags & (backwards ? EdgeFlags.lightAtStart : EdgeFlags.lightAtEnd) != 0) return RoadSign.light;
     if (flags & (backwards ? EdgeFlags.stopAtStart : EdgeFlags.stopAtEnd) != 0) return RoadSign.stop;
     return null;
@@ -196,7 +199,7 @@ class RoutingGraph {
 
     final edgeCount = r.uint();
     final from = Int32List(edgeCount), to = Int32List(edgeCount), length = Int32List(edgeCount);
-    final modes = Uint8List(edgeCount), flags = Uint8List(edgeCount), cls = Uint8List(edgeCount);
+    final modes = Uint8List(edgeCount), flags = Uint16List(edgeCount), cls = Uint8List(edgeCount);
     final speed = Uint8List(edgeCount);
     final name = Int32List(edgeCount);
     final shapeStart = Int32List(edgeCount + 1);

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/navigation/drive_view.dart';
 import 'package:holdfast/navigation/road_sign_view.dart';
+import 'package:holdfast/navigation/road_watch.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/outlook/outlook_text.dart';
@@ -109,7 +110,7 @@ void main() {
   test('the car is told the same, and nothing when off the route', () {
     final track = _drive(0, 2000);
     final tracker = NavTracker(track);
-    Map<String, Object?> now(LatLng at, double kmh) => carNow(
+    Map<String, Object?> now(LatLng at, double kmh, {bool over = false, SignAhead? sign}) => carNow(
       CarScene(
         at: at,
         known: true,
@@ -119,11 +120,18 @@ void main() {
         track: track,
         progress: tracker.update(at),
         speedMps: kmh / 3.6,
+        over: over,
+        sign: sign,
       ),
     );
     expect(now(_at(250), 52), containsPair('limit', 50));
-    expect(now(_at(250), 52), containsPair('over', false), reason: 'GPS is not that exact');
-    expect(now(_at(250), 58), containsPair('over', true));
+    expect(now(_at(250), 58), containsPair('over', false), reason: 'the drive says when, not the speed alone');
+    expect(now(_at(250), 58, over: true), containsPair('over', true));
+    expect(now(_at(250), 58).containsKey('sign'), isFalse);
+    expect(
+      now(_at(250), 58, sign: SignAhead(RoadSign.rail, 80, _at(330))),
+      containsPair('sign', {'kind': 'rail', 'meters': 80.0}),
+    );
     expect(now(_at(250), 58), containsPair('plate', true));
     final unknown = now(_at(750), 58);
     expect(unknown, containsPair('speed', 58));

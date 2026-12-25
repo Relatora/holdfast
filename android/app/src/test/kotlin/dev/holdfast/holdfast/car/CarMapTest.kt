@@ -3,6 +3,7 @@ package dev.holdfast.holdfast.car
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.os.SystemClock
 import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,7 +29,7 @@ class CarMapTest {
         /** Every category of place in lib/pois/poi.dart, and what the car names itself. */
         val ICONS = listOf(
             "bigbox", "grocery", "hardware", "outdoor", "medical", "water", "fuel", "shelter", "airport", "parking",
-            "home", "work", "other", "street", "nearest", "search", "go", "add", "order", "voice", "end", "up", "bin",
+            "home", "work", "other", "street", "nearest", "search", "go", "add", "order", "voice", "tones", "off", "end", "up", "bin",
             // What is reported on the road (lib/placement/place_flow.dart), and what stands for the rest.
             "trafficJam", "police", "crash", "roadObject", "stoppedVehicle", "roadBlocked", "roadworks", "roadWeather",
             "fire", "flood", "powerLines", "gasLeak", "peopleHurt", "chemicalSpill", "hazard",
@@ -170,13 +171,65 @@ class CarMapTest {
         val over = driving("over", limit = 40, over = true)
         assertTrue(lamp in colors(within) && stopRed !in colors(within))
         assertTrue(stopRed in colors(over) && lamp !in colors(over))
-        assertFalse(palette.danger in within.corner())
-        assertTrue("over the limit", palette.danger in over.corner())
+        assertFalse(stopRed in within.corner())
+        assertTrue("over the limit", stopRed in over.corner())
         assertTrue("a red ring", stopRed in driving("ring", limit = 50, plate = false).corner())
         assertFalse("no limit known, no sign", driving("unknown", limit = null).sameAs(within))
         for (color in colors(driving("night", CarTheme.nightVision, limit = 40, over = true, plate = false))) {
             assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
         }
+    }
+
+    @Test
+    fun `warns of a stop sign and a railway crossing, large`() {
+        val palette = CarTheme.GRAPHITE.dusk
+        fun near(name: String, kind: String?, colors: CarColors = palette) = picture("ahead-$name", "guiding", colors) { method, sent ->
+            if (method == "now" && kind != null) sent["sign"] = mapOf("kind" to kind, "meters" to 84.0)
+        }
+        /** The corner it goes to. */
+        fun Bitmap.warned() = colors(Bitmap.createBitmap(this, AREA.left, AREA.top, 320, 130))
+        val none = near("none", null)
+        assertTrue(0xFFC4122F.toInt() in near("stop", "stop").warned())
+        assertTrue(0xFFFFC52E.toInt() in near("rail", "rail").warned())
+        assertTrue("a sign this car doesn't know is no reason to stop", near("other", "yield").sameAs(none))
+        for (color in colors(near("night", "rail", CarTheme.nightVision))) {
+            assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
+        }
+    }
+
+    @Test
+    fun `a railway crossing stands on the road`() {
+        val palette = CarTheme.GRAPHITE.day
+        val road = picture("crossing", "guiding", palette) { method, sent ->
+            if (method == "route") sent["rail"] = doubleArrayOf(1130.0)
+        }
+        assertFalse(road.sameAs(picture("no-crossing", "guiding", palette)))
+    }
+
+    @Test
+    fun `thanks for a report with a bubble that is gone in a moment`() {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        map.colors = CarTheme.GRAPHITE.dusk
+        map.clock = { SUNSET }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("guiding")
+        CarLink.unlisten(listener)
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 5000)
+        fun after(name: String, millis: Long): Bitmap {
+            SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + millis)
+            val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            map.draw(Canvas(bitmap), AREA, 1.33f)
+            save("cheer-$name", bitmap)
+            return bitmap
+        }
+        val before = after("before", 0)
+        map.cheer("police")
+        val middle = after("large", 700)
+        assertFalse(middle.sameAs(before))
+        assertTrue(CarTheme.GRAPHITE.dusk.danger in colors(Bitmap.createBitmap(middle, 740, 290, 130, 130)))
+        after("leaving", 600)
+        assertTrue("the map is back", after("gone", 300).sameAs(before))
     }
 
     @Test

@@ -31,6 +31,8 @@ const (
 	stopAtStart
 	lightAtEnd
 	lightAtStart
+	railAtEnd
+	railAtStart
 )
 
 // classes are the kinds of road, in the order the app numbers them.
@@ -95,7 +97,7 @@ type road struct {
 	id    int64
 	name  string
 	modes uint8
-	flags uint8
+	flags uint16
 	class uint8
 	speed uint8
 	// reversed: drawn against its direction of travel.
@@ -163,7 +165,7 @@ func modesFor(modes uint8, tag tagReader) uint8 {
 	return modes
 }
 
-func onewayOf(tag tagReader) (flags uint8, reversed bool) {
+func onewayOf(tag tagReader) (flags uint16, reversed bool) {
 	oneway := tag("oneway")
 	switch oneway {
 	case "yes", "true", "1", "-1":

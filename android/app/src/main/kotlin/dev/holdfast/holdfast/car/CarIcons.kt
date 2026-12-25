@@ -60,6 +60,14 @@ object CarIcons {
 
     internal const val ARROW = SIZE
 
+    /** What [name] looks like in [color], on a square of 24 across. */
+    internal fun drawGlyph(canvas: Canvas, name: String, color: Int) {
+        canvas.drawPath(glyph(if (name in glyphs) name else "hazard"), Paint(stroke).apply {
+            this.color = color
+            strokeWidth = 2.2f
+        })
+    }
+
     val zoomIn by lazy { icon { plus(it, vertical = true) } }
     val zoomOut by lazy { icon { plus(it, vertical = false) } }
 
@@ -173,6 +181,8 @@ object CarIcons {
         "add" to "M12 4.5v15M4.5 12h15",
         "order" to "M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5",
         "voice" to "M4 9.5v5h3.5L13 19V5L7.5 9.5ZM16.5 9a4.5 4.5 0 0 1 0 6",
+        "tones" to "M9 18V5.5L19.5 3.5V16M9 18a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 0 1 5.4 0ZM19.5 16a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 0 1 5.4 0Z",
+        "off" to "M4 9.5v5h3.5L13 19V5L7.5 9.5ZM16.5 9.5l5 5M21.5 9.5l-5 5",
         "end" to "M7 21V4M7 4.5h11l-2.8 3.8L18 12H7",
         "up" to "M12 20V5M6 11l6-6 6 6",
         "bin" to "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",

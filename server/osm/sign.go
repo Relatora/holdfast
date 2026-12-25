@@ -1,8 +1,9 @@
 package osm
 
-// Stop signs and traffic lights. OpenStreetMap has them as places on the
-// road: some before the junction, for those who come that way, others on the
-// junction itself, for everybody. In the packs each is at the end of the
+// Stop signs, traffic lights and railway crossings. OpenStreetMap has them as
+// places on the road: some before the junction, for those who come that way,
+// others on the junction itself, for everybody. A crossing is where the road
+// meets the track, and for everybody too. In the packs each is at the end of the
 // stretch that leads up to it, for those who drive it in that direction.
 
 // sign is what stands at a node, and for whom.
@@ -11,13 +12,17 @@ type sign uint8
 const (
 	stopSign sign = 1 << iota
 	trafficLight
+	railCrossing
 	facesForward  // it is for those who travel as the road is drawn
 	facesBackward // for those who come the other way
 	everyWay      // a stop from all sides
 )
 
-// signOf reads a node's tags; 0 when it is neither.
+// signOf reads a node's tags; 0 when it is none of them.
 func signOf(tag tagReader) sign {
+	if tag("railway") == "level_crossing" {
+		return railCrossing
+	}
 	direction := tag("direction")
 	var s sign
 	switch tag("highway") {
@@ -87,11 +92,12 @@ func (n *Network) faces(i int, nodes []uint32, at int) (s sign, ahead, back bool
 	switch {
 	case n.arms[nodes[at]] >= 3:
 		// On the junction: which of the roads a direction is about, nobody
-		// can tell. Lights are for all of them, a stop only if it says so.
-		all := s&trafficLight != 0 || s&everyWay != 0 || ahead && back
+		// can tell. Lights are for all of them, and so is a railway; a stop
+		// only if it says so.
+		all := s&(trafficLight|railCrossing) != 0 || s&everyWay != 0 || ahead && back
 		ahead, back = all, all
 	case ahead || back:
-	case s&trafficLight != 0:
+	case s&(trafficLight|railCrossing) != 0:
 		ahead, back = true, true
 	case r.flags&carOneway != 0:
 		ahead = true
@@ -123,23 +129,26 @@ func (n *Network) toJunction(nodes []uint32, at, step int) float64 {
 
 // signFlags are an edge's flags for the signs at both of its ends: nodes[from]
 // and nodes[to] of road i.
-func (n *Network) signFlags(i int, nodes []uint32, from, to int) (flags uint8) {
+func (n *Network) signFlags(i int, nodes []uint32, from, to int) (flags uint16) {
 	if len(n.signs) == 0 {
 		return 0
 	}
 	if s, ahead, _ := n.faces(i, nodes, to); ahead {
-		if s&trafficLight != 0 {
-			flags |= lightAtEnd
-		} else {
-			flags |= stopAtEnd
-		}
+		flags |= s.either(stopAtEnd, lightAtEnd, railAtEnd)
 	}
 	if s, _, back := n.faces(i, nodes, from); back {
-		if s&trafficLight != 0 {
-			flags |= lightAtStart
-		} else {
-			flags |= stopAtStart
-		}
+		flags |= s.either(stopAtStart, lightAtStart, railAtStart)
 	}
 	return flags
+}
+
+// either picks the flag for this kind of sign.
+func (s sign) either(stop, light, rail uint16) uint16 {
+	switch {
+	case s&railCrossing != 0:
+		return rail
+	case s&trafficLight != 0:
+		return light
+	}
+	return stop
 }

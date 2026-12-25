@@ -14,6 +14,7 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
+import '../navigation/road_watch.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
@@ -22,6 +23,7 @@ import '../pois/poi.dart' show distanceMeters;
 import '../routing/road_signs.dart';
 import '../routing/routing_graph.dart';
 import '../vehicle/vehicle.dart';
+import '../voice/cues.dart' show DriveSound;
 import 'car_theme.dart';
 
 /// What you are doing, as far as the car is concerned.
@@ -41,6 +43,8 @@ class CarScene {
     this.planned,
     this.progress,
     this.speedMps,
+    this.over = false,
+    this.sign,
     this.alert,
     this.destination = '',
     this.preview = false,
@@ -83,6 +87,12 @@ class CarScene {
 
   RouteTrack? get road => track ?? planned;
 
+  /// Whether that has been faster than allowed for some seconds.
+  final bool over;
+
+  /// The stop sign or railway crossing you are about to come to.
+  final SignAhead? sign;
+
   /// The limit posted where you are, and whether people go by miles there.
   SpeedLimit? get limit => mode == CarMode.guiding ? track?.limitAt(progress?.alongMeters ?? 0) : null;
   bool get inMiles => track?.milesAt(progress?.alongMeters ?? 0) ?? false;
@@ -118,7 +128,7 @@ Map<String, Object?> carNow(CarScene s) {
       'unit': s.inMiles ? 'mph' : 'km/h',
       if (s.limit case final limit?) ...{
         'limit': limit.number,
-        'over': limit.isBrokenBy(speed * 3.6),
+        'over': s.over,
         'plate': LimitLook.at(limit, (progress?.at ?? s.at).latitude, (progress?.at ?? s.at).longitude) == LimitLook.plate,
       },
     },
@@ -140,6 +150,7 @@ Map<String, Object?> carNow(CarScene s) {
         progress.next == null || progress.then == null ? 0 : progress.then!.alongMeters - progress.next!.alongMeters,
       ),
     },
+    if (s.sign case final sign?) 'sign': {'kind': sign.sign.name, 'meters': sign.meters},
     if (s.alert case final alert?)
       'alert': {'id': alert.hazard.id, 'title': alert.title, 'meters': alert.aheadMeters, 'asks': alert.asks},
   };
@@ -147,7 +158,7 @@ Map<String, Object?> carNow(CarScene s) {
 
 /// The road of the trip, sent once for each plan: the line, how far along
 /// it each stop is, where the stops and the end are, and how far along the
-/// stop signs and traffic lights.
+/// signs are.
 Map<String, Object?>? carRoute(RouteTrack? track) => track == null || track.points.isEmpty
     ? null
     : {
@@ -168,7 +179,7 @@ Map<String, Object?> carTrip(
   required String destination,
   required DateTime now,
   required String Function(DateTime) clock,
-  required bool spoken,
+  required DriveSound sound,
   double along = 0,
 }) {
   final from = track.timeAt(along);
@@ -185,7 +196,7 @@ Map<String, Object?> carTrip(
     'minutes': (track.timeAt(track.length) - from).inSeconds / 60,
     'distance': formatDistance(track.length - along),
     'arrive': clock(now.add(track.timeAt(track.length) - from)),
-    'spoken': spoken,
+    'sound': sound.name,
   };
 }
 

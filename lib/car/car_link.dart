@@ -20,6 +20,7 @@ import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
 import '../vehicle/vehicle.dart';
+import '../voice/cues.dart' show DriveSound;
 import 'car_frame.dart';
 import 'car_places.dart';
 import 'car_vehicle.dart';
@@ -66,7 +67,9 @@ abstract interface class CarHost {
   Future<String?> dropPlace(int place);
   Future<String?> quickestOrder();
 
-  Future<String?> speak({required bool on});
+  /// Tells the directions that way from now on; without [how], the next one
+  /// round.
+  Future<String?> sound([DriveSound? how]);
 
   /// What can be reported, for something seen here and now, and one of them
   /// reported there. [takeBack] is for the last one.
@@ -276,7 +279,7 @@ class CarLink {
       'goFirstTo' => host.goFirstTo(call.arguments as int),
       'dropPlace' => host.dropPlace(call.arguments as int),
       'quickestOrder' => host.quickestOrder(),
-      'speak' => host.speak(on: call.arguments as bool),
+      'sound' => host.sound(),
       'reportKinds' => _list(await host.reportKinds()),
       'report' => host.report(call.arguments as String),
       'takeBack' => host.takeBack(),

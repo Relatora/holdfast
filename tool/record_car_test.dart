@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart';
+import 'package:holdfast/voice/cues.dart' show DriveSound;
 import 'package:holdfast/car/car_text.dart';
 import 'package:holdfast/car/car_vehicle.dart';
 import 'package:holdfast/car/car_water.dart';
@@ -139,7 +140,7 @@ void main() {
           along: progress.alongMeters,
           now: now,
           clock: clock,
-          spoken: true,
+          sound: DriveSound.voice,
         ),
       ),
     );
@@ -159,7 +160,7 @@ void main() {
         hazards: [spill],
         now: now,
         planned: both,
-        trip: carTrip(both, destination: 'Fire Station 4', now: now, clock: clock, spoken: true),
+        trip: carTrip(both, destination: 'Fire Station 4', now: now, clock: clock, sound: DriveSound.voice),
       ),
     );
   });

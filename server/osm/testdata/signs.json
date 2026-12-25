@@ -52,6 +52,7 @@
    "id": 4,
    "nodes": [
     7,
+    41,
     40
    ],
    "tags": {
@@ -185,6 +186,15 @@
    "id": 40,
    "lat": 45.004,
    "lon": -74.995
+  },
+  {
+   "type": "node",
+   "id": 41,
+   "lat": 45.002,
+   "lon": -74.995,
+   "tags": {
+    "railway": "level_crossing"
+   }
   },
   {
    "type": "node",
