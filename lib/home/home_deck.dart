@@ -355,11 +355,12 @@ List<({PoiHit hit, DateTime? arrives})> reachableFirst(
   required DateTime now,
 }) {
   const metersPerMinute = 300, headStart = 8;
+  final dangers = hazards.real.toList();
   final result = <({PoiHit hit, DateTime? arrives})>[];
   for (final hit in hits) {
     final at = LatLng(hit.poi.latitude, hit.poi.longitude);
     DateTime? first;
-    for (final hazard in hazards) {
+    for (final hazard in dangers) {
       final arrives = arrivalAt(hazard, at);
       if (arrives != null && (first == null || arrives.isBefore(first))) first = arrives;
     }
@@ -414,7 +415,7 @@ Poi? wayOutFrom(
   required DateTime now,
   bool Function(Poi)? where,
 }) {
-  final horizon = now.add(outlookHorizon);
+  final horizon = now.add(outlookHorizon), dangers = hazards.real.toList();
   for (final kinds in const [
     {PoiCategory.shelter, PoiCategory.medical},
     {PoiCategory.grocery, PoiCategory.bigbox, PoiCategory.hardware},
@@ -432,7 +433,7 @@ Poi? wayOutFrom(
         for (final bearing in const [0.0, 60.0, 120.0, 180.0, 240.0, 300.0])
           const Distance().offset(at, _clearanceMeters, bearing),
       ];
-      final reached = hazards.any((h) => around.any((p) => !(arrivalAt(h, p)?.isAfter(horizon) ?? true)));
+      final reached = dangers.any((h) => around.any((p) => !(arrivalAt(h, p)?.isAfter(horizon) ?? true)));
       if (!reached) return poi;
     }
   }

@@ -1704,7 +1704,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     setState(() => _highlightedPoi = poi.id);
     _flyTo(LatLng(poi.latitude, poi.longitude), math.max(_map.camera.zoom, 15));
     final airports = poi.category == PoiCategory.airport ? _airports : const <Poi>[];
-    final allImpacts = airportImpacts(_shownHazards(), airports);
+    final allImpacts = airportImpacts(_shownHazards().real, airports);
     final impacts = [
       for (final impact in allImpacts)
         if (impact.airport.id == poi.id) impact,
@@ -2838,7 +2838,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         NightFilter(
                           on: nightVision,
                           child: affectedAirportLayer(
-                            airportImpacts([for (final h in hazards) h.hazard, ?preview], _airports),
+                            airportImpacts([...hazards.map((h) => h.hazard).real, ?preview], _airports),
                             animate: animate,
                             onTap: _focusPoi,
                           ),

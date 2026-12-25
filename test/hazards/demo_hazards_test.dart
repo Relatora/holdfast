@@ -3,12 +3,17 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/demo_hazards.dart';
+import 'package:holdfast/hazards/effects/spread.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/hazard_sheets.dart';
+import 'package:holdfast/home/home_deck.dart';
+import 'package:holdfast/map/effects/effects_layer.dart';
 import 'package:holdfast/map/resilient_tile_provider.dart';
+import 'package:holdfast/pois/poi.dart';
+import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/settings/settings_screen.dart';
 import 'package:latlong2/latlong.dart';
@@ -103,6 +108,76 @@ void main() {
 
   group('on the map', () {
     final placed = [for (final (i, d) in demoHazards.indexed) (d, LatLng(-18.14, 178.40 + i * 0.01))];
+
+    test('those that drift do, with nobody saying what the wind is', () async {
+      final repo = HazardRepository.sandbox(deviceId: 'me');
+      await repo.addDemoHazards(placed);
+      for (final hazard in repo.demoHazards) {
+        if (!hazard.type.spreadsWithWind) {
+          expect(hazard.wind, isNull, reason: '${hazard.type.label} stays where it is');
+          continue;
+        }
+        // A cloud on the map, and something moving in it.
+        expect(hazard.wind, isNotNull, reason: hazard.type.label);
+        expect(spreadPlumes(hazard), isNotEmpty, reason: hazard.type.label);
+        expect(hasEffects(hazard), isTrue, reason: hazard.type.label);
+      }
+      // The fire and the gas leak: were there none, this test would pass
+      // however wrong the wind was.
+      expect(repo.demoHazards.where((h) => h.type.spreadsWithWind), hasLength(2));
+      repo.dispose();
+    });
+
+    test('the wind where they stand is one, and is used', () async {
+      final repo = HazardRepository.sandbox(deviceId: 'me');
+      const wind = Wind(fromDegrees: 230, speedKmh: 21, source: WindSource.forecast);
+      await repo.addDemoHazards(placed, wind: wind);
+      for (final hazard in repo.demoHazards.where((h) => h.type.spreadsWithWind)) {
+        expect(hazard.wind!.fromDegrees, 230);
+        expect(hazard.wind!.speedKmh, 21);
+        expect(hazard.wind!.source, WindSource.forecast);
+      }
+      repo.dispose();
+    });
+
+    test('they move on a still day too', () async {
+      final repo = HazardRepository.sandbox(deviceId: 'me');
+      await repo.addDemoHazards(placed, wind: const Wind(fromDegrees: 230, speedKmh: 1));
+      for (final hazard in repo.demoHazards.where((h) => h.type.spreadsWithWind)) {
+        expect(plumeAxis(hazard), isNotNull, reason: 'calm air has nothing to show');
+        expect(hazard.wind!.fromDegrees, 230);
+      }
+      repo.dispose();
+    });
+
+    test('a pretend cloud decides nothing real', () async {
+      final repo = HazardRepository.sandbox(deviceId: 'me');
+      await repo.addDemoHazards([(demoHazards[2], _center)], wind: const Wind(fromDegrees: 270, speedKmh: 20));
+      final demo = repo.demoHazards.single;
+      // The same fire, said by somebody who saw it.
+      final real = Hazard.fromJson({...demo.toJson(), 'reportedBy': 'somebody'});
+      final now = DateTime.now();
+
+      // Directions keep off the spot, and not off its cloud.
+      expect(avoidAreas([demo]).map((a) => a.core), [true]);
+      expect(avoidAreas([real]).any((a) => !a.core), isTrue);
+
+      // A clinic downwind stays among the nearest, and a place to go to.
+      final downwind = const Distance().offset(_center, 3000, 90);
+      final clinic = Poi(
+        id: 'clinic',
+        category: PoiCategory.medical,
+        latitude: downwind.latitude,
+        longitude: downwind.longitude,
+        name: 'Clinic',
+      );
+      final hits = [(poi: clinic, meters: 3000.0)];
+      expect(reachableFirst(hits, [demo], now: now).single.arrives, isNull);
+      expect(reachableFirst(hits, [real], now: now), isEmpty);
+      expect(wayOutFrom(_center, [clinic], [demo], now: now), clinic);
+      expect(wayOutFrom(_center, [clinic], [real], now: now), isNull);
+      repo.dispose();
+    });
 
     test('adding them again replaces them, and removing leaves everything else', () async {
       final repo = HazardRepository(deviceId: 'me');

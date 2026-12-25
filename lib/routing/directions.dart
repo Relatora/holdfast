@@ -34,9 +34,12 @@ List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now, double hours = 
     for (final h in hazards.expand((h) => h.everywhere)) ...[
       if (dangerZoneMeters(h) > 0)
         Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h), source: h.id, core: true),
-      // Where smoke, gas, ash or fallout is likely to be by the end.
-      for (final c in plumeCircles(h, hours: hours + math.max(hoursSinceStart(h, at), 0)))
-        Avoid(c.center, c.radius, source: h.id),
+      // Where smoke, gas, ash or fallout is likely to be by the end. Not that
+      // of a demo (see RealHazards): a pretend cloud is tens of kilometres
+      // long, and would take real trips the long way round.
+      if (!h.isDemo)
+        for (final c in plumeCircles(h, hours: hours + math.max(hoursSinceStart(h, at), 0)))
+          Avoid(c.center, c.radius, source: h.id),
     ],
   ];
 }
