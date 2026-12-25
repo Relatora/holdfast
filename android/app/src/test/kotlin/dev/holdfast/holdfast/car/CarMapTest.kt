@@ -3,11 +3,13 @@ package dev.holdfast.holdfast.car
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,6 +206,38 @@ class CarMapTest {
             if (method == "route") sent["rail"] = doubleArrayOf(1130.0)
         }
         assertFalse(road.sameAs(picture("no-crossing", "guiding", palette)))
+    }
+
+    @Test
+    fun `everything has its place on a small map, beside the music or below a card`() {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        map.colors = CarTheme.GRAPHITE.dusk
+        map.clock = { SUNSET }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("guiding") { method, sent ->
+            if (method == "now") {
+                sent["speed"] = 63.0
+                sent["limit"] = 50
+                sent["over"] = true
+                sent["sign"] = mapOf("kind" to "stop", "meters" to 120.0)
+            }
+        }
+        CarLink.unlisten(listener)
+        assertNotNull(CarLink.now!!.speed)
+        assertNotNull(CarLink.now!!.sign)
+        for (dp in listOf(1f, 1.33f, 2f)) for (wide in listOf(210, 260, 320, 400, 560, 900)) for (high in listOf(190, 240, 320, 480, 800)) {
+            val area = Rect(0, 0, (wide * dp).toInt(), (high * dp).toInt())
+            val bitmap = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
+            map.draw(Canvas(bitmap), area, dp)
+            val name = "$wide by $high at $dp"
+            assertEquals(name, 3, map.kept.size)
+            for (box in map.kept) assertTrue("$name: $box is cut off", RectF(area).contains(box))
+            for ((i, one) in map.kept.withIndex()) for (other in map.kept.drop(i + 1)) {
+                assertFalse("$name: $one is over $other", RectF.intersects(one, other))
+            }
+            if (dp == 1.33f && (wide to high) in listOf(210 to 190, 320 to 480, 400 to 240, 900 to 480)) save("small-$wide-$high", bitmap)
+        }
     }
 
     @Test
