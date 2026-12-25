@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_map_tiles/vector_map_tiles.dart';
 
 import '../theme/app_theme_mode.dart';
 import 'basemap_style.dart';
+import 'drawn_tiles.dart';
 import 'map_files.dart';
 import 'open_maps.dart';
 import 'resilient_tile_provider.dart';
@@ -28,7 +31,18 @@ void freeTilesOffTheMap() => PaintingBinding.instance.imageCache.maximumSizeByte
 /// through [ResilientTileProvider], which recovers if an archive's cache is
 /// poisoned by a failed read.
 class BasemapLayer extends StatefulWidget {
-  const BasemapLayer({super.key, required this.local, this.remote, this.revision, required this.mode});
+  const BasemapLayer({
+    super.key,
+    required this.local,
+    this.remote,
+    this.revision,
+    required this.mode,
+    @visibleForTesting this.open = openMaps,
+  });
+
+  /// How often a map with tiles missing for lack of a connection tries for
+  /// them again.
+  static const askAgainEvery = Duration(seconds: 30);
 
   /// The closest the map can zoom. Shared with `MapOptions.maxZoom` so the
   /// basemap is drawn at every zoom the camera can reach (see [build]).
@@ -47,18 +61,51 @@ class BasemapLayer extends StatefulWidget {
   /// Already resolved (never [AppThemeMode.system]).
   final AppThemeMode mode;
 
+  final Future<TileArchive> Function(MapFiles files, {String? remote}) open;
+
   @override
   State<BasemapLayer> createState() => _BasemapLayerState();
 }
 
 class _BasemapLayerState extends State<BasemapLayer> {
   late Future<ResilientTileProvider> _provider = _open();
+  DrawnTiles? _drawn;
+
+  /// How many times tiles that had failed could be had again.
+  int _recoveries = 0;
+  Timer? _askAgain;
 
   Future<ResilientTileProvider> _open() async {
-    final local = widget.local, remote = widget.remote;
-    final provider = await ResilientTileProvider.open(() => openMaps(local, remote: remote));
+    final local = widget.local, remote = widget.remote, open = widget.open;
+    final provider = await ResilientTileProvider.open(() => open(local, remote: remote));
     _kickUntilFirstRequest(provider);
     return provider;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _askAgain = Timer.periodic(BasemapLayer.askAgainEvery, (_) => _recover());
+  }
+
+  @override
+  void dispose() {
+    _askAgain?.cancel();
+    _drawn?.clear();
+    super.dispose();
+  }
+
+  /// The layer never asks twice for a tile that is in view, so one that
+  /// failed when the connection dropped would stay out until it is moved
+  /// away and back. When the map can be read again, the layer starts over;
+  /// what it has drawn comes from its store.
+  Future<void> _recover() async {
+    final asked = _provider;
+    final provider = await asked;
+    if (!provider.owesTiles || !await provider.recovered()) return;
+    if (!mounted || asked != _provider) return;
+    setState(() => _recoveries++);
+    _kickUntilFirstRequest(provider, since: provider.requestCount);
   }
 
   /// Works around a start-up race in the tile layer.
@@ -73,9 +120,9 @@ class _BasemapLayerState extends State<BasemapLayer> {
   /// seconds (a debug build cold-starting on an emulator was still not
   /// subscribed after the 6 s this used to allow). Each nudge is invisible,
   /// and the loop stops as soon as tiles flow.
-  void _kickUntilFirstRequest(ResilientTileProvider provider, {int attempt = 0}) {
+  void _kickUntilFirstRequest(ResilientTileProvider provider, {int attempt = 0, int since = 0}) {
     Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 0 : 300), () {
-      if (!mounted || provider.requestCount > 0 || attempt >= 100) return;
+      if (!mounted || provider.requestCount > since || attempt >= 100) return;
       final controller = MapController.maybeOf(context);
       if (controller != null) {
         // The controller's camera, not the one from the last build: a map
@@ -90,7 +137,7 @@ class _BasemapLayerState extends State<BasemapLayer> {
           if (now.center == shifted && now.zoom == camera.zoom) controller.move(center, camera.zoom);
         });
       }
-      _kickUntilFirstRequest(provider, attempt: attempt + 1);
+      _kickUntilFirstRequest(provider, attempt: attempt + 1, since: since);
     });
   }
 
@@ -100,6 +147,18 @@ class _BasemapLayerState extends State<BasemapLayer> {
     if (old.local != widget.local || old.remote != widget.remote || old.revision != widget.revision) {
       _provider = _open();
     }
+  }
+
+  /// The provider [_drawn] holds the tiles of.
+  ResilientTileProvider? _drawnBy;
+
+  DrawnTiles _drawnFrom(ResilientTileProvider provider) {
+    if (!identical(provider, _drawnBy) || _drawn == null) {
+      _drawn?.clear();
+      _drawn = DrawnTiles();
+      _drawnBy = provider;
+    }
+    return _drawn!;
   }
 
   @override
@@ -120,7 +179,7 @@ class _BasemapLayerState extends State<BasemapLayer> {
           // region's provider, and when the new one arrived the key didn't
           // change, so the layer never let go of it: switching maps left
           // the basemap blank (#47).
-          key: ValueKey((provider, widget.mode)),
+          key: ValueKey((provider, _recoveries, widget.mode)),
           theme: basemapStyleFor(widget.mode),
           tileProviders: TileProviders({'protomaps': provider}),
           // The layer renders in raster mode (the package default), where
@@ -130,9 +189,11 @@ class _BasemapLayerState extends State<BasemapLayer> {
           // raster tiles are still drawn from the z14 vectors, so streets
           // stay sharp all the way in.
           maximumZoom: BasemapLayer.maxMapZoom,
-          // Rendered tiles are cheap to rebuild from a local archive, and a
-          // style change must never show stale colours from the cache.
+          // This doesn't turn the store on disk off: a layer empties it once,
+          // three seconds in, and uses what it finds there until then. Its
+          // own folder per provider is what keeps other maps' tiles out.
           fileCacheTtl: Duration.zero,
+          cacheFolder: _drawnFrom(provider).folder,
         );
       },
     );

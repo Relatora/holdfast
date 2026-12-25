@@ -2679,7 +2679,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         initialZoom: active == null ? 3 : _openingZoom(active),
                         minZoom: 2,
                         maxZoom: BasemapLayer.maxMapZoom,
-                        backgroundColor: scheme.surface,
+                        // Where there is no map: bare land, and never the
+                        // colour of the sea.
+                        backgroundColor: colors.map.land,
                         interactionOptions: const InteractionOptions(
                           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                         ),

@@ -97,6 +97,8 @@ class _FakeServer {
 
   /// Hosted regions whose supply list is missing.
   final mapOnly = <String>{};
+
+  String? planet;
   final requests = <String>[];
   int statusChecks = 0;
 
@@ -117,6 +119,7 @@ class _FakeServer {
           },
           'prepare': {'enabled': true, 'maxBytes': 3000000000},
           'jobs': {},
+          'planet': ?planet,
         }),
         200,
       );
@@ -221,6 +224,45 @@ void main() {
     expect(store.search('SARN').map((r) => r.id), ['sarnia']);
     expect(store.search('ontario').map((r) => r.id), ['ontario', 'ottawa', 'sarnia']);
     expect(store.search('  '), isEmpty);
+  });
+
+  group('a server that was out of reach at the start', () {
+    const url = 'https://example.org/20261224.pmtiles';
+    late bool reachable;
+    late RegionStore away;
+
+    setUp(() {
+      reachable = false;
+      server.planet = url;
+      server.requests.clear();
+      away = RegionStore(
+        files: files,
+        client: MockClient((r) async => reachable ? server.handle(r) : throw http.ClientException('no route')),
+      );
+    });
+
+    test('is asked again as soon as anything gets through to it, and then left alone', () async {
+      await away.load(bundle: _Bundle());
+      expect(away.serverReachable, isFalse);
+      expect(away.streamUrl, isNull);
+
+      reachable = true;
+      await Future.wait([away.serverAnswered(), away.serverAnswered()]);
+      expect(away.serverReachable, isTrue);
+      expect(away.streamUrl, url);
+      await away.serverAnswered();
+      expect(server.requests, ['GET /index.json']);
+    });
+
+    test('still leaves the world it named the last time to stream', () async {
+      reachable = true;
+      await away.load(bundle: _Bundle());
+      reachable = false;
+      final next = RegionStore(files: files, client: MockClient((_) async => throw http.ClientException('no route')));
+      await next.load(bundle: _Bundle());
+      expect(next.serverReachable, isFalse);
+      expect(next.streamUrl, url);
+    });
   });
 
   group('updates', () {

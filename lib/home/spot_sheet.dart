@@ -24,7 +24,7 @@ enum SpotAction {
   directions(Icons.directions_rounded, 'Directions', 'A route here, around hazards'),
   report(Icons.add_alert_rounded, 'Report a hazard', 'Blocked road, fire, leak, eruption…'),
   reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation'),
-  save(Icons.download_for_offline_rounded, 'Save this area', 'Its map and places, for when there is no connection');
+  save(Icons.download_for_offline_rounded, 'Save this area', 'Its map, places and directions, for when there is no connection');
 
   const SpotAction(this.icon, this.title, this.subtitle);
   final IconData icon;

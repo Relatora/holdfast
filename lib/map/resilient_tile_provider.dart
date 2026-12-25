@@ -20,6 +20,13 @@ class MissingTileException implements Exception {
   const MissingTileException();
 }
 
+/// No map on this device has the tile, and the streamed one, which would,
+/// can't be reached. For most readers that is the same as no tile; the map
+/// asks again later.
+class UnreachableTileException extends MissingTileException {
+  const UnreachableTileException();
+}
+
 /// [TileArchive] backed by a PMTiles file or URL.
 class PmTilesTileArchive implements TileArchive {
   PmTilesTileArchive(this._archive);
@@ -55,7 +62,7 @@ class PmTilesTileArchive implements TileArchive {
 ///
 /// The stream is opened on first use, not up front, so an unreachable
 /// server never delays or breaks the local maps. If opening it fails, the
-/// layer treats the streamed area as empty and tries again after
+/// streamed area is [UnreachableTileException] until it tries again after
 /// [remoteRetry].
 class LayeredTileArchive implements TileArchive {
   LayeredTileArchive(
@@ -103,7 +110,9 @@ class LayeredTileArchive implements TileArchive {
       }
     }
     final remote = await _remoteArchive();
-    if (remote == null) throw const MissingTileException();
+    if (remote == null) {
+      throw _openRemote == null ? const MissingTileException() : const UnreachableTileException();
+    }
     return remote.tileBytes(z, x, y);
   }
 
@@ -153,6 +162,26 @@ class ResilientTileProvider extends VectorTileProvider {
   /// Tiles requested so far; the basemap layer watches for the first one.
   int requestCount = 0;
 
+  /// The last tile that exists but couldn't be had, until one can.
+  TileIdentity? _owed;
+
+  /// Whether tiles are missing from the map that asking again may bring.
+  bool get owesTiles => _owed != null;
+
+  /// Asks again for a tile that failed, and tells whether the map can be
+  /// read again: then all that failed are worth asking for.
+  Future<bool> recovered() async {
+    final tile = _owed;
+    if (tile == null) return false;
+    _owed = null;
+    try {
+      await provide(tile);
+    } on ProviderException {
+      return _owed == null; // truly no tile there: that is an answer too
+    }
+    return true;
+  }
+
   @override
   int get maximumZoom => _archive.maxZoom;
 
@@ -169,14 +198,18 @@ class ResilientTileProvider extends VectorTileProvider {
       final archive = _archive;
       try {
         return Uint8List.fromList(await archive.tileBytes(tile.z, tile.x, tile.y));
+      } on UnreachableTileException {
+        _owed = tile;
+        throw ProviderException(message: 'No connection to stream $tile', retryable: Retryable.retry);
       } on MissingTileException {
-        throw ProviderException(
-          message: 'No tile at $tile in this region',
-          statusCode: 404,
-          retryable: Retryable.none,
-        );
+        // Without the status code 404, on purpose. The layer takes that for
+        // an empty tile and draws one: all background, which is the colour
+        // of the sea. It also stores the picture, and shows it again once
+        // the tile is there. Any other error leaves the place undrawn.
+        throw ProviderException(message: 'No map of $tile', retryable: Retryable.none);
       } catch (error) {
         if (attempt > 0) {
+          _owed = tile;
           throw ProviderException(message: 'Reading $tile failed: $error', retryable: Retryable.retry);
         }
         await _reopenAfterFailureOf(archive);
