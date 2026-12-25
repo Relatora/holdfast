@@ -120,7 +120,7 @@ func main() {
 		}
 		server.areas = NewAreas(ctx, dir, &GeofabrikBuilder{
 			Dir:       dir,
-			Downloads: envOr("COUNTRY_FILES_DIR", filepath.Join(regionsDir, ".osm")),
+			Countries: newCountryFiles(envOr("COUNTRY_FILES_DIR", filepath.Join(regionsDir, ".osm"))),
 			Planet:    server.planet.URL,
 			Python:    envOr("PYTHON", "python"),
 			ToolsDir:  envOr("TOOLS_DIR", "../tool"),

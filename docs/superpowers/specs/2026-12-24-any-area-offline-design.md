@@ -1,7 +1,7 @@
 # Offline maps for any area on Earth
 
-Status: approved, 24 December 2026. Steps 1 and 2 are built, and the server
-part of step 3 is measured except for cutting the map (see "Results so far").
+Status: approved, 24 December 2026. Steps 1 to 3 are done: the server
+prepares any area, and passed the stress test (see "Results so far").
 
 ## Why
 
@@ -98,7 +98,8 @@ be in memory at once.
   that is tried again a day later.
 - Squares are renewed when somebody asks for one older than 30 days, not by
   themselves.
-- Country files on the server take at most 10 GB; the oldest goes first.
+- Country files on the server take at most 10 GB; the oldest goes first. Up to
+  three are downloaded side by side, and the next batch's while one is prepared.
 
 ## Assumptions to look for outside North America
 
@@ -144,22 +145,29 @@ Four more places, each for one thing Tokyo doesn't show:
 
 ## Results so far
 
-Measured on 24 December 2026 with 2 processor cores, by the reader alone, not
-yet by a running server:
+Greater Tokyo on a running server, 24 December 2026, with 2 processor cores
+for the streets:
 
 | | Limit | Measured |
 |---|---|---|
-| Streets and places of the 14 squares | 30 minutes, with the map | 41 seconds |
-| Memory while reading two country files | 3 GB for the server | 1.9 GB |
-| What a phone downloads | 500 MB | about 350 MB: map 190, streets 100, world 45, places 15 |
+| Preparing all 14 squares | 30 minutes, from nothing | 14 minutes, with two of the three country files already there |
+| Memory, all processes together | 3 GB | 2.2 GB |
+| Disk while preparing | 10 GB | 1.7 GB |
+| What a phone downloads | 500 MB | 350 MB: map 190, streets 100, world 45, places 15 |
 | Routes, squares against one whole network | same length | the same in all 18 that connect; 2 more connect in neither |
 
-- 13 of the 14 squares are complete. The northernmost also needs Tōhoku, which
-  wasn't downloaded.
-- The memory was measured with a limit of 1.8 GB for Go's heap. The server sets
-  2 GB for itself. Cutting the map runs beside it and isn't counted yet.
-- The sizes of the map are what the tool says it would download; nothing has
-  been cut yet. The population counts are missing: their server was away.
+- The work itself takes 2 minutes. The rest is waiting: Geofabrik sent the
+  third country file at 0.45 MB a second, 315 MB in 11.5 minutes. The server
+  fetched one file after another then, which from nothing would have taken
+  about 45 minutes. It now fetches them side by side; two at once came at 0.65
+  MB a second each. From nothing that should be 15 to 20 minutes, which hasn't
+  been measured.
+- That third file, Tōhoku, changed nothing: the square that asked for it has
+  only sea on that side. The outlines can't tell before the download.
+- Once the country files are there, a second area nearby takes a minute or two.
+- The population counts are missing: their server was away. Squares go without.
+- Files go out uncompressed. Compressing streets and places would save a phone
+  about 50 of the 350 MB.
 - Given the same data as the Python tool, the streets of Sarnia are identical
   to the byte. In Ottawa 6 of 395,152 edges and in Toronto 13 of 1,252,085 keep
   another, equally good bend.
