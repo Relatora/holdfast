@@ -135,6 +135,7 @@ class PhoneTrip implements CarHost {
     reports: CarReports(
       file: trip.reportHere,
       takeBack: trip.hazardRepo.takeBack,
+      mine: () => trip.hazardRepo.myLiveReports.where(trip.hazardRepo.canTakeBack),
       order: () => trip.settings.drivingReportOrder,
     ),
     say: (words) => trip.announcer.speaker.say(words).ignore(),
@@ -326,6 +327,7 @@ class PhoneTrip implements CarHost {
         for (final h in all)
           if (!isConfirmed(h)) h.id,
       },
+      mine: {for (final h in reports?.mine() ?? const <Hazard>[]) h.id},
       track: track,
       planned: track == null ? _planned() : null,
       progress: progress,
@@ -526,9 +528,18 @@ class PhoneTrip implements CarHost {
   }
 
   @override
-  Future<String?> takeBack() async {
-    await reports?.undo();
-    return null;
+  Future<String?> takeBack([String? id]) async {
+    if (id == null) {
+      await reports?.undo();
+      return null;
+    }
+    return await reports?.takeBackLater(id) ?? false ? null : 'That one can no longer be taken back.';
+  }
+
+  @override
+  Future<List<CarPlace>> yourReports() async {
+    final (:at, :here) = place();
+    return reports?.yours(here ? at : null, now: DateTime.now()) ?? const [];
   }
 
   @override

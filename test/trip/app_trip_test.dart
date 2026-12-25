@@ -8,6 +8,7 @@ import 'package:holdfast/car/car_frame.dart' show carNow;
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
@@ -131,6 +132,31 @@ void main() {
     expect(trip.allHazards().map((h) => h.id), contains(hazard.id));
     await hazards.takeBack(hazard.id);
     expect(trip.allHazards(), isEmpty);
+  });
+
+  testWidgets('later the car still lists it, until it is taken back or somebody has seen it', (tester) async {
+    await start(tester);
+    final car = PhoneTrip.of(trip);
+    const spot = LatLng(35.7, 139.69);
+    Future<List<String>> listed() async => [for (final report in await car.yourReports()) report.id];
+
+    final first = (await trip.reportHere(HazardType.crash, spot))!;
+    final again = (await trip.reportHere(HazardType.crash, spot))!;
+    final police = (await trip.reportHere(HazardType.police, spot))!;
+    expect(await listed(), unorderedEquals([first.id, again.id, police.id]));
+    expect(car.scene().mine, {first.id, again.id, police.id});
+
+    expect(await car.takeBack(again.id), isNull);
+    expect(await listed(), [police.id], reason: 'the same crash, reported twice, is gone altogether');
+    expect(car.scene().hazards.map((h) => h.id), [police.id]);
+    expect(await car.takeBack(again.id), contains('no longer'));
+
+    final seen = HazardVote(deviceId: 'anna', kind: VoteKind.confirm, at: DateTime.now().toUtc(), distanceMeters: 100);
+    hazards.receive([HazardEvent.vote('anna-saw', police.id, seen)]);
+    expect(await listed(), isEmpty);
+    expect(car.scene().mine, isEmpty);
+    expect(await car.takeBack(police.id), contains('no longer'));
+    expect(car.scene().hazards.map((h) => h.id), [police.id], reason: 'it is no longer yours alone');
   });
 
   testWidgets('a trip needs no screen, shows on one that opens, and outlives it', (tester) async {

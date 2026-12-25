@@ -1,19 +1,28 @@
 /// Reporting from the car: two taps, and it is on the map where you were
-/// when you saw it.
+/// when you saw it. And taking one back, at once or later.
 library;
 
 import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
+import '../home/home_deck.dart' show compassTo;
 import '../placement/place_flow.dart';
+import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'car_places.dart';
 
 class CarReports {
-  CarReports({required this.file, required this.takeBack, this.order = _usual});
+  CarReports({required this.file, required this.takeBack, this.mine = _none, this.order = _usual});
 
   /// Puts a report on the map; null when it could not.
   final Future<Hazard?> Function(HazardType type, LatLng at) file;
-  final Future<void> Function(String id) takeBack;
+
+  /// Takes one back, and with [doubles] what else was reported of the same
+  /// thing on that spot.
+  final Future<void> Function(String id, {bool doubles}) takeBack;
+
+  /// What this phone has on the map and can still take back, the latest first.
+  final Iterable<Hazard> Function() mine;
+  static Iterable<Hazard> _none() => const [];
 
   /// The driver's own order, from Settings.
   final List<String> Function() order;
@@ -55,4 +64,33 @@ class CarReports {
     _last = null;
     if (id != null) await takeBack(id);
   }
+
+  /// This phone's reports, for the car's page to take one back: by then you
+  /// have driven on, so each says when it was, and how far from [here] if
+  /// that is known.
+  List<CarPlace> yours(LatLng? here, {required DateTime now}) => [
+    for (final h in mine())
+      (id: h.id, title: h.kindLabel, detail: [_ago(now.difference(h.reportedAt)), if (here != null) _where(here, h)].join(', '), icon: h.type.name),
+  ];
+
+  /// Takes back [id], long after it was made too. False when it is off the
+  /// map already, or somebody else has seen it since.
+  Future<bool> takeBackLater(String id) async {
+    if (!mine().any((h) => h.id == id)) return false;
+    if (_last == id) _last = null;
+    await takeBack(id, doubles: true);
+    return true;
+  }
+
+  static String _where(LatLng at, Hazard h) {
+    final meters = distanceMeters(at.latitude, at.longitude, h.latitude, h.longitude);
+    return meters < 50 ? 'where you are' : '${formatDistance(meters)} ${compassTo(at, LatLng(h.latitude, h.longitude))}';
+  }
+
+  static String _ago(Duration since) => switch (since) {
+    _ when since.inMinutes < 1 => 'Just now',
+    _ when since.inHours < 1 => '${since.inMinutes} min ago',
+    _ when since.inDays < 1 => '${since.inHours} h ago',
+    _ => '${since.inDays} d ago',
+  };
 }

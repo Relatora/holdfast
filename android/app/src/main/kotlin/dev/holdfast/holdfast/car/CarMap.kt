@@ -80,8 +80,11 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private class HazardShape(
         val x: Float,
         val y: Float,
+        val id: String,
         val label: String,
         val confirmed: Boolean,
+        /** What you reported, if you can take it back. */
+        val mine: String?,
         /** The ground it holds: a circle, and its cloud if it has one. */
         val ground: List<Strand>,
         val soon: List<Strand>,
@@ -106,6 +109,15 @@ class CarMap(private val context: Context) : SurfaceCallback {
     /** Where their tags are on the screen, to be pressed. */
     internal var tags = emptyList<RectF>()
         private set
+
+    /** What you reported, where its mark is on the screen, to be pressed too. */
+    internal class Mine(val id: String, val title: String, val box: RectF)
+
+    internal var mine = emptyList<Mine>()
+        private set
+
+    /** Told which of your own reports was pressed. */
+    internal var onMine: (Mine) -> Unit = {}
 
     /** How far along the road its stops are, and where they and the end are. */
     private var stops = DoubleArray(0)
@@ -206,7 +218,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 val turn = i / 2 * 2 * Math.PI.toFloat() / 48
                 if (i % 2 == 0) x + radius * cos(turn) else y + radius * sin(turn)
             })
-            HazardShape(x, y, it.label, it.confirmed, shape(it.cloud) + circle, shape(it.soon))
+            HazardShape(x, y, it.id, it.label, it.confirmed, it.mine, shape(it.cloud) + circle, shape(it.soon))
         }
     }
 
@@ -310,20 +322,29 @@ class CarMap(private val context: Context) : SurfaceCallback {
         redraw()
     }
 
-    /** A tag that is pressed is the way you go. */
+    /** A tag that is pressed is the way you go; a report of yours can be taken back. */
     override fun onClick(x: Float, y: Float) {
         val way = tagAt(x, y)
-        if (way != null) CarLink.ask("takeWay", way) {}
+        val report = mineAt(x, y)
+        when {
+            report != null && (way == null || report.box.from(x, y) < tags[way].from(x, y)) -> onMine(report)
+            way != null -> CarLink.ask("takeWay", way) {}
+        }
     }
 
-    /** Which way's tag was meant: a finger in a moving car needs more room than the tag takes up. */
-    internal fun tagAt(x: Float, y: Float): Int? = tags.indices
-        .filter { !tags[it].isEmpty }
-        .filter {
-            abs(x - tags[it].centerX()) <= max(tags[it].width(), TOUCH * dp) / 2 &&
-                abs(y - tags[it].centerY()) <= max(tags[it].height(), TOUCH * dp) / 2
-        }
-        .minByOrNull { hypot(x - tags[it].centerX(), y - tags[it].centerY()) }
+    /** Which way's tag was meant. */
+    internal fun tagAt(x: Float, y: Float): Int? =
+        tags.indices.filter { tags[it].meant(x, y) }.minByOrNull { tags[it].from(x, y) }
+
+    /** Which of your own reports was meant. */
+    internal fun mineAt(x: Float, y: Float): Mine? = mine.filter { it.box.meant(x, y) }.minByOrNull { it.box.from(x, y) }
+
+    private fun RectF.from(x: Float, y: Float) = hypot(x - centerX(), y - centerY())
+
+    /** A finger in a moving car needs more room than what it presses takes up. */
+    private fun RectF.meant(x: Float, y: Float) = !isEmpty &&
+        abs(x - centerX()) <= max(width(), TOUCH * dp) / 2 &&
+        abs(y - centerY()) <= max(height(), TOUCH * dp) / 2
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) = zoomBy(scaleFactor)
 
@@ -492,10 +513,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val gauge = speed?.let { gauge(it, area, dp) }
         if (gauge != null) taken += gauge
         kept = taken.toList()
+        val yours = mutableListOf<Mine>()
         for (h in hazards) {
             val at = spot(h.x, h.y) ?: continue
-            if (at.size > TOO_FAR) mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken)
+            if (at.size <= TOO_FAR) continue
+            val box = mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken) ?: continue
+            if (h.mine != null) yours += Mine(h.id, h.mine, box)
         }
+        mine = yours
         if (guiding) {
             val turn = now.next?.takeIf { it.kind !in NO_SIGN }
             val at = turn?.let { route?.run { spot(x(you.along + it.meters.toFloat()), y(you.along + it.meters.toFloat())) } }
@@ -900,7 +925,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawText(words, x, y, label)
     }
 
-    /** A warning triangle: solid once the report is confirmed, hollow and broken until then. */
+    /**
+     * A warning triangle: solid once the report is confirmed, hollow and
+     * broken until then. Where it is, or null when that is off the map.
+     */
     private fun mark(
         canvas: Canvas,
         name: String,
@@ -910,9 +938,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
         dp: Float,
         area: Rect,
         taken: MutableList<RectF>,
-    ) {
+    ): RectF? {
         val r = 11 * dp
-        if (x < area.left - r || x > area.right + r || y < area.top - r || y > area.bottom + r) return
+        if (x < area.left - r || x > area.right + r || y < area.top - r || y > area.bottom + r) return null
         val warning = Path().apply {
             moveTo(x, y - r)
             lineTo(x + r, y + r * 0.8f)
@@ -935,8 +963,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         fill.color = if (confirmed) colors.halo else color
         canvas.drawRoundRect(x - 1.2f * dp, y - r * 0.35f, x + 1.2f * dp, y + r * 0.2f, dp, dp, fill)
         canvas.drawCircle(x, y + r * 0.5f, 1.4f * dp, fill)
-        taken += RectF(x - r, y - r, x + r, y + r)
+        val box = RectF(x - r, y - r, x + r, y + r)
+        taken += box
         text(canvas, name, x, y + r + 16 * dp, 16 * dp, area, taken)
+        return box
     }
 
     /** From where the whole trip can be seen, or null when there is none. */

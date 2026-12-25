@@ -62,14 +62,14 @@ class _Car {
   void dispose() => _messenger.setMockMethodCallHandler(channel, null);
 }
 
-Hazard _fire(LatLng at, {String id = 'fire', Wind? wind}) => Hazard(
+Hazard _fire(LatLng at, {String id = 'fire', Wind? wind, DateTime? since}) => Hazard(
   id: id,
   type: HazardType.fire,
   severity: HazardSeverity.high,
   latitude: at.latitude,
   longitude: at.longitude,
   reportedBy: 'a',
-  reportedAt: DateTime.now().toUtc(),
+  reportedAt: (since ?? DateTime.now()).toUtc(),
   details: hazardDetails(wind: wind),
 );
 
@@ -95,6 +95,7 @@ void main() {
   late List<Poi> pois;
   late List<(HazardType, LatLng)> reported;
   late List<String> takenBack;
+  late List<Hazard> mine;
   late SavedPlaces saved;
   late PhoneTrip trip;
   late CarLink link;
@@ -107,6 +108,7 @@ void main() {
     votes = [];
     reported = [];
     takenBack = [];
+    mine = [];
     basemap = null;
     borderMap = null;
     mayCross = false;
@@ -159,7 +161,8 @@ void main() {
           reported.add((type, at));
           return _fire(at, id: type.name);
         },
-        takeBack: (id) async => takenBack.add(id),
+        takeBack: (id, {doubles = false}) async => takenBack.add(doubles ? '$id and its doubles' : id),
+        mine: () => mine,
       ),
     );
     link = CarLink();
@@ -418,6 +421,36 @@ void main() {
     expect(reported, hasLength(2));
   });
 
+  test('a report of yours can be taken back later, from its mark or a list', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    expect(await car.press('yourReports'), isEmpty);
+
+    final now = DateTime.now();
+    final late = _fire(ne, id: 'late', since: now.subtract(const Duration(minutes: 5, seconds: 2)));
+    final theirs = _fire(sw, id: 'theirs');
+    mine = [late];
+    hazards = [late, theirs];
+    final listed = (await car.press('yourReports') as List).cast<Map>().single;
+    expect(listed['id'], 'late');
+    expect(listed['title'], late.kindLabel);
+    expect(listed['detail'], matches(r'^5 min ago, .* (N|NE|E)$'));
+
+    final marks = {for (final m in carHazards(hazards, now: now, mine: trip.scene().mine)) m['id']: m};
+    expect(marks['late'], containsPair('mine', late.kindLabel));
+    expect(marks['late'], containsPair('label', '${late.kindLabel}, yours'));
+    expect(marks['theirs'], isNot(contains('mine')));
+
+    expect(await car.press('takeBack', 'theirs'), contains('no longer'), reason: 'not yours');
+    expect(takenBack, isEmpty);
+    expect(await car.press('takeBack', 'late'), isNull);
+    expect(takenBack, ['late and its doubles']);
+    mine = [];
+    expect(await car.press('takeBack', 'late'), contains('no longer'), reason: 'gone already');
+    expect(takenBack, hasLength(1));
+  });
+
   test('nothing is reported from nowhere', () async {
     final car = _Car();
     addTearDown(car.dispose);
@@ -427,6 +460,9 @@ void main() {
     expect(await car.press('reportKinds'), contains('where you are'));
     expect(await car.press('report', 'crash'), contains('where you are'));
     expect(reported, isEmpty);
+    // An earlier one can still be taken back; how far off it is, nobody knows.
+    mine = [_fire(ne, since: DateTime.now().subtract(const Duration(hours: 2, seconds: 2)))];
+    expect((await car.press('yourReports') as List).single, containsPair('detail', '2 h ago'));
   });
 
   test('a car that asks before the app is ready is told so', () async {

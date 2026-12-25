@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Draws the car's map for real and leaves the pictures in
@@ -278,6 +279,47 @@ class CarMapTest {
         map.draw(Canvas(bitmap), AREA, 1.33f)
         for (x in 0 until 1280 step 12) for (y in 0 until 720 step 12) map.onClick(x.toFloat(), y.toFloat())
         assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `your own mark answers a press, and nobody else's does`() {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        CarLink.ask = { _, _, _ -> }
+        map.colors = CarTheme.GRAPHITE.dusk
+        map.clock = { SUNSET }
+        val pressed = mutableListOf<String>()
+        map.onMine = { pressed += it.id }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("guiding")
+        CarLink.unlisten(listener)
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        fun pressAll() {
+            map.draw(Canvas(bitmap), AREA, 1.33f)
+            for (x in 0 until 1280 step 12) for (y in 0 until 720 step 12) map.onClick(x.toFloat(), y.toFloat())
+        }
+        assertTrue("recorded with some", CarLink.hazards.isNotEmpty())
+        pressAll()
+        assertTrue(pressed.isEmpty())
+
+        // Two ahead of you, one of them yours.
+        val you = CarLink.now!!
+        val ahead = Math.toRadians(you.heading.toDouble())
+        fun report(id: String, meters: Double, right: Double, mine: String?) = mapOf(
+            "id" to id, "label" to if (mine == null) "Crash, not confirmed" else "$mine, yours", "confirmed" to false, "mine" to mine,
+            "lat" to you.lat + (meters * cos(ahead) - right * sin(ahead)) / 111_320,
+            "lon" to you.lon + (meters * sin(ahead) + right * cos(ahead)) / (111_320 * cos(Math.toRadians(you.lat))),
+            "radius" to 10.0, "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
+        )
+        CarLink.receive("hazards", listOf(report("theirs", 90.0, 170.0, null), report("mine", 330.0, -110.0, "Police activity")))
+        map.update("hazards")
+        pressAll()
+        save("mine", bitmap)
+        assertEquals(setOf("mine"), pressed.toSet())
+        val mark = map.mine.single()
+        assertEquals("Police activity", mark.title)
+        assertEquals("a finger's width beside it", mark, map.mineAt(mark.box.centerX() + 30, mark.box.centerY()))
+        assertNull(map.mineAt(mark.box.centerX() + 200, mark.box.centerY()))
     }
 
     @Test

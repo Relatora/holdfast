@@ -64,6 +64,7 @@ class MapScreen(
     }
 
     init {
+        map.onMine = ::offerTakeBack
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 CarLink.listen(listener)
@@ -252,7 +253,7 @@ class MapScreen(
     private fun showReported(title: String, kind: String) {
         map.cheer(kind)
         if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
-            say("$title is on the map. It can be taken back on your phone.")
+            say("$title is on the map. To take it back, press Report.")
         } else {
             carContext.getCarService(AppManager::class.java).showAlert(reported(title))
         }
@@ -264,11 +265,31 @@ class MapScreen(
         Alert.Builder(REPORTED, CarText.create("$title is on the map"), UNDO_MILLIS)
             .setSubtitle(CarText.create("Others see it as soon as your phone is online."))
             .addAction(
-                Action.Builder().setTitle("Take it back").setOnClickListener {
-                    tell("takeBack") { CarToast.makeText(carContext, "Taken back.", CarToast.LENGTH_SHORT).show() }
-                }.build(),
+                Action.Builder().setTitle("Take it back").setOnClickListener { takeBack() }.build(),
             )
             .addAction(Action.Builder().setTitle("OK").setOnClickListener {}.build())
+            .build()
+
+    /** Takes back the last report, or the one with [id]. */
+    internal fun takeBack(id: String? = null) = tell("takeBack", id) { did ->
+        if (did) CarToast.makeText(carContext, "Taken back.", CarToast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * A press on your own report, however long ago you made it. Asked first:
+     * the finger may have been after the map. (Cars that pass on presses show
+     * alerts as well.)
+     */
+    private fun offerTakeBack(report: CarMap.Mine) {
+        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return
+        carContext.getCarService(AppManager::class.java).showAlert(takeBackAlert(report))
+    }
+
+    internal fun takeBackAlert(report: CarMap.Mine): Alert =
+        Alert.Builder(TAKE_BACK, CarText.create("Your report: ${report.title}"), ASK_MILLIS)
+            .setSubtitle(CarText.create("Taken back, it goes off everybody's map."))
+            .addAction(Action.Builder().setTitle("Take it back").setOnClickListener { takeBack(report.id) }.build())
+            .addAction(Action.Builder().setTitle("Keep it").setOnClickListener {}.build())
             .build()
 
     // --- "Hey Google"
@@ -411,6 +432,7 @@ class MapScreen(
         /** The alert's number; the others have a hazard's. */
         const val REPORTED = 1
         const val DETOUR = 2
+        const val TAKE_BACK = 3
         const val MIN_ALERT_MILLIS = 1_000L
 
         /** Longer than the slowest phone takes to start the app. */

@@ -73,10 +73,13 @@ abstract interface class CarHost {
   Future<String?> sound([DriveSound? how]);
 
   /// What can be reported, for something seen here and now, and one of them
-  /// reported there. [takeBack] is for the last one.
+  /// reported there.
   Future<({List<CarPlace> places, String? problem})> reportKinds();
   Future<String?> report(String kind);
-  Future<String?> takeBack();
+
+  /// Takes back the report made just now, or [id], one of [yourReports].
+  Future<String?> takeBack([String? id]);
+  Future<List<CarPlace>> yourReports();
   Future<String?> wayOut();
 
   /// Does what was asked by voice: [link] is how the assistant puts it.
@@ -213,12 +216,12 @@ class CarLink {
     ];
     // Clouds grow by the minute, not by the metre.
     final hazards = [
-      for (final h in near) '${h.id}@${h.latitude},${h.longitude},${h.details},${scene.unconfirmed.contains(h.id)}',
+      for (final h in near) '${h.id}@${h.latitude},${h.longitude},${h.details},${scene.unconfirmed.contains(h.id)},${scene.mine.contains(h.id)}',
       scene.now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
     ].join('|');
     if (hazards != _hazards) {
       _hazards = hazards;
-      _send('hazards', carHazards(near, now: scene.now, unconfirmed: scene.unconfirmed));
+      _send('hazards', carHazards(near, now: scene.now, unconfirmed: scene.unconfirmed, mine: scene.mine));
     }
     _send('now', carNow(scene));
     unawaited(_pushStreets(center));
@@ -296,7 +299,8 @@ class CarLink {
       'sound' => host.sound(),
       'reportKinds' => _list(await host.reportKinds()),
       'report' => host.report(call.arguments as String),
-      'takeBack' => host.takeBack(),
+      'takeBack' => host.takeBack(call.arguments as String?),
+      'yourReports' => _list((places: await host.yourReports(), problem: null)),
       'wayOut' => host.wayOut(),
       'hear' => (await host.hear(
         (call.arguments as Map)['link'] as String,
