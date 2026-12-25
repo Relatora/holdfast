@@ -18,15 +18,18 @@ import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart' show Statement;
 import '../pois/poi.dart';
+import '../places/saved_places.dart' show PlaceKind;
 import '../pois/poi_index.dart';
 import '../routing/directions.dart';
 import '../routing/router.dart' show TravelMode;
 import '../routing/routing_graph.dart';
+import '../routing/trip_stops.dart';
 import '../theme/app_theme_mode.dart';
 import '../trip/app_trip.dart';
 import '../weather/weather_alert.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
+import 'car_places.dart';
 import 'car_text.dart';
 import 'car_theme.dart';
 
@@ -50,14 +53,22 @@ class PhoneTrip implements CarHost {
     required this.borders,
     required this.mayCross,
     required this.openDirections,
+    required this.addTo,
+    required this.setPlaces,
+    required this.findQuickestOrder,
+    CarPlaces? list,
     required this.startDrive,
     required this.endDrive,
     required this.vote,
     this.weather = _noWeather,
     this.hasMap = _always,
     this.theme = _usual,
+    this.spoken = _always,
+    this.setSpoken,
     this.onCar,
-  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
+    this.readPlaces = _nothing,
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]),
+       list = list ?? CarPlaces(pois: pois);
 
   /// The car's view of the app's trip.
   factory PhoneTrip.of(AppTrip trip) => PhoneTrip(
@@ -84,13 +95,28 @@ class PhoneTrip implements CarHost {
     loadBasemap: trip.basemapForCar,
     borders: trip.borders,
     mayCross: () => trip.mayCross,
-    openDirections: (poi) => trip.openDirections(poi.wayIn, poi.title, by: TravelMode.car),
+    openDirections: (stop) => trip.openDirections(stop.at, stop.label, by: TravelMode.car),
+    addTo: trip.addStop,
+    setPlaces: trip.setPlaces,
+    findQuickestOrder: trip.findQuickestOrder,
+    list: CarPlaces(
+      pois: () => trip.placesOf(trip.carMap) ?? PoiIndex.empty,
+      saved: trip.saved,
+      favorites: trip.favorites,
+      finder: trip.finder,
+      map: () => trip.carMap,
+    ),
+    spoken: () => trip.settings.spokenDirections,
+    setSpoken: (on) => trip.settings.spokenDirections = on,
     startDrive: trip.start,
     endDrive: trip.end,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
     onCar: (on) => trip.inCar = on,
+    readPlaces: () async {
+      if (trip.carMap case final map?) await trip.readPlacesOf(map);
+    },
   );
 
   final DriveController drive;
@@ -106,6 +132,11 @@ class PhoneTrip implements CarHost {
 
   /// A car has come, or gone.
   final void Function(bool on)? onCar;
+
+  /// Makes sure [pois] has what is on the map: with the phone's screen closed
+  /// nobody else may have asked for it.
+  final Future<void> Function() readPlaces;
+  static Future<void> _nothing() async {}
   final bool Function(Hazard) isConfirmed;
 
   /// The official weather alerts at a place.
@@ -129,7 +160,20 @@ class PhoneTrip implements CarHost {
   /// across comes last in the list, and says so.
   final BorderWatch borders;
   final bool Function() mayCross;
-  final Future<void> Function(Poi) openDirections;
+
+  /// Works out the way to a place; false when none of the maps reaches it.
+  final Future<bool> Function(TripStop) openDirections;
+
+  /// Changes to a trip; false when there is no way, and the trip as it was.
+  final Future<bool> Function(TripStop) addTo;
+  final Future<bool> Function(List<TripStop>) setPlaces;
+  final Future<bool> Function() findQuickestOrder;
+
+  /// What the car's lists are filled from.
+  final CarPlaces list;
+
+  final bool Function() spoken;
+  final void Function(bool)? setSpoken;
   final void Function(DriveSource) startDrive;
   final void Function() endDrive;
   final void Function(HazardAhead, VoteKind?) vote;
@@ -246,6 +290,7 @@ class PhoneTrip implements CarHost {
           if (!isConfirmed(h)) h.id,
       },
       track: track,
+      planned: track == null ? _planned() : null,
       progress: progress,
       speedMps: drive.speedMps,
       // A preview passes hazards nobody is near: no votes from it.
@@ -254,6 +299,29 @@ class PhoneTrip implements CarHost {
       preview: drive.preview,
       nightVision: nightVision(),
       theme: theme(),
+      trip: _trip(track, progress, now),
+    );
+  }
+
+  RouteTrack? _plan;
+
+  /// The way that has been worked out, as a line for the car's map.
+  RouteTrack? _planned() {
+    final plan = directions.plan;
+    if (plan == null) return _plan = null;
+    return identical(_plan?.plan, plan) ? _plan : _plan = RouteTrack(plan);
+  }
+
+  Map<String, Object?>? _trip(RouteTrack? driven, NavProgress? progress, DateTime now) {
+    final track = driven ?? _planned();
+    if (track == null || track.points.isEmpty || progress?.state == NavState.arrived) return null;
+    return carTrip(
+      track,
+      destination: directions.destinationLabel,
+      along: progress?.alongMeters ?? 0,
+      now: now,
+      clock: clock,
+      spoken: spoken(),
     );
   }
 
@@ -287,9 +355,10 @@ class PhoneTrip implements CarHost {
     final reachable = reachableFirst(hits, hazards(), now: DateTime.now())..sort((a, b) => rank(a).compareTo(rank(b)));
     final nearest = [
       for (final (:hit, :arrives) in reachable.take(_most))
-        (
-          id: hit.poi.id,
-          title: hit.poi.title,
+        list.offer(
+          hit.poi.id,
+          TripStop(hit.poi.wayIn, hit.poi.title),
+          icon: hit.poi.category.id,
           detail:
               '${hit.poi.shortKind}, ${formatDistance(hit.meters)} '
               '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}, '
@@ -301,9 +370,86 @@ class PhoneTrip implements CarHost {
   }
 
   @override
-  Future<String?> go(String placeId) async {
-    final poi = pois().pois.where((p) => p.id == placeId).firstOrNull;
-    return poi == null ? 'That place is no longer on your map.' : _driveTo(poi);
+  Future<String?> go(String placeId) async => await plan(placeId) ?? await start();
+
+  /// Distances are from where you are, or else from the middle of the map. A
+  /// search asks at every letter, so it doesn't wait for a position to come.
+  Future<LatLng> _near() async {
+    await readPlaces();
+    return place().at;
+  }
+
+  @override
+  Future<({List<CarPlace> places, String? problem})> shortcuts() async =>
+      (places: list.shortcuts(await _near()), problem: null);
+
+  @override
+  Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished}) async {
+    final found = await list.search(query, near: await _near(), finished: finished);
+    return (
+      places: found ?? const <CarPlace>[],
+      problem: found == null ? 'Addresses could not be looked up. Check your connection.' : null,
+    );
+  }
+
+  static const _gone = 'That place is no longer on your map.';
+
+  @override
+  Future<String?> saveAs(String kind, String placeId) async {
+    final as = PlaceKind.values.asNameMap()[kind];
+    return as != null && list.saveAs(as, placeId) ? null : _gone;
+  }
+
+  @override
+  Future<String?> plan(String placeId) async {
+    final stop = list.find(placeId);
+    return stop == null ? _gone : _planTo(stop);
+  }
+
+  @override
+  Future<String?> start() async {
+    if (directions.plan == null) return 'No way there was found.';
+    startDrive(DriveSource.device);
+    return null;
+  }
+
+  @override
+  Future<String?> addStop(String placeId) async {
+    final stop = list.find(placeId);
+    if (stop == null) return _gone;
+    if (!directions.isOpen) return go(placeId);
+    if (directions.isFull) return 'This trip has ${Directions.maxPlaces} places, and more don\'t fit.';
+    return await addTo(stop) ? null : 'There is no way there. Your trip is as it was.';
+  }
+
+  @override
+  Future<String?> goFirstTo(int place) => _change((places) => places.insert(0, places.removeAt(place)));
+
+  @override
+  Future<String?> dropPlace(int place) => _change((places) => places.removeAt(place));
+
+  Future<String?> _change(void Function(List<TripStop>) change) async {
+    final places = [...directions.places];
+    try {
+      change(places);
+    } on RangeError {
+      return null; // You have been there since the list was shown.
+    }
+    if (places.isEmpty) return end();
+    return await setPlaces(places) ? null : 'There is no way like that. Your trip is as it was.';
+  }
+
+  @override
+  Future<String?> quickestOrder() async {
+    final before = directions.places;
+    if (!await findQuickestOrder()) return 'No quicker order was found.';
+    return listEquals(before, directions.places) ? 'This is the quickest order.' : null;
+  }
+
+  @override
+  Future<String?> speak({required bool on}) async {
+    setSpoken?.call(on);
+    return null;
   }
 
   @override
@@ -323,14 +469,18 @@ class PhoneTrip implements CarHost {
     if (poi == null && sides.anywhere != null) {
       return 'Only places across the border stay clear. If you can cross, pick one under Nearest.';
     }
-    return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(poi);
+    return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(TripStop(poi.wayIn, poi.title));
   }
 
-  Future<String?> _driveTo(Poi poi) async {
+  Future<String?> _driveTo(TripStop stop) async => await _planTo(stop) ?? await start();
+
+  Future<String?> _planTo(TripStop stop) async {
     _follow();
     if (drive.active) endDrive();
-    await openDirections(poi);
-    final problem = directions.plan == null
+    final reaches = await openDirections(stop);
+    final problem = !reaches
+        ? 'None of the maps on your phone reaches there.'
+        : directions.plan == null
         ? directions.error ?? 'No way there was found.'
         : directions.fromMyLocation
         ? null
@@ -340,7 +490,6 @@ class PhoneTrip implements CarHost {
       directions.close();
       return problem;
     }
-    startDrive(DriveSource.device);
     return null;
   }
 

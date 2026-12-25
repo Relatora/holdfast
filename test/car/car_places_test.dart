@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/car/car_places.dart';
+import 'package:holdfast/favorites/favorites_store.dart';
+import 'package:holdfast/placement/address_finder.dart';
+import 'package:holdfast/placement/address_search.dart';
+import 'package:holdfast/places/saved_places.dart';
+import 'package:holdfast/pois/poi.dart';
+import 'package:holdfast/pois/poi_index.dart';
+import 'package:holdfast/regions/region.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// An address book with one street and one door in it.
+class _Finder implements AddressFinder {
+  final online_ = <String>[];
+  bool fails = false;
+
+  @override
+  Future<List<AddressResult>> streets(String query, {LatLng? near, Region? map}) async => [
+    if ('main street'.contains(query.toLowerCase()))
+      const AddressResult(
+        title: 'Main Street',
+        subtitle: 'Street',
+        point: LatLng(45.01, -75),
+        source: AddressSource.street,
+      ),
+  ];
+
+  @override
+  Future<List<AddressResult>> addresses(String query, {LatLng? near}) async {
+    online_.add(query);
+    if (fails) throw Exception('no connection');
+    return [
+      if (query == '12 Main Street')
+        const AddressResult(
+          title: '12 Main Street',
+          subtitle: 'Ottawa',
+          point: LatLng(45.02, -75),
+          source: AddressSource.online,
+        ),
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Poi _poi(String name, PoiCategory category, double lat) =>
+    Poi(id: name, name: name, category: category, latitude: lat, longitude: -75);
+
+void main() {
+  const near = LatLng(45, -75);
+  late SavedPlaces saved;
+  late _Finder finder;
+  late CarPlaces list;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    saved = SavedPlaces.from(await SharedPreferences.getInstance());
+    finder = _Finder();
+    final favorites = await FavoritesStore.load();
+    final gas = _poi('Main Gas', PoiCategory.fuel, 45.03);
+    favorites.toggleStar(gas);
+    list = CarPlaces(
+      pois: () => PoiIndex([gas, _poi('12 Oaks Market', PoiCategory.grocery, 45.001)]),
+      saved: saved,
+      favorites: favorites,
+      finder: finder,
+    );
+  });
+
+  List<String> titles(List<CarPlace>? places) => [for (final p in places!) p.title];
+
+  test('home and work come first, then names, then stars', () {
+    saved
+      ..save(const SavedPlace(kind: PlaceKind.other, name: "Sam's house", at: LatLng(45.1, -75)))
+      ..save(const SavedPlace(kind: PlaceKind.work, name: 'Work', at: LatLng(45.2, -75), address: '5 King Street'));
+    final places = list.shortcuts(near);
+    expect(titles(places), ['Work', "Sam's house", 'Main Gas']);
+    expect(places.first.detail, startsWith('5 King Street, '));
+    expect(places.map((p) => p.icon), ['work', 'other', 'fuel']);
+    expect(list.find(places[1].id)!.at, const LatLng(45.1, -75));
+  });
+
+  test('what is being typed never leaves the phone', () async {
+    for (final words in ['m', 'ma', 'mai', '12 Main Street']) {
+      await list.search(words, near: near);
+    }
+    expect(finder.online_, isEmpty);
+    await list.search('12 Main Street', near: near, finished: true);
+    expect(finder.online_, ['12 Main Street']);
+  });
+
+  test('a full address comes before a shop with that number', () async {
+    final found = await list.search('12 Main Street', near: near, finished: true);
+    expect(titles(found).first, '12 Main Street');
+    expect(list.find(found!.first.id)!.at, const LatLng(45.02, -75));
+  });
+
+  test('a name finds places and streets', () async {
+    expect(titles(await list.search('main', near: near)), ['Main Gas', 'Main Street']);
+  });
+
+  test('no connection is only said when there is nothing to show', () async {
+    finder.fails = true;
+    expect(titles(await list.search('main', near: near, finished: true)), ['Main Gas', 'Main Street']);
+    expect(await list.search('12 Nowhere Road', near: near, finished: true), isNull);
+  });
+
+  test('a place found becomes home', () async {
+    final found = await list.search('12 Main Street', near: near, finished: true);
+    expect(list.saveAs(PlaceKind.home, found!.first.id), isTrue);
+    expect(saved.home!.address, '12 Main Street');
+    expect(list.saveAs(PlaceKind.home, 'gone'), isFalse);
+  });
+}

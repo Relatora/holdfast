@@ -82,6 +82,35 @@ data class CarNow(
     }
 }
 
+/** The road of a trip, how far along it the stops are, and where they and the end are. */
+class CarRoute(val line: DoubleArray, val stops: DoubleArray, val places: DoubleArray) {
+    companion object {
+        fun of(m: Map<*, *>) = CarRoute(
+            m["line"] as DoubleArray,
+            m["stops"] as DoubleArray? ?: DoubleArray(0),
+            m["places"] as DoubleArray? ?: DoubleArray(0),
+        )
+    }
+}
+
+/** The places a trip still calls at, the end last. */
+data class CarTrip(val places: List<Place>, val minutes: Double, val distance: String, val arrive: String, val spoken: Boolean) {
+    data class Place(val title: String, val detail: String)
+
+    companion object {
+        fun of(m: Map<*, *>) = CarTrip(
+            (m["places"] as List<*>).map {
+                val place = it as Map<*, *>
+                Place(place["title"] as String, place["detail"] as String)
+            },
+            (m["minutes"] as Number).toDouble(),
+            m["distance"] as String,
+            m["arrive"] as String,
+            m["spoken"] != false,
+        )
+    }
+}
+
 /** A hazard's ground, its cloud now, and where the cloud is in an hour. */
 class CarHazard(
     val id: String,

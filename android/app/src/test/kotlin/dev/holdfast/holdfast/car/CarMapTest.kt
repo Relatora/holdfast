@@ -6,6 +6,7 @@ import android.graphics.Rect
 import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,12 @@ import kotlin.math.cos
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CarMapTest {
     private companion object {
+        /** Every category of place in lib/pois/poi.dart, and what the car names itself. */
+        val ICONS = listOf(
+            "bigbox", "grocery", "hardware", "outdoor", "medical", "water", "fuel", "shelter", "airport", "parking",
+            "home", "work", "other", "street", "nearest", "search", "go", "add", "order", "voice", "end", "up", "bin",
+        )
+
         /** The car's card takes the left; the map is told to keep clear of it. */
         val AREA = Rect(430, 90, 1180, 720)
     }
@@ -33,9 +40,10 @@ class CarMapTest {
         CarLink.receive("detached", null)
     }
 
-    private fun picture(name: String, scene: String, colors: CarColors): Bitmap {
+    private fun picture(name: String, scene: String, colors: CarColors, overview: Boolean = false): Bitmap {
         val map = CarMap(RuntimeEnvironment.getApplication())
         map.colors = colors
+        map.overview = overview
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
         Recording.play(scene)
@@ -71,9 +79,35 @@ class CarMapTest {
     }
 
     @Test
+    fun `a planned trip shows whole, with what comes after the stop quieter`() {
+        val palette = CarTheme.GRAPHITE.dusk
+        val whole = colors(picture("planned", "planned", palette, overview = true))
+        assertTrue(palette.route in whole)
+        assertTrue("the way on from the stop", palette.later in whole)
+        assertTrue("not on the map of where you are", palette.route !in colors(picture("planned-closed", "planned", palette)))
+    }
+
+    @Test
+    fun `every picture a list can ask for is there`() {
+        val signs = CarIcons.Signs(CarTheme.FOREST.day)
+        val sheet = Bitmap.createBitmap(8 * 140, 4 * 140, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet).apply { drawColor(CarTheme.FOREST.day.land) }
+        val plain = signs.sign("address").icon!!.bitmap!!
+        ICONS.forEachIndexed { i, name ->
+            val picture = signs.sign(name).icon!!.bitmap!!
+            canvas.drawBitmap(picture, i % 8 * 140f, i / 8 * 140f, null)
+            assertFalse("$name has no picture of its own", picture.sameAs(plain))
+        }
+        canvas.drawBitmap(signs.sign("address").icon!!.bitmap!!, 0f, 420f, null)
+        canvas.drawBitmap(signs.number(3).icon!!.bitmap!!, 140f, 420f, null)
+        canvas.drawBitmap(signs.quiet("home").icon!!.bitmap!!, 280f, 420f, null)
+        save("signs", sheet)
+    }
+
+    @Test
     fun `night vision has no colour but red`() {
-        for (scene in listOf("guiding", "looking")) {
-            for (color in colors(picture("$scene-night", scene, CarTheme.nightVision))) {
+        for (scene in listOf("guiding", "looking", "planned")) {
+            for (color in colors(picture("$scene-night", scene, CarTheme.nightVision, overview = scene == "planned"))) {
                 val green = color shr 8 and 0xFF
                 val blue = color and 0xFF
                 assertTrue(Integer.toHexString(color), green <= 0x40 && blue <= 0x08)

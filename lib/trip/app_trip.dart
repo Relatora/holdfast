@@ -20,6 +20,7 @@ import '../borders/border_watch.dart';
 import '../contamination/interpolation.dart';
 import '../contamination/sample.dart';
 import '../contamination/sample_layer.dart' show sampleAvoidAreas;
+import '../favorites/favorites_store.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show HazardStatus;
 import '../hazards/hazard_filter.dart';
@@ -32,6 +33,7 @@ import '../navigation/drive_controller.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../placement/address_finder.dart';
+import '../places/saved_places.dart';
 import '../pois/nearby.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -63,6 +65,8 @@ class AppTrip {
     required this.locator,
     this.network,
     this.weather,
+    this.saved,
+    this.favorites,
   }) {
     drive
       ..hazards = shownHazards
@@ -86,6 +90,11 @@ class AppTrip {
   final DeviceLocator locator;
   final NetworkGate? network;
   final WeatherAlerts? weather;
+
+  /// Home, work and the like, and starred places: for the car, which can be
+  /// running with no screen to ask.
+  final SavedPlaces? saved;
+  final FavoritesStore? favorites;
 
   /// A car is showing the trip.
   bool inCar = false;

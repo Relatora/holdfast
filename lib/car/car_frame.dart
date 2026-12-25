@@ -15,6 +15,7 @@ import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
 import '../navigation/route_track.dart';
+import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show distanceMeters;
@@ -35,6 +36,7 @@ class CarScene {
     required this.now,
     this.unconfirmed = const {},
     this.track,
+    this.planned,
     this.progress,
     this.speedMps,
     this.alert,
@@ -42,6 +44,7 @@ class CarScene {
     this.preview = false,
     this.nightVision = false,
     this.theme = CarTheme.graphite,
+    this.trip,
   });
 
   /// Where the map is centred, and whether that is where you are.
@@ -56,6 +59,9 @@ class CarScene {
 
   /// The trip under way.
   final RouteTrack? track;
+
+  /// The trip that has been worked out but not started.
+  final RouteTrack? planned;
   final NavProgress? progress;
   final double? speedMps;
   final HazardAhead? alert;
@@ -63,6 +69,11 @@ class CarScene {
   final bool preview;
   final bool nightVision;
   final CarTheme theme;
+
+  /// Where the trip goes, as [carTrip] tells it.
+  final Map<String, Object?>? trip;
+
+  RouteTrack? get road => track ?? planned;
 
   CarMode get mode => switch ((track, progress?.state)) {
     (null, _) => CarMode.looking,
@@ -72,8 +83,6 @@ class CarScene {
   };
 }
 
-/// A place the car can start a trip to.
-typedef CarPlace = ({String id, String title, String detail});
 
 /// [points] as latitude, longitude, latitude, longitude…
 Float64List flat(Iterable<LatLng> points) => Float64List.fromList([
@@ -115,8 +124,43 @@ Map<String, Object?> carNow(CarScene s) {
   };
 }
 
-/// The road of the trip, sent once for each plan.
-Map<String, Object?>? carRoute(RouteTrack? track) => track == null ? null : {'line': flat(track.points)};
+/// The road of the trip, sent once for each plan: the line, how far along
+/// it each stop is, and where the stops and the end are.
+Map<String, Object?>? carRoute(RouteTrack? track) => track == null || track.points.isEmpty
+    ? null
+    : {
+        'line': flat(track.points),
+        'stops': Float64List.fromList([for (final stop in track.stops) stop.alongMeters]),
+        'places': flat([for (final stop in track.stops) track.pointAt(stop.alongMeters), track.points.last]),
+      };
+
+/// The places [track] calls at, for the car's list of them: those still
+/// ahead of [along], with when you get there.
+Map<String, Object?> carTrip(
+  RouteTrack track, {
+  required String destination,
+  required DateTime now,
+  required String Function(DateTime) clock,
+  required bool spoken,
+  double along = 0,
+}) {
+  final from = track.timeAt(along);
+  Map<String, Object?> place(String label, double at) => {
+    'title': label,
+    'detail': 'Arrive ${clock(now.add(track.timeAt(at) - from))}, ${formatDistance(at - along)}',
+  };
+  return {
+    'places': [
+      for (final stop in track.stops)
+        if (stop.alongMeters > along) place(stop.label, stop.alongMeters),
+      place(destination, track.length),
+    ],
+    'minutes': (track.timeAt(track.length) - from).inSeconds / 60,
+    'distance': formatDistance(track.length - along),
+    'arrive': clock(now.add(track.timeAt(track.length) - from)),
+    'spoken': spoken,
+  };
+}
 
 /// The hazards as shapes: the ground each one holds now, and the edge of
 /// where it will be in an hour. The same sums as the phone's map.

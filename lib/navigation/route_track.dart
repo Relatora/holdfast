@@ -111,6 +111,9 @@ class RouteTrack {
 
   double get length => _along.isEmpty ? 0 : _along.last;
 
+  /// The planned time from the start to [meters] along the route.
+  Duration timeAt(double meters) => Duration(seconds: secondsAt(meters).round());
+
   /// The index of the segment containing [meters] along the route.
   int _segmentAt(double meters) {
     if (points.length < 2) return 0;

@@ -5,9 +5,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.navigation.model.Maneuver
+import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
 import kotlin.math.cos
 import kotlin.math.sin
@@ -60,6 +62,85 @@ object CarIcons {
             }
         }
     }
+
+    /**
+     * Pictures for the lists: a glyph on a diamond, the shape of a road
+     * sign, in the theme's colour. Unlike the arrows the car does not tint them.
+     */
+    class Signs(private val colors: CarColors) {
+        fun sign(name: String): CarIcon = sign(glyph(name), colors.button, colors.onButton)
+
+        /** For what isn't set yet, or takes something away. */
+        fun quiet(name: String): CarIcon =
+            if (colors === CarTheme.nightVision) sign(name) else sign(glyph(name), 0xFF59636B.toInt(), Color.WHITE)
+
+        /** The place in the order of a trip. */
+        fun number(n: Int): CarIcon = picture(colors.button) {
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.onButton
+                textSize = 76f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            it.drawText("$n", 64f, 91f, text)
+        }
+
+        private fun sign(glyph: Path, ground: Int, ink: Int) = picture(ground) {
+            val pen = Paint(stroke).apply {
+                color = ink
+                strokeWidth = 2.2f
+            }
+            // The glyphs are drawn on a square of 24.
+            it.translate(32f, 32f)
+            it.scale(64 / 24f, 64 / 24f)
+            it.drawPath(glyph, pen)
+        }
+
+        private fun picture(ground: Int, draw: (Canvas) -> Unit): CarIcon {
+            val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val diamond = Path().apply {
+                moveTo(64f, 5f)
+                lineTo(123f, 64f)
+                lineTo(64f, 123f)
+                lineTo(5f, 64f)
+                close()
+            }
+            canvas.drawPath(diamond, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground })
+            draw(canvas)
+            return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+        }
+    }
+
+    private fun glyph(name: String): Path = PathParser.createPathFromPathData(glyphs[name] ?: glyphs.getValue("address"))
+
+    /** Named as lib/car/car_places.dart names them: kinds of places, by their category. */
+    private val glyphs = mapOf(
+        "home" to "M3 11 12 3.5 21 11M5.5 9.5V20h13V9.5M10 20v-6h4v6",
+        "work" to "M3 8h18v11H3ZM9 8V5h6v3M3 13h18",
+        "other" to "M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c.6-4 3.7-6 7.5-6s6.9 2 7.5 6",
+        "address" to "M12 21.5c-4.5-5-7-8.3-7-11.8a7 7 0 0 1 14 0c0 3.5-2.5 6.8-7 11.8ZM12 7.2a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z",
+        "street" to "M5 21 9 3M19 21 15 3M12 4.5v2.5M12 11v2.5M12 17.5v2.5",
+        "medical" to "M9 3.5h6V9h5.5v6H15v5.5H9V15H3.5V9H9Z",
+        "grocery" to "M3 4h2.5l2.2 11h10.3l2-8H6.5M9 19.5v.1M17 19.5v.1",
+        "bigbox" to "M4 9.5V20h16V9.5M3 9.5 5 4h14l2 5.5ZM9.5 20v-5.5h5V20",
+        "hardware" to "M14.5 6.5a4.5 4.5 0 0 1 5.8-3.2l-2.8 2.8.4 2.4 2.4.4 2.7-2.7a4.5 4.5 0 0 1-6.2 5L8 20a2.3 2.3 0 0 1-3.5-3.5L13.5 8Z",
+        "outdoor" to "M12 21v-7M12 14 6 14 10 8.5H8L12 3l4 5.5h-2L18 14Z",
+        "water" to "M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11Z",
+        "fuel" to "M4 20.5V4h9v16.5M3 20.5h11M4 10h9M13 8h2.5v8.5a1.8 1.8 0 0 0 3.6 0V9L16.5 6",
+        "shelter" to "M12 3.5 2.5 20h19ZM12 11 8 20M12 11l4 9",
+        "airport" to "M12 2.5c1 0 1.5 1.2 1.5 2.5v4.5l7.5 5v2l-7.5-2.5v4l2.5 2v1.5l-4-1-4 1V20l2.5-2v-4L3 16.5v-2l7.5-5V5c0-1.3.5-2.5 1.5-2.5Z",
+        "parking" to "M7.5 20.5V4H13a4.8 4.8 0 0 1 0 9.6H7.5",
+        "nearest" to "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 1.5V7M12 17v5.5M1.5 12H7M17 12h5.5",
+        "search" to "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 21 21",
+        "go" to "M12 3 19.5 20.5 12 16.5 4.5 20.5Z",
+        "add" to "M12 4.5v15M4.5 12h15",
+        "order" to "M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5",
+        "voice" to "M4 9.5v5h3.5L13 19V5L7.5 9.5ZM16.5 9a4.5 4.5 0 0 1 0 6",
+        "end" to "M7 21V4M7 4.5h11l-2.8 3.8L18 12H7",
+        "up" to "M12 20V5M6 11l6-6 6 6",
+        "bin" to "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
+    )
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
