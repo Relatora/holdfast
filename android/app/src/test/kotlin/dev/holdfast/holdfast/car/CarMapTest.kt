@@ -306,7 +306,7 @@ class CarMapTest {
         val you = CarLink.now!!
         val ahead = Math.toRadians(you.heading.toDouble())
         fun report(id: String, meters: Double, right: Double, mine: String?) = mapOf(
-            "id" to id, "label" to if (mine == null) "Crash, not confirmed" else "$mine, yours", "confirmed" to false, "mine" to mine,
+            "id" to id, "kind" to if (mine == null) "crash" else "police", "label" to if (mine == null) "Crash, not confirmed" else "$mine, yours", "confirmed" to false, "mine" to mine,
             "lat" to you.lat + (meters * cos(ahead) - right * sin(ahead)) / 111_320,
             "lon" to you.lon + (meters * sin(ahead) + right * cos(ahead)) / (111_320 * cos(Math.toRadians(you.lat))),
             "radius" to 10.0, "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
@@ -320,6 +320,53 @@ class CarMapTest {
         assertEquals("Police activity", mark.title)
         assertEquals("a finger's width beside it", mark, map.mineAt(mark.box.centerX() + 30, mark.box.centerY()))
         assertNull(map.mineAt(mark.box.centerX() + 200, mark.box.centerY()))
+    }
+
+    @Test
+    fun `every hazard has its own sign, hollow until it is confirmed`() {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        CarLink.ask = { _, _, _ -> }
+        map.clock = { SUNSET }
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play("looking")
+        CarLink.unlisten(listener)
+        val you = CarLink.now!!
+        val kinds = listOf(
+            "fire", "flood", "roadBlocked", "powerLines", "gasLeak", "chemicalSpill", "structuralCollapse",
+            "unrest", "contaminatedWater", "police", "peopleHurt", "volcanicAsh", "volcanicEruption", "earthquake",
+            "lava", "tsunami", "nuclearDetonation", "radiation", "leadDust", "emp", "noInternet",
+            "trafficJam", "crash", "stoppedVehicle", "roadObject", "roadworks", "roadWeather", "other",
+        )
+        fun draw(name: String, colors: CarColors, confirmed: Boolean): Bitmap {
+            CarLink.receive("hazards", kinds.mapIndexed { i, kind ->
+                mapOf(
+                    "id" to kind, "kind" to kind, "label" to kind, "confirmed" to confirmed, "radius" to 1.0,
+                    "lat" to you.lat + (1.5 - i / 7) * 0.0052, "lon" to you.lon + (i % 7 - 3) * 0.0056,
+                    "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
+                )
+            })
+            map.update("hazards")
+            map.colors = colors
+            val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            map.draw(Canvas(bitmap), AREA, 1.33f)
+            save("signs-$name", bitmap)
+            return bitmap
+        }
+        for ((name, colors) in listOf("dusk" to CarTheme.GRAPHITE.dusk, "day" to CarTheme.GRAPHITE.day, "night" to CarTheme.nightVision)) {
+            val solid = draw(name, colors, true)
+            val hollow = draw("$name-hollow", colors, false)
+            for (kind in listOf("fire", "flood", "police")) {
+                val color = HazardSigns.color(kind, colors)
+                assertTrue("$kind, $name", solid.count(color) > 300)
+                assertTrue("$kind, $name, hollow", hollow.count(color) < solid.count(color) / 3)
+            }
+        }
+    }
+
+    private fun Bitmap.count(color: Int): Int {
+        val all = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        return all.count { it == color }
     }
 
     @Test
@@ -343,7 +390,7 @@ class CarMapTest {
         map.cheer("police")
         val middle = after("large", 700)
         assertFalse(middle.sameAs(before))
-        assertTrue(CarTheme.GRAPHITE.dusk.danger in colors(Bitmap.createBitmap(middle, 740, 290, 130, 130)))
+        assertTrue(HazardSigns.color("police", CarTheme.GRAPHITE.dusk) in colors(Bitmap.createBitmap(middle, 740, 290, 130, 130)))
         after("leaving", 600)
         assertTrue("the map is back", after("gone", 300).sameAs(before))
     }
@@ -488,7 +535,7 @@ class CarMapTest {
             // The same report, so only the marker can differ.
             val now = CarLink.now!!
             val report = mapOf(
-                "id" to "fire", "label" to "Fire", "confirmed" to confirmed, "lat" to now.lat + 0.003, "lon" to now.lon,
+                "id" to "fire", "kind" to "fire", "label" to "Fire", "confirmed" to confirmed, "lat" to now.lat + 0.003, "lon" to now.lon,
                 "radius" to 0.0, "cloud" to DoubleArray(0), "soon" to DoubleArray(0),
             )
             CarLink.receive("hazards", listOf(report))

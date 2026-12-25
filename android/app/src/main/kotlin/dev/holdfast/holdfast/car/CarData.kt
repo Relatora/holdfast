@@ -184,6 +184,8 @@ data class CarTrip(val places: List<Place>, val minutes: Double, val distance: S
 /** A hazard's ground, its cloud now, and where the cloud is in an hour. */
 class CarHazard(
     val id: String,
+    /** What kind it is, for its picture and colour: see [HazardSigns]. */
+    val kind: String,
     val label: String,
     val confirmed: Boolean,
     /** What you reported, if this is yours to take back. */
@@ -197,6 +199,7 @@ class CarHazard(
     companion object {
         fun of(m: Map<*, *>) = CarHazard(
             id = m["id"] as String,
+            kind = m["kind"] as String,
             label = m["label"] as String,
             confirmed = m["confirmed"] as Boolean,
             mine = m["mine"] as String?,

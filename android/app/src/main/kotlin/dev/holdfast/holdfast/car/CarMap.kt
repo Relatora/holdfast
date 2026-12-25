@@ -81,6 +81,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val x: Float,
         val y: Float,
         val id: String,
+        val kind: String,
         val label: String,
         val confirmed: Boolean,
         /** What you reported, if you can take it back. */
@@ -218,7 +219,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 val turn = i / 2 * 2 * Math.PI.toFloat() / 48
                 if (i % 2 == 0) x + radius * cos(turn) else y + radius * sin(turn)
             })
-            HazardShape(x, y, it.id, it.label, it.confirmed, it.mine, shape(it.cloud) + circle, shape(it.soon))
+            HazardShape(x, y, it.id, it.kind, it.label, it.confirmed, it.mine, shape(it.cloud) + circle, shape(it.soon))
         }
     }
 
@@ -517,7 +518,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         for (h in hazards) {
             val at = spot(h.x, h.y) ?: continue
             if (at.size <= TOO_FAR) continue
-            val box = mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken) ?: continue
+            val box = mark(canvas, h, at.x, at.y, dp, room, taken) ?: continue
             if (h.mine != null) yours += Mine(h.id, h.mine, box)
         }
         mine = yours
@@ -856,13 +857,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.scale(size, size)
         fill.color = colors.halo
         canvas.drawCircle(0f, 0f, r, fill)
-        fill.color = colors.danger
-        canvas.drawCircle(0f, 0f, r * 0.93f, fill)
-        canvas.save()
-        canvas.scale(r / 19, r / 19)
-        canvas.translate(-12f, -12f)
-        CarIcons.drawGlyph(canvas, cheer.kind, colors.halo)
-        canvas.restore()
+        fill.color = HazardSigns.rim(colors)
+        canvas.drawCircle(0f, 0f, r * 0.96f, fill)
+        val color = HazardSigns.color(cheer.kind, colors)
+        fill.color = color
+        canvas.drawCircle(0f, 0f, r * 0.9f, fill)
+        picture(canvas, cheer.kind, 0f, 0f, r / 19, HazardSigns.ink(color, colors))
         val tick = max(0.001f, landing(part(0.2f, 0.38f)))
         canvas.translate(r * 0.72f, r * 0.72f)
         canvas.scale(tick, tick)
@@ -926,47 +926,65 @@ class CarMap(private val context: Context) : SurfaceCallback {
     }
 
     /**
-     * A warning triangle: solid once the report is confirmed, hollow and
-     * broken until then. Where it is, or null when that is off the map.
+     * A hazard's sign: its picture in its own colour, on a point that touches
+     * the spot. Hollow and broken until the report is confirmed. Where it is,
+     * or null when that is off the map.
      */
     private fun mark(
         canvas: Canvas,
-        name: String,
-        confirmed: Boolean,
+        hazard: HazardShape,
         x: Float,
         y: Float,
         dp: Float,
         area: Rect,
         taken: MutableList<RectF>,
     ): RectF? {
-        val r = 11 * dp
-        if (x < area.left - r || x > area.right + r || y < area.top - r || y > area.bottom + r) return null
-        val warning = Path().apply {
-            moveTo(x, y - r)
-            lineTo(x + r, y + r * 0.8f)
-            lineTo(x - r, y + r * 0.8f)
+        val r = 15 * dp
+        val middle = y - 23 * dp
+        if (x < area.left - r || x > area.right + r || y < area.top || y > area.bottom + 2.5f * r) return null
+        fun sign(more: Float) = Path().apply {
+            val round = r + more
+            // Open at the bottom, where the two sides run to the point.
+            arcTo(x - round, middle - round, x + round, middle + round, 125f, 290f, true)
+            lineTo(x, y + 1.4f * more)
             close()
         }
-        line.color = colors.halo
-        line.strokeWidth = 5 * dp
-        canvas.drawPath(warning, line)
-        val color = colors.danger
-        fill.color = if (confirmed) color else colors.halo
-        canvas.drawPath(warning, fill)
-        if (!confirmed) {
-            line.color = color
+        val color = HazardSigns.color(hazard.kind, colors)
+        val ink = if (hazard.confirmed) {
+            fill.color = colors.halo
+            canvas.drawPath(sign(3.6f * dp), fill)
+            fill.color = HazardSigns.rim(colors)
+            canvas.drawPath(sign(2 * dp), fill)
+            fill.color = color
+            canvas.drawPath(sign(0f), fill)
+            HazardSigns.ink(color, colors)
+        } else {
+            fill.color = colors.halo
+            canvas.drawPath(sign(2.4f * dp), fill)
+            line.color = HazardSigns.readable(color, colors.halo)
             line.strokeWidth = 2 * dp
             line.pathEffect = DashPathEffect(floatArrayOf(4 * dp, 4 * dp), 0f)
-            canvas.drawPath(warning, line)
+            canvas.drawPath(sign(0f), line)
             line.pathEffect = null
+            line.color
         }
-        fill.color = if (confirmed) colors.halo else color
-        canvas.drawRoundRect(x - 1.2f * dp, y - r * 0.35f, x + 1.2f * dp, y + r * 0.2f, dp, dp, fill)
-        canvas.drawCircle(x, y + r * 0.5f, 1.4f * dp, fill)
-        val box = RectF(x - r, y - r, x + r, y + r)
+        picture(canvas, hazard.kind, x, middle, r / 15, ink)
+        val box = RectF(x - r, middle - r, x + r, y)
         taken += box
-        text(canvas, name, x, y + r + 16 * dp, 16 * dp, area, taken)
+        // Under your own dot the name would be lost: it goes below that.
+        text(canvas, hazard.label, x, y + 18 * dp, 16 * dp, area, taken) ||
+            text(canvas, hazard.label, x, y + 38 * dp, 16 * dp, area, taken)
         return box
+    }
+
+    /** What [kind] looks like, around [x], [y]. */
+    private fun picture(canvas: Canvas, kind: String, x: Float, y: Float, scale: Float, color: Int) {
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(scale, scale)
+        canvas.translate(-12f, -12f)
+        CarIcons.drawGlyph(canvas, if (kind == "other") "hazard" else kind, color)
+        canvas.restore()
     }
 
     /** From where the whole trip can be seen, or null when there is none. */

@@ -242,6 +242,7 @@ List<Map<String, Object?>> carHazards(
   for (final h in hazards)
     {
       'id': h.id,
+      'kind': h.type.name, // Its picture and colour: HazardSigns.kt.
       // Yours says so, as a press on it takes it back; [mine] is its name then.
       if (mine.contains(h.id)) 'mine': h.kindLabel,
       'label': mine.contains(h.id)
