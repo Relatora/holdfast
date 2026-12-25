@@ -41,6 +41,7 @@ class CarScene {
     required this.hazards,
     required this.now,
     this.unconfirmed = const {},
+    this.mine = const {},
     this.track,
     this.planned,
     this.progress,
@@ -68,6 +69,9 @@ class CarScene {
 
   /// The ids of those [hazards] that others have not confirmed, or dispute.
   final Set<String> unconfirmed;
+
+  /// The ids of those you reported and can take back.
+  final Set<String> mine;
 
   /// The trip under way.
   final RouteTrack? track;
@@ -233,11 +237,16 @@ List<Map<String, Object?>> carHazards(
   Iterable<Hazard> hazards, {
   required DateTime now,
   Set<String> unconfirmed = const {},
+  Set<String> mine = const {},
 }) => [
   for (final h in hazards)
     {
       'id': h.id,
-      'label': h.isDemo || !unconfirmed.contains(h.id) ? h.kindLabel : '${h.type.label}, not confirmed',
+      // Yours says so, as a press on it takes it back; [mine] is its name then.
+      if (mine.contains(h.id)) 'mine': h.kindLabel,
+      'label': mine.contains(h.id)
+          ? '${h.kindLabel}, yours'
+          : h.isDemo || !unconfirmed.contains(h.id) ? h.kindLabel : '${h.type.label}, not confirmed',
       'confirmed': !unconfirmed.contains(h.id),
       'lat': h.latitude,
       'lon': h.longitude,

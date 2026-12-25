@@ -186,6 +186,8 @@ class CarHazard(
     val id: String,
     val label: String,
     val confirmed: Boolean,
+    /** What you reported, if this is yours to take back. */
+    val mine: String?,
     val lat: Double,
     val lon: Double,
     val radius: Double,
@@ -197,6 +199,7 @@ class CarHazard(
             id = m["id"] as String,
             label = m["label"] as String,
             confirmed = m["confirmed"] as Boolean,
+            mine = m["mine"] as String?,
             lat = (m["lat"] as Number).toDouble(),
             lon = (m["lon"] as Number).toDouble(),
             radius = (m["radius"] as Number).toDouble(),

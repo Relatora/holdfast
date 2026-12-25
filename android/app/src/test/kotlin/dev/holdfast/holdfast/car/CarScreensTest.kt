@@ -2,6 +2,7 @@ package dev.holdfast.holdfast.car
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Looper
 import androidx.car.app.AppManager
@@ -572,7 +573,61 @@ class CarScreensTest {
         press("Report")
         show()
         tap("Crash")
-        assertTrue(app.toastsShown.last().toString().contains("on your phone"))
+        assertTrue(app.toastsShown.last().toString().contains("press Report"))
+
+        // Without buttons beside the map, it stands first among the kinds.
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "yourReports" to listOf(place("r1", "crash", "Crash")))
+        press("Report")
+        show()
+        assertEquals(listOf("Take one back", "Crash"), tiles().map { it.title.toString() })
+        tap("Take one back")
+        show()
+        tap("Crash")
+        assertEquals("takeBack" to "r1", asked.last())
+    }
+
+    @Test
+    fun `a report can be taken back long after, from the Report page`() {
+        Recording.play("guiding")
+        answers(
+            "reportKinds" to listOf(place("crash", "crash", "Crash")),
+            "yourReports" to listOf(place("r1", "police", "Police activity"), place("r2", "crash", "Crash")),
+            "takeBack" to null,
+        )
+        press("Report")
+        show()
+        val strip = (template() as MapWithContentTemplate).actionStrip!!
+        click(strip.actions.single { it.title.toString() == "Take one back" }.onClickDelegate!!)
+        show()
+        tap("Crash")
+        assertEquals("takeBack" to "r2", asked.last())
+        assertTrue(template() is NavigationTemplate)
+        assertTrue(app.toastsShown.last().toString().contains("Taken back"))
+
+        // Too late: somebody else has seen it by now.
+        answers("takeBack" to "That one can no longer be taken back.")
+        (screens.top as MapScreen).takeBack("r1")
+        assertTrue(app.toastsShown.last().toString().contains("no longer"))
+    }
+
+    @Test
+    fun `with nothing of yours on the map there is nothing to take back`() {
+        Recording.play("guiding")
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "yourReports" to emptyList<Any>())
+        press("Report")
+        show()
+        assertNull((template() as MapWithContentTemplate).actionStrip)
+    }
+
+    @Test
+    fun `a press on your own mark asks before it takes it back`() {
+        Recording.play("guiding")
+        val alert = (screens.top as MapScreen).takeBackAlert(CarMap.Mine("r2", "Crash", RectF()))
+        assertEquals("Your report: Crash", alert.title.toString())
+        click(alert.actions.single { it.title.toString() == "Keep it" }.onClickDelegate!!)
+        assertTrue(asked("takeBack").isEmpty())
+        click(alert.actions.single { it.title.toString() == "Take it back" }.onClickDelegate!!)
+        assertEquals(listOf("r2"), asked("takeBack"))
     }
 
     @Test
