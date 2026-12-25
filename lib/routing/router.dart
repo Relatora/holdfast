@@ -148,7 +148,10 @@ class NoRouteException implements Exception {
 }
 
 class Router {
-  Router(this.graph);
+  Router(this.graph, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  /// Some turns are only forbidden at certain hours.
+  final DateTime Function() _clock;
 
   final RoutingGraph graph;
 
@@ -340,7 +343,7 @@ class Router {
       }
 
       // Everybody on foot can go both ways, so from the door is to the door.
-      for (final (vertex, piece) in _waysOff(end, profile)) {
+      for (final (vertex, piece, _) in _waysOff(end, profile)) {
         offer(vertex, end.off + piece.meters);
       }
       while (heap.isNotEmpty) {
@@ -360,7 +363,7 @@ class Router {
           if (spot.edge == end.edge) {
             least = end.off + (spot.along - end.along).abs() * graph.lengthMeters(end.edge);
           }
-          for (final (vertex, piece) in _waysOff(spot, profile)) {
+          for (final (vertex, piece, _) in _waysOff(spot, profile)) {
             least = math.min(least, (meters[vertex] ?? double.infinity) + piece.meters);
           }
           if (least.isFinite) return least + spot.off <= within ? least + spot.off : null;
@@ -505,6 +508,11 @@ class Router {
     if (way == null) {
       final ends = _connectedEnds(start, end, from, to, profile);
       if (ends != null) way = _wayBetween(ends.$1, ends.$2, profile, blocked);
+      if (way == null && profile == _Profile.car && graph.turnNotes.isNotEmpty) {
+        // The map can have a rule wrong. Better a way with a turn to think
+        // twice about than none.
+        way = _wayBetween(ends?.$1 ?? start, ends?.$2 ?? end, profile, blocked, anyTurn: true);
+      }
     }
     if (way == null) {
       throw NoRouteException('No ${profile.noun} connects these two points in this map.');
@@ -515,20 +523,16 @@ class Router {
 
   /// The quickest way from one spot to another: the rest of the street it
   /// starts on, whole streets, and the part of the last one up to the end.
-  List<WayPiece>? _wayBetween(_Spot start, _Spot end, _Profile profile, Uint8List? blocked) {
+  ///
+  /// With [anyTurn] a car may take forbidden turns.
+  List<WayPiece>? _wayBetween(_Spot start, _Spot end, _Profile profile, Uint8List? blocked, {bool anyTurn = false}) {
     double? price(WayPiece piece) => _priceOf(piece, profile, blocked);
-    final starts = <int, (WayPiece, double)>{}, ends = <int, (WayPiece, double)>{};
-    void offer(Map<int, (WayPiece, double)> among, int vertex, WayPiece piece) {
-      final cost = price(piece);
-      if (cost != null && cost < (among[vertex]?.$2 ?? double.infinity)) among[vertex] = (piece, cost);
-    }
-
-    for (final (vertex, piece) in _waysOff(start, profile)) {
-      if (_goesOn(piece)) offer(starts, vertex, piece);
-    }
-    for (final (vertex, piece) in _waysOnto(end, profile)) {
-      offer(ends, vertex, piece);
-    }
+    List<_End> priced(Iterable<(int, WayPiece, int)> ways) => [
+      for (final (vertex, piece, half) in ways)
+        if (price(piece) case final cost?) _End(vertex, piece, half, cost),
+    ];
+    final starts = priced(_waysOff(start, profile).where((way) => _goesOn(way.$2)));
+    final ends = priced(_waysOnto(end, profile));
     // Further along the same street.
     WayPiece? direct;
     double? directCost;
@@ -540,19 +544,15 @@ class Router {
         if (_goesOn(direct)) directCost = price(direct);
       }
     }
-    final found = _astar(
-      {for (final MapEntry(:key, :value) in starts.entries) key: value.$2},
-      {for (final MapEntry(:key, :value) in ends.entries) key: value.$2},
-      end.at,
-      profile,
-      blocked,
-    );
+    final found = profile == _Profile.car
+        ? _drive(starts, ends, end.at, blocked, anyTurn: anyTurn)
+        : _astar(starts, ends, end.at, profile, blocked);
     if (directCost != null && directCost <= (found?.cost ?? double.infinity)) return [direct!];
     if (found == null) return null;
     return [
-      starts[found.from]!.$1,
+      found.from.piece,
       ..._whole(found.path),
-      ends[found.to]!.$1,
+      found.to.piece,
     ].where((piece) => piece.meters > 0).toList();
   }
 
@@ -566,16 +566,21 @@ class Router {
       ),
   ];
 
-  /// The ends of its street that can be gone to from [spot], and the way.
-  Iterable<(int, WayPiece)> _waysOff(_Spot spot, _Profile profile) => [
-    if (profile.allows(graph, spot.edge, false)) (graph.edgeTo[spot.edge], _part(spot, _spotAtEnd(spot.edge))),
-    if (profile.allows(graph, spot.edge, true)) (graph.edgeFrom[spot.edge], _part(spot, _spotAtStart(spot.edge))),
+  /// The ends of its street that can be gone to from [spot], the way, and the
+  /// half-edge that is part of.
+  Iterable<(int, WayPiece, int)> _waysOff(_Spot spot, _Profile profile) => [
+    if (profile.allows(graph, spot.edge, false)) 
+      (graph.edgeTo[spot.edge], _part(spot, _spotAtEnd(spot.edge)), spot.edge * 2),
+    if (profile.allows(graph, spot.edge, true)) 
+      (graph.edgeFrom[spot.edge], _part(spot, _spotAtStart(spot.edge)), spot.edge * 2 + 1),
   ];
 
   /// The same the other way: from where [spot] can be come to.
-  Iterable<(int, WayPiece)> _waysOnto(_Spot spot, _Profile profile) => [
-    if (profile.allows(graph, spot.edge, false)) (graph.edgeFrom[spot.edge], _part(_spotAtStart(spot.edge), spot)),
-    if (profile.allows(graph, spot.edge, true)) (graph.edgeTo[spot.edge], _part(_spotAtEnd(spot.edge), spot)),
+  Iterable<(int, WayPiece, int)> _waysOnto(_Spot spot, _Profile profile) => [
+    if (profile.allows(graph, spot.edge, false)) 
+      (graph.edgeFrom[spot.edge], _part(_spotAtStart(spot.edge), spot), spot.edge * 2),
+    if (profile.allows(graph, spot.edge, true)) 
+      (graph.edgeTo[spot.edge], _part(_spotAtEnd(spot.edge), spot), spot.edge * 2 + 1),
   ];
 
   _Spot _spotAtStart(int edge) => _Spot(edge, 0, 0, graph.vertex(graph.edgeFrom[edge]), 0);
@@ -644,13 +649,13 @@ class Router {
   /// is nothing left to travel.
   (_Spot, _Spot)? _connectedEnds(_Spot start, _Spot end, LatLng from, LatLng to, _Profile profile) {
     final networks = _networksOf(profile);
-    Set<int> networksOf(Iterable<(int, WayPiece)> ways) => {for (final (vertex, _) in ways) networks[vertex]};
+    Set<int> networksOf(Iterable<(int, WayPiece, int)> ways) => {for (final (vertex, _, _) in ways) networks[vertex]};
     if (networksOf(_waysOff(start, profile)).intersection(networksOf(_waysOnto(end, profile))).isNotEmpty) return null;
     final closed = _closed;
     _closed = null;
     try {
       // One-way roads: apart, and still a way from the one to the other.
-      if (_wayBetween(start, end, profile, null) != null) return null;
+      if (_wayBetween(start, end, profile, null, anyTurn: true) != null) return null;
     } finally {
       _closed = closed;
     }
@@ -993,9 +998,9 @@ class Router {
   /// It may set out from any of [starts] and finish at any of [goals], each
   /// with what getting there from the start, or from there to [goalPoint],
   /// costs. Returns the path as half-edges (see [RoutingGraph.adjacency]).
-  ({List<int> path, int from, int to, double cost})? _astar(
-    Map<int, double> starts,
-    Map<int, double> goals,
+  _Found? _astar(
+    List<_End> starts,
+    List<_End> goals,
     LatLng goalPoint,
     _Profile profile,
     Uint8List? blocked,
@@ -1006,39 +1011,32 @@ class Router {
     final via = Int32List(n)..fillRange(0, n, -1);
     final done = Uint8List(n);
     double estimate(int v) => _metresV(v, goalPoint) / profile.topSpeed;
-    final worn = _worn;
 
     final open = _MinHeap();
-    for (final MapEntry(key: v, value: already) in starts.entries) {
-      cost[v] = already;
-      open.push(already + estimate(v), v);
+    for (final start in starts) {
+      if (start.cost >= cost[start.vertex]) continue;
+      cost[start.vertex] = start.cost;
+      open.push(start.cost + estimate(start.vertex), start.vertex);
     }
-    int? goal;
+    _End? goal;
     var least = double.infinity;
     // Until nothing left could still beat the way that was found.
     while (open.isNotEmpty && open.least < least) {
       final v = open.pop();
       if (done[v] == 1) continue;
       done[v] = 1;
-      if (goals[v] case final rest? when cost[v] + rest < least) {
-        least = cost[v] + rest;
-        goal = v;
+      for (final end in goals) {
+        if (end.vertex != v || cost[v] + end.cost >= least) continue;
+        least = cost[v] + end.cost;
+        goal = end;
       }
       for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
         final half = graph.adjacency[i];
         final edge = half >> 1;
         final backwards = (half & 1) == 1;
-        if (!profile.allows(graph, edge, backwards)) continue;
-        if (_closed?[edge] == 1) continue;
-        final danger = blocked == null ? 0 : blocked[edge];
-        if (danger != 0 && !_lastResort) continue;
+        if (!_open(edge, backwards, profile, blocked)) continue;
         final next = backwards ? graph.edgeFrom[edge] : graph.edgeTo[edge];
-        final candidate =
-            cost[v] +
-            _dangerPrice(danger) *
-                (worn == null ? 1 : _wornPrice[worn[edge]]) *
-                graph.lengthMeters(edge) /
-                profile.speed(graph, edge);
+        final candidate = cost[v] + _secondsAlong(edge, profile, blocked);
         if (candidate < cost[next]) {
           cost[next] = candidate;
           via[next] = half;
@@ -1049,13 +1047,120 @@ class Router {
     if (goal == null) return null;
 
     final path = <int>[];
-    var v = goal;
+    var v = goal.vertex;
     while (via[v] != -1) {
       final half = via[v];
       path.add(half);
       v = (half & 1) == 1 ? graph.edgeTo[half >> 1] : graph.edgeFrom[half >> 1];
     }
-    return (path: path.reversed.toList(), from: v, to: goal, cost: least);
+    final from = starts.where((start) => start.vertex == v).reduce((a, b) => b.cost < a.cost ? b : a);
+    return (path: path.reversed.toList(), from: from, to: goal, cost: least);
+  }
+
+  /// Whether the search may go along [edge].
+  bool _open(int edge, bool backwards, _Profile profile, Uint8List? blocked) =>
+      profile.allows(graph, edge, backwards) &&
+      _closed?[edge] != 1 &&
+      (blocked == null || blocked[edge] == 0 || _lastResort);
+
+  /// What going along all of [edge] costs.
+  double _secondsAlong(int edge, _Profile profile, Uint8List? blocked) =>
+      _dangerPrice(blocked == null ? 0 : blocked[edge]) *
+      (_worn == null ? 1 : _wornPrice[_worn![edge]]) *
+      graph.lengthMeters(edge) /
+      profile.speed(graph, edge);
+
+  /// What turning round in the road costs, in seconds. Not what it takes: it
+  /// is a poor thing to ask of a driver, and without a price it would be the
+  /// way around every forbidden turn. A few minutes round the block are better,
+  /// a quarter of an hour isn't.
+  static const _turningRound = 300.0;
+
+  /// [_astar] for cars, which may not go every way from a junction: that
+  /// depends on the road they come by. So it goes from road to road instead of
+  /// from junction to junction. Its states are those of [TurnRules].
+  ///
+  /// A junction is still only gone on from twice, unless a rule begins there.
+  /// Whoever is there first gets everywhere sooner, except back along the road
+  /// they came by, and whoever is second gets there.
+  _Found? _drive(List<_End> starts, List<_End> goals, LatLng goalPoint, Uint8List? blocked, {bool anyTurn = false}) {
+    if (starts.isEmpty || goals.isEmpty) return null;
+    const profile = _Profile.car;
+    final rules = graph.turns, departure = _clock();
+    // Behind the states of the rules, one for each start that is right at a
+    // junction, and so on no road yet.
+    final count = rules.states + starts.length;
+    final cost = Float64List(count)..fillRange(0, count, double.infinity);
+    final before = Int32List(count)..fillRange(0, count, -1);
+    final done = Uint8List(count), visits = Uint8List(graph.vertexCount);
+    double estimate(int v) => _metresV(v, goalPoint) / profile.topSpeed;
+    int streetOf(int state) => state < rules.states ? rules.streetOf(state) : -1;
+    int endOf(int half) => half.isOdd ? graph.edgeFrom[half >> 1] : graph.edgeTo[half >> 1];
+
+    final open = _MinHeap();
+    final startOf = <int, _End>{};
+    for (final (i, start) in starts.indexed) {
+      final state = start.half < 0 ? rules.states + i : start.half;
+      cost[state] = start.cost;
+      startOf[state] = start;
+      open.push(start.cost + estimate(start.vertex), state);
+    }
+    _End? goal;
+    var last = -1, least = double.infinity;
+    while (open.isNotEmpty && open.least < least) {
+      final state = open.pop();
+      if (done[state] == 1) continue;
+      done[state] = 1;
+      final street = streetOf(state), so = cost[state];
+      final v = street < 0 ? startOf[state]!.vertex : endOf(street);
+      final ruled = !anyTurn && street >= 0 && rules.matters(state);
+      if (visits[v] >= 2) continue;
+      if (!ruled) visits[v]++;
+
+      // At the end of a road there is nothing to do but turn.
+      var deadEnd = street >= 0;
+      for (var i = graph.adjacencyStart[v]; deadEnd && i < graph.adjacencyStart[v + 1]; i++) {
+        final half = graph.adjacency[i];
+        if (half != street ^ 1 && _open(half >> 1, half.isOdd, profile, blocked)) deadEnd = false;
+      }
+
+      /// What going on from here onto [half] costs; null when it is forbidden.
+      double? turnTo(int half) {
+        if (street < 0 || half < 0) return 0;
+        if (ruled && rules.forbids(state, half, () => departure.add(Duration(seconds: so.round())))) return null;
+        return half == street ^ 1 && !deadEnd ? _turningRound : 0;
+      }
+
+      for (final end in goals) {
+        if (end.vertex != v) continue;
+        final turn = turnTo(end.half);
+        if (turn == null || so + turn + end.cost >= least) continue;
+        least = so + turn + end.cost;
+        goal = end;
+        last = state;
+      }
+      for (var i = graph.adjacencyStart[v]; i < graph.adjacencyStart[v + 1]; i++) {
+        final half = graph.adjacency[i];
+        if (!_open(half >> 1, half.isOdd, profile, blocked)) continue;
+        final turn = turnTo(half);
+        if (turn == null) continue;
+        final next = ruled ? rules.after(state, half) : half;
+        final candidate = so + turn + _secondsAlong(half >> 1, profile, blocked);
+        if (candidate < cost[next]) {
+          cost[next] = candidate;
+          before[next] = state;
+          open.push(candidate + estimate(endOf(half)), next);
+        }
+      }
+    }
+    if (goal == null) return null;
+
+    final path = <int>[];
+    while (before[last] != -1) {
+      path.add(streetOf(last));
+      last = before[last];
+    }
+    return (path: path.reversed.toList(), from: startOf[last]!, to: goal, cost: least);
   }
 
   // ---- Snapping ------------------------------------------------------------
@@ -1425,6 +1530,21 @@ enum _Profile {
   /// nearest road is on foot, or at a crawl for vehicles.
   double get snapSpeed => this == _Profile.car ? 5 : 1.35;
 }
+
+/// Where a search begins or ends: at [vertex], after or before [piece], which
+/// is part of the half-edge [half] and costs [cost].
+class _End {
+  _End(this.vertex, this.piece, int half, this.cost) : half = piece.meters < 1 ? -1 : half;
+  final int vertex;
+  final WayPiece piece;
+
+  /// -1 when it is at the junction itself, on no road in particular.
+  final int half;
+  final double cost;
+}
+
+/// The way a search found: whole streets as half-edges, between two ends.
+typedef _Found = ({List<int> path, _End from, _End to, double cost});
 
 /// The ground within an area to avoid, and so many metres more, in the
 /// millionths of a degree the graph is in. Every road is held against every

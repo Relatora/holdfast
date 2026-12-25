@@ -545,3 +545,25 @@ func TestIndexListsTheCellsPack(t *testing.T) {
 		t.Fatal("the cells pack must be downloadable")
 	}
 }
+
+// Streets come from country files, and from the tool when that fails.
+func TestStreetsFallBackToTheTool(t *testing.T) {
+	var asked []string
+	b := ToolBuilder{Python: "no-such-program", ToolsDir: t.TempDir(), OutDir: t.TempDir()}
+	b.Streets = func(_ context.Context, dir string, region CatalogRegion) error {
+		asked = append(asked, region.ID)
+		if region.ID == "atlantis" {
+			return errors.New("no country file has this place")
+		}
+		return nil
+	}
+	if err := b.BuildRoutes(context.Background(), CatalogRegion{ID: "toronto"}); err != nil {
+		t.Errorf("toronto: %v", err)
+	}
+	if err := b.BuildRoutes(context.Background(), CatalogRegion{ID: "atlantis"}); err == nil {
+		t.Error("the tool wasn't tried for atlantis")
+	}
+	if len(asked) != 2 {
+		t.Errorf("asked for %v", asked)
+	}
+}

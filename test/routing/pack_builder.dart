@@ -13,6 +13,7 @@ class PackBuilder {
   final _vertices = <LatLng>[];
   final _edges = <_Edge>[];
   final _stations = <(String, LatLng)>[];
+  final _turns = <({List<LatLng> places, int junction, List<(int, int, int)> hours})>[];
 
   /// The vertices that other squares have too, with their number there. With
   /// this set, even empty, the pack is that of a square.
@@ -52,7 +53,20 @@ class PackBuilder {
 
   void station(String name, double lat, double lon) => _stations.add((name, LatLng(lat, lon)));
 
-  Uint8List build() {
+  /// Forbids driving through [vertices] in that order, at [hours] only if there
+  /// are any: (days, from, to). [first] and [last] are the bends next to the
+  /// junction, for streets that have some.
+  void forbid(List<int> vertices, {List<(int, int, int)> hours = const [], LatLng? first, LatLng? last}) => _turns.add((
+    junction: vertices[1],
+    places: [
+      first ?? _vertices[vertices.first],
+      for (final v in vertices.sublist(2, vertices.length - 1)) _vertices[v],
+      last ?? _vertices[vertices.last],
+    ],
+    hours: hours,
+  ));
+
+  Uint8List build({bool newerPart = false}) {
     final out = BytesBuilder()..add(ascii.encode('HFRT'));
     void uint(int value) {
       do {
@@ -113,6 +127,41 @@ class PackBuilder {
         sint(shared[v]! - node);
         (vertex, node) = (v, shared[v]!);
       }
+    }
+    if (newerPart) {
+      uint(99);
+      uint(3);
+      out.add([1, 2, 3]);
+    }
+    if (_turns.isNotEmpty) {
+      // Its length comes first, so it is written on the side.
+      final before = out.takeBytes();
+      uint(_turns.where((t) => t.hours.isNotEmpty).length);
+      for (final t in _turns.where((t) => t.hours.isNotEmpty)) {
+        uint(t.hours.length);
+        for (final (days, from, to) in t.hours) {
+          [days, from, to].forEach(uint);
+        }
+      }
+      uint(_turns.length);
+      var junction = 0, timed = 0;
+      for (final t in [..._turns]..sort((a, b) => a.junction.compareTo(b.junction))) {
+        uint(t.junction - junction);
+        junction = t.junction;
+        uint(t.hours.isEmpty ? 0 : ++timed);
+        uint(t.places.length);
+        var at = _vertices[junction];
+        for (final place in t.places) {
+          sint(micro(place.latitude) - micro(at.latitude));
+          sint(micro(place.longitude) - micro(at.longitude));
+          at = place;
+        }
+      }
+      final part = out.takeBytes();
+      out.add(before);
+      uint(1);
+      uint(part.length);
+      out.add(part);
     }
     return out.toBytes();
   }

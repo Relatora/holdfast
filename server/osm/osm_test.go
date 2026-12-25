@@ -161,9 +161,10 @@ type testWay struct {
 	tags  Tags
 }
 type testRelation struct {
-	id   int64
-	ways []int64
-	tags Tags
+	id      int64
+	ways    []int64 // members without a role, or
+	members []member
+	tags    Tags
 }
 
 // writeCountry writes a file as Geofabrik does: sorted, one kind to a block.
@@ -251,8 +252,17 @@ func writeCountry(t *testing.T, name string, nodes []testNode, ways []testWay, r
 				var m message
 				m.number(1, uint64(r.id))
 				keysAndValues(&m, r.tags, text)
-				m.data(9, packedDeltas(r.ways))
-				m.data(10, packed(slices.Repeat([]uint64{uint64(memberWay)}, len(r.ways))...))
+				for _, way := range r.ways {
+					r.members = append(r.members, member{memberWay, way, ""})
+				}
+				var roles, kinds []uint64
+				var ids []int64
+				for _, one := range r.members {
+					roles, kinds, ids = append(roles, text(one.role)), append(kinds, uint64(one.kind)), append(ids, one.id)
+				}
+				m.data(8, packed(roles...))
+				m.data(9, packedDeltas(ids))
+				m.data(10, packed(kinds...))
 				group.data(4, m)
 			}
 		})
@@ -276,6 +286,15 @@ type decoded struct {
 	stations []string
 	joins    map[int64][2]int64 // node number to position
 	joinAt   map[int]int64      // vertex to node number
+	turns    []decodedTurn
+}
+
+// decodedTurn is a row of streets that may not be driven one after the other:
+// the places next to the junctions between them, with the first junction in
+// front.
+type decodedTurn struct {
+	places [][2]int64
+	hours  hours
 }
 
 func decode(t *testing.T, pack []byte) decoded {
@@ -330,6 +349,34 @@ func decode(t *testing.T, pack []byte) decoded {
 			d.joins[id], d.joinAt[int(index)] = d.vertices[index], id
 		}
 	}
+	for at < len(pack) {
+		part, size := number(), int(number())
+		end := at + size
+		if part != partTurns {
+			t.Fatalf("part %d", part)
+		}
+		table := []hours{nil}
+		for range number() {
+			var h hours
+			for range number() {
+				h = append(h, span{uint8(number()), uint16(number()), uint16(number())})
+			}
+			table = append(table, h)
+		}
+		junction := uint64(0)
+		for range number() {
+			junction += number()
+			turn := decodedTurn{[][2]int64{d.vertices[junction]}, table[number()]}
+			for range number() {
+				last := turn.places[len(turn.places)-1]
+				turn.places = append(turn.places, [2]int64{last[0] + signed(), last[1] + signed()})
+			}
+			d.turns = append(d.turns, turn)
+		}
+		if at != end {
+			t.Fatalf("the turns end at %d, not at %d", at, end)
+		}
+	}
 	if at != len(pack) {
 		t.Errorf("%d bytes left over", len(pack)-at)
 	}
@@ -363,8 +410,8 @@ func TestReadsAcrossSquaresAndBorders(t *testing.T) {
 		{27, []int64{3, 6}, Tags{"highway": "footway"}},
 	}
 	relations := []testRelation{
-		{30, []int64{23}, Tags{"route": "train"}},
-		{31, []int64{25, 26}, Tags{"amenity": "hospital", "name": "Two Wings"}},
+		{30, []int64{23}, nil, Tags{"route": "train"}},
+		{31, []int64{25, 26}, nil, Tags{"amenity": "hospital", "name": "Two Wings"}},
 	}
 	paths := []string{
 		writeCountry(t, "first.osm.pbf", nodes, first, relations),

@@ -154,11 +154,18 @@ func (all Extracts) mostlyCover(e *Extract) bool {
 	return inside > 0 && covered*4 >= inside*3
 }
 
-// For lists the files that together hold everything in a square, the one that
-// holds most of it first. Nothing for open sea.
+// For lists the files that together hold everything in a square, see Within.
 func (all Extracts) For(s Square) Extracts {
-	const steps = 48 // a point every kilometre or two
 	west, south, east, north := s.Bounds()
+	return all.Within(Box{west, south, east, north})
+}
+
+// Within lists the files that together hold everything in an area no larger
+// than a few squares, the one that holds most of it first. Nothing for open
+// sea.
+func (all Extracts) Within(area Box) Extracts {
+	const steps = 48 // a point every kilometre or two
+	west, south, east, north := area.West, area.South, area.East, area.North
 	var near Extracts
 	for _, e := range all {
 		if slices.ContainsFunc(e.rings, func(r ring) bool {
