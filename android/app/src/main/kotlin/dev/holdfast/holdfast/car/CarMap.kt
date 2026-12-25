@@ -168,7 +168,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         when (what) {
             "water" -> loadWater()
             "streets" -> loadStreets()
-            "hazards" -> loadHazards()
+            "hazards" -> {
+                loadHazards()
+                scenes.keep(hazards.mapTo(mutableSetOf()) { it.kind })
+            }
             "route" -> loadRoute()
             "ways" -> loadWays()
             "now" -> if (now != null) moveTo(now)
@@ -376,6 +379,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     fun stop() {
         handler.removeCallbacks(step)
+        handler.removeCallbacks(nextFrame)
         surface = null
     }
 
@@ -391,6 +395,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
         } finally {
             surface.unlockCanvasAndPost(canvas)
         }
+        handler.removeCallbacks(nextFrame)
+        if (alive && signsShown) handler.postDelayed(nextFrame, HazardScenes.FRAME_MILLIS)
     }
 
     // --- Drawing
@@ -515,10 +521,13 @@ class CarMap(private val context: Context) : SurfaceCallback {
         if (gauge != null) taken += gauge
         kept = taken.toList()
         val yours = mutableListOf<Mine>()
+        alive = mayMove()
+        signsShown = false
         for (h in hazards) {
             val at = spot(h.x, h.y) ?: continue
             if (at.size <= TOO_FAR) continue
             val box = mark(canvas, h, at.x, at.y, dp, room, taken) ?: continue
+            signsShown = true
             if (h.mine != null) yours += Mine(h.id, h.mine, box)
         }
         mine = yours
@@ -859,10 +868,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawCircle(0f, 0f, r, fill)
         fill.color = HazardSigns.rim(colors)
         canvas.drawCircle(0f, 0f, r * 0.96f, fill)
-        val color = HazardSigns.color(cheer.kind, colors)
-        fill.color = color
-        canvas.drawCircle(0f, 0f, r * 0.9f, fill)
-        picture(canvas, cheer.kind, 0f, 0f, r / 19, HazardSigns.ink(color, colors))
+        scene(canvas, cheer.kind, 0f, 0f, r * 0.92f)
         val tick = max(0.001f, landing(part(0.2f, 0.38f)))
         canvas.translate(r * 0.72f, r * 0.72f)
         canvas.scale(tick, tick)
@@ -939,8 +945,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
         area: Rect,
         taken: MutableList<RectF>,
     ): RectF? {
-        val r = 15 * dp
-        val middle = y - 23 * dp
+        val r = 18 * dp
+        val middle = y - 28 * dp
         if (x < area.left - r || x > area.right + r || y < area.top || y > area.bottom + 2.5f * r) return null
         fun sign(more: Float) = Path().apply {
             val round = r + more
@@ -950,25 +956,23 @@ class CarMap(private val context: Context) : SurfaceCallback {
             close()
         }
         val color = HazardSigns.color(hazard.kind, colors)
-        val ink = if (hazard.confirmed) {
-            fill.color = colors.halo
-            canvas.drawPath(sign(3.6f * dp), fill)
+        fill.color = colors.halo
+        canvas.drawPath(sign((if (hazard.confirmed) 3.6f else 2.4f) * dp), fill)
+        if (hazard.confirmed) {
             fill.color = HazardSigns.rim(colors)
             canvas.drawPath(sign(2 * dp), fill)
             fill.color = color
             canvas.drawPath(sign(0f), fill)
-            HazardSigns.ink(color, colors)
         } else {
-            fill.color = colors.halo
-            canvas.drawPath(sign(2.4f * dp), fill)
             line.color = HazardSigns.readable(color, colors.halo)
             line.strokeWidth = 2 * dp
             line.pathEffect = DashPathEffect(floatArrayOf(4 * dp, 4 * dp), 0f)
             canvas.drawPath(sign(0f), line)
             line.pathEffect = null
-            line.color
         }
-        picture(canvas, hazard.kind, x, middle, r / 15, ink)
+        // Neighbours don't move in step.
+        val part = Math.floorMod(hazard.id.hashCode(), HazardScenes.LOOP_MILLIS.toInt())
+        scene(canvas, hazard.kind, x, middle, r - (if (hazard.confirmed) 1f else 3.5f) * dp, part, faint = !hazard.confirmed)
         val box = RectF(x - r, middle - r, x + r, y)
         taken += box
         // Under your own dot the name would be lost: it goes below that.
@@ -977,15 +981,23 @@ class CarMap(private val context: Context) : SurfaceCallback {
         return box
     }
 
-    /** What [kind] looks like, around [x], [y]. */
-    private fun picture(canvas: Canvas, kind: String, x: Float, y: Float, scale: Float, color: Int) {
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(scale, scale)
-        canvas.translate(-12f, -12f)
-        CarIcons.drawGlyph(canvas, if (kind == "other") "hazard" else kind, color)
-        canvas.restore()
+    /** The phone's little scene of [kind], in a circle of [radius] around [x], [y]. It moves only while you stand still. */
+    private fun scene(canvas: Canvas, kind: String, x: Float, y: Float, radius: Float, part: Int = 0, faint: Boolean = false) {
+        val millis = if (alive) SystemClock.uptimeMillis() + part else null
+        scenes.draw(canvas, kind, x, y, radius, millis, night = colors === CarTheme.nightVision, faint)
     }
+
+    private val scenes = HazardScenes(context)
+
+    /** Whether the signs move, and there are some to be seen. */
+    private var alive = false
+    private var signsShown = false
+    private val nextFrame = Runnable { redraw() }
+
+    /** Positions come every second. Without news, nobody knows that you still stand. */
+    private fun mayMove() = CarLink.now?.stopped == true &&
+        SystemClock.uptimeMillis() - movedAt < NEWS_MILLIS &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled())
 
     /** From where the whole trip can be seen, or null when there is none. */
     private fun whole(area: Rect, dp: Float): Pose? {
@@ -1146,6 +1158,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         /** Pixels to one of a vehicle's own, before the screen's density. */
         const val VEHICLE = 1.9f
         const val FRAME_MILLIS = 40L
+        const val NEWS_MILLIS = 6000L
         const val MAX_NAMES = 7
 
         /** Half the size of your arrow, which no name may lie under. */

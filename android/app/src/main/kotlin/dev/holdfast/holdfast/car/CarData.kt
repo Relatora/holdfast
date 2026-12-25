@@ -8,6 +8,8 @@ data class CarNow(
     /** Whether that is where you are, or only the middle of the map. */
     val known: Boolean,
     val heading: Float,
+    /** Standing still with no trip under way: only then may signs move. */
+    val stopped: Boolean,
     val kmh: Int?,
     val speed: Speed?,
     val state: State,
@@ -65,6 +67,7 @@ data class CarNow(
                 lon = number("lon"),
                 known = m["known"] == true,
                 heading = number("heading").toFloat(),
+                stopped = m["stopped"] == true,
                 kmh = (m["kmh"] as Number?)?.toInt(),
                 speed = (m["speed"] as Number?)?.let {
                     Speed(it.toInt(), m["unit"] as String, (m["limit"] as Number?)?.toInt(), m["over"] == true, m["plate"] == true)

@@ -38,6 +38,7 @@ import 'car_reports.dart';
 import 'car_text.dart';
 import 'car_theme.dart';
 import 'car_voice.dart';
+import 'standing.dart';
 
 /// Answers the car from the map screen's trip. What is pressed in the car
 /// goes through the same functions as the phone's own buttons, handed in
@@ -222,6 +223,7 @@ class PhoneTrip implements CarHost {
   /// locked by the time you press Go in the car, and Android won't let an
   /// app start following you from there; one that already does may go on.
   StreamSubscription<Fix>? _watch;
+  final _standing = Standing();
 
   @override
   void connected(bool on) {
@@ -250,7 +252,7 @@ class PhoneTrip implements CarHost {
     _tried = DateTime.now();
     _watch ??= drive.locator
         .follow(ask: false)
-        .listen((_) {}, onError: (_) => _watch = null, onDone: () => _watch = null, cancelOnError: true);
+        .listen(_standing.saw, onError: (_) => _watch = null, onDone: () => _watch = null, cancelOnError: true);
   }
 
   DateTime? _tripFrom;
@@ -328,6 +330,7 @@ class PhoneTrip implements CarHost {
           if (!isConfirmed(h)) h.id,
       },
       mine: {for (final h in reports?.mine() ?? const <Hazard>[]) h.id},
+      stopped: (track == null || progress?.state == NavState.arrived) && _standing.still(now),
       track: track,
       planned: track == null ? _planned() : null,
       progress: progress,

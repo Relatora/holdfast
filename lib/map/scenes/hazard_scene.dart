@@ -892,19 +892,53 @@ class _Scene {
     }
   }
 
+  /// A beacon: a red dome on a black foot, and in it a lamp whose mirror
+  /// turns. Its light sweeps round, so each ray is brightest as it passes.
   void _police() {
-    // The light bar: blue, then red.
-    for (final (x, c, phase) in const [(-0.34, Color(0xFF3F8CFF), 0.0), (0.34, Color(0xFFFF3B3B), 0.5)]) {
-      final lit = math.max(0.0, _swing(2, phase));
-      _dot(x, -0.2, 0.36 + 0.42 * lit, c, 0.5 * lit);
+    const lamp = Offset(0, 0.1), glow = Color(0xFFFF4A35), hot = Color(0xFFFFEFD2);
+    // Once round a loop, its light passing twice: under one flash a second,
+    // well short of a strobe.
+    final turn = 2 * math.pi * t;
+    for (var i = 0; i < 9; i++) {
+      final angle = math.pi * (1 + i / 8);
+      // The mirror throws light two ways, so a ray is lit twice a turn.
+      final lit = math.pow(math.cos((angle - turn) % math.pi - math.pi / 2).abs(), 3).toDouble();
+      final way = Offset(math.cos(angle), math.sin(angle)), side = Offset(-way.dy, way.dx);
+      final near = lamp + way * 0.56, far = lamp + way * (0.86 + 0.3 * lit);
+      _shape([
+        near - side * 0.035,
+        far - side * (0.07 + 0.05 * lit),
+        far + side * (0.07 + 0.05 * lit),
+        near + side * 0.035,
+      ], Color.lerp(glow, hot, 0.75 * lit)!, 0.3 + 0.7 * lit);
     }
-    for (final (side, c, phase) in const [(-1, Color(0xFF3F8CFF), 0.0), (1, Color(0xFFFF3B3B), 0.5)]) {
-      final lit = math.max(0.0, _swing(2, phase));
-      final near = side * 0.05, far = side * 0.58;
-      _box(math.min(near, far), -0.38, math.max(near, far), 0.02, Color.lerp(c, _white, 0.55 * lit)!, 0.1);
-    }
-    _box(-0.7, 0.06, 0.7, 0.2, _white, 0.05);
-    _box(-0.46, 0.2, 0.46, 0.5, const Color(0xFFB9C6D8), 0.05);
+    // The dome, narrower at the top and rounded.
+    final dome = Path()
+      ..moveTo(-0.46, 0.46)
+      ..lineTo(-0.37, -0.2)
+      ..quadraticBezierTo(-0.35, -0.38, -0.16, -0.4)
+      ..lineTo(0.16, -0.4)
+      ..quadraticBezierTo(0.35, -0.38, 0.37, -0.2)
+      ..lineTo(0.46, 0.46)
+      ..close();
+    canvas
+      ..drawPath(dome, _fill(const Color(0xFFD3121B)))
+      ..save()
+      ..clipPath(dome);
+    // The mirror seen turning: wide from the front, thin from the side.
+    final facing = math.cos(turn - math.pi / 2).abs();
+    canvas.drawOval(
+      Rect.fromCenter(center: lamp, width: 0.14 + 0.5 * facing, height: 0.58),
+      _fill(const Color(0xFFFF6A55), 0.55 + 0.45 * facing),
+    );
+    _dot(lamp.dx, lamp.dy, 0.17 + 0.07 * facing, const Color(0xFFFFB59A));
+    _dot(lamp.dx, lamp.dy, 0.1 + 0.04 * facing, hot);
+    canvas
+      ..restore()
+      ..drawLine(const Offset(-0.27, -0.14), const Offset(-0.32, 0.26), _line(_white, 0.06, 0.55));
+    // The foot, with a pale edge that parts it from a dark disc.
+    _box(-0.6, 0.42, 0.6, 0.76, const Color(0xFFDCE3EC), 0.1);
+    _box(-0.55, 0.47, 0.55, 0.71, _ink, 0.06);
   }
 
   void _noInternet() {

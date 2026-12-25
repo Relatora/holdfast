@@ -7,7 +7,8 @@ import androidx.core.graphics.ColorUtils
  * The colour each kind of hazard has on the map, by its name in
  * lib/hazards/hazard.dart. They are the phone's, from HazardTypeStyle in
  * lib/map/hazard_marker.dart; test/car/hazard_signs_test.dart holds the two
- * together. The pictures are in [CarIcons].
+ * together. The pictures are in [HazardScenes], and small ones for the lists
+ * in [CarIcons].
  */
 object HazardSigns {
     private val kinds = mapOf(
@@ -44,13 +45,6 @@ object HazardSigns {
     /** At night only the theme's red is safe for the eyes. */
     fun color(kind: String, on: CarColors): Int =
         if (on === CarTheme.nightVision) on.danger else kinds[kind] ?: kinds.getValue("other")
-
-    /** What is drawn on [ground]: white wherever that can be seen. */
-    fun ink(ground: Int, on: CarColors): Int = when {
-        on === CarTheme.nightVision -> on.halo
-        ColorUtils.calculateContrast(Color.WHITE, ground) >= 2.4 -> Color.WHITE
-        else -> 0xFF15191C.toInt()
-    }
 
     /** The edge that lifts a sign off the map. */
     fun rim(on: CarColors): Int = if (on === CarTheme.nightVision) on.halo else Color.WHITE
