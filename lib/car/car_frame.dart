@@ -20,6 +20,7 @@ import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
+import '../vehicle/vehicle.dart';
 import 'car_theme.dart';
 
 /// What you are doing, as far as the car is concerned.
@@ -45,6 +46,8 @@ class CarScene {
     this.nightVision = false,
     this.theme = CarTheme.graphite,
     this.trip,
+    this.vehicle = Vehicle.car,
+    this.paint = VehicleColor.amber,
   });
 
   /// Where the map is centred, and whether that is where you are.
@@ -72,6 +75,10 @@ class CarScene {
 
   /// Where the trip goes, as [carTrip] tells it.
   final Map<String, Object?>? trip;
+
+  /// What moves along the road now, and its colour.
+  final Vehicle vehicle;
+  final VehicleColor paint;
 
   RouteTrack? get road => track ?? planned;
 

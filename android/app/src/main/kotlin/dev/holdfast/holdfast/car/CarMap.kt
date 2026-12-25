@@ -4,13 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
-import android.graphics.Matrix
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -21,19 +21,25 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
- * The map behind the car's controls: the water and streets around you, the
- * clouds, your road and you, the way you are heading up.
+ * The map behind the car's controls. On the road it is seen from behind you
+ * and leans away to the horizon, under the sky of the hour, with the next
+ * turn standing on the road as a sign. While you are only looking, or looking
+ * over the whole trip, it is flat with north up.
  *
  * It is drawn from the maps already on the phone, so it needs no
  * signal, and it is simpler than the phone's map on purpose: a glance has
  * to be enough. Lines are kept in metres from a fixed point and scaled as
- * they are drawn, so moving costs no more than standing still.
+ * they are drawn (see [Ground]), so moving costs no more than standing still.
  */
 class CarMap(private val context: Context) : SurfaceCallback {
     var colors: CarColors = CarTheme.GRAPHITE.dusk
@@ -41,6 +47,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
             field = value
             redraw()
         }
+
+    /** What the time is, for the sky. */
+    internal var clock: () -> Long = System::currentTimeMillis
 
     private var surface: Surface? = null
     private var area = Rect()
@@ -69,23 +78,23 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private class HazardShape(
         val x: Float,
         val y: Float,
-        val radius: Float,
         val label: String,
         val confirmed: Boolean,
-        val cloud: Path,
-        val soon: Path,
+        /** The ground it holds: a circle, and its cloud if it has one. */
+        val ground: List<Strand>,
+        val soon: List<Strand>,
     )
 
     private class NameAt(val text: String, val x: Float, val y: Float)
 
-    private var water = Path()
-    private var river = Path()
-    private var street = Path()
-    private var road = Path()
-    private var highway = Path()
+    private var water = emptyList<Strand>()
+    private var river = emptyList<Strand>()
+    private var street = emptyList<Strand>()
+    private var road = emptyList<Strand>()
+    private var highway = emptyList<Strand>()
     private var names = emptyList<NameAt>()
     private var hazards = emptyList<HazardShape>()
-    private var route: PathMeasure? = null
+    private var route: RoadLine? = null
 
     /** How far along the road its stops are, and where they and the end are. */
     private var stops = DoubleArray(0)
@@ -141,50 +150,61 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     private fun south(lat: Double) = ((originLat - lat) * METERS_PER_DEGREE).toFloat()
 
-    private fun path(points: DoubleArray, start: Int = 0, end: Int = points.size / 2, into: Path = Path()): Path {
-        for (i in start until end) {
-            val x = east(points[i * 2 + 1])
-            val y = south(points[i * 2])
-            if (i == start) into.moveTo(x, y) else into.lineTo(x, y)
+    /** The points from [start] to [end] of [points], in metres. */
+    private fun strand(points: DoubleArray, start: Int = 0, end: Int = points.size / 2) =
+        Strand(FloatArray((end - start) * 2) { i ->
+            val at = start + i / 2
+            if (i % 2 == 0) east(points[at * 2 + 1]) else south(points[at * 2])
+        })
+
+    private fun strands(l: CarLines): List<Strand> {
+        var start = 0
+        return l.ends.toList().mapNotNull { end ->
+            (if (end - start > 1) strand(l.points, start, end) else null).also { start = end }
         }
-        return into
     }
 
-    private fun lines(l: CarLines, close: Boolean = false) = Path().also {
-        var start = 0
-        for (end in l.ends) {
-            path(l.points, start, end, it)
-            if (close && end > start) it.close()
-            start = end
-        }
-    }
+    private fun lines(l: CarLines?) = l?.let(::strands).orEmpty().flatMap { it.chopped(PIECE) }
 
     private fun loadWater() {
-        // Neighbouring tiles overlap a little. A path's usual winding rule
-        // keeps the overlap wet and, as an island's shore runs the other
-        // way round, the islands dry; the even-odd rule would do neither.
-        water = CarLink.water?.let { lines(it.areas, close = true) } ?: Path()
-        river = CarLink.water?.let { lines(it.lines) } ?: Path()
+        water = CarLink.water?.let { strands(it.areas) }.orEmpty()
+        river = lines(CarLink.water?.lines)
     }
 
     private fun loadStreets() {
         val streets = CarLink.streets
-        street = streets?.let { lines(it.street) } ?: Path()
-        road = streets?.let { lines(it.road) } ?: Path()
-        highway = streets?.let { lines(it.highway) } ?: Path()
+        street = lines(streets?.street)
+        road = lines(streets?.road)
+        highway = lines(streets?.highway)
         names = streets?.names.orEmpty().map { NameAt(it.text, east(it.lon), south(it.lat)) }
     }
 
     private fun loadHazards() {
-        fun closed(points: DoubleArray) = path(points).apply { if (points.isNotEmpty()) close() }
+        fun shape(points: DoubleArray) = if (points.size < 6) emptyList() else listOf(strand(points))
         hazards = CarLink.hazards.map {
-            HazardShape(east(it.lon), south(it.lat), it.radius.toFloat(), it.label, it.confirmed, closed(it.cloud), closed(it.soon))
+            val x = east(it.lon)
+            val y = south(it.lat)
+            val radius = it.radius.toFloat()
+            val circle = Strand(FloatArray(96) { i ->
+                val turn = i / 2 * 2 * Math.PI.toFloat() / 48
+                if (i % 2 == 0) x + radius * cos(turn) else y + radius * sin(turn)
+            })
+            HazardShape(x, y, it.label, it.confirmed, shape(it.cloud) + circle, shape(it.soon))
         }
     }
 
     private fun loadRoute() {
         val way = CarLink.route?.takeIf { it.line.size >= 4 }
-        route = way?.let { PathMeasure(path(it.line), false) }
+        route = way?.line?.let { line ->
+            // On a long road the flat metres of the map drift from the real
+            // ones, and the phone counts in those.
+            val along = FloatArray(line.size / 2)
+            for (i in 1 until along.size) {
+                val east = (line[i * 2 + 1] - line[i * 2 - 1]) * cos(Math.toRadians(line[i * 2]))
+                along[i] = along[i - 1] + (hypot(line[i * 2] - line[i * 2 - 2], east) * REAL_METERS_PER_DEGREE).toFloat()
+            }
+            RoadLine(strand(line).points, along)
+        }
         stops = way?.stops ?: DoubleArray(0)
         ends = way?.places?.let { at -> List(at.size / 2) { PointF(east(at[it * 2 + 1]), south(at[it * 2])) } }.orEmpty()
     }
@@ -196,9 +216,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
             y = south(now.lat),
             heading = if (guiding) now.heading else 0f,
             along = now.along.toFloat(),
-            // Metres from you to the top of the screen: about half a minute
-            // of driving, or the neighbourhood when you are only looking.
-            scale = if (guiding) 1 / min(1600f, max(350f, (now.kmh ?: 40) * 9f)) else 1 / 1800f,
+            // Metres in most of the screen's height: about half a minute of
+            // driving, closing in on the next turn; or the neighbourhood when
+            // you are only looking.
+            scale = if (guiding) 1 / reach(now) else 1 / 1800f,
         )
         val here = pose()
         val at = SystemClock.uptimeMillis()
@@ -212,6 +233,11 @@ class CarMap(private val context: Context) : SurfaceCallback {
         moveMillis = if (jump) 0 else min(1200, max(200, gap))
         handler.removeCallbacks(step)
         handler.post(step)
+    }
+
+    private fun reach(now: CarNow): Float {
+        val turn = now.next?.meters?.toFloat() ?: Float.MAX_VALUE
+        return min((now.kmh ?: 40) * 13f, turn + 200).coerceIn(400f, 1400f)
     }
 
     private fun pose(): Pose? {
@@ -320,102 +346,103 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val guiding = now.mode != CarNow.Mode.LOOKING && whole == null
         val pose = whole ?: you
 
-        // You sit low on the screen while driving: the road ahead matters.
-        val youX = area.exactCenterX() + dragX
-        val youY = (if (guiding) area.top + area.height() * 0.72f else area.exactCenterY()) + dragY
         val px = max(1f, area.height() * 0.72f) * pose.scale * zoom
-        val toScreen = Matrix().apply {
-            setTranslate(-pose.x, -pose.y)
-            postRotate(-pose.heading)
-            postScale(px, px)
-            postTranslate(youX, youY)
-        }
+        // Dragging moves what the view is about, the way the ground lies.
+        val heading = Math.toRadians(pose.heading.toDouble())
+        val right = -dragX / px
+        val ahead = dragY / px
+        val x = pose.x + right * cos(heading).toFloat() + ahead * sin(heading).toFloat()
+        val y = pose.y + right * sin(heading).toFloat() - ahead * cos(heading).toFloat()
+        val tilt = if (guiding) Tilt(area, canvas.width, canvas.height, x, y, pose.heading, px) else null
+        val ground = tilt ?: Flat(area, canvas.width, canvas.height, x, y, px)
 
-        canvas.save()
-        canvas.concat(toScreen)
-        fun stroke(path: Path, color: Int, width: Float) {
-            line.color = color
-            // Inside the scaled canvas a width is in metres.
-            line.strokeWidth = width * dp / px
-            canvas.drawPath(path, line)
-        }
+        // Neighbouring tiles overlap a little. A path's usual winding rule
+        // keeps the overlap wet and, as an island's shore runs the other way
+        // round, the islands dry; the even-odd rule would do neither.
         // Under the streets, so that bridges cross it. Only filled: an edge
         // would show where one tile ends and the next begins.
-        fill.color = colors.water
-        canvas.drawPath(water, fill)
-        stroke(river, colors.water, 4f)
-        stroke(street, colors.street, 3f)
-        stroke(road, colors.road, 5f)
-        stroke(highway, colors.highway, 7f)
+        fill(canvas, ground, water, colors.water)
+        // Seen from behind, the near ground is close by: lines are broader.
+        val broad = if (tilt == null) 1f else 1.9f * sqrt(px / dp).coerceIn(0.6f, 1.2f)
+        lines(canvas, ground, river, colors.water, 4 * dp * broad)
+        lines(canvas, ground, street, colors.street, 3 * dp * broad)
+        lines(canvas, ground, road, colors.road, 5 * dp * broad)
+        lines(canvas, ground, highway, colors.highway, 7 * dp * broad)
 
         for (h in hazards) {
-            fill.color = alpha(colors.warning, 0x2E)
-            canvas.drawPath(h.soon, fill)
-            line.pathEffect = DashPathEffect(floatArrayOf(6 * dp / px, 7 * dp / px), 0f)
-            stroke(h.soon, alpha(colors.warning, 0xB0), 2f)
+            fill(canvas, ground, h.soon, alpha(colors.warning, 0x2E))
+            line.pathEffect = DashPathEffect(floatArrayOf(6 * dp, 7 * dp), 0f)
+            line.color = alpha(colors.warning, 0xB0)
+            line.strokeWidth = 2 * dp
+            canvas.drawPath(shape, line)
             line.pathEffect = null
-            fill.color = alpha(colors.danger, 0x66)
-            canvas.drawPath(h.cloud, fill)
-            canvas.drawCircle(h.x, h.y, h.radius, fill)
+            for (part in h.ground) fill(canvas, ground, listOf(part), alpha(colors.danger, 0x66))
         }
 
         route?.let { road ->
-            val ahead = Path()
             if (!guiding && whole == null) return@let // Planned, and not being looked at.
-            val from = if (now.mode == CarNow.Mode.LOOKING) 0f else you.along
+            val from = if (now.mode == CarNow.Mode.LOOKING) 0f else min(you.along, road.length)
             val next = stops.firstOrNull { it > from + 1 }?.toFloat() ?: road.length
+            fun way(start: Float, end: Float, color: Int, width: Float) = way(canvas, ground, road, from, start, end, color, width * dp * broad)
             // After the next stop it is another drive: there, but quieter.
             if (next < road.length) {
-                val later = Path()
-                road.getSegment(next, road.length, later, true)
-                stroke(later, colors.routeCasing, 11f)
-                stroke(later, colors.later, 6f)
+                way(next, road.length, colors.routeCasing, 11f)
+                way(next, road.length, colors.later, 6f)
             }
-            road.getSegment(min(from, next), next, ahead, true)
-            stroke(ahead, colors.routeCasing, 14f)
-            stroke(ahead, colors.route, 9f)
+            way(from, next, colors.routeCasing, 14f)
+            way(from, next, colors.route, 9f)
         }
-        canvas.restore()
+        tilt?.let { sky(canvas, it, pose.heading, dp) }
 
-        // Upright from here on, in pixels.
+        // What stands on the ground, upright: in pixels from here on.
         val taken = mutableListOf<RectF>()
-        if (now.known) (YOU * dp).let { taken += RectF(youX - it, youY - it, youX + it, youY + it) }
-        val at = FloatArray(2)
-        for (h in hazards) {
-            at[0] = h.x
-            at[1] = h.y
-            toScreen.mapPoints(at)
-            mark(canvas, h.label, h.confirmed, at[0], at[1], dp, area, taken)
+        // Nothing is written in the sky.
+        val room = Rect(area).apply { if (tilt != null) top = max(top, tilt.horizon.toInt()) }
+        /** Where [px], [py] is on the screen and how large, or null if it isn't. */
+        fun spot(px: Float, py: Float): Spot? {
+            val a = ground.ahead(px, py)
+            val r = ground.right(px, py)
+            if (a <= ground.near || !ground.sees(r, a, 0f)) return null
+            return Spot(ground.screenX(r, a), ground.screenY(a), ground.size(a) / ground.scale)
         }
-        if (whole != null && now.known) {
-            at[0] = you.x
-            at[1] = you.y
-            toScreen.mapPoints(at)
-            taken += RectF(at[0] - 14 * dp, at[1] - 14 * dp, at[0] + 14 * dp, at[1] + 14 * dp)
+        val here = spot(you.x, you.y)?.takeIf { now.known }
+        if (here != null) {
+            val r = (if (whole != null) 14 else if (guiding) 26 else YOU) * dp
+            taken += RectF(here.x - r, here.y - r, here.x + r, here.y + r)
+        }
+        for (h in hazards) {
+            val at = spot(h.x, h.y) ?: continue
+            if (at.size > TOO_FAR) mark(canvas, h.label, h.confirmed, at.x, at.y, dp, room, taken)
+        }
+        if (guiding) {
+            val turn = now.next?.takeIf { it.kind !in NO_SIGN }
+            val at = turn?.let { route?.run { spot(x(you.along + it.meters.toFloat()), y(you.along + it.meters.toFloat())) } }
+            if (at != null && at.size > TOO_FAR) gate(canvas, turn.kind, at, dp, taken)
         }
         if (guiding || whole != null) {
             ends.forEachIndexed { i, end ->
                 if (i < stops.size && now.mode != CarNow.Mode.LOOKING && stops[i] <= you.along) return@forEachIndexed
-                at[0] = end.x
-                at[1] = end.y
-                toScreen.mapPoints(at)
-                pin(canvas, if (i < stops.size) "${i + 1}" else null, at[0], at[1], dp, taken)
+                val at = spot(end.x, end.y)?.takeIf { it.size > TOO_FAR } ?: return@forEachIndexed
+                pin(canvas, if (i < stops.size) "${i + 1}" else null, at.x, at.y, dp * at.upright(), taken)
             }
         }
         var shown = 0
         for (name in names) {
             if (shown == MAX_NAMES) break
-            at[0] = name.x
-            at[1] = name.y
-            toScreen.mapPoints(at)
-            if (text(canvas, name.text, at[0], at[1], 15 * dp, area, taken)) shown++
+            val at = spot(name.x, name.y)?.takeIf { it.size > 0.3f } ?: continue
+            if (text(canvas, name.text, at.x, at.y, 15 * dp * (if (tilt == null) 1f else at.size.coerceIn(0.95f, 1.3f)), room, taken)) shown++
         }
 
-        if (now.known) {
-            at[0] = you.x
-            at[1] = you.y
-            toScreen.mapPoints(at)
-            you(canvas, at[0], at[1], guiding, dp)
+        if (here != null) {
+            val vehicle = CarLink.vehicle
+            if (tilt != null && vehicle != null) {
+                val red = colors.sky == Sky.RED
+                val picture = vehicle.picture(VEHICLE * dp, sin(tilt.slope), cos(tilt.slope), red)
+                val r = picture.width / 2f * here.size.coerceAtMost(1.6f)
+                canvas.drawBitmap(picture, null, RectF(here.x - r, here.y - r, here.x + r, here.y + r), smooth)
+            } else {
+                you(canvas, here.x, here.y, guiding, dp)
+            }
         }
 
         // The streets are OpenStreetMap's, and its licence asks for this.
@@ -424,6 +451,143 @@ class CarMap(private val context: Context) : SurfaceCallback {
         label.color = alpha(colors.text, 0xB0)
         canvas.drawText("© OpenStreetMap", area.right - 6 * dp, area.bottom - 6 * dp, label)
         label.textAlign = Paint.Align.CENTER
+    }
+
+    /** A place on the screen, and how large things are there: 1 where you are. */
+    private class Spot(val x: Float, val y: Float, val size: Float) {
+        /** Signs far away stay large enough to read, and near ones don't block the view. */
+        fun upright() = (size * 1.15f).coerceIn(0.65f, 1.2f)
+    }
+
+    /** What is being drawn: one path, used again, as every frame has many. */
+    private val shape = Path()
+    private val bands = Array(6) { Path() }
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Fills [areas], and leaves their outline in [shape]. */
+    private fun fill(canvas: Canvas, ground: Ground, areas: List<Strand>, color: Int) {
+        shape.rewind()
+        for (area in areas) if (ground.sees(area)) ground.ring(area.points, shape)
+        fill.color = color
+        canvas.drawPath(shape, fill)
+    }
+
+    /** Lines [width] pixels wide where you are, and thinner the further away. */
+    private fun lines(canvas: Canvas, ground: Ground, lines: List<Strand>, color: Int, width: Float) {
+        for (band in bands) band.rewind()
+        for (one in lines) {
+            if (!ground.sees(one)) continue
+            val size = ground.size(max(ground.ahead(one.x, one.y), ground.near)) / ground.scale
+            ground.line(one.points, bands[min(bands.size - 1, (size * BANDS).toInt())])
+        }
+        line.color = color
+        bands.forEachIndexed { i, band ->
+            if (band.isEmpty) return@forEachIndexed
+            // Flat, everything is in the band of size 1, which is [width] wide.
+            line.strokeWidth = max(1f, width * (i + 0.5f) / (BANDS.toInt() + 0.5f))
+            canvas.drawPath(band, line)
+        }
+    }
+
+    /**
+     * Your road from [start] to [end] metres along it, far pieces first: each
+     * is as wide as it looks from [here].
+     */
+    private fun way(canvas: Canvas, ground: Ground, road: RoadLine, here: Float, start: Float, end: Float, color: Int, width: Float) {
+        line.color = color
+        if (ground !is Tilt) {
+            shape.rewind()
+            ground.line(road.part(start, end), shape)
+            line.strokeWidth = width
+            canvas.drawPath(shape, line)
+            return
+        }
+        for (i in 0 until CUTS.size - 1) {
+            val a = max(start, here + CUTS[i + 1] * ground.behind)
+            val b = min(end, here + CUTS[i] * ground.behind)
+            if (b <= a) continue
+            val part = road.part(a, b)
+            val middle = (a + b) / 2
+            // The road may turn round: how far away it is, not how far along.
+            val away = max(ground.near * 0.8f, ground.ahead(road.x(middle), road.y(middle)))
+            shape.rewind()
+            ground.line(part, shape)
+            line.strokeWidth = max(2f, width * ground.size(away) / ground.scale)
+            canvas.drawPath(shape, line)
+        }
+    }
+
+    // --- The sky
+
+    private var painted: Any? = null
+    private val air = Paint()
+    private val mist = Paint()
+
+    /** The sky, with which way you are heading on the horizon, and the haze under it. */
+    private fun sky(canvas: Canvas, tilt: Tilt, heading: Float, dp: Float) {
+        val wide = canvas.width.toFloat()
+        val horizon = tilt.horizon
+        val now = CarLink.now ?: return
+        val dark = if (colors.night == null) 0f else Sky.darkness(now.lat, now.lon, clock())
+        val sky = colors.night?.let { colors.sky.towards(it, dark) } ?: colors.sky
+        val deep = horizon + 0.14f * (canvas.height - horizon)
+        if (painted != Triple(sky, horizon, deep)) {
+            painted = Triple(sky, horizon, deep)
+            air.shader = LinearGradient(0f, 0f, 0f, horizon, sky.top, sky.bottom, Shader.TileMode.CLAMP)
+            mist.shader = LinearGradient(0f, horizon, 0f, deep, sky.haze, alpha(sky.haze, 0), Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, horizon, wide, deep, mist)
+        canvas.drawRect(0f, 0f, wide, horizon, air)
+
+        /** Where a compass direction is on the horizon, or null when it is not ahead. */
+        fun at(degrees: Float): Float? {
+            val off = ((degrees - heading) % 360 + 540) % 360 - 180
+            return if (abs(off) > 50) null else tilt.middle + tilt.eye * tan(Math.toRadians(off.toDouble())).toFloat()
+        }
+        if (dark > 0.5f) {
+            for (i in 0 until 90) {
+                val x = at(i * 137.5f % 360) ?: continue
+                fill.color = alpha(colors.text, ((dark - 0.5f) * 2 * (60 + i % 5 * 32)).toInt())
+                canvas.drawCircle(x, i * 53 % 100 / 100f * (horizon - 24 * dp), (if (i % 7 == 0) 1.3f else 0.8f) * dp, fill)
+            }
+        }
+        label.textSize = 15 * dp
+        for (i in 0 until 24) {
+            val x = at(i * 15f) ?: continue
+            val named = i % 3 == 0
+            fill.color = alpha(colors.text, if (named) 0xE6 else 0x80)
+            canvas.drawRect(x - 0.8f * dp, horizon - (if (named) 13 else 10) * dp, x + 0.8f * dp, horizon - 5 * dp, fill)
+            if (named) halo(canvas, COMPASS[i / 3], x, horizon - 17 * dp, 15 * dp)
+        }
+    }
+
+    /** The next turn, standing on the road as a sign you drive up to. */
+    private fun gate(canvas: Canvas, turn: String, at: Spot, dp: Float, taken: MutableList<RectF>) {
+        val unit = dp * at.upright()
+        val r = 24 * unit
+        val middle = at.y - 38 * unit
+        for ((color, more) in listOf(colors.routeCasing to 3 * unit, colors.route to 0f)) {
+            line.color = color
+            line.strokeWidth = 3.5f * unit + 2 * more
+            canvas.drawLine(at.x, at.y, at.x, middle, line)
+            shape.rewind()
+            shape.moveTo(at.x, middle - r)
+            shape.lineTo(at.x + r, middle)
+            shape.lineTo(at.x, middle + r)
+            shape.lineTo(at.x - r, middle)
+            shape.close()
+            line.strokeWidth = 2 * more
+            if (more > 0) canvas.drawPath(shape, line)
+            fill.color = color
+            canvas.drawPath(shape, fill)
+        }
+        canvas.save()
+        val size = 1.5f * r / CarIcons.ARROW
+        canvas.translate(at.x - CarIcons.ARROW * size / 2, middle - CarIcons.ARROW * size / 2)
+        canvas.scale(size, size)
+        CarIcons.arrow(canvas, turn, colors.routeCasing)
+        canvas.restore()
+        taken += RectF(at.x - r, middle - r, at.x + r, at.y)
     }
 
     /** A warning triangle: solid once the report is confirmed, hollow and broken until then. */
@@ -468,8 +632,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
     /** From where the whole trip can be seen, or null when there is none. */
     private fun whole(area: Rect, dp: Float): Pose? {
         val road = route ?: return null
-        val all = RectF()
-        Path().also { road.getSegment(0f, road.length, it, true) }.computeBounds(all, false)
+        val all = Strand(road.points).run { RectF(west, north, east, south) }
         for (end in ends) all.union(end.x, end.y)
         val room = 40 * dp
         val fit = min(
@@ -516,6 +679,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
         if (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom) return false
         if (taken.any { RectF.intersects(it, box) }) return false
         taken += box
+        halo(canvas, words, x, y, size)
+        return true
+    }
+
+    private fun halo(canvas: Canvas, words: String, x: Float, y: Float, size: Float) {
+        label.textSize = size
         label.style = Paint.Style.STROKE
         label.strokeWidth = size * 0.28f
         label.color = colors.halo
@@ -523,10 +692,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
         label.style = Paint.Style.FILL
         label.color = colors.text
         canvas.drawText(words, x, y, label)
-        return true
     }
 
-    /** An arrow while driving, a dot while only looking. */
+    /** A dot while looking; on the road an arrow, until the phone has said what you drive. */
     private fun you(canvas: Canvas, x: Float, y: Float, guiding: Boolean, dp: Float) {
         val r = YOU * dp
         val shape = Path()
@@ -550,6 +718,28 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     private companion object {
         const val METERS_PER_DEGREE = 111_320.0
+
+        /** As lib/pois/poi.dart measures: along a great circle, not the equator. */
+        const val REAL_METERS_PER_DEGREE = 111_194.93
+
+        /** The longest piece of a street that is drawn in one width. */
+        const val PIECE = 300f
+
+        /** Things drawn smaller than this, as a share of their size here, are left out. */
+        const val TOO_FAR = 0.12f
+
+        /** Widths of a line to size 1; the last band is for what is nearer than you. */
+        const val BANDS = 4f
+
+        /** Where your road changes width, in eye's distances from you. */
+        val CUTS = floatArrayOf(Tilt.FAR, 7f, 3.5f, 1.8f, 1f, 0.55f, 0.25f, 0f)
+
+        /** Turns that need no sign: the first has been made, the last has a flag. */
+        val NO_SIGN = setOf("start", "straight", "arrive")
+        val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+        /** Pixels to one of a vehicle's own, before the screen's density. */
+        const val VEHICLE = 1.9f
         const val FRAME_MILLIS = 40L
         const val MAX_NAMES = 7
 
