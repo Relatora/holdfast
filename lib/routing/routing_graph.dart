@@ -196,7 +196,7 @@ class RoutingGraph {
 
     final edgeCount = r.uint();
     final from = Int32List(edgeCount), to = Int32List(edgeCount), length = Int32List(edgeCount);
-    final modes = Uint8List(edgeCount), oneway = Uint8List(edgeCount), cls = Uint8List(edgeCount);
+    final modes = Uint8List(edgeCount), flags = Uint8List(edgeCount), cls = Uint8List(edgeCount);
     final speed = Uint8List(edgeCount);
     final name = Int32List(edgeCount);
     final shapeStart = Int32List(edgeCount + 1);
@@ -206,7 +206,7 @@ class RoutingGraph {
       to[e] = r.uint();
       length[e] = r.uint();
       modes[e] = r.uint();
-      oneway[e] = r.uint();
+      flags[e] = r.uint();
       cls[e] = r.uint();
       speed[e] = r.uint();
       name[e] = r.uint();
@@ -231,7 +231,7 @@ class RoutingGraph {
       edgeTo: to,
       edgeLengthDm: length,
       edgeModes: modes,
-      edgeFlags: oneway,
+      edgeFlags: flags,
       edgeClass: cls,
       edgeMaxSpeed: speed,
       edgeName: name,

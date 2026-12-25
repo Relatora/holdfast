@@ -2424,12 +2424,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   // ---- Build -----------------------------------------------------------------
 
-  /// How fast you go, next to how fast you may: nothing there where the map
-  /// doesn't know.
+  /// How fast you go, next to how fast you may. Either can be missing: the map
+  /// doesn't know every limit, and a computer doesn't know its speed.
   Widget _speedAndLimit(Axis direction) {
     final speed = _drive.speedMps, limit = _drive.speedLimit, at = _drive.progress?.at;
-    if (speed == null || _drive.track?.plan.mode == TravelMode.walk) return const SizedBox.shrink();
-    final kmh = speed * 3.6;
+    if (_drive.track?.plan.mode == TravelMode.walk) return const SizedBox.shrink();
     return Flex(
       direction: direction,
       mainAxisSize: MainAxisSize.min,
@@ -2438,7 +2437,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
           SpeedLimitSign(limit: limit, look: LimitLook.at(limit, at.latitude, at.longitude)),
           const SizedBox.square(dimension: 8),
         ],
-        SpeedBubble(kmh: kmh, miles: _drive.inMiles, over: limit?.isBrokenBy(kmh) ?? false),
+        if (speed != null)
+          SpeedBubble(kmh: speed * 3.6, miles: _drive.inMiles, over: limit?.isBrokenBy(speed * 3.6) ?? false),
       ],
     );
   }

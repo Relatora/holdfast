@@ -27,12 +27,12 @@ RoutingGraph _road() {
     for (final m in [0.0, 500.0, 1000.0, 1500.0, 1530.0, 2000.0]) b.vertex(_at(m).latitude, _at(m).longitude),
   ];
   b
-    ..edge(v[0], v[1], name: 'Long Rd', maxSpeed: 50, oneway: EdgeFlags.stopAtEnd)
-    ..edge(v[1], v[2], name: 'Long Rd', oneway: EdgeFlags.stopAtStart)
+    ..edge(v[0], v[1], name: 'Long Rd', maxSpeed: 50, flags: EdgeFlags.stopAtEnd)
+    ..edge(v[1], v[2], name: 'Long Rd', flags: EdgeFlags.stopAtStart)
     // Drawn from east to west.
-    ..edge(v[3], v[2], name: 'Long Rd', maxSpeed: 80, oneway: EdgeFlags.lightAtStart)
-    ..edge(v[3], v[4], name: 'Long Rd', maxSpeed: 80, oneway: EdgeFlags.lightAtEnd)
-    ..edge(v[4], v[5], name: 'Long Rd', maxSpeed: 89, oneway: EdgeFlags.miles);
+    ..edge(v[3], v[2], name: 'Long Rd', maxSpeed: 80, flags: EdgeFlags.lightAtStart)
+    ..edge(v[3], v[4], name: 'Long Rd', maxSpeed: 80, flags: EdgeFlags.lightAtEnd)
+    ..edge(v[4], v[5], name: 'Long Rd', maxSpeed: 89, flags: EdgeFlags.miles);
   return RoutingGraph.decode(b.build());
 }
 

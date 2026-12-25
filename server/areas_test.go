@@ -130,6 +130,15 @@ func TestAreaIsPreparedOnceForEverybody(t *testing.T) {
 	if len(f.batches) != 1 {
 		t.Errorf("prepared %d times", len(f.batches))
 	}
+	// New streets alone are news to a device that has the rest.
+	soon := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	streets := filepath.Join(f.dir, osm.SquaresAround(35.68, 139.76, 50)[0].ID()+".routing.bin")
+	if err := os.Chtimes(streets, soon, soon); err != nil {
+		t.Fatal(err)
+	}
+	if built := a.Status(tokyo).Squares[0].BuiltAt; !built.Equal(soon) {
+		t.Errorf("built %v, want %v", built, soon)
+	}
 	// A month later it is made again, and can be downloaded all the while.
 	old := time.Now().Add(-squareAge - time.Hour)
 	for _, q := range osm.SquaresAround(35.68, 139.76, 50) {
@@ -140,7 +149,11 @@ func TestAreaIsPreparedOnceForEverybody(t *testing.T) {
 	if s, err := a.Ask(tokyo, "three"); err != nil || !s.Ready {
 		t.Errorf("while renewing: %+v, %v", s, err)
 	}
-	waitForArea(t, a, tokyo, func(s AreaStatus) bool { return time.Since(*s.Squares[0].BuiltAt) < squareAge })
+	places := filepath.Join(f.dir, osm.SquaresAround(35.68, 139.76, 50)[0].ID()+".pois.json")
+	waitForArea(t, a, tokyo, func(AreaStatus) bool {
+		info, err := os.Stat(places)
+		return err == nil && time.Since(info.ModTime()) < squareAge
+	})
 }
 
 func TestSquaresOnABorderAreReadTogether(t *testing.T) {

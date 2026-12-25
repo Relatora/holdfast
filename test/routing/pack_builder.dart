@@ -27,7 +27,7 @@ class PackBuilder {
     int from,
     int to, {
     int modes = ModeBits.foot | ModeBits.bike | ModeBits.car,
-    int oneway = 0,
+    int flags = 0,
     RoadClass cls = RoadClass.residential,
     int maxSpeed = 0,
     String? name,
@@ -47,7 +47,7 @@ class PackBuilder {
       }
       nameId = index + 1;
     }
-    _edges.add(_Edge(from, to, (length * 10).round(), modes, oneway, cls.index, maxSpeed, nameId, shape));
+    _edges.add(_Edge(from, to, (length * 10).round(), modes, flags, cls.index, maxSpeed, nameId, shape));
   }
 
   void station(String name, double lat, double lon) => _stations.add((name, LatLng(lat, lon)));
@@ -87,7 +87,7 @@ class PackBuilder {
 
     uint(_edges.length);
     for (final e in _edges) {
-      for (final value in [e.from, e.to, e.lengthDm, e.modes, e.oneway, e.cls, e.speed, e.name, e.shape.length]) {
+      for (final value in [e.from, e.to, e.lengthDm, e.modes, e.flags, e.cls, e.speed, e.name, e.shape.length]) {
         uint(value);
       }
       var lat = micro(_vertices[e.from].latitude), lon = micro(_vertices[e.from].longitude);
@@ -119,7 +119,7 @@ class PackBuilder {
 }
 
 class _Edge {
-  _Edge(this.from, this.to, this.lengthDm, this.modes, this.oneway, this.cls, this.speed, this.name, this.shape);
-  final int from, to, lengthDm, modes, oneway, cls, speed, name;
+  _Edge(this.from, this.to, this.lengthDm, this.modes, this.flags, this.cls, this.speed, this.name, this.shape);
+  final int from, to, lengthDm, modes, flags, cls, speed, name;
   final List<LatLng> shape;
 }

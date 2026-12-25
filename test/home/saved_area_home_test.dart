@@ -148,8 +148,8 @@ void main() {
     // North from the middle of the map, where a trip starts here.
     final v = [for (final lat in [35.60, 35.6805, 35.683, 35.76]) pack.vertex(lat, 139.69)];
     pack
-      ..edge(v[0], v[1], name: 'Long Road', maxSpeed: 60, oneway: EdgeFlags.lightAtEnd)
-      ..edge(v[1], v[2], name: 'Long Road', maxSpeed: 60, oneway: EdgeFlags.stopAtEnd)
+      ..edge(v[0], v[1], name: 'Long Road', maxSpeed: 60, flags: EdgeFlags.lightAtEnd)
+      ..edge(v[1], v[2], name: 'Long Road', maxSpeed: 60, flags: EdgeFlags.stopAtEnd)
       ..edge(v[2], v[3], name: 'Long Road');
     final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
     final files = FakeFiles()..streetsIn = streets.path;

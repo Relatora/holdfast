@@ -325,7 +325,7 @@ class _Joined {
   final lat = _Ints(), lon = _Ints();
   final from = _Ints(), to = _Ints(), length = _Ints(), name = _Ints(), shapeStart = _Ints()..add(0);
   final shapeLat = _Ints(), shapeLon = _Ints();
-  final modes = _Bytes(), oneway = _Bytes(), cls = _Bytes(), speed = _Bytes();
+  final modes = _Bytes(), flags = _Bytes(), cls = _Bytes(), speed = _Bytes();
   final names = <String>[];
   final _nameOf = <String, int>{};
   final stations = <Station>[];
@@ -354,7 +354,7 @@ class _Joined {
       to.add(b);
       length.add(meters);
       modes.add(mode);
-      oneway.add(way);
+      flags.add(way);
       cls.add(kind);
       speed.add(limit);
       if (called != 0 && nameHere[called] == 0) {
@@ -397,7 +397,7 @@ class _Joined {
     edgeTo: to.take(),
     edgeLengthDm: length.take(),
     edgeModes: modes.take(),
-    edgeFlags: oneway.take(),
+    edgeFlags: flags.take(),
     edgeClass: cls.take(),
     edgeMaxSpeed: speed.take(),
     edgeName: name.take(),

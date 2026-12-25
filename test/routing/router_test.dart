@@ -26,7 +26,7 @@ PackBuilder town({int eastOneway = 0}) {
   b
     ..edge(vSW, vSE, name: 'South St')
     // Drawn north to south, so a one-way flag means "southbound only".
-    ..edge(vNE, vSE, name: 'East Ave', oneway: eastOneway)
+    ..edge(vNE, vSE, name: 'East Ave', flags: eastOneway)
     ..edge(vNW, vNE, name: 'North St')
     ..edge(vSW, vNW, name: 'West Ave', shape: const [LatLng(45.005, -75.002)]);
   return b;
