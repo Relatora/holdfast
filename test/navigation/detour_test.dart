@@ -309,6 +309,25 @@ void main() {
       expect(detours.offer, isNull);
     });
 
+    testWidgets('that gets something on it before the turning is asked about anew', (tester) async {
+      hazards = [_on(middle)];
+      await begin(tester);
+      final first = detours.offer!;
+      expect(first.thinking, isNotNull);
+      hazards = [...hazards, _on(beside, id: 'rumour', type: HazardType.fire)];
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expect(taken, isEmpty, reason: 'nobody agreed to a fire');
+      final second = detours.offer!;
+      expect(second, isNot(same(first)));
+      expect(second.past, 'fire');
+      expect(second.thinking, isNull);
+      await tester.pump(const Duration(minutes: 1));
+      expect(taken, isEmpty);
+      await detours.accept();
+      expect(taken, hasLength(1));
+    });
+
     testWidgets('no comes too late once it is being taken', (tester) async {
       hazards = [_on(middle)];
       await begin(tester);

@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -227,16 +228,24 @@ class CarMapTest {
         assertNotNull(CarLink.now!!.speed)
         assertNotNull(CarLink.now!!.sign)
         for (dp in listOf(1f, 1.33f, 2f)) for (wide in listOf(210, 260, 320, 400, 560, 900)) for (high in listOf(190, 240, 320, 480, 800)) {
-            val area = Rect(0, 0, (wide * dp).toInt(), (high * dp).toInt())
-            val bitmap = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
-            map.draw(Canvas(bitmap), area, dp)
-            val name = "$wide by $high at $dp"
-            assertEquals(name, 3, map.kept.size)
-            for (box in map.kept) assertTrue("$name: $box is cut off", RectF(area).contains(box))
-            for ((i, one) in map.kept.withIndex()) for (other in map.kept.drop(i + 1)) {
-                assertFalse("$name: $one is over $other", RectF.intersects(one, other))
+            // All of the screen, or what cards and the music leave of it.
+            for ((left, top) in listOf(0 to 0, 300 to 60)) {
+                val area = Rect(left, top, left + (wide * dp).toInt(), top + (high * dp).toInt())
+                val bitmap = Bitmap.createBitmap(area.right + left / 3, area.bottom + top / 3, Bitmap.Config.ARGB_8888)
+                map.draw(Canvas(bitmap), area, dp)
+                val name = "$wide by $high at $dp, from $left, $top"
+                assertEquals(name, 3, map.kept.size)
+                for (box in map.kept) assertTrue("$name: $box is cut off", RectF(area).contains(box))
+                for ((i, one) in map.kept.withIndex()) for (other in map.kept.drop(i + 1)) {
+                    assertFalse("$name: $one is over $other", RectF.intersects(one, other))
+                }
+                for ((way, tag) in map.tags.withIndex()) if (!tag.isEmpty) {
+                    assertTrue("$name: $tag is cut off", RectF(area).contains(tag))
+                    assertEquals(name, way, map.tagAt(tag.centerX(), tag.centerY()))
+                }
+                assertNull(name, map.tagAt(area.right - 1f, area.bottom - 1f))
+                if (left == 0 && dp == 1.33f && (wide to high) in listOf(210 to 190, 320 to 480, 400 to 240, 900 to 480)) save("small-$wide-$high", bitmap)
             }
-            if (dp == 1.33f && (wide to high) in listOf(210 to 190, 320 to 480, 400 to 240, 900 to 480)) save("small-$wide-$high", bitmap)
         }
     }
 

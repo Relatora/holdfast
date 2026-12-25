@@ -329,10 +329,12 @@ class MapScreen(
      * its own clock, so it goes round also where the car shows no alerts.
      */
     private fun offer(detour: CarNow.Detour?) {
-        if (detour?.id == offering) return
+        // The same hazard may be asked about again, on other terms.
+        val terms = detour?.let { "${it.id} ${it.cost}" }
+        if (terms == offering) return
         val alerts = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5
         if (offering != null && alerts) carContext.getCarService(AppManager::class.java).dismissAlert(DETOUR)
-        offering = detour?.id
+        offering = terms
         if (detour == null) return
         if (alerts) carContext.getCarService(AppManager::class.java).showAlert(detourAlert(detour)) else say("${detour.title}. ${detour.cost}")
     }
