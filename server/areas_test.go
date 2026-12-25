@@ -24,6 +24,7 @@ type fakeSquares struct {
 	release chan struct{} // when set, streets wait for it
 	noMap   osm.Square    // fails
 	nobody  bool          // the population server is away
+	unnamed bool          // no addresses can be read
 
 	mu      sync.Mutex
 	batches [][]osm.Square
@@ -83,6 +84,18 @@ func (f *fakeSquares) BuildPopulation(_ context.Context, s osm.Square) error {
 		return errors.New("temporarily unavailable")
 	}
 	return f.write(s.ID() + ".population.bin")
+}
+
+func (f *fakeSquares) BuildAddresses(_ context.Context, squares []osm.Square, _ []string) error {
+	if f.unnamed {
+		return errors.New("temporarily unavailable")
+	}
+	for _, s := range squares {
+		if err := f.write(s.ID() + ".addresses.bin"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func newAreas(t *testing.T, f *fakeSquares) *Areas {
@@ -262,17 +275,20 @@ func TestAFailedSquareCanBeAskedForAgain(t *testing.T) {
 	waitForArea(t, a, where, ready)
 }
 
-func TestAMissingPopulationHoldsNothingUp(t *testing.T) {
-	f := &fakeSquares{nobody: true}
+func TestAMissingExtraHoldsNothingUp(t *testing.T) {
+	f := &fakeSquares{nobody: true, unnamed: true}
 	a := newAreas(t, f)
 	where := area{10, 10, 25}
 	if _, err := a.Ask(where, "one"); err != nil {
 		t.Fatal(err)
 	}
 	s := waitForArea(t, a, where, ready)
-	if _, ok := s.Squares[0].Bytes["population"]; ok {
-		t.Errorf("%+v", s)
+	for _, part := range []string{"population", "addresses"} {
+		if _, ok := s.Squares[0].Bytes[part]; ok {
+			t.Errorf("%s: %+v", part, s)
+		}
 	}
+	built := *s.Squares[0].BuiltAt
 	idle := func(AreaStatus) bool {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -285,13 +301,19 @@ func TestAMissingPopulationHoldsNothingUp(t *testing.T) {
 		t.Error("tried again at once")
 	}
 	a.mu.Lock()
-	f.nobody = false
-	for q := range a.unpeopled {
-		a.unpeopled[q] = time.Now().Add(-populationPause)
+	f.nobody, f.unnamed = false, false
+	for q := range a.lacking {
+		a.lacking[q] = time.Now().Add(-extraPause)
 	}
 	a.mu.Unlock()
 	a.Ask(where, "one")
-	waitForArea(t, a, where, func(s AreaStatus) bool { return s.Ready && s.Squares[0].Bytes["population"] == 1 })
+	s = waitForArea(t, a, where, func(s AreaStatus) bool {
+		return s.Ready && s.Squares[0].Bytes["population"] == 1 && s.Squares[0].Bytes["addresses"] == 1
+	})
+	// Or everybody would download the whole map again for them.
+	if !s.Squares[0].BuiltAt.Equal(built) {
+		t.Errorf("built at %s became %s", built, s.Squares[0].BuiltAt)
+	}
 	if len(f.batches) != 1 {
 		t.Errorf("streets were made %d times", len(f.batches))
 	}

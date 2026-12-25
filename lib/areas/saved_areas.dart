@@ -60,9 +60,9 @@ class SavedAreas extends ChangeNotifier {
   /// The squares on this device, and which of the server's builds each is.
   final Map<String, DateTime> _have = {};
 
-  /// Those whose streets are here too. Squares from before the app could use
-  /// them came without.
-  final Set<String> _streets = {};
+  /// Those that have their streets and house numbers here too. Squares from
+  /// before the app could use them came without.
+  final Map<SidePack, Set<String>> _packs = {for (final pack in SquareStatus.packs.keys) pack: {}};
 
   /// Which build a half-downloaded square is of.
   final Map<String, DateTime> _partOf = {};
@@ -79,13 +79,21 @@ class SavedAreas extends ChangeNotifier {
 
   static int _bytes(Iterable<SquareStatus> squares) => squares.fold(0, (sum, s) => sum + s.bytes);
 
-  /// What of [s] still has to come: all of it, only its streets, or nothing.
+  /// What of [s] still has to come: all of it, only packs, or nothing.
   int _toGet(SquareStatus s) {
     if (!_have.containsKey(s.id) || _isNewer(s)) return s.bytes;
-    return _lacksStreets(s) ? s.streetsBytes : 0;
+    return _lacking(s).fold(0, (sum, pack) => sum + s.packBytes[pack]!);
   }
 
-  bool _lacksStreets(SquareStatus s) => s.streetsBytes > 0 && _have.containsKey(s.id) && !_streets.contains(s.id);
+  /// The packs that the server has for [s], and this device doesn't.
+  Iterable<SidePack> _lacking(SquareStatus s) => s.packBytes.keys.where((pack) => !_packs[pack]!.contains(s.id));
+
+  /// Notes which packs of the square [id] are here.
+  Future<void> _countPacks(String id) async {
+    for (final MapEntry(key: pack, value: here) in _packs.entries) {
+      if (await files.packSource(id, pack) != null) here.add(id);
+    }
+  }
 
   int _allToGet(Iterable<SquareStatus> squares) => squares.fold(0, (sum, s) => sum + _toGet(s));
 
@@ -117,11 +125,11 @@ class SavedAreas extends ChangeNotifier {
   }
 
   /// The squares the server has prepared anew since they were downloaded, and
-  /// those that are here without their streets.
+  /// those that are here without their streets or house numbers.
   List<SquareStatus> _newer(SavedArea area) => _offline || !isReady(area)
       ? const []
       : [
-          ...?_said[area.id]?.squares.where((s) => s.state == SquareState.ready && (_isNewer(s) || _lacksStreets(s))),
+          ...?_said[area.id]?.squares.where((s) => s.state == SquareState.ready && (_isNewer(s) || _lacking(s).isNotEmpty)),
         ];
 
   /// What an area with this [status] still takes to download: not what other
@@ -136,7 +144,15 @@ class SavedAreas extends ChangeNotifier {
   int updateSizeOf(SavedArea area) => _allToGet(_newer(area));
 
   /// The update brings streets to an area that has none, and nothing else.
-  bool updateIsStreets(SavedArea area) => updateAvailable(area) && !_newer(area).any(_isNewer);
+  bool updateIsStreets(SavedArea area) =>
+      _brings(area, SidePack.routing) && !_newer(area).any(_isNewer);
+
+  /// The update brings house numbers to an area that has none, and nothing
+  /// else.
+  bool updateIsAddresses(SavedArea area) =>
+      _brings(area, SidePack.addresses) && !_brings(area, SidePack.routing) && !_newer(area).any(_isNewer);
+
+  bool _brings(SavedArea area, SidePack pack) => _newer(area).any((s) => _lacking(s).contains(pack));
 
   /// When its newest square was prepared on the server.
   DateTime? hostedAt(SavedArea area) =>
@@ -182,7 +198,7 @@ class SavedAreas extends ChangeNotifier {
 
   /// Notes in each area whether its streets are here.
   void _countStreets() => _areas = [
-    for (final a in _areas) a.copyWith(hasStreets: isReady(a) && a.squares.every(_streets.contains)),
+    for (final a in _areas) a.copyWith(hasStreets: isReady(a) && a.squares.every(_packs[SidePack.routing]!.contains)),
   ];
 
   // ---- Starting up -----------------------------------------------------------
@@ -206,8 +222,8 @@ class SavedAreas extends ChangeNotifier {
     for (final id in _have.keys.toList()) {
       if (!await files.isDownloaded(id)) {
         _have.remove(id);
-      } else if (await files.packSource(id, SidePack.routing) != null) {
-        _streets.add(id);
+      } else {
+        await _countPacks(id);
       }
     }
     _countStreets();
@@ -225,7 +241,9 @@ class SavedAreas extends ChangeNotifier {
         if (_working.containsKey(area.id)) continue;
         try {
           final old = DateTime.now().difference(builtAt(area)!) > _old;
-          _said[area.id] = await askAboutArea(_client, area.center, area.km, prepare: old);
+          // Asked to, a server makes the parts that came after this map.
+          final bare = !area.squares.every((id) => _packs.values.every((here) => here.contains(id)));
+          _said[area.id] = await askAboutArea(_client, area.center, area.km, prepare: old || bare);
         } on Object {
           // What it said before still stands.
         }
@@ -334,7 +352,9 @@ class SavedAreas extends ChangeNotifier {
     for (final id in {..._have.keys, ..._partOf.keys}.difference(used)) {
       if (!await _delete(id)) continue; // the next start tries again
       _have.remove(id);
-      _streets.remove(id);
+      for (final here in _packs.values) {
+        here.remove(id);
+      }
       _partOf.remove(id);
     }
     if (_areas.isEmpty && _haveOverview && await _delete(_overview)) _haveOverview = false;
@@ -481,10 +501,10 @@ class SavedAreas extends ChangeNotifier {
     final left = _allToGet(needed), total = overview + (updating ? left : _bytes(status.squares));
     var done = total - overview - left;
 
-    /// Gets [bytes] in all: the world, a square, or only a square's streets.
+    /// Gets [bytes] in all: the world, a square, or only what a square lacks.
     Future<void> fetch(String name, String remote, int bytes, {SquareStatus? square, DateTime? built}) async {
       if (cancel.isCancelled) throw const DownloadCancelledException();
-      final onlyStreets = square != null && _have.containsKey(name) && !_isNewer(square);
+      final onlyPacks = square != null && _have.containsKey(name) && !_isNewer(square);
       var size = 0, packs = 0;
       void show(int map) => _show(
         id,
@@ -503,11 +523,12 @@ class SavedAreas extends ChangeNotifier {
       }
       await files.download(
         regionId: name,
-        basemap: onlyStreets ? null : Uri.parse('${Config.squaresUrl}/$remote.pmtiles'),
-        pois: square == null || onlyStreets ? null : Uri.parse('${Config.squaresUrl}/$remote.pois.json'),
+        basemap: onlyPacks ? null : Uri.parse('${Config.squaresUrl}/$remote.pmtiles'),
+        pois: square == null || onlyPacks ? null : Uri.parse('${Config.squaresUrl}/$remote.pois.json'),
         packs: {
-          if ((square?.streetsBytes ?? 0) > 0)
-            SidePack.routing: Uri.parse('${Config.squaresUrl}/${SidePack.routing.fileName(remote)}'),
+          if (square != null)
+            for (final pack in onlyPacks ? _lacking(square) : square.packBytes.keys)
+              pack: Uri.parse('${Config.squaresUrl}/${pack.fileName(remote)}'),
         },
         cancel: cancel,
         restart: restart,
@@ -521,7 +542,7 @@ class SavedAreas extends ChangeNotifier {
         },
       );
       done += bytes;
-      if (!onlyStreets && size != (square?.mapBytes ?? bytes)) throw const _Rebuilt();
+      if (!onlyPacks && size != (square?.mapBytes ?? bytes)) throw const _Rebuilt();
     }
 
     if (overview > 0) {
@@ -533,7 +554,7 @@ class SavedAreas extends ChangeNotifier {
       final built = s.builtAt ?? DateTime.now().toUtc();
       await fetch(s.id, s.id, _toGet(s), square: s, built: built);
       _have[s.id] = built;
-      if (await files.packSource(s.id, SidePack.routing) != null) _streets.add(s.id);
+      await _countPacks(s.id);
       _partOf.remove(s.id);
       await _persist();
     }

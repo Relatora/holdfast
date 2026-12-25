@@ -7,20 +7,35 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../regions/region_files.dart' show SidePack;
 
 /// How far the server is with one square.
 enum SquareState { ready, waiting, preparing, failed, missing }
 
 class SquareStatus {
-  const SquareStatus({required this.id, required this.state, this.mapBytes = 0, this.placesBytes = 0, this.streetsBytes = 0, this.builtAt, this.error});
+  const SquareStatus({
+    required this.id,
+    required this.state,
+    this.mapBytes = 0,
+    this.placesBytes = 0,
+    this.packBytes = const {},
+    this.builtAt,
+    this.error,
+  });
 
   final String id;
   final SquareState state;
 
-  final int mapBytes, placesBytes, streetsBytes;
+  final int mapBytes, placesBytes;
+
+  /// The size of each pack that it has. An older server has fewer.
+  final Map<SidePack, int> packBytes;
+
+  /// The packs that squares come with, by what the server calls them.
+  static const packs = {SidePack.routing: 'streets', SidePack.addresses: 'addresses'};
 
   /// What of it the app downloads.
-  int get bytes => mapBytes + placesBytes + streetsBytes;
+  int get bytes => packBytes.values.fold(mapBytes + placesBytes, (sum, b) => sum + b);
   final DateTime? builtAt;
   final String? error;
 
@@ -31,7 +46,10 @@ class SquareStatus {
       state: SquareState.values.asNameMap()[json['state']] ?? SquareState.missing,
       mapBytes: (bytes['map'] as num? ?? 0).toInt(),
       placesBytes: (bytes['places'] as num? ?? 0).toInt(),
-      streetsBytes: (bytes['streets'] as num? ?? 0).toInt(),
+      packBytes: {
+        for (final MapEntry(key: pack, value: name) in packs.entries)
+          if (bytes[name] case final num size when size > 0) pack: size.toInt(),
+      },
       builtAt: DateTime.tryParse(json['builtAt'] as String? ?? ''),
       error: json['error'] as String?,
     );

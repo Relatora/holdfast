@@ -292,7 +292,17 @@ class _PlacementBannerState extends State<PlacementBanner> {
     if (!mounted || generation != _generation) return;
     setState(() {
       _searchingOnline = false;
-      _results = [..._results, ...found];
+      // The same door once: as it is on this map, unless that is only about
+      // where it must be.
+      final here = [
+        for (final r in _results)
+          if (!r.isEstimate || !found.any((o) => sameDoor(o, r))) r,
+      ];
+      _results = [
+        ...here,
+        for (final r in found)
+          if (!here.any((h) => sameDoor(h, r))) r,
+      ];
       _message = failed
           ? 'Full addresses could not be looked up. Press Enter to try again, or move the map to place the pin.'
           : _results.isEmpty
@@ -393,6 +403,7 @@ class _PlacementBannerState extends State<PlacementBanner> {
                             AddressSource.street => Icons.add_road_rounded,
                             AddressSource.crossing => Icons.alt_route_rounded,
                             AddressSource.place => Icons.place_rounded,
+                            AddressSource.door => Icons.location_on_rounded,
                             AddressSource.online => Icons.public_rounded,
                           }),
                           title: Text(r.title),

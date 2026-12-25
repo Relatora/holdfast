@@ -48,7 +48,10 @@ enum SidePack {
 
   /// Where the region's cell towers are, for offline positioning when GPS
   /// can't get a fix (`CellPack`).
-  cells('cells.bin', 'cellsBytes');
+  cells('cells.bin', 'cellsBytes'),
+
+  /// House numbers, for finding an address offline (`address_book.dart`).
+  addresses('addresses.bin', 'addressesBytes');
 
   const SidePack(this.extension, this.indexKey);
 

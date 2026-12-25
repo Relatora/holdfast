@@ -1,13 +1,18 @@
+import 'package:flutter/foundation.dart' show compute, protected;
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../net/network_gate.dart';
 import '../regions/region.dart';
-import '../regions/region_files.dart' show SidePack;
+import '../regions/region_files.dart' show SidePack, readSource;
 import '../regions/region_store.dart';
 import '../routing/routing_graph.dart';
+import 'address_book.dart';
 import 'address_search.dart';
 import 'typed_address.dart';
+
+/// Which doors are asked for, and the files they may be in.
+typedef DoorQuestion = ({List<String> files, String query, LatLng near});
 
 /// Finds streets, crossings and addresses for whoever asks: the search on the
 /// map, the search for a stop, and the car's.
@@ -23,12 +28,38 @@ class AddressFinder {
   StreetIndex? _streets;
   String? _streetsOf;
 
-  /// Streets and crossings of [map] called [query], the closest to [near]
-  /// first. The street names of a city are read once.
+  /// The doors, streets and crossings of [map] called [query], the closest to
+  /// [near] first. The street names of a city are read once.
   Future<List<AddressResult>> streets(String query, {required LatLng near, required Region? map}) async {
     if (map == null) return const [];
+    final (doors, house) = await _doors(query, near, map);
+    return [...doors, ...await _streetsCalled(query, near, map, house)];
+  }
+
+  /// The doors of [map] that [query] can mean.
+  Future<(List<AddressResult>, HouseNumber)> _doors(String query, LatLng near, Region map) async {
+    final address = TypedAddress(query);
+    if (address.number == null && address.blocks.isEmpty) return (const <AddressResult>[], HouseNumber.unknown);
     try {
-      if (await regions.streetsOf(map) case final area?) return await area.search(query, near: near);
+      final files = await regions.packSources(map, SidePack.addresses);
+      if (files.isEmpty) return (const <AddressResult>[], HouseNumber.unknown);
+      final doors = await readDoors((files: files, query: query, near: near));
+      return (doors, doors.isEmpty ? HouseNumber.missing : HouseNumber.found);
+    } on Exception {
+      return (const <AddressResult>[], HouseNumber.unknown);
+    }
+  }
+
+  /// A big city has a million of them: not on the thread that draws.
+  @protected
+  Future<List<AddressResult>> readDoors(DoorQuestion ask) => compute(doorsFor, ask);
+
+  static List<AddressResult> doorsFor(DoorQuestion ask) =>
+      doorsIn(ask.files.map(readSource), ask.query, near: ask.near);
+
+  Future<List<AddressResult>> _streetsCalled(String query, LatLng near, Region map, HouseNumber house) async {
+    try {
+      if (await regions.streetsOf(map) case final area?) return await area.search(query, near: near, house: house);
       final key = regions.dataKey(map);
       if (_streetsOf != key) {
         final bytes = await regions.sidePack(map, SidePack.routing);
@@ -40,7 +71,7 @@ class AddressFinder {
     }
     final streets = _streets;
     if (streets == null) return const [];
-    return [...streets.crossings(query, near: near), ...streets.streets(query, near: near)];
+    return [...streets.crossings(query, near: near), ...streets.streets(query, near: near, house: house)];
   }
 
   /// Whether house numbers can be looked up now.

@@ -141,21 +141,71 @@ func (b *GeofabrikBuilder) BuildStreets(ctx context.Context, squares []osm.Squar
 	return nil
 }
 
-// BuildCity writes a city map's streets, <dir>/<id>.routing.bin.
-func (b *GeofabrikBuilder) BuildCity(ctx context.Context, dir string, region CatalogRegion) error {
-	list, err := b.extracts(ctx)
+func (b *GeofabrikBuilder) BuildAddresses(ctx context.Context, squares []osm.Square, sources []string) error {
+	paths, release, err := b.countries(ctx, sources)
 	if err != nil {
 		return err
 	}
-	area := osm.Box{West: region.BBox[0], South: region.BBox[1], East: region.BBox[2], North: region.BBox[3]}
-	var sources []string
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	found, err := osm.ReadAddresses(paths, b.Workers, func(lat, lon float64) bool { return slices.Contains(squares, osm.SquareAt(lat, lon)) })
+	if err != nil {
+		return err
+	}
+	for s, pack := range found.Divide(squares) {
+		if err := b.write(s.ID()+addressesSuffix, pack); err != nil {
+			return err
+		}
+	}
+	log.Printf("areas: addresses of %d squares from %v in %s", len(squares), sources, time.Since(started).Round(time.Second))
+	return nil
+}
+
+// cityFiles gives the country files that hold a city map.
+func (b *GeofabrikBuilder) cityFiles(ctx context.Context, area osm.Box) (sources, paths []string, release func(), err error) {
+	list, err := b.extracts(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	for _, e := range list.Within(area) {
 		sources = append(sources, e.ID)
 	}
 	if len(sources) == 0 {
-		return errors.New("no country file has this place")
+		return nil, nil, nil, errors.New("no country file has this place")
 	}
-	paths, release, err := b.countries(ctx, sources)
+	paths, release, err = b.countries(ctx, sources)
+	return sources, paths, release, err
+}
+
+func boxOf(region CatalogRegion) osm.Box {
+	return osm.Box{West: region.BBox[0], South: region.BBox[1], East: region.BBox[2], North: region.BBox[3]}
+}
+
+// CityAddresses writes a city map's addresses, <dir>/<id>.addresses.bin.
+func (b *GeofabrikBuilder) CityAddresses(ctx context.Context, dir string, region CatalogRegion) error {
+	area := boxOf(region)
+	sources, paths, release, err := b.cityFiles(ctx, area)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	found, err := osm.ReadAddresses(paths, b.Workers, area.Holds)
+	if err != nil {
+		return err
+	}
+	log.Printf("prepare %s: addresses from %v in %s", region.ID, sources, time.Since(started).Round(time.Second))
+	return writeWhole(filepath.Join(dir, region.ID+addressesSuffix), found.Pack(area))
+}
+
+// BuildCity writes a city map's streets, <dir>/<id>.routing.bin.
+func (b *GeofabrikBuilder) BuildCity(ctx context.Context, dir string, region CatalogRegion) error {
+	area := boxOf(region)
+	sources, paths, release, err := b.cityFiles(ctx, area)
 	if err != nil {
 		return err
 	}

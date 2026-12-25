@@ -456,6 +456,8 @@ class _RegionTile extends StatelessWidget {
             'Update failed: $error'
           else if (store.updateIsStreets(region))
             'Update for directions (${formatBytes(store.updateSizeOf(region))})'
+          else if (store.updateIsAddresses(region))
+            'Update with house numbers (${formatBytes(store.updateSizeOf(region))})'
           else if (store.isSmallUpdate(region))
             'Small update available (${formatBytes(store.updateSizeOf(region))})'
           else if (update)

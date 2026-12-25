@@ -21,6 +21,22 @@ final _stuck = RegExp(
   unicode: true,
 );
 
+/// A Japanese address with its numbers in one form: "西新宿二丁目８番１号" and
+/// "西新宿2-8-1" are the same place.
+String plainChome(String text) => text
+    .replaceAllMapped(RegExp('[！-～]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0))
+    .replaceAll(RegExp('[−‐–]'), '-')
+    .replaceAllMapped(RegExp('([一二三四五六七八九十]+)丁目'), (m) => '${_kanjiNumber(m[1]!)}丁目')
+    .replaceAllMapped(RegExp(r'(\d+)(?:丁目|番地の|番地|番)(?=\d)'), (m) => '${m[1]}-')
+    .replaceAllMapped(RegExp(r'(\d+)(?:丁目|番地|番)'), (m) => m[1]!);
+
+int _kanjiNumber(String text) {
+  const digits = '〇一二三四五六七八九';
+  final ten = text.indexOf('十');
+  if (ten < 0) return digits.indexOf(text[text.length - 1]);
+  return (ten == 0 ? 1 : digits.indexOf(text[ten - 1])) * 10 + (ten == text.length - 1 ? 0 : digits.indexOf(text[text.length - 1]));
+}
+
 class TypedAddress {
   TypedAddress(String text) : text = oneLine(text);
 
@@ -81,6 +97,25 @@ class TypedAddress {
 
   /// The house number, if there is one.
   late final String? number = (_numberFirst.firstMatch(plain)?[1] ?? _numberAfter.firstMatch(plain)?[2])?.toLowerCase();
+
+  /// Written as in Japan and China, where the number follows without a space:
+  /// "西新宿2-8-1" is block 8, house 1 of the second part of Nishi-Shinjuku.
+  /// Which numbers belong to the name depends on the place, so every way to
+  /// read it is here, the likeliest first.
+  late final List<({String area, String number})> blocks = () {
+    final match = _blocks.firstMatch(plainChome(plain).replaceAll(RegExp(r'\s'), ''));
+    if (match == null) return const <({String area, String number})>[];
+    final name = match[1]!, numbers = match[2]!.split('-');
+    return [
+      if (numbers.length > 1) (area: '$name${numbers.first}', number: numbers.skip(1).join('-')),
+      (area: name, number: numbers.join('-')),
+    ];
+  }();
+
+  static final _blocks = RegExp(
+    r'^(.*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々])(\d+(?:-\d+){0,3})[号號]?(?:$|\D)',
+    unicode: true,
+  );
 
   /// The street and what follows it, without the house number.
   late final String street = _numberFirst.hasMatch(plain)

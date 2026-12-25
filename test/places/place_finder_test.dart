@@ -3,8 +3,10 @@ import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/places/place_finder.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/placement/address_finder.dart';
+import 'package:holdfast/placement/address_search.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
+import 'package:holdfast/regions/region.dart';
 import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/theme/app_theme.dart';
@@ -16,6 +18,15 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../areas/area_fakes.dart';
+import '../photo.dart';
+
+/// Reads at once: a test of the screen can't wait for another thread.
+class _Finder extends AddressFinder {
+  _Finder({required super.regions, super.network, super.client});
+
+  @override
+  Future<List<AddressResult>> readDoors(DoorQuestion ask) async => AddressFinder.doorsFor(ask);
+}
 
 void main() {
   const near = LatLng(43.65, -79.38);
@@ -32,6 +43,14 @@ void main() {
   var status = 200;
   var from = SearchFrom.you;
 
+  /// A map with house numbers: those of `address_book_test.dart`.
+  const elmford = Region(
+    id: 'elmford', name: 'Elmford', level: RegionLevel.city,
+    west: -83, south: 42, east: -81, north: 44, approxBytes: 1000,
+  );
+  Region? map;
+  LatLng here = near;
+
   /// The one question it has an answer to; null for all of them.
   String? only;
 
@@ -47,11 +66,18 @@ void main() {
     status = 200;
     from = SearchFrom.you;
     only = null;
+    map = null;
+    here = near;
   });
 
   Future<void> open(WidgetTester tester) async {
-    final finder = AddressFinder(
-      regions: RegionStore(files: FakeFiles(), client: MockClient((_) async => http.Response('', 503))),
+    final finder = _Finder(
+      regions: RegionStore(
+        files: FakeFiles()
+          ..addresses.add('elmford')
+          ..addressesIn = 'test/placement/elmford.addresses.bin',
+        client: MockClient((_) async => http.Response('', 503)),
+      ),
       network: network,
       client: MockClient((request) async {
         asked.add(request.url);
@@ -69,7 +95,7 @@ void main() {
               onPressed: () async => picked = await PlaceFinderScreen.open(
                 context,
                 title: 'Add a stop',
-                ground: SearchGround(finder: finder, near: near, map: null, from: from),
+                ground: SearchGround(finder: finder, near: here, map: map, from: from),
                 index: PoiIndex(const [
                   Poi(id: 'p', category: PoiCategory.medical, name: 'Elm Pharmacy', latitude: 43.651, longitude: -79.38),
                 ]),
@@ -158,6 +184,69 @@ void main() {
     await tester.tap(find.text('Addresses could not be looked up'));
     await tester.pumpAndSettle();
     expect(find.text('12 Elm Street'), findsOneWidget);
+  });
+
+  Future<void> type(WidgetTester tester, String address) async {
+    await tester.enterText(find.byType(TextField), address);
+    // It waits for a pause in the typing, but isn't online yet.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+  }
+
+  for (final (name, size, letters) in [
+    ('phone', const Size(400, 860), 1.0),
+    ('small', const Size(360, 640), 1.3),
+    ('wide', const Size(1280, 760), 1.0),
+  ]) {
+    testWidgets('offline, a house on the map is found by its number ($name)', (tester) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await ownLetters(tester);
+      network.online = false;
+      map = elmford;
+      here = const LatLng(43, -82);
+      await open(tester);
+      await type(tester, '151 Long Road');
+      expect(asked, isEmpty);
+      expect(find.text('Elmford · about here'), findsOneWidget);
+      await photo(tester, 'door-estimate-$name');
+      await type(tester, '10 oak st');
+      expect(find.textContaining('needs a connection'), findsNothing);
+      await photo(tester, 'door-$name');
+      await tester.tap(find.text('10 Oak Street'));
+      await tester.pumpAndSettle();
+      expect(picked!.label, '10 Oak Street');
+      expect(picked!.at.latitude, closeTo(43.001, 1e-5));
+    });
+  }
+
+  testWidgets('a house that is found on the map and online is there once', (tester) async {
+    answer =
+        '{"features": [{"geometry": {"coordinates": [-82.001, 43.0011]}, '
+        '"properties": {"housenumber": "10", "street": "Oak Street", "city": "Elmford"}}]}';
+    map = elmford;
+    here = const LatLng(43, -82);
+    await open(tester);
+    await type(tester, '10 Oak Street, Elmford');
+    expect(find.text('10 Oak Street'), findsOneWidget, reason: 'before there is an answer');
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(asked, isNotEmpty);
+    expect(find.widgetWithText(ListTile, '10 Oak Street'), findsOneWidget);
+  });
+
+  testWidgets('without an answer from the internet the house on the map stays', (tester) async {
+    status = 503;
+    map = elmford;
+    here = const LatLng(43, -82);
+    await open(tester);
+    await type(tester, '10 Oak Street');
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(find.widgetWithText(ListTile, '10 Oak Street'), findsOneWidget);
   });
 
   testWidgets('offline, saved places still work and nothing is sent', (tester) async {

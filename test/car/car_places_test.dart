@@ -24,7 +24,20 @@ class _Finder implements AddressFinder {
         point: LatLng(45.01, -75),
         source: AddressSource.street,
       ),
+    if (query == '7 Main Street' || query == '12 Main Street' && doorHere)
+      AddressResult(
+        title: query,
+        subtitle: 'Ottawa',
+        point: const LatLng(45.0201, -75),
+        source: AddressSource.door,
+        houseNumber: query.split(' ').first,
+        street: 'Main Street',
+        town: 'Ottawa',
+      ),
   ];
+
+  /// The map knows number 12 too.
+  bool doorHere = false;
 
   @override
   Future<List<AddressResult>> addresses(String query, {LatLng? near}) async {
@@ -37,6 +50,9 @@ class _Finder implements AddressFinder {
           subtitle: 'Ottawa',
           point: LatLng(45.02, -75),
           source: AddressSource.online,
+          houseNumber: '12',
+          street: 'Main Street',
+          town: 'Ottawa',
         ),
     ];
   }
@@ -95,6 +111,20 @@ void main() {
     final found = await list.search('12 Main Street', near: near, finished: true);
     expect(titles(found).first, '12 Main Street');
     expect(list.find(found!.first.id)!.at, const LatLng(45.02, -75));
+  });
+
+  test('a house on the map is found without a connection', () async {
+    finder.fails = true;
+    final typing = await list.search('7 Main Street', near: near);
+    expect(titles(typing).first, '7 Main Street');
+    expect(typing!.first.icon, 'address');
+    expect(titles(await list.search('7 Main Street', near: near, finished: true)).first, '7 Main Street');
+  });
+
+  test('a house on the map and online is one house', () async {
+    finder.doorHere = true;
+    final found = await list.search('12 Main Street', near: near, finished: true);
+    expect(titles(found).where((t) => t == '12 Main Street'), hasLength(1));
   });
 
   test('a name finds places and streets', () async {
