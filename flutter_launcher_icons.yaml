@@ -11,6 +11,9 @@ flutter_launcher_icons:
   adaptive_icon_background: assets/brand/icon_background.png
   adaptive_icon_foreground: assets/brand/icon_foreground.png
   adaptive_icon_monochrome: assets/brand/icon_monochrome.png
+  # Our layers already keep to the part that Android shows. The generator would
+  # shrink the cage by another third.
+  adaptive_icon_foreground_inset: 0
   ios: true
   remove_alpha_ios: true
   web:

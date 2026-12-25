@@ -2,7 +2,7 @@
 /// the contour lines of a topographic map.
 ///
 /// * The contour lines are the map: the app is a map first.
-/// * The lattice dome is a Faraday cage: what's inside comes through a
+/// * The lattice globe is a Faraday cage: what's inside comes through a
 ///   solar storm that takes out the grid.
 /// * The amber beacon is you, still lit, still sending.
 ///
@@ -21,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 /// The mark's palette: the app's dark "tactical" theme.
 abstract final class MarkColors {
   static const slate = Color(0xFF0F1417);
-  static const slateLight = Color(0xFF1C262D);
+  static const slateLight = Color(0xFF22303A);
   static const contour = Color(0xFF3FC1A8); // the theme's teal
   static const cage = Color(0xFFF4EFE6); // the theme's sand, as bright metal
   static const beacon = Color(0xFFFFB020); // the theme's amber
@@ -38,7 +38,7 @@ class MarkProgress {
   /// The contour lines, drawn outward from the summit.
   final double contours;
 
-  /// The lattice dome: its outline first, then the bars.
+  /// The cage: its outline first, then the bars.
   final double cage;
 
   /// The beacon's light, from out to fully lit.
@@ -62,8 +62,8 @@ enum MarkLayers {
   /// Square slate background with contours, edge to edge.
   background,
 
-  /// Cage and beacon only, on transparent, sized for the adaptive icon's
-  /// safe zone.
+  /// Cage and beacon only, on transparent, sized for the part of an adaptive
+  /// icon that Android shows.
   foreground,
 
   /// The foreground as one flat colour, for Android's themed icons.
@@ -75,6 +75,11 @@ enum MarkLayers {
 }
 
 class HoldfastMarkPainter extends CustomPainter {
+  /// How much of an adaptive icon Android shows: the middle 72 of its 108 dp,
+  /// under a mask of the phone's choosing. The rest is for when it moves. The
+  /// feet of the cage still fit in a circle.
+  static const _shown = 72 / 108;
+
   const HoldfastMarkPainter({this.progress = MarkProgress.complete, this.layers = MarkLayers.full});
 
   final MarkProgress progress;
@@ -98,14 +103,11 @@ class HoldfastMarkPainter extends CustomPainter {
         _cageAndBeacon(canvas, scale: 1);
       case MarkLayers.background:
         _background(canvas);
-        _contours(canvas);
+        _contours(canvas, scale: _shown, rings: 12);
       case MarkLayers.foreground:
-        // Android shows only the middle 66 % circle of a 108 dp adaptive
-        // icon. Enlarged to fill it, and lifted so the dome (whose weight
-        // sits low) is centred in the circle with its base line inside.
-        _cageAndBeacon(canvas, scale: 0.8, lift: 0.06);
+        _cageAndBeacon(canvas, scale: _shown);
       case MarkLayers.monochrome:
-        _cageAndBeacon(canvas, scale: 0.8, lift: 0.06, flat: Colors.white);
+        _cageAndBeacon(canvas, scale: _shown, flat: Colors.white);
       case MarkLayers.splash:
         _contours(canvas);
         _cageAndBeacon(canvas, scale: 1);
@@ -125,18 +127,19 @@ class HoldfastMarkPainter extends CustomPainter {
     );
   }
 
-  /// Seven closed contour lines around a summit just above the cage, each
+  /// Closed contour lines around a summit in the middle of the cage, each
   /// a circle bent by a few slow sine waves so they read as terrain, not a
   /// target. Deterministic: the icon is the same on every render.
-  void _contours(Canvas canvas) {
-    const summit = Offset(0.5, 0.47);
-    const rings = 7;
+  void _contours(Canvas canvas, {double scale = 1, int rings = 8}) {
+    const summit = Offset(0.5, 0.5);
+    canvas.save();
+    _scaleAboutMiddle(canvas, scale);
     for (var i = 0; i < rings; i++) {
       // Rings appear from the summit outward as [progress.contours] grows.
       final start = i / rings * 0.7;
       final t = ((progress.contours - start) / 0.3).clamp(0.0, 1.0);
       if (t <= 0) continue;
-      final radius = 0.09 + i * 0.075;
+      final radius = 0.09 + i * 0.085;
       final path = Path();
       const steps = 96;
       for (var s = 0; s <= steps; s++) {
@@ -157,47 +160,49 @@ class HoldfastMarkPainter extends CustomPainter {
       final index = i % 3 == 2;
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = index ? 0.009 : 0.005
+        ..strokeWidth = index ? 0.011 : 0.006
         ..strokeJoin = StrokeJoin.round
-        ..color = MarkColors.contour.withValues(alpha: (index ? 0.42 : 0.26) * (1 - progress.flicker * 0.5));
+        ..color = MarkColors.contour.withValues(alpha: (index ? 0.32 : 0.18) * (1 - progress.flicker * 0.5));
       canvas.drawPath(t < 1 ? _trim(path, t) : path, paint);
     }
+    canvas.restore();
   }
 
-  /// The beacon under a lattice dome standing on a base line. [scale]
-  /// shrinks it about the centre and [lift] moves it up (for the adaptive
-  /// icon's visible circle); [flat] draws everything in one colour (the
-  /// themed icon).
-  void _cageAndBeacon(Canvas canvas, {required double scale, double lift = 0, Color? flat}) {
-    canvas.save();
-    canvas.translate(0.5, 0.5 - lift);
+  static void _scaleAboutMiddle(Canvas canvas, double scale) {
+    canvas.translate(0.5, 0.5);
     canvas.scale(scale);
     canvas.translate(-0.5, -0.5);
+  }
 
-    const base = Offset(0.5, 0.71); // centre of the dome's base
-    const r = 0.30; // dome radius
+  /// The beacon in a cage that is most of a sphere, standing on a base line.
+  /// [scale] shrinks it about the centre (for the adaptive icon); [flat]
+  /// draws everything in one colour (the themed icon).
+  void _cageAndBeacon(Canvas canvas, {required double scale, Color? flat}) {
+    canvas.save();
+    _scaleAboutMiddle(canvas, scale);
+
     final cageColor = flat ?? MarkColors.cage;
     final beaconColor = flat ?? MarkColors.beacon;
 
     // --- Beacon, inside and behind the bars -------------------------------
-    const beacon = Offset(0.5, 0.6);
+    const beacon = Offset(0.5, 0.54);
     final lit = progress.beacon;
     if (lit > 0) {
       if (flat == null) {
         // A warm glow filling the cage.
         canvas.drawCircle(
           beacon,
-          0.24,
+          0.36,
           Paint()
-            ..shader = ui.Gradient.radial(beacon, 0.24, [
-              beaconColor.withValues(alpha: 0.55 * lit),
+            ..shader = ui.Gradient.radial(beacon, 0.36, [
+              beaconColor.withValues(alpha: 0.6 * lit),
               beaconColor.withValues(alpha: 0.0),
             ]),
         );
       }
-      canvas.drawCircle(beacon, 0.062 * (0.6 + 0.4 * lit), Paint()..color = beaconColor.withValues(alpha: lit));
+      canvas.drawCircle(beacon, 0.1 * (0.6 + 0.4 * lit), Paint()..color = beaconColor.withValues(alpha: lit));
       if (flat == null) {
-        canvas.drawCircle(beacon, 0.026 * lit, Paint()..color = const Color(0xFFFFF4D6).withValues(alpha: lit));
+        canvas.drawCircle(beacon, 0.042 * lit, Paint()..color = const Color(0xFFFFF4D6).withValues(alpha: lit));
       }
     }
 
@@ -206,9 +211,9 @@ class HoldfastMarkPainter extends CustomPainter {
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = 0.022
+        ..strokeWidth = 0.038
         ..color = beaconColor.withValues(alpha: progress.signal);
-      for (final (i, radius) in [0.1, 0.148].indexed) {
+      for (final (i, radius) in [0.165, 0.24].indexed) {
         final sweep = 0.9 * ((progress.signal * 2 - i).clamp(0.0, 1.0));
         if (sweep <= 0) continue;
         final rect = Rect.fromCircle(center: beacon, radius: radius);
@@ -218,6 +223,13 @@ class HoldfastMarkPainter extends CustomPainter {
     }
 
     // --- The cage ----------------------------------------------------------
+    const middle = Offset(0.5, 0.5);
+    const r = 0.39;
+    const floor = 0.79; // where the sphere is cut off and stands
+    // From the middle, how far below level the sphere meets the floor, and
+    // how far to the side that is.
+    final foot = math.asin((floor - middle.dy) / r);
+    final footX = r * math.cos(foot);
     final c = progress.cage;
     if (c > 0) {
       final bar = Paint()
@@ -225,31 +237,31 @@ class HoldfastMarkPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..color = cageColor;
-      final domeRect = Rect.fromCircle(center: base, radius: r);
 
-      // Outline: the dome's arc sweeps over from both feet, then the base.
+      // Outline: it rises from both feet to the top, over a growing base.
       final outline = (c / 0.45).clamp(0.0, 1.0);
-      bar.strokeWidth = 0.03;
-      canvas.drawArc(domeRect, math.pi, math.pi / 2 * outline, false, bar);
-      canvas.drawArc(domeRect, 0, -math.pi / 2 * outline, false, bar);
-      final baseHalf = (r + 0.06) * outline;
-      canvas.drawLine(Offset(base.dx - baseHalf, base.dy), Offset(base.dx + baseHalf, base.dy), bar..strokeWidth = 0.034);
+      final globe = Rect.fromCircle(center: middle, radius: r);
+      final rise = (math.pi / 2 + foot) * outline;
+      bar.strokeWidth = 0.046;
+      canvas.drawArc(globe, math.pi - foot, rise, false, bar);
+      canvas.drawArc(globe, foot, -rise, false, bar);
+      final baseHalf = (footX + 0.05) * outline;
+      canvas.drawLine(Offset(0.5 - baseHalf, floor), Offset(0.5 + baseHalf, floor), bar..strokeWidth = 0.052);
 
-      // Bars: two pairs of meridians (half-ellipses) and one parallel
-      // high above the beacon, so the dome reads as a sphere of mesh
-      // without a bar cutting through the light, even at icon size.
+      // Bars: two pairs of meridians and one parallel high above the beacon,
+      // so it reads as a sphere of mesh without a bar cutting through the
+      // light, even at icon size.
       final bars = ((c - 0.45) / 0.55).clamp(0.0, 1.0);
       if (bars > 0) {
-        bar.strokeWidth = 0.013;
-        bar.color = cageColor.withValues(alpha: 0.85 * bars);
-        for (final f in [0.42, 0.8]) {
-          final meridian = Rect.fromCenter(center: base, width: 2 * r * f, height: 2 * r);
-          canvas.drawArc(meridian, math.pi, math.pi, false, bar);
+        bar.strokeWidth = 0.02;
+        bar.color = cageColor.withValues(alpha: 0.9 * bars);
+        for (final f in [0.4, 0.78]) {
+          final meridian = Rect.fromCenter(center: middle, width: 2 * r * f, height: 2 * r);
+          canvas.drawArc(meridian, math.pi - foot, math.pi + 2 * foot, false, bar);
         }
-        const h = 0.72;
-        final y = base.dy - r * h;
+        const h = 0.6;
         final half = r * math.sqrt(1 - h * h);
-        canvas.drawLine(Offset(base.dx - half, y), Offset(base.dx + half, y), bar);
+        canvas.drawLine(Offset(0.5 - half, middle.dy - r * h), Offset(0.5 + half, middle.dy - r * h), bar);
       }
     }
     canvas.restore();
