@@ -1,9 +1,12 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/brand/holdfast_mark.dart';
 import 'package:holdfast/brand/intro_overlay.dart';
+import 'package:holdfast/brand/intro_scene.dart';
+import 'package:holdfast/centre/globe/world_outline.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,9 +35,9 @@ void main() {
     await tester.pumpWidget(_app(enabled: true, animate: true));
     expect(_opacityOf(tester, IntroText.message), 0, reason: 'the words come after the storm');
     await tester.pump(); // the story starts once the first frame is up
-    await tester.pump(const Duration(milliseconds: 4300));
+    await tester.pump(const Duration(milliseconds: 6100));
     expect(_opacityOf(tester, IntroText.message), 1);
-    expect(find.text(IntroText.ps), findsOneWidget);
+    expect(find.text(IntroText.report), findsOneWidget);
     await tester.tap(find.text('HOLDFAST'));
     await tester.pumpAndSettle();
     expect(find.text('HOLDFAST'), findsNothing);
@@ -106,7 +109,7 @@ void main() {
     await tester.pumpWidget(_app(enabled: true, animate: false));
     expect(find.bySemanticsLabel(RegExp(IntroText.dontShow)), findsOneWidget);
     expect(find.bySemanticsLabel(IntroText.continueLabel), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Carrington')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('internet goes down')), findsOneWidget);
     expect(find.bySemanticsLabel('the map'), findsNothing);
     semantics.dispose();
   });
@@ -134,6 +137,32 @@ void main() {
     expect((await AppSettings.load()).showIntro, isFalse, reason: 'remembered for the next start');
     settings.showIntro = true; // the switch in Settings
     expect((await AppSettings.load()).showIntro, isTrue);
+  });
+
+  testWidgets('the mark is not there until it lands', (tester) async {
+    MarkProgress mark() => tester.widget<HoldfastMark>(find.byType(HoldfastMark)).progress;
+    await tester.pumpWidget(_app(enabled: true, animate: true));
+    await tester.pump();
+    await tester.pump(Duration(milliseconds: (IntroTimes.landing * 1000).round() - 50));
+    expect(mark().cage, 0, reason: 'the Earth is on its way to being it');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((mark().cage, mark().beacon), (1, 1));
+  });
+
+  test('the story can be told from anywhere, with or without the land', () {
+    final world = WorldOutline.decode(ByteData.sublistView(File('assets/world/outline.bin').readAsBytesSync()));
+    for (final home in [-180.0, -75.0, 0.0, 82.5, 180.0]) {
+      for (var t = 0.0; t <= IntroTimes.end; t += 0.25) {
+        final recorder = ui.PictureRecorder();
+        IntroScenePainter(
+          t: t,
+          world: home == 0 ? null : world,
+          mark: () => const Rect.fromLTWH(70, 80, 160, 160),
+          home: home,
+        ).paint(Canvas(recorder), const Size(300, 640));
+        recorder.endRecording().dispose();
+      }
+    }
   });
 
   test('the mark paints every layer without throwing', () {

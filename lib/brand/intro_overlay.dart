@@ -1,16 +1,12 @@
 /// The animated intro shown over the app as it starts.
 ///
-/// A short story in four seconds, drawn with the same painter as the icon:
-/// 1. The contour lines of a map draw themselves outward.
-/// 2. A sun flares at the top of the screen and throws a shockwave down
-///    across it: a coronal mass ejection. The contour lines shake as it
-///    passes, the way a solar storm shakes the power grid.
-/// 3. A Faraday cage closes over a beacon, which lights up and keeps
-///    sending: what's shielded comes through.
-/// 4. The name, then why the app exists.
+/// What Holdfast is for, in six seconds ([IntroScenePainter]): the lights of
+/// the internet go out over the Earth, people report what they see, and it all
+/// comes together in the mark, which lands in a burst of light. Then the name,
+/// and the same in words.
 ///
 /// The system's static splash (flutter_native_splash) shows the same slate
-/// background and mark before Flutter starts, so the hand-over is seamless.
+/// background before Flutter starts, so the hand-over is seamless.
 ///
 /// It stays until the person moves on: Continue, a tap anywhere, or any
 /// ordinary key, even before the story has finished. A box on it (or the
@@ -21,22 +17,24 @@
 library;
 
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../centre/globe/world_outline.dart';
+import '../hazards/hazard.dart';
+import '../map/scenes/hazard_scene.dart';
+import '../platform/feel.dart';
 import 'holdfast_mark.dart';
+import 'intro_scene.dart';
 
 /// The intro's words. Kept here, plain, so they read the same in the
 /// widget and its tests.
 abstract final class IntroText {
-  static const message =
-      'Until the next Carrington event, a solar storm big enough to take down power grids '
-      'and satellites, Holdfast fills the gap: maps, hazards and directions that work with no signal.';
-  static const ps =
-      'P.S. Keep a spare phone or radio in a Faraday cage, a sealed metal box, and it comes '
-      'through untouched.';
+  static const message = 'When the internet goes down, Holdfast keeps working with the maps you saved.';
+  static const report =
+      'See a fire, a flood or a blocked road? Report it to warn people nearby. '
+      'With no signal, it goes out later by itself.';
   static const dontShow = "Don't show this again";
   static const continueLabel = 'Continue';
   static const tour = 'Take the tour';
@@ -93,9 +91,20 @@ class _IntroScope extends InheritedWidget {
 }
 
 class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMixin {
-  static const _story = Duration(milliseconds: 4200);
+  static const _seconds = IntroTimes.end;
 
-  late final AnimationController _play = AnimationController(vsync: this, duration: _story);
+  final _scroll = ScrollController();
+  final _stage = GlobalKey(), _mark = GlobalKey();
+  WorldOutline? _world;
+  bool _landed = false;
+
+  /// About where the person is: the sun is highest around noon by their clock.
+  final _home = DateTime.now().timeZoneOffset.inMinutes / 4;
+
+  late final AnimationController _play = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: (_seconds * 1000).round()),
+  );
   late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
   bool _dontShowAgain = false;
   bool _tour = false;
@@ -110,6 +119,14 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
       _play.value = 1;
       return;
     }
+    WorldOutline.load().then((world) {
+      if (mounted) setState(() => _world = world);
+    }, onError: (_) {}); // The story works without the land.
+    _play.addListener(() {
+      if (_landed || _play.value * _seconds < IntroTimes.landing) return;
+      _landed = true;
+      if (_showing && !_exit.isAnimating) Feel.firm();
+    });
     // Start once the first frame is on screen: the app is busy building
     // the map underneath until then, and the opening of the story would
     // be lost to that first, slow frame.
@@ -123,6 +140,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     HardwareKeyboard.instance.removeHandler(_onKey);
     _play.dispose();
     _exit.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -176,7 +194,14 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
       builder: (context, _) => Opacity(
         opacity: 1 - _exit.value,
         child: _IntroFrame(
-          t: _play.value * _story.inMilliseconds / 1000,
+          t: _play.value * _seconds,
+          world: _world,
+          home: _home,
+          moving: widget.animate,
+          dim: widget.nightVision,
+          stage: _stage,
+          mark: _mark,
+          scroll: _scroll,
           onContinue: _dismiss,
           onTour: widget.offerTour ? () => _dismiss(tour: true) : null,
           dontShowAgain: _dontShowAgain,
@@ -208,14 +233,17 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
   }
 }
 
-/// Where each beat of the story sits on the timeline, in seconds, eased.
-double _beat(double t, double start, double end, [Curve curve = Curves.easeOutCubic]) =>
-    curve.transform(((t - start) / (end - start)).clamp(0.0, 1.0));
-
 /// One frame of the intro at [t] seconds.
 class _IntroFrame extends StatelessWidget {
   const _IntroFrame({
     required this.t,
+    required this.world,
+    required this.home,
+    required this.moving,
+    required this.dim,
+    required this.stage,
+    required this.mark,
+    required this.scroll,
     required this.onContinue,
     required this.onTour,
     required this.dontShowAgain,
@@ -223,33 +251,57 @@ class _IntroFrame extends StatelessWidget {
   });
 
   final double t;
+  final WorldOutline? world;
+  final double home;
+  final bool moving;
+
+  /// For eyes that are used to the dark: it lands without the bright flash.
+  final bool dim;
+
+  /// The whole intro, and the mark in it.
+  final GlobalKey stage, mark;
+  final ScrollController scroll;
   final VoidCallback onContinue;
   final VoidCallback? onTour;
   final bool dontShowAgain;
   final ValueChanged<bool> onDontShowAgain;
 
+  Rect? _whereTheMarkIs() {
+    final box = mark.currentContext?.findRenderObject(), around = stage.currentContext?.findRenderObject();
+    if (box is! RenderBox || around is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero, ancestor: around) & box.size;
+  }
+
+  static const _kinds = [
+    HazardType.fire,
+    HazardType.flood,
+    HazardType.roadBlocked,
+    HazardType.powerLines,
+    HazardType.crash,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final size = media.size;
-    final markSize = math.min(260.0, math.min(size.width * 0.55, size.height * 0.32));
-    // The shockwave front, as a fraction of the way across the screen.
-    final wave = _beat(t, 0.7, 2.3, Curves.easeInOutSine);
-    // The storm disturbs the contours while the front crosses the mark.
-    final markDepth = 0.45; // the mark's centre, as a fraction of the height
-    final flicker = wave <= 0 || wave >= 1 ? 0.0 : math.exp(-math.pow((wave - markDepth) / 0.12, 2));
-
+    final size = MediaQuery.sizeOf(context);
+    // A small screen or large letters: less picture, so that the words fit.
+    final tight = size.height / MediaQuery.textScalerOf(context).scale(1) < 620;
+    final markSize = math.min(260.0, math.min(size.width * 0.55, size.height * (tight ? 0.17 : 0.3)));
+    const landing = IntroTimes.landing;
+    final since = t - landing, landed = since >= 0;
     final progress = MarkProgress(
-      contours: _beat(t, 0, 1.3, Curves.easeOut),
-      cage: _beat(t, 1.4, 2.4),
-      beacon: _beat(t, 2.1, 2.6),
-      signal: _beat(t, 2.3, 3.0),
-      flicker: flicker.toDouble(),
+      contours: beat(t, landing, landing + 1, Curves.easeOut),
+      cage: landed ? 1 : 0,
+      beacon: landed ? 1 : 0,
+      signal: beat(t, landing + 0.2, landing + 0.75),
     );
-    final word = _beat(t, 2.5, 3.1);
-    final message = _beat(t, 2.9, 3.6);
-    final ps = _beat(t, 3.4, 4.1);
-    final controls = _beat(t, 3.4, 4.1);
+    // It comes down hard: the mark springs, and the screen shakes a little.
+    final spring = landed ? 1 + 0.13 * math.exp(-6 * since) * math.cos(21 * since) : 1.0;
+    final shake = landed && since < 0.7 ? 7 * math.exp(-8 * since) * math.sin(40 * since) : 0.0;
+    final word = beat(t, landing + 0.1, landing + 0.65);
+    final shine = beat(t, landing + 0.6, landing + 1.5, Curves.easeInOut);
+    final message = beat(t, landing + 0.6, landing + 1.15);
+    final report = beat(t, landing + 0.95, landing + 1.5);
+    final controls = beat(t, landing + 1.1, landing + 1.65);
 
     final bodyStyle = TextStyle(
       fontFamily: 'Barlow',
@@ -261,50 +313,88 @@ class _IntroFrame extends StatelessWidget {
     );
 
     final story = Semantics(
-      label: 'Holdfast. ${IntroText.message} ${IntroText.ps}',
+      label: 'Holdfast. ${IntroText.message} ${IntroText.report}',
       excludeSemantics: true,
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          controller: scroll,
+          padding: EdgeInsets.symmetric(horizontal: 28, vertical: tight ? 8 : 24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: BoxConstraints(maxWidth: _IntroControls.sideBySide(context) ? 700 : 440),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                HoldfastMark(size: markSize, progress: progress, layers: MarkLayers.splash),
-                const SizedBox(height: 18),
-                // The name sets in from wide letter spacing, like
-                // a stencil being lowered into place.
+                SizedBox.square(
+                  key: mark,
+                  dimension: markSize,
+                  child: Transform.scale(
+                    scale: spring,
+                    child: HoldfastMark(size: markSize, progress: progress, layers: MarkLayers.splash),
+                  ),
+                ),
+                SizedBox(height: tight ? 6 : 14),
+                // The name comes down from in front of the screen, and a light
+                // runs over it.
                 Opacity(
                   opacity: word,
-                  child: Text(
-                    'HOLDFAST',
-                    style: TextStyle(
-                      fontFamily: 'Barlow Condensed',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 40,
-                      letterSpacing: 4 + 14 * (1 - word),
-                      color: MarkColors.cage,
-                      decoration: TextDecoration.none,
+                  child: Transform.scale(
+                    scale: 1 + 0.7 * (1 - word),
+                    child: ShaderMask(
+                      blendMode: BlendMode.srcIn,
+                      shaderCallback: (bounds) => LinearGradient(
+                        begin: Alignment(-3.4 + 4.8 * shine, -0.4),
+                        end: Alignment(-1.4 + 4.8 * shine, 0.4),
+                        colors: const [
+                          MarkColors.cage,
+                          MarkColors.beacon,
+                          Colors.white,
+                          MarkColors.beacon,
+                          MarkColors.cage,
+                        ],
+                        stops: const [0, 0.3, 0.5, 0.7, 1],
+                      ).createShader(bounds),
+                      child: Text(
+                        'HOLDFAST',
+                        style: TextStyle(
+                          fontFamily: 'Barlow Condensed',
+                          fontWeight: FontWeight.w700,
+                          fontSize: tight ? 34 : 44,
+                          letterSpacing: 4,
+                          color: MarkColors.cage,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: tight ? 6 : 14),
                 _Reveal(
                   value: message,
                   child: Text(IntroText.message, textAlign: TextAlign.center, style: bodyStyle),
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: tight ? 6 : 14),
+                RepaintBoundary(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, kind) in _kinds.indexed)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: Transform.scale(
+                            scale: beat(t, landing + 0.8 + 0.09 * i, landing + 1.2 + 0.09 * i, Curves.easeOutBack),
+                            child: HazardScene(kind, size: tight ? 28 : 36, moving: moving, phase: i * 0.19),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: tight ? 6 : 10),
                 _Reveal(
-                  value: ps,
+                  value: report,
                   child: Text(
-                    IntroText.ps,
+                    IntroText.report,
                     textAlign: TextAlign.center,
-                    style: bodyStyle.copyWith(
-                      fontSize: 14,
-                      fontStyle: FontStyle.italic,
-                      color: MarkColors.beacon.withValues(alpha: 0.9),
-                    ),
+                    style: bodyStyle.copyWith(color: MarkColors.beacon),
                   ),
                 ),
               ],
@@ -322,33 +412,48 @@ class _IntroFrame extends StatelessWidget {
         excludeFromSemantics: true, // Continue says the same, by name
         onTap: onContinue,
         child: Stack(
+          key: stage,
           children: [
             Positioned.fill(
-              child: CustomPaint(
-                painter: _StormPainter(t: t, wave: wave),
+              // Apart from the little hazards, that keep moving when all
+              // of this is at rest.
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: IntroScenePainter(
+                    t: t,
+                    world: world,
+                    mark: _whereTheMarkIs,
+                    home: home,
+                    dim: dim,
+                    repaint: scroll,
+                  ),
+                ),
               ),
             ),
             SafeArea(
-              child: Column(
-                children: [
-                  Expanded(child: story),
-                  // Outside the scrolling story, so they are on screen
-                  // however small the screen or large the text.
-                  _Reveal(
-                    value: controls,
-                    // Until they can be seen, a tap there continues like
-                    // a tap anywhere else.
-                    child: IgnorePointer(
-                      ignoring: controls < 0.5,
-                      child: _IntroControls(
-                        dontShowAgain: dontShowAgain,
-                        onDontShowAgain: onDontShowAgain,
-                        onContinue: onContinue,
-                        onTour: onTour,
+              child: Transform.translate(
+                offset: Offset(0, shake),
+                child: Column(
+                  children: [
+                    Expanded(child: story),
+                    // Outside the scrolling story, so they are on screen
+                    // however small the screen or large the text.
+                    _Reveal(
+                      value: controls,
+                      // Until they can be seen, a tap there continues like
+                      // a tap anywhere else.
+                      child: IgnorePointer(
+                        ignoring: controls < 0.5,
+                        child: _IntroControls(
+                          dontShowAgain: dontShowAgain,
+                          onDontShowAgain: onDontShowAgain,
+                          onContinue: onContinue,
+                          onTour: onTour,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -360,7 +465,12 @@ class _IntroFrame extends StatelessWidget {
 
 /// The box that stops the intro showing again, and the way on.
 class _IntroControls extends StatelessWidget {
-  const _IntroControls({required this.dontShowAgain, required this.onDontShowAgain, required this.onContinue, this.onTour});
+  const _IntroControls({
+    required this.dontShowAgain,
+    required this.onDontShowAgain,
+    required this.onContinue,
+    this.onTour,
+  });
 
   final bool dontShowAgain;
   final ValueChanged<bool> onDontShowAgain;
@@ -369,67 +479,83 @@ class _IntroControls extends StatelessWidget {
 
   static const _buttonText = TextStyle(fontFamily: 'Barlow', fontSize: 17, fontWeight: FontWeight.w600);
 
+  /// A phone on its side has more room next to each other than above, unless
+  /// the letters are so large that everything would wrap.
+  static bool sideBySide(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.height < 480 && size.width / MediaQuery.textScalerOf(context).scale(1) >= 560;
+  }
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 4, 28, 20),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The whole row ticks the box, so a near miss doesn't land on
-          // the screen behind it and close the intro.
-          CheckboxListTile(
-            value: dontShowAgain,
-            onChanged: (value) => onDontShowAgain(value ?? false),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
-            activeColor: MarkColors.beacon,
-            checkColor: MarkColors.slate,
-            side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.8), width: 2),
-            title: const Text(IntroText.dontShow, style: TextStyle(fontSize: 16, color: MarkColors.cage)),
-            subtitle: Text(
-              'You can turn it back on in Settings.',
-              style: TextStyle(fontSize: 14, color: MarkColors.cage.withValues(alpha: 0.8)),
+  Widget build(BuildContext context) {
+    // The whole row ticks the box, so a near miss doesn't land on the screen
+    // behind it and close the intro.
+    final box = CheckboxListTile(
+      value: dontShowAgain,
+      onChanged: (value) => onDontShowAgain(value ?? false),
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: EdgeInsets.zero,
+      activeColor: MarkColors.beacon,
+      checkColor: MarkColors.slate,
+      side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.8), width: 2),
+      title: const Text(IntroText.dontShow, style: TextStyle(fontSize: 16, color: MarkColors.cage)),
+      subtitle: Text(
+        'You can turn it back on in Settings.',
+        style: TextStyle(fontSize: 14, color: MarkColors.cage.withValues(alpha: 0.8)),
+      ),
+    );
+    final buttons = Row(
+      children: [
+        if (onTour != null) ...[
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onTour,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: MarkColors.cage,
+                side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.6), width: 2),
+                minimumSize: const Size.fromHeight(52),
+                textStyle: _buttonText,
+              ),
+              child: const Text(IntroText.tour, textAlign: TextAlign.center),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              if (onTour != null) ...[
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: onTour,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: MarkColors.cage,
-                      side: BorderSide(color: MarkColors.cage.withValues(alpha: 0.6), width: 2),
-                      minimumSize: const Size.fromHeight(52),
-                      textStyle: _buttonText,
-                    ),
-                    child: const Text(IntroText.tour, textAlign: TextAlign.center),
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: FilledButton(
-                  onPressed: onContinue,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: MarkColors.beacon,
-                    foregroundColor: MarkColors.slate,
-                    minimumSize: const Size.fromHeight(52),
-                    textStyle: _buttonText,
-                  ),
-                  child: const Text(IntroText.continueLabel),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(width: 12),
         ],
+        Expanded(
+          child: FilledButton(
+            onPressed: onContinue,
+            style: FilledButton.styleFrom(
+              backgroundColor: MarkColors.beacon,
+              foregroundColor: MarkColors.slate,
+              minimumSize: const Size.fromHeight(52),
+              textStyle: _buttonText,
+            ),
+            child: const Text(IntroText.continueLabel),
+          ),
+        ),
+      ],
+    );
+    final beside = sideBySide(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(28, 4, 28, beside ? 8 : 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: beside ? 760 : 440),
+        child: beside
+            ? Row(
+                children: [
+                  Expanded(child: box),
+                  const SizedBox(width: 16),
+                  Expanded(child: buttons),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [box, const SizedBox(height: 8), buttons],
+              ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Fades a paragraph in while it rises a few pixels.
@@ -443,85 +569,4 @@ class _Reveal extends StatelessWidget {
     opacity: value,
     child: Transform.translate(offset: Offset(0, 10 * (1 - value)), child: child),
   );
-}
-
-/// The sun above the top edge and the shockwave it throws.
-class _StormPainter extends CustomPainter {
-  _StormPainter({required this.t, required this.wave});
-
-  /// Seconds since the start.
-  final double t;
-
-  /// The shockwave front, 0 (at the sun) to 1 (off the bottom edge).
-  final double wave;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sun = Offset(size.width / 2, -size.height * 0.1);
-    final reach = size.height * 1.25;
-
-    // The sun: a glow that swells as it flares, then settles.
-    final flare = _beat(t, 0.3, 0.9) * (1 - 0.6 * _beat(t, 1.6, 3.0));
-    if (flare > 0) {
-      final radius = size.width * (0.35 + 0.25 * flare);
-      canvas.drawCircle(
-        sun,
-        radius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            sun,
-            radius,
-            [
-              const Color(0xFFFFE6A8).withValues(alpha: 0.55 * flare),
-              MarkColors.beacon.withValues(alpha: 0.22 * flare),
-              MarkColors.beacon.withValues(alpha: 0),
-            ],
-            [0, 0.35, 1],
-          ),
-      );
-    }
-
-    if (wave <= 0 || wave >= 1) return;
-    final front = reach * wave;
-    final fade = 1 - wave;
-
-    // Streaks of plasma racing ahead along the front.
-    final rays = Paint()
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.6;
-    for (var i = 0; i < 28; i++) {
-      final a = math.pi * (0.12 + 0.76 * i / 27);
-      final jitter = math.sin(i * 12.9898) * 0.5 + 0.5;
-      final r1 = front * (0.82 + 0.1 * jitter), r2 = front * (0.98 + 0.04 * jitter);
-      rays.color = const Color(0xFFFFE6A8).withValues(alpha: 0.55 * fade * jitter);
-      canvas.drawLine(sun + Offset.fromDirection(a, r1), sun + Offset.fromDirection(a, r2), rays);
-    }
-
-    // The shock front: a bright arc with a soft trailing glow.
-    final rect = Rect.fromCircle(center: sun, radius: front);
-    canvas.drawArc(
-      rect,
-      0,
-      math.pi,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 34
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22)
-        ..color = MarkColors.beacon.withValues(alpha: 0.5 * fade),
-    );
-    canvas.drawArc(
-      rect,
-      0,
-      math.pi,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = const Color(0xFFFFF4D6).withValues(alpha: 0.95 * fade),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_StormPainter old) => old.t != t;
 }
