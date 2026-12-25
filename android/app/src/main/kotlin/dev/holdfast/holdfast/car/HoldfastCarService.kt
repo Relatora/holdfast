@@ -1,8 +1,12 @@
 package dev.holdfast.holdfast.car
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.util.Log
 import androidx.car.app.AppManager
 import androidx.car.app.CarAppService
 import androidx.car.app.Screen
@@ -13,12 +17,19 @@ import androidx.car.app.navigation.model.Destination
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.Trip
 import androidx.car.app.validation.HostValidator
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import dev.holdfast.holdfast.EngineKeeper
+import dev.holdfast.holdfast.R
 
 /**
- * Where Android Auto finds Holdfast. It only shows the trip: the phone app
- * plans it, follows it and decides what is dangerous (see [CarLink]).
+ * Where Android Auto finds Holdfast. It only shows the trip: the Flutter app
+ * plans it, follows it and decides what is dangerous (see [CarLink]). The car
+ * starts that app itself if it isn't running.
  */
 class HoldfastCarService : CarAppService() {
     override fun createHostValidator(): HostValidator =
@@ -31,11 +42,64 @@ class HoldfastCarService : CarAppService() {
                 .build()
         }
 
-    override fun onCreateSession(): Session = HoldfastSession()
+    override fun onCreateSession(): Session {
+        val session = HoldfastSession(onLocationAllowed = ::stayInFront)
+        // Nobody has to open Holdfast on the phone, and closing it there
+        // leaves the car's screen alone.
+        EngineKeeper.hold(this, session)
+        stayInFront()
+        session.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                ServiceCompat.stopForeground(this@HoldfastCarService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                EngineKeeper.release(session)
+            }
+        })
+        return session
+    }
+
+    /**
+     * Android counts a car's screen as the background, where an app isn't
+     * told where it is unless a service of its own is in the foreground, with
+     * a notice on the phone.
+     *
+     * The notice is the one the location plugin shows while it follows you
+     * (see lib/location/locator.dart), under the same number, so there is
+     * one and not two.
+     */
+    private fun stayInFront() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return // Asked for on the car's screen.
+        }
+        val channel = NotificationChannelCompat.Builder(NOTICE_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName("Guidance")
+            .build()
+        NotificationManagerCompat.from(this).createNotificationChannel(channel)
+        val notice = NotificationCompat.Builder(this, NOTICE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_guiding)
+            .setContentTitle("Holdfast is following your position")
+            .setContentText("Until you end the trip or leave the car.")
+            .setOngoing(true)
+            .build()
+        try {
+            ServiceCompat.startForeground(this, NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (e: RuntimeException) {
+            // Refused from the background: the car then says it can't tell
+            // where you are, which opening the app on the phone puts right.
+            Log.w("Holdfast", "No foreground service for the car", e)
+        }
+    }
+
+    private companion object {
+        // Both from geolocator's GeolocatorLocationService.
+        const val NOTICE = 75415
+        const val NOTICE_CHANNEL = "geolocator_channel_01"
+    }
 }
 
 /** One connection to one car. */
-class HoldfastSession : Session() {
+class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session() {
     /** Lazy: a session has no context to draw with until it is created. */
     private val map by lazy { CarMap(carContext) }
     private lateinit var navigation: NavigationManager
@@ -66,7 +130,7 @@ class HoldfastSession : Session() {
         })
     }
 
-    override fun onCreateScreen(intent: Intent): Screen = MapScreen(carContext, map)
+    override fun onCreateScreen(intent: Intent): Screen = MapScreen(carContext, map, onLocationAllowed)
 
     override fun onCarConfigurationChanged(newConfiguration: Configuration) = dress()
 

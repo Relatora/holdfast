@@ -59,6 +59,11 @@ class DriveController extends ChangeNotifier {
   /// again.
   final Set<String> _answered = {};
 
+  /// How many trips have been started: a new number is a new trip, also when
+  /// one follows straight on another.
+  int get trips => _trips;
+  int _trips = 0;
+
   bool get active => _track != null;
   DriveSource get source => _source;
   bool get preview => _source == DriveSource.preview;
@@ -142,6 +147,7 @@ class DriveController extends ChangeNotifier {
   /// Starts guidance along [plan], from the device or as a [preview].
   void start(RoutePlan plan, {DriveSource source = DriveSource.device, double speedUp = 4}) {
     _stopFeeds();
+    _trips++;
     _setTrack(plan);
     _source = source;
     _speedUp = speedUp;

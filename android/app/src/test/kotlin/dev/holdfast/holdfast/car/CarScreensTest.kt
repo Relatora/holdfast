@@ -1,6 +1,8 @@
 package dev.holdfast.holdfast.car
 
+import android.Manifest
 import android.content.Intent
+import android.os.Looper
 import androidx.car.app.AppManager
 import androidx.car.app.ScreenManager
 import androidx.car.app.model.ListTemplate
@@ -23,13 +25,16 @@ import androidx.lifecycle.Lifecycle
 import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** The car's screens, played from a recording of the phone. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,6 +52,7 @@ class CarScreensTest {
 
     @Before
     fun connect() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         car.fakeHost // The host is there; the level is what a current car has.
         car.updateHandshakeInfo(androidx.car.app.HandshakeInfo("test", 7))
         CarLink.ask = { what, arguments, done ->
@@ -80,10 +86,25 @@ class CarScreensTest {
     private fun click(delegate: OnClickDelegate) = delegate.sendClick(object : OnDoneCallback {})
 
     @Test
-    fun `asks for the phone app until it is open`() {
-        val closed = template() as MessageTemplate
-        assertTrue(closed.message.toString().contains("open Holdfast on your phone"))
+    fun `starts by itself, and only asks for the phone when that fails`() {
+        val starting = template() as MessageTemplate
+        assertTrue(starting.isLoading)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        val stuck = template() as MessageTemplate
+        assertFalse(stuck.isLoading)
+        assertTrue(stuck.message.toString().contains("open it on your phone"))
         Recording.play("looking")
+        assertTrue(template() is NavigationTemplate)
+    }
+
+    @Test
+    fun `asks for location in the car, and goes on once it is allowed`() {
+        val phone = shadowOf(RuntimeEnvironment.getApplication())
+        phone.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        Recording.play("looking")
+        val asking = template() as MessageTemplate
+        assertEquals("Allow location", asking.actions.single().title.toString())
+        phone.grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         assertTrue(template() is NavigationTemplate)
     }
 

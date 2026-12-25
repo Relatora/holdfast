@@ -1,0 +1,431 @@
+/// The trip, and everything it takes to plan and guide one: the streets, the
+/// places, the borders and the hazards to keep out of.
+///
+/// It belongs to the app, not to the map screen. A car can start a trip while
+/// the phone is locked in a pocket and that screen has never been opened, and
+/// goes on with it when the screen is closed. The screen shows this trip and
+/// steers it, as the car does; what only a screen can say (where its map is
+/// looking) it lends through [screen].
+library;
+
+import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations, TimeOfDay;
+
+import '../borders/border_note.dart' show BorderChoice;
+import '../borders/border_watch.dart';
+import '../contamination/interpolation.dart';
+import '../contamination/sample.dart';
+import '../contamination/sample_layer.dart' show sampleAvoidAreas;
+
+import '../hazards/hazard.dart';
+import '../hazards/hazard_engine.dart' show HazardStatus;
+import '../hazards/hazard_filter.dart';
+import '../hazards/hazard_repository.dart';
+import '../location/locator.dart';
+import '../map/map_files.dart';
+import '../map/open_maps.dart';
+import '../map/resilient_tile_provider.dart' show TileArchive;
+import '../navigation/drive_controller.dart';
+import '../navigation/route_track.dart' show HazardAhead;
+import '../net/network_gate.dart';
+import '../pois/nearby.dart';
+import '../pois/poi_index.dart';
+import '../regions/region.dart';
+import '../regions/region_files.dart' show SidePack;
+import '../regions/region_store.dart';
+import '../routing/directions.dart';
+import '../routing/router.dart';
+import '../routing/routing_graph.dart';
+import '../settings/app_settings.dart';
+import '../voice/announcer.dart';
+import '../weather/weather_service.dart';
+
+/// What the map screen knows and nobody else does, while there is one.
+abstract interface class TripScreen {
+  /// The middle of its map: where a route starts when the device can't say
+  /// where it is.
+  LatLng get centre;
+
+  /// The places it has read, also those of maps that aren't on the device.
+  List<PlacePack> placesAround(LatLng at);
+}
+
+class AppTrip {
+  AppTrip({
+    required this.regions,
+    required this.hazardRepo,
+    required this.settings,
+    required this.locator,
+    this.network,
+    this.weather,
+  }) {
+    drive
+      ..hazards = shownHazards
+      ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard))
+      ..reroute = directions.rerouteFrom
+      ..addListener(_onDrive);
+    directions.addListener(_onDirections);
+    // New or expired reports change what a route should avoid.
+    hazardRepo.addListener(_onHazards);
+    announcer = Announcer(
+      drive: drive,
+      destination: () => directions.destinationLabel,
+      on: () => settings.spokenDirections,
+    );
+  }
+
+  final RegionStore regions;
+  final HazardRepository hazardRepo;
+  final AppSettings settings;
+  final DeviceLocator locator;
+  final NetworkGate? network;
+  final WeatherAlerts? weather;
+
+  /// The map screen, while it is up.
+  TripScreen? screen;
+
+  late final DriveController drive = DriveController(locator: locator);
+
+  /// Says the directions out loud, on the phone or through the car.
+  late final Announcer announcer;
+
+  late final Directions directions = Directions(
+    loadPack: (key) async {
+      final region = _byKey(key);
+      return region == null ? null : regions.sidePack(region, SidePack.routing);
+    },
+    areaStreets: (key) async {
+      final region = _byKey(key);
+      return region == null ? null : regions.streetsOf(region);
+    },
+    mapCenter: () => _somewhere,
+    // Far enough to the sides for a road that goes around.
+    bordersBetween: (from, to) {
+      final away = const Distance().distance(from, to);
+      return borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
+    },
+    mayCross: () => mayCross,
+    parkingNear: (at) {
+      final lots = {
+        for (final pack in _placesAround(at))
+          for (final hit in pack.index.parking.near(
+            at.latitude,
+            at.longitude,
+            limit: 8,
+            meters: Directions.maxParkingWalk,
+          ))
+            hit.poi.id: hit,
+      };
+      return (lots.values.toList()..sort((a, b) => a.meters.compareTo(b.meters))).take(8).map((hit) => hit.poi);
+    },
+    // Start from the dot on the map when there is a fresh one; otherwise try
+    // GPS quietly (no sheet: the panel falls back to the map's middle).
+    locate: () async {
+      if (locator.recent() case final fix?) return fix.at;
+      return switch (await locator.gps()) {
+        Located(:final fix) => fix.at,
+        LocateFailed() => null,
+      };
+    },
+  );
+
+  void dispose() {
+    hazardRepo.removeListener(_onHazards);
+    announcer.dispose();
+    drive.dispose();
+    directions.dispose();
+  }
+
+  Region? _byKey(String key) => regions.everyMap.where((r) => regions.dataKey(r) == key).firstOrNull;
+
+  // ---- Where you are ---------------------------------------------------------
+
+  /// Where you are, when that is known well enough to answer for. A rough
+  /// position could be on the wrong side of a cloud's edge.
+  LatLng? get me {
+    final fix = locator.recent(maxAge: const Duration(minutes: 10));
+    return fix == null || fix.accuracyMeters > 1000 ? null : fix.at;
+  }
+
+  LatLng get _somewhere =>
+      screen?.centre ?? locator.last?.at ?? regions.activeRegion?.center ?? const LatLng(45.42, -75.69);
+
+  /// Where the car's answer is about, and whether that is where you are.
+  ({LatLng at, bool here}) get place => switch (me) {
+    final at? => (at: at, here: true),
+    null => (at: _somewhere, here: false),
+  };
+
+  /// Where you are, asked for afresh if the last position is old. Null when
+  /// there is none, or it is off [map] (or the active one).
+  Future<LatLng?> whereYouAre([Region? map]) async {
+    final region = map ?? regions.activeRegion;
+    return region == null ? null : directions.whereYouAre(regions.dataKey(region));
+  }
+
+  // ---- Maps ------------------------------------------------------------------
+
+  /// Maps on this device whose basemap can be drawn.
+  List<Region> get downloaded => [
+    for (final r in regions.deviceRegions)
+      if (regions.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) r,
+  ];
+
+  /// The smallest downloaded region containing [point]: in Ottawa, inside
+  /// Ontario, that's Ottawa. [streets]: only those to find a way on.
+  Region? downloadedAt(LatLng point, {bool streets = false}) {
+    Region? best;
+    for (final r in downloaded) {
+      if (streets && !r.hasStreets) continue;
+      if (r.contains(point.latitude, point.longitude) && (best == null || r.approxBytes < best.approxBytes)) best = r;
+    }
+    return best;
+  }
+
+  /// The map on this device to find a way with at [point]: the active one if
+  /// it reaches there, or another downloaded one. Roads run on a little past
+  /// the edge of a map, and so may you.
+  ///
+  /// One without streets only when there is no other: a province or a saved
+  /// area must not hide the city map below it.
+  Region? mapFor(LatLng point) {
+    final active = regions.activeRegion;
+    final here = active != null && active.contains(point.latitude, point.longitude);
+    if (here && active.hasStreets) return active;
+    final close = active != null && metersFrom(active, point) <= 2000;
+    return downloadedAt(point, streets: true) ??
+        (close && active.hasStreets ? active : null) ??
+        (here ? active : downloadedAt(point)) ??
+        (close ? active : null);
+  }
+
+  /// The map the last directions were asked for on.
+  Region? routeMap;
+
+  /// The map the car works with: the trip's while there is one, because its
+  /// roads are the ones in memory, and otherwise the one you are on.
+  Region? get carMap {
+    if (directions.isOpen && routeMap != null) return routeMap;
+    final here = me;
+    return (here == null ? null : mapFor(here)) ?? regions.activeRegion;
+  }
+
+  /// The streets of the car's map around you.
+  Future<RoutingGraph?> streets() async {
+    final region = carMap;
+    return region == null ? null : directions.streets(regions.dataKey(region), near: place.at);
+  }
+
+  MapFiles _files = MapFiles.none;
+  String? _filesOf;
+
+  /// The basemaps on this device, listed again only when one has come, gone
+  /// or changed.
+  Future<MapFiles> _mapFiles() async {
+    final key = downloaded.map(regions.dataKey).join(',');
+    if (key != _filesOf) {
+      final files = await regions.mapFiles();
+      _files = files;
+      _filesOf = key;
+    }
+    return _files;
+  }
+
+  /// Online, with the setting on and a planet build to stream from.
+  bool get _streaming => (network?.online ?? true) && settings.streamWorld && regions.streamUrl != null;
+
+  Future<TileArchive>? _open;
+  (MapFiles, String?)? _openOf;
+
+  /// The basemap to read borders from: the downloaded maps, and online the
+  /// streamed world where there is none.
+  Future<TileArchive?> anyBasemap() async {
+    final files = await _mapFiles();
+    final planet = _streaming ? regions.streamUrl : null;
+    if (files.isEmpty && planet == null) return null;
+    if (_openOf != (files, planet)) {
+      _openOf = (files, planet);
+      _open = openMaps(files, remote: planet);
+    }
+    return _open;
+  }
+
+  Future<TileArchive?>? _carOpen;
+  MapFiles? _carOpenOf;
+
+  /// The downloaded basemaps for the car's map, opened when a car first
+  /// needs them, and again when they change. Null when one can't be read:
+  /// the car's map then has no water.
+  Future<TileArchive?> basemapForCar() async {
+    final files = await _mapFiles();
+    if (files.isEmpty) return null;
+    if (!identical(files, _carOpenOf)) {
+      _carOpenOf = files;
+      _carOpen = openMaps(files).then<TileArchive?>((archive) => archive, onError: (_) => null);
+    }
+    return _carOpen;
+  }
+
+  // ---- Borders (see lib/borders/) ---------------------------------------------
+
+  late final BorderWatch borders = BorderWatch(anyBasemap);
+
+  bool get mayCross => settings.borders == BorderChoice.cross;
+
+  // ---- Places ------------------------------------------------------------------
+
+  /// The places of the maps last asked for, newest first. The store hands the
+  /// screen the same ones, so they are in memory once.
+  final List<({Region region, String key, PoiIndex index})> _places = [];
+  static const _keptPlaces = 3;
+
+  /// The places of [map] if they have been read, or null.
+  PoiIndex? placesOf(Region? map) {
+    if (map == null) return null;
+    final key = regions.dataKey(map);
+    return _places.where((p) => p.key == key).firstOrNull?.index;
+  }
+
+  Future<PoiIndex> readPlacesOf(Region map) async {
+    if (placesOf(map) case final places?) return places;
+    final key = regions.dataKey(map), index = await regions.placesOf(map);
+    if (index == null) return PoiIndex.empty;
+    if (placesOf(map) == null) {
+      _places.insert(0, (region: map, key: key, index: index));
+      if (_places.length > _keptPlaces) _places.removeLast();
+    }
+    return index;
+  }
+
+  List<PlacePack> _placesAround(LatLng at) => [
+    ...?screen?.placesAround(at),
+    ...packsNear([for (final p in _places) (region: p.region, index: p.index)], at),
+  ];
+
+  // ---- Hazards -----------------------------------------------------------------
+
+  /// Every live hazard, whatever categories the map is filtered to: a filter
+  /// tidies the map, and must never make anything say "all clear".
+  List<Hazard> allHazards() {
+    final showUnverified = settings.showUnverifiedHazards;
+    return [
+      for (final h in hazardRepo.hazards)
+        if (hazardRepo.shows(h, showUnverified: showUnverified)) h,
+    ];
+  }
+
+  /// Those the map shows.
+  List<Hazard> shownHazards() => [
+    for (final h in allHazards())
+      if (passesFilter(h, settings.hazardCategories)) h,
+  ];
+
+  bool isConfirmed(Hazard h) => h.official || hazardRepo.assess(h).status == HazardStatus.verified;
+
+  /// Those hazards, as areas a route should avoid.
+  List<Avoid> avoidNow() {
+    final samples = hazardRepo.liveSamples;
+    return [
+      ...avoidAreas(allHazards()),
+      // Very high and dangerous ground from soil readings, too.
+      ...sampleAvoidAreas(samples, zonesFor(samples)),
+    ];
+  }
+
+  /// Estimated zones, recomputed only when the readings change: the grid
+  /// is cheap, but not cheap enough for every frame of a pan.
+  List<EstimatedZone> zonesFor(List<Sample> samples) {
+    final key = [for (final s in samples) '${s.id}:${s.value}'].join('|');
+    if (key != _zonesKey) {
+      _zonesKey = key;
+      _zones = estimateZones(samples);
+    }
+    return _zones;
+  }
+
+  String? _zonesKey;
+  List<EstimatedZone> _zones = const [];
+
+  void _onHazards() {
+    // While guiding, the route only changes when you leave it: a new
+    // report shows as an alert ahead instead of swapping the road under you.
+    if (!drive.active) directions.updateAvoid(avoidNow());
+  }
+
+  // ---- The trip ------------------------------------------------------------------
+
+  /// Plans the way to [to]. False when no map on this device reaches there.
+  Future<bool> openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
+    final region = mapFor(to);
+    if (region == null) return false;
+    routeMap = region;
+    // A screen has read the places around already; without one, parking near
+    // the destination is only known once they are.
+    if (screen == null) await readPlacesOf(region);
+    await directions.open(
+      to: to,
+      label: label,
+      // The data key, not the id: after an update the new routing pack loads.
+      regionId: regions.dataKey(region),
+      avoid: avoidNow(),
+      viewCenter: viewCenter,
+      by: by,
+    );
+    return true;
+  }
+
+  /// How much faster than planned a preview plays: a walk would be dull in
+  /// real time, a drive dizzying at ten times.
+  static double _previewSpeedUp(TravelMode mode) => switch (mode) {
+    TravelMode.walk => 10,
+    TravelMode.bike => 6,
+    TravelMode.car => 4,
+    TravelMode.train => 6,
+  };
+
+  /// Go (live, from the device) or Preview (played back along the route).
+  void start(DriveSource source) {
+    final plan = directions.plan;
+    if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+  }
+
+  void end() {
+    if (drive.active) drive.stop();
+  }
+
+  /// "Still there?" answered: a vote like any other, from where you are.
+  void answer(HazardAhead alert, VoteKind? kind) {
+    drive.answered(alert.hazard);
+    if (kind == null) return;
+    final here = drive.progress?.at, hazard = alert.hazard;
+    hazardRepo.vote(
+      hazard.id,
+      kind,
+      distanceMeters: here == null
+          ? null
+          : const Distance().distance(here, LatLng(hazard.latitude, hazard.longitude)),
+    );
+  }
+
+  void _onDirections() {
+    // Directions closed under a running trip: the trip ends too.
+    if (!directions.isOpen && drive.active) end();
+  }
+
+  void _onDrive() {
+    // A preview goes along the route, and never off it.
+    if (!drive.active || drive.preview) return;
+    if (drive.progress?.at case final at?) directions.follow(at);
+  }
+
+  /// "3:45 PM", or "15:45" on a device set to that. For the car, which can
+  /// ask when there is no screen to take it from.
+  static String clock(DateTime time) => const DefaultMaterialLocalizations().formatTimeOfDay(
+    TimeOfDay.fromDateTime(time.toLocal()),
+    alwaysUse24HourFormat: PlatformDispatcher.instance.alwaysUse24HourFormat,
+  );
+}

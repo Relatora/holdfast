@@ -84,12 +84,12 @@ class CarLink {
 
   bool get connected => _connected;
 
-  /// The map screen is up and speaks for the phone.
+  /// The app has started, and [host] speaks for it.
   Future<void> attach(CarHost host) async {
     _host?.changes.removeListener(_changed);
     _host = host;
     host.changes.addListener(_changed);
-    // The car may have been waiting for the app to open.
+    // The car may have started the app, and be waiting for it.
     _connect(await _send('attached') == true);
   }
 
@@ -206,7 +206,7 @@ class CarLink {
       return null;
     }
     final host = _host;
-    if (host == null) return 'Open Holdfast on your phone first.';
+    if (host == null) return 'Holdfast is still starting. Try again.';
     return switch (call.method) {
       'places' => switch (await host.places()) {
         (places: _, :final String problem) => problem,
