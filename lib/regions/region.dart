@@ -11,7 +11,13 @@ enum RegionLevel {
   province('Provinces & states', 'Province/state', 'Good for a road trip or evacuation.'),
   country('Countries', 'Country', 'Plan for several gigabytes.'),
   continent('Continents', 'Continent', 'Tens of gigabytes. Desktop or large phones.'),
-  world('Whole world', 'Whole world', 'The full planet. Over 100 GB.');
+  world('Whole world', 'Whole world', 'The full planet. Over 100 GB.'),
+
+  /// Not in the catalog: a circle around any point. See `SavedArea`.
+  area('Saved areas', 'Saved area', 'Any place on Earth.');
+
+  /// Those the catalog has regions of.
+  static const catalog = [city, province, country, continent, world];
 
   const RegionLevel(this.label, this.singular, this.hint);
 
@@ -42,7 +48,7 @@ class Region {
   final String name;
   final RegionLevel level;
 
-  /// Bounding box in degrees.
+  /// Bounding box in degrees. On the date line [east] is past 180.
   final double west, south, east, north;
 
   /// Planning estimate shown before the server reports the real size.
@@ -65,6 +71,9 @@ class Region {
     final span = (east - west).abs().clamp(0.01, 360.0);
     return (math.log(360 * 1.5 / span) / math.ln2).clamp(1.0, 14.0);
   }
+
+  /// Whether maps of this kind come with streets to find a way on.
+  bool get hasStreets => level == RegionLevel.city;
 
   bool contains(double latitude, double longitude) =>
       latitude >= south && latitude <= north && longitude >= west && longitude <= east;

@@ -128,7 +128,7 @@ flutter run -d windows         # desktop: downloads maps for offline use
 flutter run -d emulator-5554 --dart-define=HOLDFAST_SERVER=http://10.0.2.2:8787
 ```
 
-The server can also prepare the map, places and streets for **any area on Earth** (`POST /v1/areas?lat=35.68&lon=139.76&km=50`), from [Geofabrik](https://download.geofabrik.de)'s country files instead of the shared Overpass servers: see [`areas.go`](server/areas.go) and [the plan](docs/superpowers/specs/2026-12-24-any-area-offline-design.md). The app doesn't offer it yet.
+The server can also prepare the map, places and streets for **any area on Earth** (`POST /v1/areas?lat=35.68&lon=139.76&km=50`), from [Geofabrik](https://download.geofabrik.de)'s country files instead of the shared Overpass servers: see [`areas.go`](server/areas.go) and [the plan](docs/superpowers/specs/2026-12-24-any-area-offline-design.md). In the app: hold a spot on the map, or open Maps, and choose **Save this area** (25, 50 or 100 km around). Areas have the map and places; directions in them come next.
 
 For a production-like backend with PostgreSQL + PostGIS: `docker compose -f server/docker-compose.yml up`.
 

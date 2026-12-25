@@ -21,4 +21,10 @@ abstract final class Config {
     'HOLDFAST_REGIONS',
     defaultValue: '$serverUrl/regions',
   );
+
+  /// Where the squares that saved areas are made of live. See `lib/areas/`.
+  static const squaresUrl = String.fromEnvironment(
+    'HOLDFAST_SQUARES',
+    defaultValue: '$serverUrl/squares',
+  );
 }

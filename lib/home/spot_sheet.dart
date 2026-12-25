@@ -23,7 +23,8 @@ import '../theme/motion.dart';
 enum SpotAction {
   directions(Icons.directions_rounded, 'Directions', 'A route here, around hazards'),
   report(Icons.add_alert_rounded, 'Report a hazard', 'Blocked road, fire, leak, eruption…'),
-  reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation');
+  reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation'),
+  save(Icons.download_for_offline_rounded, 'Save this area', 'Its map and places, for when there is no connection');
 
   const SpotAction(this.icon, this.title, this.subtitle);
   final IconData icon;
@@ -39,20 +40,22 @@ String formatCoordinates(LatLng p) {
 }
 
 /// Shows the sheet for [point]. [from] is where you are, when known, for
-/// the distance. Returns the chosen action, or null when dismissed.
-Future<SpotAction?> showSpotSheet(BuildContext context, LatLng point, {LatLng? from}) {
+/// the distance. [canSave]: there is somewhere to keep an area. Returns the
+/// chosen action, or null when dismissed.
+Future<SpotAction?> showSpotSheet(BuildContext context, LatLng point, {LatLng? from, bool canSave = false}) {
   return showModalBottomSheet<SpotAction>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => _SpotSheet(point: point, from: from),
+    builder: (context) => _SpotSheet(point: point, from: from, canSave: canSave),
   );
 }
 
 class _SpotSheet extends StatelessWidget {
-  const _SpotSheet({required this.point, required this.from});
+  const _SpotSheet({required this.point, required this.from, required this.canSave});
 
   final LatLng point;
   final LatLng? from;
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +105,7 @@ class _SpotSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             // Directions, the most common, lead across both columns and are
-            // filled with the accent; the rest share the row below.
+            // filled with the accent; the next two share the row below.
             LayoutBuilder(
               builder: (context, constraints) {
                 final width = (constraints.maxWidth - 10) / 2;
@@ -110,9 +113,9 @@ class _SpotSheet extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final (i, action) in SpotAction.values.indexed)
+                    for (final (i, action) in SpotAction.values.where((a) => canSave || a != SpotAction.save).indexed)
                       SizedBox(
-                        width: i == 0 ? constraints.maxWidth : width,
+                        width: action == SpotAction.directions || action == SpotAction.save ? constraints.maxWidth : width,
                         child: switch (CoachTarget('spot.${action.name}', child: _ActionTile(action: action, primary: i == 0))) {
                           final tile when animate => tile
                               .animate(delay: (40 * i).ms)

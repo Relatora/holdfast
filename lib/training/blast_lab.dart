@@ -14,6 +14,7 @@ import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../location/locator.dart';
 import '../map/basemap_layer.dart';
+import '../map/map_files.dart';
 import '../net/network_gate.dart';
 import '../outlook/outlook.dart';
 import '../platform/feel.dart';
@@ -58,7 +59,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
 
   /// What a tap on the map moves.
   bool _movesYou = false;
-  List<String> _sources = const [];
+  MapFiles _maps = MapFiles.none;
   late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   VoidCallback? _flying;
 
@@ -85,11 +86,8 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   }
 
   Future<void> _loadMaps(RegionStore regions) async {
-    final sources = [
-      for (final r in regions.deviceRegions)
-        if (regions.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) await regions.basemapSource(r),
-    ];
-    if (mounted) setState(() => _sources = sources);
+    final maps = await regions.mapFiles();
+    if (mounted) setState(() => _maps = maps);
   }
 
   @override
@@ -201,8 +199,8 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             onTap: (_, at) => _move(at),
           ),
           children: [
-            if (_sources.isNotEmpty || planet != null)
-              BasemapLayer(local: _sources, remote: planet, revision: _sources.join(), mode: mode),
+            if (!_maps.isEmpty || planet != null)
+              BasemapLayer(local: _maps, remote: planet, mode: mode),
             nuclearRingsLayer([
               Hazard(
                 id: 'lab',

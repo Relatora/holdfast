@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:latlong2/latlong.dart';
 import 'parking.dart';
 
@@ -27,6 +29,17 @@ class PoiIndex {
     return PoiIndex([
       for (final item in raw) ?Poi.fromJson((item! as Map).cast<String, Object?>()),
     ], parking: switch (pack['parking']) { final List<Object?> lots => ParkingLots.fromPack(lots), _ => null });
+  }
+
+  /// Several packs, still as text, as one: the squares of a saved area.
+  factory PoiIndex.fromPacks(List<String> packs) {
+    final pois = <Object?>[], parking = <Object?>[];
+    for (final pack in packs) {
+      final read = jsonDecode(pack) as Map<String, Object?>;
+      pois.addAll(read['pois'] as List<Object?>? ?? const []);
+      parking.addAll(read['parking'] as List<Object?>? ?? const []);
+    }
+    return PoiIndex.fromPack({'pois': pois, 'parking': parking});
   }
 
   static final empty = PoiIndex(const []);

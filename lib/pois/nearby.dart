@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../regions/region.dart';
@@ -13,12 +15,19 @@ typedef PlacePack = ({Region region, PoiIndex index});
 const nearbyMeters = 50000.0;
 
 /// How far [at] is from [region]: zero inside it.
-double metersFrom(Region region, LatLng at) => distanceMeters(
-  at.latitude,
-  at.longitude,
-  at.latitude.clamp(region.south, region.north),
-  at.longitude.clamp(region.west, region.east),
-);
+double metersFrom(Region region, LatLng at) {
+  double from(double longitude) => distanceMeters(
+    at.latitude,
+    longitude,
+    at.latitude.clamp(region.south, region.north),
+    longitude.clamp(region.west, region.east),
+  );
+  // A map across the date line runs on past 180 degrees, where the same
+  // place has another number.
+  return region.east > 180 && at.longitude < region.west
+      ? math.min(from(at.longitude), from(at.longitude + 360))
+      : from(at.longitude);
+}
 
 /// Those of [packs] that know the places around [at]. A map of another city
 /// always has a "nearest" place too, a day's drive away.

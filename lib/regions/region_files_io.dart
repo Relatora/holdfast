@@ -68,6 +68,10 @@ class PlatformRegionFiles implements RegionFiles {
           final part = File('${(await _file(name)).path}.part');
           await part.writeAsBytes(response.bodyBytes, flush: true);
           staged.add(part);
+        } else if (response.statusCode != 404) {
+          // 404: this map has none. Anything else is a server in trouble,
+          // and a map that silently lacks its places is worse than waiting.
+          throw HttpException('Download failed (${response.statusCode})', uri: url);
         }
       }
     } on http.ClientException {

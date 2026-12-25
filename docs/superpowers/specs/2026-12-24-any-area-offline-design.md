@@ -189,7 +189,10 @@ asked for, about 210 GB (an estimate from Toronto's files), under $6.
 1. The reader in Go, compared with today's on Sarnia and Toronto.
 2. Squares on the server: preparing, queue, limits.
 3. The stress test on the server side. **Stop here if it misses.**
-4. Saving an area in the app, and the map and places from squares.
+4. Saving an area in the app, and the map and places from squares. *Done.*
+   An area downloads the map and the places only; its streets come with
+   step 5. Places of all its squares are read as one list, so that a search
+   covers the whole area: 80,000 places around Tokyo take 0.6 s on a PC.
 5. Directions across squares.
 6. The stress test on a phone, and the other four places.
 7. Names, letters, voice and driving on the left.

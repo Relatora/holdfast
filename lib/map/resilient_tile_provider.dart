@@ -69,12 +69,6 @@ class LayeredTileArchive implements TileArchive {
         _openRemote = openRemote,
         _clock = clock ?? DateTime.now;
 
-  /// Opens [local] (paths or URLs) now and [remote] when first needed.
-  static Future<TileArchive> open(List<String> local, {String? remote}) async => LayeredTileArchive(
-        [for (final source in local) await PmTilesTileArchive.open(source)],
-        openRemote: remote == null ? null : () => PmTilesTileArchive.open(remote),
-      );
-
   final List<TileArchive> _local;
   final Future<TileArchive> Function()? _openRemote;
 

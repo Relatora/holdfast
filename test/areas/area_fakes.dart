@@ -1,0 +1,136 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:holdfast/regions/region_files.dart';
+import 'package:http/http.dart' as http;
+
+/// Keeps what is "downloaded" in memory. Hand the same one to a second store
+/// and it is the same device after a restart.
+class FakeFiles implements RegionFiles {
+  /// The files there are, by region or square id, with their places.
+  final saved = <String, String?>{};
+
+  /// Every download, in order, and whether it had to start afresh.
+  final fetched = <({String id, String map, bool restart})>[];
+  final deleted = <String>[];
+
+  /// The size each file turns out to have, and what goes wrong getting it.
+  int Function(String id) sizeOf = (_) => 1000;
+  Future<void> Function(String id, DownloadCancel cancel)? before;
+
+  @override
+  bool get storesOffline => true;
+
+  @override
+  Future<void> download({
+    required String regionId,
+    required Uri? basemap,
+    Uri? pois,
+    Map<SidePack, Uri> packs = const {},
+    required void Function(int received, int total) onProgress,
+    required DownloadCancel cancel,
+    bool restart = false,
+  }) async {
+    fetched.add((id: regionId, map: '$basemap', restart: restart));
+    await before?.call(regionId, cancel);
+    if (cancel.isCancelled) throw const DownloadCancelledException();
+    final size = sizeOf(regionId);
+    onProgress(size ~/ 2, size);
+    onProgress(size, size);
+    saved[regionId] = pois == null
+        ? null
+        : jsonEncode({
+            'pois': [
+              {
+                'id': 'n$regionId',
+                'cat': 'medical',
+                'name': 'Clinic of $regionId',
+                'lat': 35.6,
+                'lon': 139.7,
+                'tags': {'amenity': 'clinic'},
+              },
+            ],
+            'parking': [
+              [35.6, 139.7],
+            ],
+          });
+  }
+
+  @override
+  Future<bool> isDownloaded(String regionId) async => saved.containsKey(regionId);
+  @override
+  Future<String> basemapSource(String regionId) async => 'files/$regionId';
+  @override
+  Future<String?> readPois(String regionId) async => saved[regionId];
+  @override
+  Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
+  @override
+  Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {}
+  @override
+  Future<void> delete(String regionId) async {
+    saved.remove(regionId);
+    deleted.add(regionId);
+  }
+}
+
+/// A map server that prepares areas: `server/areas.go` in miniature.
+class FakeAreaServer {
+  /// Which squares an area has, by its latitude as asked for.
+  final squares = <String, List<String>>{};
+
+  /// How each square is doing, "missing" unless it says so here.
+  final state = <String, String>{};
+  final builtAt = <String, DateTime>{};
+  int world = 45;
+
+  /// Squares take this many looks to be prepared once asked for.
+  int looks = 2;
+  final _left = <String, int>{};
+
+  /// Every question about an area: "POST 35.0000 50".
+  final asked = <String>[];
+
+  /// Answers this instead, while set.
+  http.Response? Function(http.Request)? instead;
+
+  static final built = DateTime.utc(2026, 12, 24);
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path.endsWith('/index.json')) {
+      return http.Response(jsonEncode({'regions': <String, Object>{}}), 200);
+    }
+    if (request.url.path != '/v1/areas') return http.Response('404 page not found', 404);
+    final q = request.url.queryParameters;
+    asked.add('${request.method} ${q['lat']} ${q['km']}');
+    if (instead?.call(request) case final answer?) return answer;
+    final all = squares[q['lat']] ?? const [];
+    for (final id in all) {
+      if (request.method == 'POST' && (state[id] ?? 'missing') != 'ready') {
+        state[id] = 'waiting';
+        _left.putIfAbsent(id, () => looks);
+      } else if (state[id] == 'waiting' && (_left[id] = _left[id]! - 1) <= 0) {
+        state[id] = 'ready';
+      }
+    }
+    return http.Response(
+      jsonEncode({
+        'squares': [
+          for (final id in all)
+            {
+              'id': id,
+              'state': state[id] ?? 'missing',
+              if (state[id] == 'ready') ...{
+                'bytes': {'map': 1000, 'places': 10, 'streets': 5000},
+                'builtAt': (builtAt[id] ?? built).toIso8601String(),
+              },
+              if (state[id] == 'failed') 'error': 'no data there',
+            },
+        ],
+        'world': world,
+        'ready': false,
+        'ahead': 3,
+      }),
+      200,
+    );
+  }
+}
