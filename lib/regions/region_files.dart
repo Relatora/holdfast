@@ -61,6 +61,10 @@ enum SidePack {
   String fileName(String regionId) => '$regionId.$extension';
 }
 
+/// All of a file that [RegionFiles.packSource] named; null when it is gone.
+/// Reads while everything waits, so not for the isolate that draws.
+Uint8List? readSource(String source) => impl.readSource(source);
+
 abstract class RegionFiles {
   /// [newClient] makes the HTTP clients downloads use (by default plain
   /// ones); the app passes gated clients, so offline mode stops downloads
@@ -72,7 +76,8 @@ abstract class RegionFiles {
 
   /// Downloads a region's basemap and, when the server has them, its POI
   /// pack and side [packs]. [onProgress] receives basemap bytes so far and
-  /// the expected total.
+  /// the expected total; [onPacks] the bytes so far of all the rest, which
+  /// comes first.
   ///
   /// Partial downloads resume where they stopped, unless [restart] is set:
   /// the caller sets it when the server has rebuilt the region since the
@@ -90,6 +95,7 @@ abstract class RegionFiles {
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
+    void Function(int received)? onPacks,
     required DownloadCancel cancel,
     bool restart = false,
   });
@@ -104,6 +110,10 @@ abstract class RegionFiles {
 
   /// One of the region's side packs, or null if it has none.
   Future<Uint8List?> readPack(String regionId, SidePack pack);
+
+  /// Where one of the region's side packs is, for [readSource] in another
+  /// isolate; null if it has none.
+  Future<String?> packSource(String regionId, SidePack pack);
 
   /// Stores a side pack fetched after the region itself was downloaded
   /// (maps saved before that pack existed), so it works offline next time.

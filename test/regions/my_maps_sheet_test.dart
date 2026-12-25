@@ -34,6 +34,7 @@ class _Files implements RegionFiles {
     Uri? pois,
     Map<SidePack, Uri> packs = const {},
     required void Function(int received, int total) onProgress,
+    void Function(int received)? onPacks,
     required DownloadCancel cancel,
     bool restart = false,
   }) async =>
@@ -44,6 +45,9 @@ class _Files implements RegionFiles {
   Future<String> basemapSource(String regionId) async => regionId;
   @override
   Future<String?> readPois(String regionId) async => null;
+  @override
+  Future<String?> packSource(String regionId, SidePack pack) async => null;
+
   @override
   Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
   @override

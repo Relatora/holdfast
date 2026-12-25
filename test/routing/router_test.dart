@@ -341,6 +341,23 @@ void main() {
       expect(plan.steps.map((s) => s.instruction), contains('Change trains at Hub'));
     });
 
+    test('changes as many times as it takes', () {
+      final b = town();
+      // Four lines, each ending 230 m from where the next one starts.
+      for (var line = 0; line < 4; line++) {
+        final x = -75.0004 + line * 0.003, south = 45.0004 + line * 0.05;
+        b
+          ..edge(b.vertex(south, x), b.vertex(south + 0.05, x), modes: ModeBits.rail, cls: RoadClass.rail)
+          ..station('Start $line', south, x)
+          ..station('End $line', south + 0.05, x)
+          // The street from its end to the next line's start.
+          ..edge(b.vertex(south + 0.0501, x), b.vertex(south + 0.0501, x + 0.003), name: 'Change $line');
+      }
+      final plan = routerFor(b).plan(sw, const LatLng(45.2005, -74.9914), TravelMode.train);
+      expect(plan.legs.where((l) => l.kind == LegKind.rail), hasLength(4));
+      expect(plan.legs[1].steps.first.instruction, 'Board at Start 0');
+    });
+
     test('a map without stations says so', () {
       expect(
         () => routerFor(town()).plan(sw, ne, TravelMode.train),

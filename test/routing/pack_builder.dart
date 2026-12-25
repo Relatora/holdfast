@@ -14,6 +14,10 @@ class PackBuilder {
   final _edges = <_Edge>[];
   final _stations = <(String, LatLng)>[];
 
+  /// The vertices that other squares have too, with their number there. With
+  /// this set, even empty, the pack is that of a square.
+  Map<int, int>? shared;
+
   int vertex(double lat, double lon) {
     _vertices.add(LatLng(lat, lon));
     return _vertices.length - 1;
@@ -68,7 +72,7 @@ class PackBuilder {
 
     int micro(double degrees) => (degrees * 1e6).round();
 
-    uint(RoutingGraph.supportedVersion);
+    uint(shared == null ? 1 : 2);
     uint(_names.length);
     _names.forEach(text);
 
@@ -100,6 +104,15 @@ class PackBuilder {
       sint(micro(p.latitude));
       sint(micro(p.longitude));
       text(name);
+    }
+    if (shared case final shared?) {
+      uint(shared.length);
+      var vertex = 0, node = 0;
+      for (final v in shared.keys.toList()..sort()) {
+        uint(v - vertex);
+        sint(shared[v]! - node);
+        (vertex, node) = (v, shared[v]!);
+      }
     }
     return out.toBytes();
   }

@@ -424,8 +424,8 @@ class _SaveAreaScreenState extends State<SaveAreaScreen> with SingleTickerProvid
             const SizedBox(height: 2),
             Text(
               tight
-                  ? 'Map and places. No directions yet.'
-                  : 'Its map and places, to use with no connection. Directions need a city map for now.',
+                  ? 'Map, places and directions, offline.'
+                  : 'Its map, places and directions, to use with no connection.',
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),

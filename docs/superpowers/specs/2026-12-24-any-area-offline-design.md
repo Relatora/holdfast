@@ -86,9 +86,25 @@ Not chosen:
 
 Each edge belongs to the square its middle lies in. Junctions on a boundary
 are marked and exist in both squares, with their OpenStreetMap number, which is
-how the app joins them, also when the squares were made weeks apart. The app loads streets while it searches, one square at a
-time, and lets go of those it no longer needs. A city's streets never have to
-be in memory at once.
+how the app joins them, also when the squares were made weeks apart.
+
+A city's streets never have to be in memory at once. Each trip gets a street
+map of its own, joined from the squares in the background: every street around
+both ends (4 to 40 km, the denser the less), and in between only the roads that
+lead somewhere, from motorways down to tertiary roads, and all rails. Squares
+that are out of the way aren't read. The result looks like a city's streets to
+the rest of the app, so the search for a route is the same for both. (The first
+idea was to load squares during the search. That needs a second kind of search,
+and a route across Tokyo looks at most squares anyway.)
+
+- No way, or none around a hazard: it looks again with side roads too, and with
+  more streets around the ends.
+- By train, the streets around stations that are close together are kept as
+  well: that is where people change lines on foot.
+- While driving, the streets around the car are read before they are needed, so
+  that leaving the route gives a new one at once.
+- Streets are found by name by reading the names first, and then only the
+  streets that match.
 
 ### Limits
 
@@ -177,6 +193,27 @@ for the streets:
 - The streets of the square with the middle of Tokyo are 40 MB, more than all of
   Toronto's (23 MB). Whether a phone copes is the main question left.
 
+Directions in the app, on a PC, for trips of up to 206 km:
+
+| | Limit | Measured |
+|---|---|---|
+| Driving, from asking to the route | 3 seconds | up to 1.5 seconds |
+| By train | | up to 2.4 seconds |
+| From one way of travelling to another, except to the train | | under 0.6 seconds |
+| Extra memory | 300 MB | 85 to 150 MB; all of Tokyo at once takes 470 |
+| 80 random trips, squares against one whole network | same length | the same in all |
+
+What leaving out side streets costs, against the whole network, on the trips
+that have a way: driving, 18 of 19 the same and one 0.4% longer; walking, 21 of
+22 the same and one 0.3% longer; by train, all 14 the same; by bike, up to 1.8%
+longer.
+
+Still to measure on a phone, which is slower than a PC (step 6): all of the
+above, the memory while driving, when the streets ahead are read before the
+last ones are let go (twice as much for a moment), and the first new route
+after that, which takes 0.8 seconds in a test on the PC and holds up the
+screen.
+
 To repeat it, see `TestArea` and `TestAreaRoutes` in `server/osm/area_test.go`.
 
 ## Cost
@@ -190,10 +227,10 @@ asked for, about 210 GB (an estimate from Toronto's files), under $6.
 2. Squares on the server: preparing, queue, limits.
 3. The stress test on the server side. **Stop here if it misses.**
 4. Saving an area in the app, and the map and places from squares. *Done.*
-   An area downloads the map and the places only; its streets come with
-   step 5. Places of all its squares are read as one list, so that a search
+   Places of all its squares are read as one list, so that a search
    covers the whole area: 80,000 places around Tokyo take 0.6 s on a PC.
-5. Directions across squares.
+5. Directions across squares. *Done.* Areas saved before this get their streets
+   as an update.
 6. The stress test on a phone, and the other four places.
 7. Names, letters, voice and driving on the left.
 

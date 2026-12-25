@@ -2,10 +2,11 @@
 /// them by.
 library;
 
-import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import 'package:material_ui/material_ui.dart';
+
+export '../map/distance.dart';
 
 /// What a place can supply in an emergency.
 ///
@@ -173,18 +174,6 @@ class Poi {
         if (tags.isNotEmpty) 'tags': tags,
         if (door case final door?) 'door': [door.latitude, door.longitude],
       };
-}
-
-/// Great-circle distance in metres (haversine). Accurate to well under 1%
-/// at city scale, which is all "nearest supplies" needs.
-double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
-  const earthRadius = 6371000.0;
-  double rad(double deg) => deg * math.pi / 180;
-  final dLat = rad(lat2 - lat1);
-  final dLon = rad(lon2 - lon1);
-  final a = math.pow(math.sin(dLat / 2), 2) +
-      math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.pow(math.sin(dLon / 2), 2);
-  return 2 * earthRadius * math.asin(math.sqrt(a));
 }
 
 /// "850 m", "2.4 km", "38 km".

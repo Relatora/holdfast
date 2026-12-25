@@ -84,13 +84,30 @@ class StreetIndex {
   }
 
   final RoutingGraph graph;
+
+  /// Which street names [query] could be about, for reading only those from
+  /// streets that are too many to have in memory.
+  static bool Function(String name) asksFor(String query) {
+    final wanted = [for (final part in [query, ..._crossed(query)]) normalizeWords(_withoutNumber(part))];
+    return (name) {
+      final words = normalizeWords(name);
+      return wanted.any((w) => wordsMatch(w, words));
+    };
+  }
+
+  static List<String> _crossed(String query) =>
+      query.split(RegExp(r'\s*(?:&|\+|/|\band\b|\bat\b)\s*', caseSensitive: false));
+
+  static String _withoutNumber(String query) =>
+      query.replaceFirst(RegExp(r'^\s*\d+[a-z]?\s+', caseSensitive: false), '');
+
   final _edgesByName = <int, List<int>>{};
   late final List<List<String>> _words;
 
   /// Streets whose name matches [query], each placed at its point nearest
   /// [near] (a long road is found where you're looking, not at one end).
   List<AddressResult> streets(String query, {required LatLng near, int limit = 6}) {
-    final words = normalizeWords(query.replaceFirst(RegExp(r'^\s*\d+[a-z]?\s+', caseSensitive: false), ''));
+    final words = normalizeWords(_withoutNumber(query));
     final hits = <({int name, double meters, LatLng point})>[];
     for (var n = 0; n < graph.names.length; n++) {
       final edges = _edgesByName[n];
@@ -119,7 +136,7 @@ class StreetIndex {
   /// Where two streets meet: "Main St & 2nd Ave", "Main and 2nd",
   /// "Main at 2nd". The crossing nearest [near] for each pair of matches.
   List<AddressResult> crossings(String query, {required LatLng near, int limit = 4}) {
-    final parts = query.split(RegExp(r'\s*(?:&|\+|/|\band\b|\bat\b)\s*', caseSensitive: false));
+    final parts = _crossed(query);
     if (parts.length != 2 || parts.any((p) => p.trim().isEmpty)) return const [];
     final a = normalizeWords(parts[0]), b = normalizeWords(parts[1]);
     final namesA = [for (var n = 0; n < graph.names.length; n++) if (wordsMatch(a, _words[n])) n];
