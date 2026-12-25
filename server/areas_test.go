@@ -184,6 +184,20 @@ func TestOneAddressCannotFillTheQueue(t *testing.T) {
 	}
 }
 
+func TestTheQueueHasAnEnd(t *testing.T) {
+	f := &fakeSquares{release: make(chan struct{})}
+	a := newAreas(t, f)
+	defer close(f.release)
+	a.mu.Lock()
+	for i := range waitingSquares {
+		a.waiting = append(a.waiting, osm.Square{X: uint16(i % 512), Y: uint16(i / 512)})
+	}
+	a.mu.Unlock()
+	if _, err := a.Ask(area{-30, 100, 25}, "one"); !errors.Is(err, errBusy) {
+		t.Errorf("with a full queue: %v", err)
+	}
+}
+
 func TestAFailedSquareCanBeAskedForAgain(t *testing.T) {
 	f := &fakeSquares{noMap: osm.SquareAt(10, 10)}
 	a := newAreas(t, f)

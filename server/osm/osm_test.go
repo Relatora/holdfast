@@ -267,6 +267,7 @@ type decoded struct {
 	vertices [][2]int64
 	edges    [][2]uint64
 	lengths  []uint64 // decimetres
+	names    []string // of each edge
 	modes    []uint64
 	stations []string
 	joins    map[int64][2]int64 // node number to position
@@ -291,8 +292,9 @@ func decode(t *testing.T, pack []byte) decoded {
 		return string(pack[at-n : at])
 	}
 	d := decoded{version: number(), joins: map[int64][2]int64{}, joinAt: map[int]int64{}}
+	names := []string{""} // 0 is a street without one
 	for range number() {
-		text()
+		names = append(names, text())
 	}
 	var lat, lon int64
 	for range number() {
@@ -302,9 +304,10 @@ func decode(t *testing.T, pack []byte) decoded {
 	for range number() {
 		d.edges = append(d.edges, [2]uint64{number(), number()})
 		d.lengths, d.modes = append(d.lengths, number()), append(d.modes, number())
-		for range 4 { // one-way, class, speed, name
+		for range 3 { // one-way, class, speed
 			number()
 		}
+		d.names = append(d.names, names[number()])
 		for range number() {
 			signed()
 			signed()

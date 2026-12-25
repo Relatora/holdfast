@@ -40,7 +40,8 @@
 // Offline maps for any area are prepared on demand from Geofabrik's country
 // files (see areas.go), which are kept in COUNTRY_FILES_DIR (default .osm in
 // REGIONS_DIR, at most 10 GB). AREA_WORKERS is how many processor cores that
-// may use (default 2). AREAS=off leaves it out.
+// may use (default 2), and the server then tries to stay under 2 GB of memory
+// unless GOMEMLIMIT says otherwise. AREAS=off leaves it out.
 package main
 
 import (
@@ -51,6 +52,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"syscall"
 	"time"
@@ -106,6 +108,11 @@ func main() {
 		workers, err := strconv.Atoi(envOr("AREA_WORKERS", "2"))
 		if err != nil || workers < 1 {
 			log.Fatalf("AREA_WORKERS must be 1 or more")
+		}
+		// A large country file would otherwise let the heap grow to twice what
+		// is needed.
+		if os.Getenv("GOMEMLIMIT") == "" {
+			debug.SetMemoryLimit(2 << 30)
 		}
 		dir := filepath.Join(regionsDir, "squares")
 		if err := os.MkdirAll(dir, 0o755); err != nil {

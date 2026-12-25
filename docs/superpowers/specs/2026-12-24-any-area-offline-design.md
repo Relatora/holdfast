@@ -144,22 +144,28 @@ Four more places, each for one thing Tokyo doesn't show:
 
 ## Results so far
 
-Measured on 24 December 2026 with 2 processor cores:
+Measured on 24 December 2026 with 2 processor cores, by the reader alone, not
+yet by a running server:
 
 | | Limit | Measured |
 |---|---|---|
-| Streets and places of all 14 squares | 30 minutes, with the map | 41 seconds |
-| Memory on the server | 3 GB | 1.9 GB |
+| Streets and places of the 14 squares | 30 minutes, with the map | 41 seconds |
+| Memory while reading two country files | 3 GB for the server | 1.9 GB |
 | What a phone downloads | 500 MB | about 350 MB: map 190, streets 100, world 45, places 15 |
-| 20 routes, squares against one whole network | same length | same, to the decimetre |
+| Routes, squares against one whole network | same length | the same in all 18 that connect; 2 more connect in neither |
 
-- Kantō and Chūbu were already downloaded. Tōhoku was not, so the north of one
-  square was incomplete.
+- 13 of the 14 squares are complete. The northernmost also needs Tōhoku, which
+  wasn't downloaded.
+- The memory was measured with a limit of 1.8 GB for Go's heap. The server sets
+  2 GB for itself. Cutting the map runs beside it and isn't counted yet.
+- The sizes of the map are what the tool says it would download; nothing has
+  been cut yet. The population counts are missing: their server was away.
 - Given the same data as the Python tool, the streets of Sarnia are identical
   to the byte. In Ottawa 6 of 395,152 edges and in Toronto 13 of 1,252,085 keep
   another, equally good bend.
-- In central Tokyo the places are the same 1,706 that the Overpass server
-  gives, a few of them 10 cm away.
+- In central Tokyo (Shinjuku and Shibuya) the country file gives the same as the
+  live Overpass server: 36,161 stretches of street, 1,159 km, and 1,706 places,
+  a few of them 10 cm away.
 - The streets of the square with the middle of Tokyo are 40 MB, more than all of
   Toronto's (23 MB). Whether a phone copes is the main question left.
 
