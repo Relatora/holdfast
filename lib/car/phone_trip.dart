@@ -28,6 +28,7 @@ import '../weather/weather_alert.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
 import 'car_text.dart';
+import 'car_theme.dart';
 
 /// Answers the car from the map screen's trip. What is pressed in the car
 /// goes through the same functions as the phone's own buttons, handed in
@@ -54,6 +55,7 @@ class PhoneTrip implements CarHost {
     required this.vote,
     this.weather = _noWeather,
     this.hasMap = _always,
+    this.theme = _usual,
     this.onCar,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]);
 
@@ -61,7 +63,7 @@ class PhoneTrip implements CarHost {
   factory PhoneTrip.of(AppTrip trip) => PhoneTrip(
     drive: trip.drive,
     directions: trip.directions,
-    hazardChanges: Listenable.merge([trip.hazardRepo, trip.weather, trip.regions]),
+    hazardChanges: Listenable.merge([trip.hazardRepo, trip.weather, trip.regions, trip.settings]),
     hazards: trip.allHazards,
     weather: (at) {
       // Nobody else asks while the phone's own screen is closed.
@@ -87,6 +89,7 @@ class PhoneTrip implements CarHost {
     endDrive: trip.end,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
+    theme: () => trip.settings.carTheme,
     onCar: (on) => trip.inCar = on,
   );
 
@@ -97,6 +100,9 @@ class PhoneTrip implements CarHost {
   /// Whether there is a map on the device to work with.
   final bool Function() hasMap;
   static bool _always() => true;
+
+  final CarTheme Function() theme;
+  static CarTheme _usual() => CarTheme.graphite;
 
   /// A car has come, or gone.
   final void Function(bool on)? onCar;
@@ -247,6 +253,7 @@ class PhoneTrip implements CarHost {
       destination: directions.destinationLabel,
       preview: drive.preview,
       nightVision: nightVision(),
+      theme: theme(),
     );
   }
 

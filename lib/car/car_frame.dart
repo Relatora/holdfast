@@ -19,6 +19,7 @@ import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
+import 'car_theme.dart';
 
 /// What you are doing, as far as the car is concerned.
 enum CarMode { looking, guiding, offRoute, arrived }
@@ -40,6 +41,7 @@ class CarScene {
     this.destination = '',
     this.preview = false,
     this.nightVision = false,
+    this.theme = CarTheme.graphite,
   });
 
   /// Where the map is centred, and whether that is where you are.
@@ -60,6 +62,7 @@ class CarScene {
   final String destination;
   final bool preview;
   final bool nightVision;
+  final CarTheme theme;
 
   CarMode get mode => switch ((track, progress?.state)) {
     (null, _) => CarMode.looking,
@@ -95,6 +98,7 @@ Map<String, Object?> carNow(CarScene s) {
     'destination': s.destination,
     'preview': s.preview,
     'nightVision': s.nightVision,
+    'theme': s.theme.name,
     if (progress != null) ...{
       'along': progress.alongMeters,
       'leftMeters': progress.remainingMeters,

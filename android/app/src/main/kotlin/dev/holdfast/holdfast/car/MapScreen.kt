@@ -51,6 +51,7 @@ class MapScreen(
     private val listener = CarLink.Listener { what ->
         if (what == "now" || what == "attached" || what == "detached") {
             ask(CarLink.now?.alert)
+            warn(CarLink.now)
             refresh()
         }
     }
@@ -90,7 +91,7 @@ class MapScreen(
         if (!locationAllowed()) return "ask"
         if (!CarLink.phoneOpen || now == null) return "starting" to stuck
         return listOf(
-            busy, now.mode, now.state, now.headline, now.detail, now.nightVision,
+            busy, now.mode, now.state, now.headline, now.detail, now.nightVision, now.theme,
             now.next?.kind, now.next?.text, now.next?.let { CarFormat.rounded(it.meters) }, now.then?.text,
             CarFormat.rounded(now.leftMeters), CarFormat.minutes(now.leftSeconds), now.arrives / 60_000,
         )
@@ -120,10 +121,25 @@ class MapScreen(
                 template.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             now.mode == CarNow.Mode.GUIDING && next != null -> template
                 .setNavigationInfo(routing(next, now.then))
-                .setDestinationTravelEstimate(CarFormat.estimate(now))
+                .setDestinationTravelEstimate(CarFormat.estimate(now, warning(now)))
             else -> template.setNavigationInfo(MessageInfo.Builder(now.headline).setText(now.detail).build())
         }
         return template.build()
+    }
+
+    /** The answer, when it isn't "all clear"; a car too old to show it is told once (see [warn]). */
+    private fun warning(now: CarNow): String? =
+        now.headline.takeIf { now.state != CarNow.State.CLEAR && carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5 }
+
+    private var warned = CarNow.State.CLEAR
+
+    /** While driving the card shows the turn, and an older car has no line for a warning. */
+    private fun warn(now: CarNow?) {
+        val state = now?.takeIf { it.mode == CarNow.Mode.GUIDING }?.state ?: CarNow.State.CLEAR
+        if (state > warned && carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
+            CarToast.makeText(carContext, now!!.headline, CarToast.LENGTH_LONG).show()
+        }
+        warned = state
     }
 
     private fun locationAllowed() = WHERE.any {
@@ -154,15 +170,12 @@ class MapScreen(
             .build()
     }
 
-    /** The card takes the colour of the answer, as the phone's panel does. */
-    private fun field(now: CarNow): CarColor {
-        if (now.nightVision) return CarColor.createCustom(CarColors.night.field(now.state), CarColors.night.field(now.state))
-        return when (now.state) {
-            CarNow.State.CLEAR -> CarColor.GREEN
-            CarNow.State.SOON -> CarColor.YELLOW
-            CarNow.State.NOW -> CarColor.RED
-        }
-    }
+    /**
+     * The card has the theme's own colour, and turns amber or red with the
+     * answer. The car's stock green and yellow would get black words.
+     */
+    private fun field(now: CarNow): CarColor =
+        CarColor.createCustom(CarTheme.now(dark = false).card(now.state), CarTheme.now(dark = true).card(now.state))
 
     private fun routing(next: CarNow.Turn, then: CarNow.Turn?): RoutingInfo {
         fun step(turn: CarNow.Turn) = Step.Builder(turn.text).setManeuver(CarIcons.maneuver(turn.kind)).build()
@@ -173,13 +186,17 @@ class MapScreen(
     }
 
     private fun actions(now: CarNow): ActionStrip {
-        fun button(title: String, press: () -> Unit) = Action.Builder().setTitle(title).setOnClickListener(press).build()
+        fun button(title: String, first: Boolean = false, press: () -> Unit) = Action.Builder()
+            .setTitle(title)
+            .setOnClickListener(press)
+            .apply { if (first) mainButton(carContext) }
+            .build()
         val strip = ActionStrip.Builder()
         when (now.mode) {
             CarNow.Mode.LOOKING -> strip
-                .addAction(button("Way out") { request("wayOut") })
+                .addAction(button("Way out", first = true) { request("wayOut") })
                 .addAction(button("Places") { screenManager.push(PlacesScreen(carContext, this)) })
-            CarNow.Mode.ARRIVED -> strip.addAction(button("Done") { request("end") })
+            CarNow.Mode.ARRIVED -> strip.addAction(button("Done", first = true) { request("end") })
             else -> strip
                 .addAction(button("End") { request("end") })
                 .addAction(button("Way out") { request("wayOut") })
@@ -257,6 +274,13 @@ class MapScreen(
     }
 }
 
+/** In the theme's colour: the one button of a screen that matters most. */
+internal fun Action.Builder.mainButton(car: CarContext) {
+    if (car.carAppApiLevel < CarAppApiLevels.LEVEL_4) return
+    setFlags(Action.FLAG_PRIMARY)
+    setBackgroundColor(CarColor.createCustom(CarTheme.now(dark = false).button, CarTheme.now(dark = true).button))
+}
+
 /** Distances and times the way the phone writes them. */
 internal object CarFormat {
     /** To the nearest 10 m near by, 50 m further off, then 100 m. */
@@ -286,10 +310,12 @@ internal object CarFormat {
     /** Rounded up, as on the phone: the last minute of a trip isn't "0 min". */
     fun minutes(seconds: Long): Long = (maxOf(0, seconds) + 59) / 60
 
-    fun estimate(now: CarNow): TravelEstimate =
+    /** [warning] stands under it: what the colour of the card is about. */
+    fun estimate(now: CarNow, warning: String? = null): TravelEstimate =
         TravelEstimate.Builder(distance(now.leftMeters), DateTimeWithZone.create(now.arrives, TimeZone.getDefault()))
             // The car drops the seconds; the time of arrival keeps them.
             .setRemainingTimeSeconds(minutes(now.leftSeconds) * 60)
+            .apply { if (warning != null) setTripText(CarText.create(warning)) }
             .build()
 
     /** Where the phone's title changes from "ahead" to "here" (HazardAhead.title). */

@@ -33,7 +33,7 @@ import kotlin.math.min
  * they are drawn, so moving costs no more than standing still.
  */
 class CarMap(private val context: Context) : SurfaceCallback {
-    var colors: CarColors = CarColors.dusk
+    var colors: CarColors = CarTheme.GRAPHITE.dusk
         set(value) {
             field = value
             redraw()
@@ -322,12 +322,12 @@ class CarMap(private val context: Context) : SurfaceCallback {
         stroke(highway, colors.highway, 7f)
 
         for (h in hazards) {
-            fill.color = alpha(colors.soon.orInk(), 0x2E)
+            fill.color = alpha(colors.warning, 0x2E)
             canvas.drawPath(h.soon, fill)
             line.pathEffect = DashPathEffect(floatArrayOf(6 * dp / px, 7 * dp / px), 0f)
-            stroke(h.soon, alpha(colors.soon.orInk(), 0xB0), 2f)
+            stroke(h.soon, alpha(colors.warning, 0xB0), 2f)
             line.pathEffect = null
-            fill.color = alpha(colors.now.orInk(), 0x66)
+            fill.color = alpha(colors.danger, 0x66)
             canvas.drawPath(h.cloud, fill)
             canvas.drawCircle(h.x, h.y, h.radius, fill)
         }
@@ -360,7 +360,6 @@ class CarMap(private val context: Context) : SurfaceCallback {
         }
 
         if (now.known) you(canvas, youX, youY, guiding, dp)
-        answer(canvas, now, guiding, area, dp)
 
         // The streets are OpenStreetMap's, and its licence asks for this.
         label.textAlign = Paint.Align.RIGHT
@@ -369,9 +368,6 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawText("© OpenStreetMap", area.right - 6 * dp, area.bottom - 6 * dp, label)
         label.textAlign = Paint.Align.CENTER
     }
-
-    /** Night vision's fields are nearly black: there the ink marks the spot. */
-    private fun Int.orInk() = if (colors === CarColors.night) colors.ink else this
 
     /** A warning triangle: solid once the report is confirmed, hollow and broken until then. */
     private fun mark(
@@ -395,7 +391,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         line.color = colors.halo
         line.strokeWidth = 5 * dp
         canvas.drawPath(warning, line)
-        val color = colors.now.orInk()
+        val color = colors.danger
         fill.color = if (confirmed) color else colors.halo
         canvas.drawPath(warning, fill)
         if (!confirmed) {
@@ -446,37 +442,8 @@ class CarMap(private val context: Context) : SurfaceCallback {
         line.color = colors.routeCasing
         line.strokeWidth = 6 * dp
         canvas.drawPath(shape, line)
-        fill.color = if (guiding) colors.clear.orInk() else colors.ink
+        fill.color = colors.text
         canvas.drawPath(shape, fill)
-    }
-
-    /**
-     * The sentence of the phone's panel, along the bottom while driving.
-     * Only when it fits: half a warning is worse than the colour alone,
-     * which stays as a strip.
-     */
-    private fun answer(canvas: Canvas, now: CarNow, guiding: Boolean, area: Rect, dp: Float) {
-        // When not driving, the car's own card says it.
-        if (!guiding) return
-        val field = colors.field(now.state)
-        var size = 19 * dp
-        label.textSize = size
-        val room = area.width() - 48 * dp
-        val wide = label.measureText(now.headline)
-        if (wide > room) size *= max(0.75f, room / wide)
-        label.textSize = size
-        val fits = label.measureText(now.headline) <= room && area.height() > 150 * dp
-        fill.color = field
-        if (!fits) {
-            canvas.drawRect(area.left.toFloat(), area.bottom - 6 * dp, area.right.toFloat(), area.bottom.toFloat(), fill)
-            return
-        }
-        val half = label.measureText(now.headline) / 2 + 16 * dp
-        val bottom = area.bottom - 22 * dp
-        val box = RectF(area.exactCenterX() - half, bottom - size * 1.9f, area.exactCenterX() + half, bottom)
-        canvas.drawRoundRect(box, 10 * dp, 10 * dp, fill)
-        label.color = colors.onField
-        canvas.drawText(now.headline, box.centerX(), box.centerY() + size * 0.35f, label)
     }
 
     private fun alpha(color: Int, alpha: Int) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))

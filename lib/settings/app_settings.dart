@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_filter.dart';
 import '../platform/feel.dart';
+import '../car/car_theme.dart';
 import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
@@ -43,6 +44,7 @@ class AppSettings extends ChangeNotifier {
   static const _kVehicle = 'vehicle';
   static const _kVehicleColor = 'vehicleColor';
   static const _kSawVehicleHint = 'sawVehicleHint';
+  static const _kCarTheme = 'carTheme';
   static const _kTouchFeedback = 'touchFeedback';
   static const _kSpokenDirections = 'spokenDirections';
   static const _kZoomButtons = 'zoomButtons';
@@ -129,6 +131,13 @@ class AppSettings extends ChangeNotifier {
       VehicleColor.values.asNameMap()[_prefs.getString(_kVehicleColor)] ?? VehicleColor.amber;
   set vehicleColor(VehicleColor value) {
     _prefs.setString(_kVehicleColor, value.name);
+    notifyListeners();
+  }
+
+  /// The colours of the car's own screen.
+  CarTheme get carTheme => CarTheme.values.asNameMap()[_prefs.getString(_kCarTheme)] ?? CarTheme.graphite;
+  set carTheme(CarTheme value) {
+    _prefs.setString(_kCarTheme, value.name);
     notifyListeners();
   }
 

@@ -136,11 +136,7 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
 
     /** The car says when it is dark; night vision is chosen on the phone. */
     private fun dress() {
-        val colors = when {
-            CarLink.now?.nightVision == true -> CarColors.night
-            carContext.isDarkMode -> CarColors.dusk
-            else -> CarColors.day
-        }
+        val colors = CarTheme.now(carContext.isDarkMode)
         if (map.colors !== colors) map.colors = colors
     }
 

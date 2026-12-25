@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Looper
 import androidx.car.app.AppManager
 import androidx.car.app.ScreenManager
+import androidx.car.app.model.Action
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.OnClickDelegate
@@ -27,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -133,6 +136,54 @@ class CarScreensTest {
         assertEquals("end", asked.last().first)
         Recording.play("looking")
         assertEquals(1, navigation.navigationEndedCount)
+    }
+
+    /** Changes what the phone says next. */
+    private fun play(scene: String, vararg now: Pair<String, Any?>) =
+        Recording.play(scene) { method, map -> if (method == "now") map.putAll(now) }
+
+    private fun level(level: Int) = car.updateHandshakeInfo(androidx.car.app.HandshakeInfo("test", level))
+
+    @Test
+    fun `the card has the theme's colour, and amber or red when it matters`() {
+        for (theme in CarTheme.entries) {
+            for ((state, card) in listOf("clear" to theme.day.card, "soon" to theme.day.soonCard, "now" to theme.day.nowCard)) {
+                play("looking", "state" to state, "theme" to theme.name.lowercase())
+                val color = map().backgroundColor!!
+                assertEquals(CarColor.TYPE_CUSTOM, color.type)
+                assertEquals("$theme, $state", card, color.color)
+            }
+        }
+        play("looking", "state" to "now", "nightVision" to true)
+        assertEquals(CarTheme.nightVision.nowCard, map().backgroundColor!!.color)
+    }
+
+    @Test
+    fun `one button is in the theme's colour, in cars that can show it`() {
+        play("looking", "theme" to "forest")
+        val main = map().actionStrip!!.actions.filter { it.flags and Action.FLAG_PRIMARY != 0 }
+        assertEquals("Way out", main.single().title.toString())
+        assertEquals(CarTheme.FOREST.day.button, main.single().backgroundColor!!.color)
+        level(1)
+        assertTrue(map().actionStrip!!.actions.all { it.flags == 0 })
+        assertNull(map().mapActionStrip)
+    }
+
+    @Test
+    fun `a warning on your road stands with the time of arrival`() {
+        play("guiding", "state" to "now", "headline" to "Flood on your road")
+        assertEquals("Flood on your road", map().destinationTravelEstimate!!.tripText.toString())
+        play("guiding", "state" to "clear", "headline" to "Arrive 12:39 AM")
+        assertNull(map().destinationTravelEstimate!!.tripText)
+        assertTrue("the card says it", app.toastsShown.isEmpty())
+    }
+
+    @Test
+    fun `an older car is told of a warning once`() {
+        level(1)
+        for (i in 1..3) play("guiding", "state" to "now", "headline" to "Flood on your road", "alert" to null)
+        assertNull(map().destinationTravelEstimate!!.tripText)
+        assertEquals(listOf("Flood on your road"), app.toastsShown.map { it.toString() })
     }
 
     @Test
