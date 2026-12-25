@@ -1,7 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../hazards/hazard.dart';
 import '../hazards/hazard_repository.dart';
+import '../hazards/hazard_sheets.dart';
+import '../hazards/take_back.dart';
+import '../map/scenes/hazard_scene.dart';
+import '../outlook/outlook_text.dart' show formatAhead;
+import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
@@ -101,6 +107,12 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
+          Text('On the map now', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          for (final report in repo.myLiveReports) _LiveReport(report),
+          if (repo.myLiveReports.isEmpty)
+            Text('What you report shows here for as long as it is on the map.', style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 20),
           Text('Achievements', style: theme.textTheme.titleLarge),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -126,6 +138,35 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A report of yours that people see now, and the way to take it back.
+class _LiveReport extends StatelessWidget {
+  const _LiveReport(this.report);
+  final Hazard report;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.read<HazardRepository>();
+    final ago = Duration(minutes: repo.now.difference(report.reportedAt).inMinutes);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: HazardScene(report.type, size: 40, night: isNightVision(context)),
+      title: Text(report.kindLabel),
+      subtitle: Text(ago.inMinutes < 1 ? 'Reported just now' : 'Reported ${formatAhead(ago)} ago'),
+      onTap: () => showHazardDetailsSheet(context, report.id),
+      // Not once somebody else has said it is there: its page says why.
+      trailing: !repo.canTakeBack(report)
+          ? const Icon(Icons.chevron_right_rounded)
+          : TextButton(
+              onPressed: () {
+                Feel.tap();
+                takeBackReport(ScaffoldMessenger.of(context), repo, report);
+              },
+              child: const Text('Take back'),
+            ),
     );
   }
 }

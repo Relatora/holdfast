@@ -167,6 +167,7 @@ void main() {
             on,
             hazards: [_dust()],
             notes: const [
+              DeckNote(icon: Icons.person_pin, text: 'Your report: lead dust', action: 'Take it back'),
               DeckNote(icon: Icons.filter_alt_rounded, text: '3 hazards hidden by your filter', action: 'Show all'),
             ],
           ),

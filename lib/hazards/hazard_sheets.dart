@@ -23,6 +23,7 @@ import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_repository.dart';
 import 'planned_time.dart';
+import 'take_back.dart';
 
 export 'planned_time.dart';
 
@@ -590,21 +591,8 @@ class _MyReport extends StatelessWidget {
 
   void _takeBack(BuildContext context) {
     Feel.tap();
-    // Read before the page closes: Undo outlives it.
-    final repo = context.read<HazardRepository>();
-    final messenger = ScaffoldMessenger.of(context);
-    repo.takeBack(hazard.id);
+    takeBackReport(ScaffoldMessenger.of(context), context.read<HazardRepository>(), hazard);
     Navigator.pop(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('${hazard.type.label} report taken back'),
-          persist: false,
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(label: 'Undo', onPressed: () => repo.putBack(hazard.id)),
-        ),
-      );
   }
 
   @override

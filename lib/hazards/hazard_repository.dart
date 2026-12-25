@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../contamination/contaminants.dart';
 import '../contamination/sample.dart';
 import '../net/network_gate.dart';
+import '../pois/poi.dart' show distanceMeters;
 import '../sync/sync_client.dart';
 import '../trust/identity.dart';
 import '../trust/pass.dart';
@@ -317,10 +318,40 @@ class HazardRepository extends ChangeNotifier {
   /// It is sent as the reporter's own "it's gone" vote rather than as a new
   /// kind of event: servers up to 0.9.2 refuse the whole batch an unknown
   /// kind arrives in, which would hold up this phone's other reports.
-  Future<void> takeBack(String hazardId) => vote(hazardId, VoteKind.clear);
+  ///
+  /// Somebody who doesn't see their report appear makes it again. So with
+  /// [doubles], the same thing reported from here on the same spot goes too:
+  /// otherwise it would stay, and it would look as if nothing had happened.
+  /// Not for undoing a slip of the finger, which is about that one report.
+  Future<void> takeBack(String hazardId, {bool doubles = false}) async {
+    final hazard = doubles ? byId(hazardId) : null;
+    final ids = [
+      hazardId,
+      if (hazard != null)
+        for (final other in hazards)
+          if (other.id != hazardId && _isDouble(other, hazard) && canTakeBack(other)) other.id,
+    ];
+    _takenTogether[hazardId] = ids;
+    await Future.wait([for (final id in ids) vote(id, VoteKind.clear)]);
+  }
 
-  /// Undoes [takeBack].
-  Future<void> putBack(String hazardId) => vote(hazardId, VoteKind.confirm);
+  /// Undoes [takeBack], for all that went with it.
+  Future<void> putBack(String hazardId) =>
+      Future.wait([for (final id in _takenTogether.remove(hazardId) ?? [hazardId]) vote(id, VoteKind.confirm)]);
+
+  final _takenTogether = <String, List<String>>{};
+
+  /// As far apart as two positions of a phone that lies still.
+  static const _sameSpotMeters = 50.0;
+
+  static bool _isDouble(Hazard a, Hazard b) =>
+      a.type == b.type && distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= _sameSpotMeters;
+
+  /// What this device reported that is on the map now, the latest first.
+  List<Hazard> get myLiveReports => [
+    for (final h in hazards)
+      if (isMine(h) && !h.official && shows(h, showUnverified: true)) h,
+  ]..sort((a, b) => b.reportedAt.compareTo(a.reportedAt));
 
   /// The latest vote this device cast on a hazard, if any.
   VoteKind? myVote(Hazard hazard) {

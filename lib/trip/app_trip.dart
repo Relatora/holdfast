@@ -354,10 +354,10 @@ class AppTrip {
     ];
   }
 
-  /// Those the map shows.
+  /// Those the filter leaves in.
   List<Hazard> shownHazards() => [
     for (final h in allHazards())
-      if (passesFilter(h, settings.hazardCategories)) h,
+      if (passesFilter(h, settings.hazardCategories, mine: hazardRepo.isMine(h))) h,
   ];
 
   bool isConfirmed(Hazard h) => h.official || hazardRepo.assess(h).status == HazardStatus.verified;
