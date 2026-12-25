@@ -17,6 +17,7 @@ import '../outlook/outlook.dart' show hoursSinceStart;
 import 'area_streets.dart';
 import 'router.dart';
 import 'routing_graph.dart';
+import 'trip_stops.dart';
 import 'trip_streets.dart';
 
 /// How long a trip might take: a route keeps out of where a cloud is now
@@ -126,13 +127,30 @@ class Directions extends ChangeNotifier {
 
   /// Counts what was asked to be read, as only the last one still matters.
   int _asked = 0;
-  (LatLng, LatLng)? _readingTrip;
+  List<LatLng>? _readingTrip;
+
+  /// Counts the questions put to it: another place, start or order. An answer
+  /// to an older one is thrown away.
+  int _question = 0;
+  int get question => _question;
 
   /// [_trip] has the side roads too: there is no more to be had.
   bool _wide = false;
 
   LatLng? destination;
   String destinationLabel = '';
+
+  /// The places to call at before [destination], in order.
+  List<TripStop> get stops => _stops;
+  List<TripStop> _stops = const [];
+
+  /// Every place the trip goes to, the end of it last.
+  List<TripStop> get places => [..._stops, if (destination case final to?) TripStop(to, destinationLabel)];
+
+  /// More than anybody has on one trip, and what the quickest order of can
+  /// still be worked out in a few seconds.
+  static const maxPlaces = 9;
+  bool get isFull => places.length >= maxPlaces;
   TravelMode mode = TravelMode.walk;
 
   LatLng? origin;
@@ -168,12 +186,14 @@ class Directions extends ChangeNotifier {
     LatLng? viewCenter,
     TravelMode? by,
   }) async {
+    final mine = ++_question;
     destination = to;
+    _stops = const [];
     _forgetParking();
     if (by != null) mode = by;
     _viewCenter = viewCenter;
     destinationLabel = label;
-    _avoid = avoid;
+    _setAvoid(avoid);
     plan = null;
     error = null;
     busy = true;
@@ -185,7 +205,7 @@ class Directions extends ChangeNotifier {
       error = 'This map\'s directions data could not be read (${e.message}).';
     }
     // Closed, or asked for somewhere else, while the pack was read.
-    if (destination != to) return;
+    if (mine != _question) return;
     if (_router == null && _area == null) {
       busy = false;
       error ??=
@@ -196,10 +216,10 @@ class Directions extends ChangeNotifier {
 
     // Asked every time: you may have come a long way since the last route.
     _myLocation = await locate();
-    if (destination != to) return;
+    if (mine != _question) return;
     notice = null;
     final here = _myLocation;
-    if (here != null && !_covers(here)) {
+    if (here != null && !covers(here)) {
       // A real position, but outside this map: starting there can only
       // fail, so start from the map view and say why.
       fromMyLocation = false;
@@ -207,40 +227,190 @@ class Directions extends ChangeNotifier {
     } else {
       fromMyLocation = here != null;
     }
-    final from = origin = fromMyLocation ? here! : (_viewCenter ?? mapCenter());
+    origin = fromMyLocation ? here! : (_viewCenter ?? mapCenter());
     _borders = null;
-    final borders = await bordersBetween?.call(from, to);
-    if (destination != to) return;
-    _borders = borders;
-    await _readAndPlan(from, to);
+    await _prepare();
   }
 
-  /// Whether a trip can start at [point]. True when it isn't known.
-  bool _covers(LatLng point) => _area?.covers(point) ?? _router?.covers(point) ?? true;
+  /// Learns which borders are near the trip as it is now, reads its streets,
+  /// and plans it.
+  Future<void> _prepare() async {
+    final from = origin, mine = _question;
+    if (from == null) return;
+    if (bordersBetween case final between?) {
+      // The two corners of the ground it covers.
+      final all = [from, for (final p in places) p.at];
+      final lats = [for (final p in all) p.latitude], lons = [for (final p in all) p.longitude];
+      final borders = _stops.isEmpty
+          ? await between(from, all.last)
+          : await between(
+              LatLng(lats.reduce(math.min), lons.reduce(math.min)),
+              LatLng(lats.reduce(math.max), lons.reduce(math.max)),
+            );
+      if (mine != _question) return;
+      _borders = borders;
+    }
+    await _readAndPlan();
+  }
 
-  /// Whether the streets between [from] and [to] are in memory: always, for
-  /// a map that has all of them there.
-  bool _knows(LatLng? from, LatLng? to) {
+  // ---- Stops -----------------------------------------------------------------
+
+  /// Also calls at [stop], where that makes for the smallest detour.
+  Future<void> addStop(TripStop stop, {LatLng? from}) {
+    if (!isOpen || isFull || places.any((p) => p.at == stop.at)) return Future.value();
+    final to = parkedAt == null ? places : [..._stops, TripStop(_door!, _doorLabel)];
+    return setPlaces([...to]..insert(smallestDetour(stop.at, from ?? origin, to), stop), from: from);
+  }
+
+  /// Leaves out place [index] of [places]. Without its last one the trip is off.
+  Future<void> removePlace(int index) => setPlaces([...places]..removeAt(index));
+
+  /// Goes to [to] instead, in that order.
+  ///
+  /// While driving, [from] is where you are now.
+  Future<void> setPlaces(List<TripStop> to, {LatLng? from}) async {
+    if (!isOpen) return;
+    if (from != null) _startAt(from);
+    if (to.isEmpty) return close();
+    _question++;
+    if (parkedAt != null && to.last.at == destination) {
+      _stops = to.sublist(0, to.length - 1);
+    } else {
+      _forgetParking();
+      _stops = to.sublist(0, to.length - 1);
+      destination = to.last.at;
+      destinationLabel = to.last.label;
+    }
+    plan = null;
+    error = null;
+    saved = null;
+    busy = true;
+    notifyListeners();
+    await _prepare();
+  }
+
+  /// What the last [findQuickestOrder] came to: how much sooner you are
+  /// there. Zero when the order was the quickest already.
+  Duration? saved;
+
+  /// Puts the places in the order that is the quickest to drive, walk or
+  /// ride; with [keepLast] the trip still ends where it does.
+  ///
+  /// Every way between two places is looked for, one at a time, so that the
+  /// screen goes on in between. Those that turn out to be needed are then
+  /// there already.
+  Future<void> findQuickestOrder({bool keepLast = true, LatLng? here}) async {
+    if (here != null && !busy) _startAt(here);
+    final from = origin, all = places, was = plan;
+    if (from == null || all.length < 2 || busy || parkedAt != null) return;
+    final mine = _question, by = mode;
+    busy = true;
+    saved = null;
+    notifyListeners();
+    final starts = [from, for (final p in all) p.at];
+    final seconds = [for (final _ in starts) List.filled(all.length, double.infinity)];
+    for (final (i, start) in starts.indexed) {
+      for (final (j, end) in all.indexed) {
+        if (i == j + 1) continue;
+        // Nobody leaves the end of the trip, or goes there first.
+        if (keepLast && (i == all.length || i == 0 && j == all.length - 1)) continue;
+        await Future<void>.delayed(Duration.zero);
+        final router = _router;
+        if (mine != _question || by != mode || router == null) return;
+        try {
+          seconds[i][j] = _leg(router, start, end.at).duration.inMilliseconds / 1000;
+        } on NoRouteException {
+          // Not from there, then.
+        }
+      }
+    }
+    final best = quickestOrder(seconds, keepLast: keepLast);
+    busy = false;
+    if (best == null) {
+      error = 'There is no way to one of these places.';
+      return notifyListeners();
+    }
+    final sooner = was == null ? Duration.zero : was.duration - Duration(milliseconds: (best.seconds * 1000).round());
+    // A few seconds are no reason to change what somebody had in mind.
+    if (was != null && sooner < const Duration(seconds: 30)) {
+      saved = Duration.zero;
+      return notifyListeners();
+    }
+    await setPlaces([for (final i in best.order) all[i]]);
+    saved = sooner;
+    notifyListeners();
+  }
+
+  void _startAt(LatLng here) {
+    origin = here;
+    _myLocation = here;
+    fromMyLocation = true;
+  }
+
+  /// Guidance has been to the first [count] stops: they are behind you.
+  void visited(int count) {
+    _stops = _stops.sublist(math.min(count, _stops.length));
+    notifyListeners();
+  }
+
+  /// Ways already found, from place to place: changing one stop leaves most
+  /// of the trip as it was.
+  final _legs = <(LatLng, LatLng), RoutePlan>{};
+  Object? _legsOf;
+
+  RoutePlan _leg(Router router, LatLng from, LatLng to) {
+    final cross = mayCross?.call() ?? false;
+    final of = (router, mode, _borders, cross);
+    if (of != _legsOf || _legs.length > 200) _legs.clear();
+    _legsOf = of;
+    return _legs[(from, to)] ??= router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: cross);
+  }
+
+  void _setAvoid(List<Avoid> avoid) {
+    _avoid = avoid;
+    _legs.clear();
+  }
+
+  RoutePlan _planTrip(Router router, LatLng from) {
+    final parts = <RoutePlan>[];
+    var at = from;
+    for (final place in places) {
+      try {
+        parts.add(_leg(router, at, place.at));
+      } on NoRouteException catch (e) {
+        throw _stops.isEmpty ? e : NoRouteException('${place.label}: ${e.message}');
+      }
+      at = place.at;
+    }
+    return joinParts(parts, [for (final stop in _stops) stop.label]);
+  }
+
+  /// Whether a trip can start or stop at [point]. True when it isn't known.
+  bool covers(LatLng point) => _area?.covers(point) ?? _router?.covers(point) ?? true;
+
+  /// The trip from [from], as the points it has to know the streets around.
+  List<LatLng> _pointsFrom(LatLng from) => [from, for (final p in places) p.at];
+
+  /// Whether the streets between [points] are in memory: always, for a map
+  /// that has all of them there.
+  bool _knows(List<LatLng> points) {
     if (_area == null) return true;
     final trip = _trip;
-    if (trip == null || from == null || to == null) return false;
+    if (trip == null) return false;
     if (mode == TravelMode.train && !trip.changes) return false;
-    return trip.hasAllAround(from) && trip.hasAllAround(to);
+    return points.every(trip.hasAllAround);
   }
 
-  /// Reads the streets for a trip from [from] to [to], if they aren't here.
-  /// With [ahead] also when they are, as they soon won't be.
-  Future<void> _readFor(LatLng from, LatLng to, {bool wide = false, bool ahead = false}) async {
+  /// Reads the streets for a trip along [points], if they aren't here. With
+  /// [ahead] also when they are, as they soon won't be.
+  Future<void> _readFor(List<LatLng> points, {bool wide = false, bool ahead = false}) async {
     final area = _area;
-    if (area == null || !wide && !ahead && _knows(from, to)) return;
+    if (area == null || !wide && !ahead && _knows(points)) return;
     final mine = ++_asked;
-    _readingTrip = (from, to);
+    _readingTrip = points;
     _unreadable = '';
     try {
-      final trip = await area.between([
-        from,
-        if (to != from) to,
-      ], limits: wide
+      final trip = await area.between({...points}.toList(), limits: wide
           ? StreetLimits.wider
           : mode == TravelMode.train
           ? StreetLimits.train
@@ -260,11 +430,14 @@ class Directions extends ChangeNotifier {
 
   String _unreadable = '';
 
-  /// Plans from [from] to [to] once their streets are here.
-  Future<void> _readAndPlan(LatLng from, LatLng to) async {
-    await _readFor(from, to);
-    if (destination != to || origin != from) return;
-    if (_knows(from, to)) return _replan();
+  /// Plans the trip once its streets are here.
+  Future<void> _readAndPlan() async {
+    final from = origin, mine = _question;
+    if (from == null || !isOpen) return;
+    final points = _pointsFrom(from);
+    await _readFor(points);
+    if (mine != _question || origin != from) return;
+    if (_knows(points)) return _replan();
     if (_readingTrip != null) return; // Asked for anew meanwhile.
     plan = null;
     error = ['This area\'s streets could not be read', if (_unreadable.isNotEmpty) _unreadable].join(' ');
@@ -283,13 +456,13 @@ class Directions extends ChangeNotifier {
       (plan == null || plan!.throughHazard);
 
   Future<void> _lookFurther() async {
-    final from = origin, to = destination, by = mode;
-    if (from == null || to == null) return;
+    final from = origin, by = mode, mine = _question;
+    if (from == null || !isOpen) return;
     busy = true;
     error = null;
     notifyListeners();
-    await _readFor(from, to, wide: true);
-    if (destination != to || origin != from) return;
+    await _readFor(_pointsFrom(from), wide: true);
+    if (mine != _question || origin != from) return;
     // Another way of travelling was picked meanwhile: that is a new question.
     if (mode != by && !_wide) return;
     _replan();
@@ -298,10 +471,9 @@ class Directions extends ChangeNotifier {
   /// Guidance has come to [at]. Reads the streets around there before they
   /// are needed: leaving the route has to give a new one at once.
   void follow(LatLng at) {
-    final to = destination;
-    if (_area == null || to == null || _readingTrip != null) return;
+    if (_area == null || !isOpen || _readingTrip != null) return;
     if (_trip?.hasAllAround(at, spare: 1500) ?? false) return;
-    _readFor(at, to, ahead: true);
+    _readFor(_pointsFrom(at), ahead: true);
   }
 
   Future<void>? _reading;
@@ -356,7 +528,7 @@ class Directions extends ChangeNotifier {
       if (destination != null) {
         follow(near);
       } else if (_readingTrip == null) {
-        await _readFor(near, near, ahead: true);
+        await _readFor([near], ahead: true);
       }
     }
     return _router?.graph;
@@ -373,7 +545,7 @@ class Directions extends ChangeNotifier {
     } on RoutingFormatException {
       return here; // Said in the panel when the route is asked for.
     }
-    return _covers(here) ? here : null;
+    return covers(here) ? here : null;
   }
 
   void setMode(TravelMode value) {
@@ -386,6 +558,7 @@ class Directions extends ChangeNotifier {
   /// Leads the drive to [option] instead, or with null to the door again.
   void park(ParkingOption? option) {
     if (!isOpen) return;
+    _question++;
     _backToTheDoor();
     if (option != null) {
       _door = destination;
@@ -401,6 +574,7 @@ class Directions extends ChangeNotifier {
   /// plan, or null when there is no way.
   RoutePlan? walkFromParking(LatLng from) {
     mode = TravelMode.walk;
+    _stops = const [];
     _backToTheDoor();
     return rerouteFrom(from);
   }
@@ -457,18 +631,19 @@ class Directions extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      if (!_covers(here)) {
+      if (!covers(here)) {
         notice = 'You are outside this map, so the route starts from the map view.';
         notifyListeners();
         return;
       }
     }
     fromMyLocation = value;
-    final from = origin = value ? _myLocation : (_viewCenter ?? mapCenter()), to = destination;
-    if (from != null && to != null && !_knows(from, to)) {
+    _question++;
+    final from = origin = value ? _myLocation : (_viewCenter ?? mapCenter());
+    if (from != null && isOpen && !_knows(_pointsFrom(from))) {
       busy = true;
       notifyListeners();
-      return _readAndPlan(from, to);
+      return _readAndPlan();
     }
     _replan();
   }
@@ -479,28 +654,31 @@ class Directions extends ChangeNotifier {
   /// Null also when the streets there are still being read; the next position
   /// asks again.
   RoutePlan? rerouteFrom(LatLng from) {
-    if (!_knows(from, destination)) {
+    if (!isOpen || !_knows(_pointsFrom(from))) {
       follow(from);
       return null;
     }
-    origin = from;
-    _myLocation = from;
-    fromMyLocation = true;
+    _question++;
+    _startAt(from);
     notice = null;
     _replan(further: false);
-    if (_worthMore && plan == null) _readFor(from, destination!, wide: true);
+    if (_worthMore && plan == null) _readFor(_pointsFrom(from), wide: true);
     return plan;
   }
 
   /// New hazard reports arrived: plan again around them.
   void updateAvoid(List<Avoid> avoid) {
     if (!isOpen) return;
-    _avoid = avoid;
+    _setAvoid(avoid);
     _replan();
   }
 
   void close() {
+    _question++;
     destination = null;
+    _stops = const [];
+    _legs.clear();
+    saved = null;
     _forgetParking();
     plan = null;
     error = null;
@@ -522,16 +700,17 @@ class Directions extends ChangeNotifier {
   void _replan({bool further = true}) {
     final router = _router, from = origin, to = destination;
     if (router == null && _area == null || from == null || to == null) return;
-    if (!_knows(from, to)) {
+    final points = _pointsFrom(from);
+    if (!_knows(points)) {
       // Guidance has moved on, and the streets with it. Or they are on their
       // way already.
-      if (_readingTrip != (from, to)) _readAndPlan(from, to);
+      if (!listEquals(_readingTrip, points)) _readAndPlan();
       busy = true;
       notifyListeners();
       return;
     }
     try {
-      plan = router!.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: mayCross?.call() ?? false);
+      plan = _planTrip(router!, from);
       error = null;
       if (mode == TravelMode.car && _door == null) _findParking(router, to);
     } on NoRouteException catch (e) {

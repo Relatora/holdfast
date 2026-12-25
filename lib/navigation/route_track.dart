@@ -23,6 +23,13 @@ class TrackStep {
   final LegKind kind;
 }
 
+/// A stop on the way, with how far along the route it is.
+class TrackStop {
+  const TrackStop(this.label, this.alongMeters);
+  final String label;
+  final double alongMeters;
+}
+
 /// The nearest point of a route to a position.
 class Snap {
   const Snap({required this.point, required this.alongMeters, required this.offMeters});
@@ -40,14 +47,15 @@ class Snap {
 /// A route as one line, with the distance and the planned travel time at
 /// every vertex, so any position maps to "this far along, this long left".
 class RouteTrack {
-  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps);
+  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps, this.stops);
 
   factory RouteTrack(RoutePlan plan) {
     final points = <LatLng>[];
     final along = <double>[];
     final seconds = <double>[];
     final steps = <TrackStep>[];
-    for (final leg in plan.legs) {
+    final stops = <TrackStop>[];
+    for (final (i, leg) in plan.legs.indexed) {
       // Planned speed of this leg, spread evenly over its length: a train
       // leg is fast, the walks to and from the station slow.
       final secondsPerMeter = leg.meters <= 0 ? 0.0 : leg.duration.inMilliseconds / 1000 / leg.meters;
@@ -75,8 +83,11 @@ class RouteTrack {
         steps.add(TrackStep(step, best.$2, leg.kind));
         from = best.$1;
       }
+      for (final stop in plan.stops) {
+        if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
+      }
     }
-    return RouteTrack._(plan, points, along, seconds, steps);
+    return RouteTrack._(plan, points, along, seconds, steps, stops);
   }
 
   final RoutePlan plan;
@@ -84,6 +95,9 @@ class RouteTrack {
   final List<double> _along;
   final List<double> _seconds;
   final List<TrackStep> steps;
+
+  /// The places it calls at before the end.
+  final List<TrackStop> stops;
 
   /// How you travel at [along] metres: a trip by train starts on foot.
   LegKind kindAt(double along) {
@@ -175,7 +189,11 @@ class RouteTrack {
   /// from [behind] metres before it to [ahead] metres after is searched:
   /// on a route that passes the same corner twice, the one you're at is
   /// the one near where you were.
-  Snap snap(LatLng p, {double? near, double behind = 150, double ahead = 800}) {
+  ///
+  /// Only the stretch between [from] and [to] counts. A trip often leaves a
+  /// stop by the road it came on, and there is no telling which way you are
+  /// going from where you are.
+  Snap snap(LatLng p, {double? near, double behind = 150, double ahead = 800, double from = 0, double? to}) {
     if (points.length < 2) {
       return Snap(
         point: points.isEmpty ? p : points.first,
@@ -183,8 +201,10 @@ class RouteTrack {
         offMeters: points.isEmpty ? 0 : _meters(p, points.first),
       );
     }
-    final first = near == null ? 0 : _segmentAt(math.max(0, near - behind));
-    final last = near == null ? points.length - 2 : _segmentAt(math.min(length, near + ahead));
+    final end = to ?? length;
+    final first = _segmentAt(near == null ? from : math.max(from, near - behind));
+    // A stop is where one piece of road ends and the next begins: not that one.
+    final last = math.max(first, _segmentAt((near == null ? end : math.min(end, near + ahead)) - 0.01));
     Snap? best;
     for (var i = first; i <= last; i++) {
       final (t, d) = _project(p, points[i], points[i + 1]);
@@ -292,9 +312,13 @@ class NavProgress {
     required this.toNextMeters,
     required this.then,
     required this.hazards,
+    this.stopsDone = 0,
   });
 
   final NavState state;
+
+  /// How many of the track's stops you have been to.
+  final int stopsDone;
 
   /// Where to draw you: on the road when you're on the route.
   final LatLng at;
@@ -360,16 +384,21 @@ class NavTracker {
   double? _along;
   int _offCount = 0;
   bool _arrived = false;
+  int _stopsDone = 0;
 
   /// Where along the route the last position was.
   double? get alongMeters => _along;
 
   /// Progress at [at], a position whose likely error is [accuracyMeters].
   NavProgress update(LatLng at, {double accuracyMeters = 0, Iterable<Hazard> hazards = const [], DateTime? now}) {
-    var snap = track.snap(at, near: _along);
+    // From the last stop you have been to, to the next: a place isn't
+    // visited until you have been there, however the road runs.
+    final from = _stopsDone == 0 ? 0.0 : track.stops[_stopsDone - 1].alongMeters;
+    final to = _stopsDone < track.stops.length ? track.stops[_stopsDone].alongMeters : null;
+    var snap = track.snap(at, near: _along, from: from, to: to);
     // Lost the thread (a long gap, or a jump): look along the whole route.
     if (_along != null && snap.offMeters > offRouteMeters) {
-      final anywhere = track.snap(at);
+      final anywhere = track.snap(at, from: from, to: to);
       if (anywhere.offMeters < snap.offMeters) snap = anywhere;
     }
     // A rough fix can't tell a parallel street from the route; allow for
@@ -378,10 +407,14 @@ class NavTracker {
     final off = snap.offMeters > limit;
     _offCount = off ? _offCount + 1 : 0;
     if (!off) _along = snap.alongMeters;
+    if (!off && to != null && to - snap.alongMeters <= arriveMeters) {
+      _stopsDone++;
+      _along = to;
+    }
     final along = _along ?? snap.alongMeters;
 
     final remainingMeters = math.max(0.0, track.length - along);
-    if (!off && remainingMeters <= arriveMeters) _arrived = true;
+    if (!off && _stopsDone == track.stops.length && remainingMeters <= arriveMeters) _arrived = true;
     final state = _arrived
         ? NavState.arrived
         : _offCount >= offRouteFixes
@@ -414,6 +447,7 @@ class NavTracker {
       toNextMeters: next == null ? remainingMeters : math.max(0, next.alongMeters - along),
       then: then,
       hazards: hazardsAhead(track, along, hazards, now: now),
+      stopsDone: _stopsDone,
     );
   }
 }

@@ -77,6 +77,7 @@ Statement describeRoute(
   final facts =
       '${formatDistance(plan.meters)}, arrive ${clock(start.add(plan.duration))}'
       '${ahead ? ' if you leave at ${clock(start)}' : ''}.'
+      '${plan.stops.isEmpty ? '' : ' Time at the stops isn\'t counted.'}'
       '${setBack > Router.setBackMeters ? ' The road ends about ${formatDistance(setBack)} from it.' : ''}';
   final headline = '$label, ${tripLength(plan.duration)} ${byMode(plan.mode)}';
   final from = leave.startsIn;

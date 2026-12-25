@@ -16,6 +16,7 @@ import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
 import 'route_answer.dart';
 import 'router.dart';
+import 'stop_list.dart';
 
 /// The arrow for a step, as on a road sign.
 IconData turnIcon(Turn turn, LegKind kind) {
@@ -54,12 +55,16 @@ class DirectionsPanel extends StatefulWidget {
     this.dial = 0,
     this.onDial,
     this.note,
+    this.onAddStop,
   });
 
   /// More about where it goes, under the answer.
   final Widget? note;
 
   final Directions directions;
+
+  /// Looks for somewhere to call at on the way.
+  final VoidCallback? onAddStop;
 
   /// Moves the map to a step.
   final ValueChanged<RouteStep> onStepTap;
@@ -91,7 +96,7 @@ class DirectionsPanel extends StatefulWidget {
 }
 
 class _DirectionsPanelState extends State<DirectionsPanel> {
-  bool _steps = false, _parking = false;
+  bool _steps = false, _parking = false, _stops = false;
 
   /// When to leave by, worked out once per route, set of hazards and
   /// minute: dragging the dial only reads it.
@@ -136,6 +141,37 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           );
     final outlook = widget.outlook, place = widget.place;
     final tooLate = leave.tooLate(start);
+    final sentence = CoachTarget(
+      d.busy ? 'route.busy' : 'route',
+      child: DeckSentence(says.headline, detail: says.detail, small: true),
+    );
+    // Busy or not, the panel keeps its height: a list that jumps away from
+    // under your finger is hard to put in order.
+    if (_stops && d.places.length > 1) {
+      return AnswerDeck(
+        state: says.state,
+        children: [
+          sentence,
+          SizedBox(
+            height: 20,
+            child: d.busy
+                ? const Center(
+                    child: LinearProgressIndicator(minHeight: 6, borderRadius: BorderRadius.all(Radius.circular(3))),
+                  )
+                : null,
+          ),
+          StopList(
+            places: d.places,
+            busy: d.busy,
+            saved: d.saved,
+            onPlaces: d.setPlaces,
+            onQuickest: d.parkedAt != null ? null : (keepLast) => d.findQuickestOrder(keepLast: keepLast),
+            onAdd: d.isFull ? null : widget.onAddStop,
+            onDone: () => setState(() => _stops = false),
+          ),
+        ],
+      );
+    }
     return AnswerDeck(
       state: says.state,
       dial: outlook == null || place == null
@@ -150,11 +186,28 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               label: 'Time to leave',
             ),
       children: [
-        CoachTarget(d.busy ? 'route.busy' : 'route', child: DeckSentence(says.headline, detail: says.detail, small: true)),
+        sentence,
         if (d.busy)
           const Padding(
             padding: EdgeInsets.only(top: 14),
             child: LinearProgressIndicator(minHeight: 6, borderRadius: BorderRadius.all(Radius.circular(3))),
+          ),
+        if (d.stops.isNotEmpty)
+          DeckNote(
+            icon: Icons.route_rounded,
+            text: d.stops.length == 1 ? 'By way of ${d.stops.single.label}' : '${d.stops.length} stops on the way',
+            action: 'Change',
+            onAction: () => setState(() {
+              _stops = true;
+              _steps = _parking = false;
+            }),
+          )
+        else if (widget.onAddStop != null && (plan != null || d.error != null))
+          DeckNote(
+            icon: Icons.add_location_alt_rounded,
+            text: 'Somewhere else on the way?',
+            action: 'Add a stop',
+            onAction: widget.onAddStop,
           ),
         if (d.notice case final notice?) DeckNote(icon: Icons.location_off_outlined, text: notice),
         if (widget.note case final note?)
@@ -194,7 +247,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             action: _parking ? 'Hide' : 'Choose parking',
             onAction: () => setState(() {
               _parking = !_parking;
-              _steps = false;
+              _steps = _stops = false;
             }),
           ),
         if (_steps && plan != null)
@@ -239,7 +292,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               tooltip: _steps ? 'Hide steps' : 'Every turn on the way',
               onPressed: () => setState(() {
                 _steps = !_steps;
-                _parking = false;
+                _parking = _stops = false;
               }),
             ),
             if (widget.onPreview != null)
@@ -359,11 +412,29 @@ List<Widget> routeLayers(RoutePlan plan, MapPalette map) {
     MarkerLayer(
       markers: [
         _endpoint(plan.legs.first.points.first, Icons.trip_origin_rounded, map.route, map.routeCasing),
+        for (final (i, stop) in plan.stops.indexed) _stop(plan.placeOf(stop), i + 1, map.route, map.routeCasing),
         _endpoint(plan.legs.last.points.last, Icons.flag_rounded, map.route, map.routeCasing),
       ],
     ),
   ];
 }
+
+/// A stop on the way, under the number it has in the list.
+Marker _stop(LatLng at, int number, Color color, Color background) => Marker(
+  point: at,
+  width: 30,
+  height: 30,
+  child: DecoratedBox(
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: background, width: 3)),
+    child: Center(
+      child: Text(
+        '$number',
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(color: background, fontSize: 15, height: 1, fontWeight: FontWeight.w700),
+      ),
+    ),
+  ),
+);
 
 Marker _endpoint(LatLng at, IconData icon, Color color, Color background) => Marker(
   point: at,

@@ -35,8 +35,13 @@ class DriveController extends ChangeNotifier {
   /// come back to the old one).
   RoutePlan? Function(LatLng from)? reroute;
 
+  /// So many more of the route's stops have been reached, for real.
+  void Function(int count)? onStops;
+
   RouteTrack? _track;
   NavTracker? _tracker;
+  LatLng? _lastAt;
+  int _stopsDone = 0;
   DriveSource _source = DriveSource.device;
   StreamSubscription<Fix>? _follow;
   Timer? _playback;
@@ -197,7 +202,19 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Somebody has changed where the trip goes: on along [plan] from here.
+  void change(RoutePlan plan) {
+    final at = _lastAt;
+    if (!active || preview) return;
+    _setTrack(plan);
+    _reroutes++;
+    _rerouteFailed = false;
+    if (at != null) return _update(at);
+    notifyListeners();
+  }
+
   void _setTrack(RoutePlan plan) {
+    _stopsDone = 0;
     _track = RouteTrack(plan);
     _tracker = NavTracker(_track!);
   }
@@ -205,7 +222,13 @@ class DriveController extends ChangeNotifier {
   void _update(LatLng at) {
     final tracker = _tracker;
     if (tracker == null) return;
+    _lastAt = at;
     var progress = tracker.update(at, accuracyMeters: _accuracy, hazards: hazards(), now: now);
+    if (progress.stopsDone > _stopsDone) {
+      final more = progress.stopsDone - _stopsDone;
+      _stopsDone = progress.stopsDone;
+      if (!preview) onStops?.call(more);
+    }
     if (progress.state == NavState.offRoute && !preview) {
       final plan = reroute?.call(at);
       if (plan != null) {
@@ -283,6 +306,7 @@ class DriveController extends ChangeNotifier {
     _track = null;
     _tracker = null;
     _progress = null;
+    _lastAt = null;
     notifyListeners();
   }
 

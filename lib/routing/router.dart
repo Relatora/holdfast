@@ -70,10 +70,18 @@ class RouteLeg {
   final List<RouteStep> steps;
 }
 
+/// A place a trip calls at on its way, after so many of its [legs].
+class RouteStop {
+  const RouteStop(this.label, this.legs);
+  final String label;
+  final int legs;
+}
+
 class RoutePlan {
   const RoutePlan({
     required this.mode,
     required this.legs,
+    this.stops = const [],
     this.avoided = 0,
     this.throughHazard = false,
     this.through = const {},
@@ -81,6 +89,12 @@ class RoutePlan {
   });
   final TravelMode mode;
   final List<RouteLeg> legs;
+
+  /// Where it calls before the end, in order (see trip_stops.dart).
+  final List<RouteStop> stops;
+
+  /// Where the stop [stop] is on the road.
+  LatLng placeOf(RouteStop stop) => legs[stop.legs - 1].points.last;
 
   /// Hazards near the route that it was planned around.
   final int avoided;

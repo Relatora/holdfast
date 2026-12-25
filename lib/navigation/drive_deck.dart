@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../deck/answer_deck.dart';
@@ -31,6 +33,8 @@ class DriveDeck extends StatefulWidget {
     required this.onReport,
     this.weather = const [],
     this.onWalkOn,
+    this.onAddStop,
+    this.onSkipStop,
   });
 
   final DriveController drive;
@@ -51,6 +55,9 @@ class DriveDeck extends StatefulWidget {
   /// Goes on foot from the parking to the place itself, when that is what
   /// the drive was for.
   final VoidCallback? onWalkOn;
+
+  /// Looks for somewhere to call at, and leaves out the next stop.
+  final VoidCallback? onAddStop, onSkipStop;
 
   @override
   State<DriveDeck> createState() => _DriveDeckState();
@@ -120,7 +127,14 @@ class _DriveDeckState extends State<DriveDeck> {
         children: [
           DeckSentence(says.headline, detail: _detail(says.detail, drive), small: true),
           if (_steps && !arrived && alert == null)
-            _StepsLeft(track: track, along: along, onTap: (s) => drive.peek(s.alongMeters)),
+            _StepsLeft(
+              track: track,
+              along: along,
+              onTap: (s) => drive.peek(s.alongMeters),
+              nextStop: _nextStop(drive)?.label,
+              onAddStop: drive.preview ? null : widget.onAddStop,
+              onSkipStop: drive.preview ? null : widget.onSkipStop,
+            ),
           if (alert != null)
             DeckActions([
               if (drive.preview || !alert.asks)
@@ -177,8 +191,17 @@ class _DriveDeckState extends State<DriveDeck> {
     onPressed: widget.onReport,
   );
 
-  static String _detail(String detail, DriveController drive) =>
-      [if (drive.preview) 'Preview.', if (drive.justRerouted) 'New route.', detail].join(' ');
+  static String _detail(String detail, DriveController drive) => [
+    if (drive.preview) 'Preview.',
+    if (drive.justRerouted) 'New route.',
+    if (_nextStop(drive) case final stop?)
+      'Stop at ${stop.label} in ${formatDistance(math.max(0, stop.alongMeters - (drive.progress?.alongMeters ?? 0)))}.',
+    detail,
+  ].join(' ');
+
+  /// The stop the trip calls at next, if there is one before the end.
+  static TrackStop? _nextStop(DriveController drive) =>
+      drive.track?.stops.elementAtOrNull(drive.progress?.stopsDone ?? 0);
 
   /// Looking down the road with the dial.
   static Statement _lookingAt(RouteTrack track, double along, OutlookState state, String Function(DateTime) clock) {
@@ -235,7 +258,17 @@ class _DriveDeckState extends State<DriveDeck> {
 
 /// The turns still to come; tapping one looks at it on the map.
 class _StepsLeft extends StatelessWidget {
-  const _StepsLeft({required this.track, required this.along, required this.onTap});
+  const _StepsLeft({
+    required this.track,
+    required this.along,
+    required this.onTap,
+    this.nextStop,
+    this.onAddStop,
+    this.onSkipStop,
+  });
+
+  final String? nextStop;
+  final VoidCallback? onAddStop, onSkipStop;
 
   final RouteTrack track;
   final double along;
@@ -255,6 +288,10 @@ class _StepsLeft extends StatelessWidget {
           shrinkWrap: true,
           padding: EdgeInsets.zero,
           children: [
+            if (onAddStop case final add?)
+              DeckRow(icon: Icons.add_location_alt_rounded, title: 'Add a stop', onTap: add),
+            if ((nextStop, onSkipStop) case (final stop?, final skip?))
+              DeckRow(icon: Icons.wrong_location_rounded, title: 'Skip $stop', onTap: skip),
             for (final s in upcoming)
               DeckRow(
                 icon: turnIcon(s.step.turn, s.kind),
