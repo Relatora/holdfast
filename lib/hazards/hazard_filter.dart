@@ -2,8 +2,8 @@
 /// Plain Dart so the rules are unit-tested without widgets.
 library;
 
-import '../pois/poi.dart' show distanceMeters;
 import 'hazard.dart';
+import 'same_event.dart';
 
 /// Whether [hazard] belongs on a map filtered to [shown] categories
 /// (empty means everything).
@@ -36,7 +36,7 @@ List<Hazard> sortHazards(
   required double longitude,
   List<HazardCategory> order = HazardCategory.values,
 }) {
-  double away(Hazard h) => distanceMeters(latitude, longitude, h.latitude, h.longitude);
+  double away(Hazard h) => metersToNearest(h, latitude, longitude);
   final list = hazards.toList();
   list.sort((a, b) {
     final primary = switch (sort) {

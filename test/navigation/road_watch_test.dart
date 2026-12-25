@@ -39,7 +39,6 @@ void main() {
   test('a sign is warned of eight seconds ahead, and stays while you brake for it', () {
     final track = _track(), tracker = NavTracker(track), watch = SignWatch();
     SignAhead? go(double along, double pace) => watch.update(track, tracker.update(track.pointAt(along)), pace);
-    expect(go(200, 14), isNull, reason: 'no warning for traffic lights');
     expect(go(450, 14), isNull, reason: 'eleven seconds away');
     expect(go(500, 14)?.sign, RoadSign.rail);
     // Eight seconds are 32 metres now, but the crossing is still coming.
@@ -48,6 +47,30 @@ void main() {
     expect(go(800, 14)?.sign, RoadSign.stop);
     expect(go(899, 1)?.sign, RoadSign.stop);
     expect(go(920, 5), isNull);
+  });
+
+  test('traffic lights get a nudge a little later, until you stand there', () {
+    final track = _track(), tracker = NavTracker(track), watch = SignWatch();
+    SignAhead? go(double along, double pace, {bool lights = true}) =>
+        watch.update(track, tracker.update(track.pointAt(along)), pace, lights: lights);
+    expect(go(200, 14), isNull, reason: 'seven seconds away');
+    expect(go(220, 14)?.sign, RoadSign.light);
+    expect(go(270, 5)?.sign, RoadSign.light, reason: 'no flicker while you brake');
+    expect(go(292, 0.5), isNull, reason: 'you are waiting for green');
+    expect(go(294, 4), isNull, reason: 'and need no telling as you drive off');
+    expect(go(500, 14)?.sign, RoadSign.rail);
+    expect(SignWatch().update(track, NavTracker(track).update(track.pointAt(250)), 14, lights: false), isNull);
+  });
+
+  test('lights never hide what you have to stop for', () {
+    final b = PackBuilder();
+    final v = [for (final m in [0.0, 300.0, 340.0, 900.0]) b.vertex(_at(m).latitude, _at(m).longitude)];
+    b
+      ..edge(v[0], v[1], name: 'Long Rd', flags: EdgeFlags.lightAtEnd)
+      ..edge(v[1], v[2], name: 'Long Rd', flags: EdgeFlags.railAtEnd)
+      ..edge(v[2], v[3], name: 'Long Rd', flags: EdgeFlags.railAtStart);
+    final track = RouteTrack(Router(RoutingGraph.decode(b.build())).plan(_at(0), _at(900), TravelMode.car));
+    expect(SignWatch().update(track, NavTracker(track).update(track.pointAt(250)), 14)?.sign, RoadSign.rail);
   });
 
   test('being over the limit takes a moment, and so does being under it', () {

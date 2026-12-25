@@ -209,6 +209,8 @@ class Hazard {
     this.official = false,
     this.votes = const [],
     this.details = const {},
+    this.others = const [],
+    this.alsoAt = const [],
   });
 
   final String id;
@@ -217,6 +219,40 @@ class Hazard {
   final double latitude;
   final double longitude;
   final String description;
+
+  /// The later reports of the same event, each as it was sent. They already
+  /// count among the [votes]: see `joinReports`, which puts them here.
+  final List<Hazard> others;
+
+  /// Those of the [others] that are somewhere else than the mark. That is in
+  /// one place; what to keep clear of is [everywhere].
+  final List<Hazard> alsoAt;
+
+  /// Every report of it, the first one first.
+  List<Hazard> get reports => [this, ...others];
+
+  /// The ids of all its reports. [id] is the first one's, and that can change
+  /// while the event stays the same: somebody takes the first report back, or
+  /// an earlier one arrives late. Whatever has to be remembered of a hazard,
+  /// such as that it was warned of, is remembered under all of these.
+  Set<String> get reportIds => {id, for (final r in others) r.id};
+
+  /// Whether [other] is this event, perhaps with other reports by now.
+  bool isSameEventAs(Hazard other) => reportIds.any(other.reportIds.contains);
+
+  /// It, at each place it was reported: the same event, there.
+  List<Hazard> get everywhere => alsoAt.isEmpty
+      ? [this]
+      : [
+          this,
+          for (final place in alsoAt)
+            copyWith(
+              latitude: place.latitude,
+              longitude: place.longitude,
+              details: place.details,
+              alsoAt: const [],
+            ),
+        ];
 
   /// Device that filed the report. Its own confirmations never count.
   final String reportedBy;
@@ -249,18 +285,32 @@ class Hazard {
       };
   static const backAtKey = 'backAt';
 
-  Hazard withVote(HazardVote vote) => Hazard(
-        id: id,
+  Hazard withVote(HazardVote vote) => copyWith(votes: [...votes, vote]);
+
+  Hazard copyWith({
+    String? id,
+    HazardSeverity? severity,
+    double? latitude,
+    double? longitude,
+    String? description,
+    List<HazardVote>? votes,
+    Map<String, Object?>? details,
+    List<Hazard>? others,
+    List<Hazard>? alsoAt,
+  }) => Hazard(
+        id: id ?? this.id,
         type: type,
-        severity: severity,
-        latitude: latitude,
-        longitude: longitude,
-        description: description,
+        severity: severity ?? this.severity,
+        latitude: latitude ?? this.latitude,
+        longitude: longitude ?? this.longitude,
+        description: description ?? this.description,
         reportedBy: reportedBy,
         reportedAt: reportedAt,
         official: official,
-        votes: [...votes, vote],
-        details: details,
+        votes: votes ?? this.votes,
+        details: details ?? this.details,
+        others: others ?? this.others,
+        alsoAt: alsoAt ?? this.alsoAt,
       );
 
   Map<String, Object?> toJson() => {

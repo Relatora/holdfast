@@ -815,17 +815,30 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val wide = 84 * dp + max(words, label.measureText(far(sign.meters))) + 18 * dp
         val left = area.left + 12 * dp
         val top = area.top + 12 * dp
-        return RectF(left, top, left + wide, top + 80 * dp)
+        val box = RectF(left, top, left + wide, top + 80 * dp)
+        // Traffic lights are worth a glance, not a shout.
+        if (sign.kind == RoadSign.LIGHT) box.set(left, top, left + wide * NUDGE, top + 80 * dp * NUDGE)
+        return box
     }
 
     /** As the turns are told on this screen. */
     private fun far(meters: Double) = if (meters < 15) "Here" else CarFormat.spoken(meters).removePrefix("in ")
 
     /** The sign you are about to come to, large. */
-    private fun warning(canvas: Canvas, sign: CarNow.SignAhead, box: RectF, dp: Float) {
-        val stop = sign.kind == RoadSign.STOP
-        val ground = if (red || stop) signRed else 0xFFFFC52E.toInt()
-        val ink = if (red || stop) signWhite else signBlack
+    private fun warning(canvas: Canvas, sign: CarNow.SignAhead, box: RectF, screen: Float) {
+        val light = sign.kind == RoadSign.LIGHT
+        val dp = if (light) screen * NUDGE else screen
+        val ground = when {
+            light -> if (red) 0xFF2A0500.toInt() else 0xFF2B333B.toInt()
+            red || sign.kind == RoadSign.STOP -> signRed
+            else -> 0xFFFFC52E.toInt()
+        }
+        val ink = when {
+            // In night vision the others are dark on red. This plate is dark itself.
+            light -> if (red) colors.text else signWhite
+            red || sign.kind == RoadSign.STOP -> signWhite
+            else -> signBlack
+        }
         fill.color = ground
         canvas.drawRoundRect(box, 18 * dp, 18 * dp, fill)
         face(canvas, sign.kind, box.left + 42 * dp, box.centerY(), 1.55f * dp)
@@ -1124,6 +1137,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         /** Things drawn smaller than this, as a share of their size here, are left out. */
         const val TOO_FAR = 0.12f
+
+        /** How large the nudge before traffic lights is, beside a warning. */
+        const val NUDGE = 0.72f
 
         /** From this many dp on, a map has room for everything at its full size. */
         const val FULL_WIDTH = 440f

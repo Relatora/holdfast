@@ -147,6 +147,17 @@ void main() {
     expect(stops, ['Stop sign ahead.', null, null]);
   });
 
+  test('traffic lights are one soft note, and not at each in a street full of them', () {
+    final said = _told(_road(signs: {400: RoadSign.light, 520: RoadSign.light, 800: RoadSign.light}), 14);
+    final notes = said.where((s) => s.$2.cue == Cue.light).toList();
+    expect(notes, hasLength(2));
+    expect(notes.map((s) => s.$2.words), everyElement(isNull));
+    expect(400 - notes.first.$1, inInclusiveRange(60, 100), reason: 'about six seconds');
+    // Told with the turn, they need no note as well.
+    final turn = _told(_road(signs: {1495: RoadSign.light}), 14);
+    expect(turn.where((s) => s.$2.cue == Cue.light), isEmpty);
+  });
+
   test('nobody needs telling in a queue that crawls up to the sign', () {
     final said = _told(_road(signs: {300: RoadSign.stop}), 2);
     expect(said.where((s) => s.$2.cue == Cue.stopSign), isEmpty);

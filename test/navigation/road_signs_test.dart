@@ -10,10 +10,14 @@ import 'package:holdfast/routing/road_signs.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/routing/trip_stops.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart' hide Router;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../photo.dart';
 import '../routing/pack_builder.dart';
 
 const _east = Distance();
@@ -43,6 +47,19 @@ RouteTrack _drive(double from, double to, {TravelMode mode = TravelMode.car}) =>
 List<(RoadSign, int)> _signs(RouteTrack t) => [for (final s in t.signs) (s.sign, (s.alongMeters / 10).round() * 10)];
 
 void main() {
+  test('a drive knows where its road is one-way, and which way that leads', () {
+    final b = PackBuilder();
+    final v = [for (final m in [0.0, 500.0, 1000.0, 1500.0]) b.vertex(_at(m).latitude, _at(m).longitude)];
+    b
+      ..edge(v[0], v[1], name: 'Long Rd')
+      ..edge(v[1], v[2], name: 'Long Rd', flags: EdgeFlags.carOneway)
+      ..edge(v[2], v[3], name: 'Long Rd');
+    final track = RouteTrack(Router(RoutingGraph.decode(b.build())).plan(_at(0), _at(1500), TravelMode.car));
+    expect(track.oneWayAt(250), isNull);
+    expect(track.oneWayAt(750), closeTo(90, 1));
+    expect(track.oneWayAt(1250), isNull);
+  });
+
   test('a drive knows its limits, and where it has none', () {
     final track = _drive(0, 2000);
     expect(track.limitAt(250), const SpeedLimit(50));
@@ -170,6 +187,42 @@ void main() {
     expect(find.bySemanticsLabel('Speed limit 55 miles an hour'), findsOneWidget);
     expect(find.bySemanticsLabel('60 miles an hour, over the limit'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('traffic lights are one quiet line, beside the large warnings', (tester) async {
+    await ownLetters(tester);
+    SharedPreferences.setMockInitialValues({'batterySaver': true});
+    final settings = await AppSettings.load();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 330);
+    addTearDown(tester.view.reset);
+    for (final (name, theme) in [('day', AppTheme.light()), ('dark', AppTheme.dark()), ('night', AppTheme.nightVision())]) {
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: settings,
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  for (final sign in RoadSign.values)
+                    SignWarning(key: ValueKey(sign), SignAhead(sign, 84, const LatLng(45, -75))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await photo(tester, 'signs-$name');
+      double height(RoadSign sign) => tester.getSize(find.byKey(ValueKey(sign))).height;
+      expect(height(RoadSign.light), lessThan(height(RoadSign.stop) * 0.65));
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.bySemanticsLabel(RegExp('^Traffic light in ')), findsOneWidget);
   });
 
   testWidgets('in night vision the signs are red, like the rest', (tester) async {

@@ -23,6 +23,7 @@ import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_repository.dart';
 import 'planned_time.dart';
+import 'same_event.dart' show metersToNearest;
 import 'take_back.dart';
 
 export 'planned_time.dart';
@@ -498,7 +499,14 @@ class _HazardDetailsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _ReporterRow(hazard: hazard, mine: mine),
-          _WitnessRow(hazard: hazard),
+          _WitnessRow(hazard: hazard, me: repo.deviceId),
+          if (hazard.alsoAt.isNotEmpty)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.scatter_plot_rounded, size: 36),
+              title: Text('Reported in ${hazard.everywhere.length} places'),
+              subtitle: const Text('The dots on the map are the others. Directions keep clear of them all.'),
+            ),
           if (mine)
             _MyReport(hazard: hazard, assessment: assessment)
           else if (!onRecord && !hazard.isDemo)
@@ -597,7 +605,9 @@ class _MyReport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final repo = context.read<HazardRepository>();
     final witnesses = assessment.witnesses;
+    final others = {for (final r in hazard.reports) if (r.reportedBy != repo.deviceId) r.reportedBy}.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -606,7 +616,7 @@ class _MyReport extends StatelessWidget {
           HazardStatus.disputed => 'You reported this. Someone nearby says it is gone.',
           _ => 'You reported this. Its marker gets a check mark once people nearby confirm it.',
         }),
-        if (context.read<HazardRepository>().canTakeBack(hazard)) ...[
+        if (repo.canTakeBack(hazard)) ...[
           const SizedBox(height: 14),
           OutlinedButton.icon(
             onPressed: () => _takeBack(context),
@@ -615,7 +625,11 @@ class _MyReport extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            "For a mistake, or when it's over. It leaves everyone's map.",
+            others == 0
+                ? "For a mistake, or when it's over. It leaves everyone's map."
+                : others == 1
+                ? 'Someone else reported it too. Their report stays.'
+                : '$others other people reported it too. Their reports stay.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ] else if (witnesses > 0) ...[
@@ -712,7 +726,7 @@ class _SourceRow extends StatelessWidget {
 /// it counts for more. Not in a drill, which may be set somewhere else.
 double? _myDistance(BuildContext context, HazardRepository repo, Hazard hazard) {
   final me = repo.isSandbox ? null : context.read<DeviceLocator?>()?.last?.at;
-  return me == null ? null : distanceMeters(me.latitude, me.longitude, hazard.latitude, hazard.longitude);
+  return me == null ? null : metersToNearest(hazard, me.latitude, me.longitude);
 }
 
 /// "within 100 m", "about 3 km away": distances are shared rough, so they
@@ -724,22 +738,29 @@ String describeRough(double meters) => meters <= 100
 /// The people who say it is still there, and how far from it they were.
 /// Distances only: where anybody was is never shared.
 class _WitnessRow extends StatelessWidget {
-  const _WitnessRow({required this.hazard});
+  const _WitnessRow({required this.hazard, required this.me});
   final Hazard hazard;
+
+  /// You don't confirm what you reported yourself, whoever was first.
+  final String me;
+
+  bool get _mine => hazard.reports.any((r) => r.reportedBy == me);
 
   @override
   Widget build(BuildContext context) {
     // Each device's latest word counts, as in the assessment.
     final latest = <String, HazardVote>{};
     for (final vote in hazard.votes) {
-      if (vote.deviceId == hazard.reportedBy) continue;
+      if (vote.deviceId == hazard.reportedBy || vote.deviceId == me && _mine) continue;
       final before = latest[vote.deviceId];
       if (before == null || vote.at.isAfter(before.at)) latest[vote.deviceId] = vote;
     }
     final confirmed = latest.values.where((v) => v.kind == VoteKind.confirm).toList();
-    if (confirmed.isEmpty) return const SizedBox.shrink();
-    final known = [for (final v in confirmed) ?v.distanceMeters]..sort();
-    final n = confirmed.length;
+    // Whoever reported it before you did is one of them.
+    final first = _mine && hazard.reportedBy != me;
+    final n = confirmed.length + (first ? 1 : 0);
+    if (n == 0) return const SizedBox.shrink();
+    final known = [for (final v in confirmed) ?v.distanceMeters, if (first) ?reporterDistance(hazard)]..sort();
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.group_rounded, size: 36),
@@ -766,7 +787,9 @@ class _ReporterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (hazard.official) return const SizedBox.shrink();
-    final record = context.watch<HazardRepository>().recordFor(hazard.reportedBy);
+    final repo = context.watch<HazardRepository>();
+    final report = mine ? hazard.reports.firstWhere((r) => r.reportedBy == repo.deviceId) : hazard;
+    final record = repo.recordFor(report.reportedBy);
     final tier = Tier.of(record);
     final who = mine
         ? 'you'
@@ -780,7 +803,7 @@ class _ReporterRow extends StatelessWidget {
       subtitle: Text(
         sentenceCase(
           [
-            if (reporterDistance(hazard) case final meters?) '${describeRough(meters)} when reporting',
+            if (reporterDistance(report) case final meters?) '${describeRough(meters)} when reporting',
             if (record.goodReports > 0) '${record.goodReports} report${record.goodReports == 1 ? '' : 's'} held up',
             // Only worth a word when it isn't one person, one say.
             if (record.multiplier.toStringAsFixed(1) != '1.0')

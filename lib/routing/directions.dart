@@ -30,7 +30,8 @@ const _tripHours = 3.0;
 List<Avoid> avoidAreas(Iterable<Hazard> hazards, {DateTime? now, double hours = _tripHours}) {
   final at = now ?? DateTime.now();
   return [
-    for (final h in hazards) ...[
+    // Reports of one event are one mark, and every place in them counts.
+    for (final h in hazards.expand((h) => h.everywhere)) ...[
       if (dangerZoneMeters(h) > 0)
         Avoid(LatLng(h.latitude, h.longitude), dangerZoneMeters(h), source: h.id, core: true),
       // Where smoke, gas, ash or fallout is likely to be by the end.

@@ -54,7 +54,7 @@ class Announcer {
 
   /// A way round something is offered.
   void offer(Detour detour) {
-    final told = _voice?.offer(detour.hazard.id, detour.hazard.kindLabel, detour.aheadMeters, detour.cost);
+    final told = _voice?.offer(detour.hazard, detour.aheadMeters, detour.cost);
     if (told == null) return;
     Feel.warn();
     _tell(told);

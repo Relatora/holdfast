@@ -21,6 +21,7 @@ import 'hazard_details.dart';
 import 'hazard_engine.dart';
 import 'hazard_events.dart';
 import 'reputation.dart';
+import 'same_event.dart';
 
 enum SyncStatus {
   idle,
@@ -40,8 +41,9 @@ enum SyncStatus {
 ///   first, so nothing is lost when there's no connection.
 /// * Events not yet accepted by the server sit in an outbox and are pushed
 ///   on the next successful sync.
-/// * The visible hazards are always `foldHazardEvents(log)`, recomputed on
-///   change and once a minute so expiry and fade-out happen on time.
+/// * The visible hazards are always `joinReports(foldHazardEvents(log))`,
+///   recomputed on change and once a minute so expiry and fade-out happen on
+///   time.
 class HazardRepository extends ChangeNotifier {
   HazardRepository({
     required String deviceId,
@@ -122,7 +124,15 @@ class HazardRepository extends ChangeNotifier {
   final Set<String> _logIds = {};
   final Set<String> _outbox = {};
   int _cursor = 0;
+
+  /// Every report as it was made, with the votes cast on it. For what is about
+  /// one person's report: taking it back, storage.
+  Map<String, Hazard> _reports = const {};
+
+  /// What there is on the map: reports of the same event are one. By the id
+  /// of the first report; [_eventOf] finds it by any of the others.
   Map<String, Hazard> _hazards = const {};
+  Map<String, String> _eventOf = const {};
 
   /// Contamination readings, folded from the same log.
   Map<String, Sample> _samples = const {};
@@ -146,7 +156,10 @@ class HazardRepository extends ChangeNotifier {
   DateTime get now => _clock();
 
   Iterable<Hazard> get hazards => _hazards.values;
-  Hazard? byId(String id) => _hazards[id];
+
+  /// The hazard that report [id] is about: with others' reports of the same
+  /// event, if there are any.
+  Hazard? byId(String id) => _hazards[_eventOf[id] ?? id];
 
   Iterable<Sample> get samples => _samples.values;
   Sample? sampleById(String id) => _samples[id];
@@ -164,19 +177,39 @@ class HazardRepository extends ChangeNotifier {
   HazardAssessment assess(Hazard hazard) =>
       assessHazard(hazard, now, reputation: (device) => weightOf(_reputation, device));
 
-  bool isMine(Hazard hazard) => hazard.reportedBy == deviceId;
+  /// Whether this device reported it, the first or not.
+  bool isMine(Hazard hazard) => hazard.reports.any((r) => r.reportedBy == deviceId);
+
+  /// How many other people reported the same as [report].
+  int othersWhoReported(Hazard report) => {
+    for (final r in (byId(report.id) ?? report).reports)
+      if (r.reportedBy != report.reportedBy) r.reportedBy,
+  }.length;
+
+  /// How many reports this device ever made.
+  int get reportsMade => _reports.values.where((r) => r.reportedBy == deviceId).length;
 
   /// Whether [hazard] belongs on this device's map. Your own reports always
   /// do, confirmed or not: you saw it, and "all clear" would be wrong.
   bool shows(Hazard hazard, {required bool showUnverified}) =>
       isVisible(assess(hazard), showUnverified: showUnverified || isSandbox || isMine(hazard));
 
-  /// Whether this device can take [hazard] back: its own live report, which
-  /// nobody else has said is still there.
+  /// Whether this device can take its report of [hazard] back: a live one,
+  /// which nobody else has answered with "still there". If others reported the
+  /// same, theirs stay on the map.
   bool canTakeBack(Hazard hazard) {
-    final assessment = assess(hazard);
-    return isMine(hazard) && !hazard.official && assessment.status.isActive && assessment.witnesses == 0;
+    final event = byId(hazard.id) ?? hazard;
+    if (event.official || !isMine(event) || !assess(event).status.isActive) return false;
+    // All of them: with one left that is no longer ours to take back, it
+    // would look as if nothing had happened.
+    return _toTakeBack(event).length == event.reports.where((r) => r.reportedBy == deviceId).length;
   }
+
+  /// This device's reports of [event] that are still its own to take back.
+  Iterable<Hazard> _toTakeBack(Hazard event) => event.reports
+      .where((r) => r.reportedBy == deviceId)
+      .map((r) => _reports[r.id] ?? r)
+      .where((r) => assessHazard(r, now).witnesses == 0);
 
   /// A device's track record (empty for one never seen).
   ReporterRecord recordFor(String device) => _reputation[device] ?? ReporterRecord();
@@ -305,10 +338,14 @@ class HazardRepository extends ChangeNotifier {
 
   /// Records this device's "still there" or "it's gone" vote. On a sample
   /// it means "matches what I measured" or "looks wrong".
-  Future<void> vote(String hazardId, VoteKind kind, {double? distanceMeters}) => _record(
+  Future<void> vote(String hazardId, VoteKind kind, {double? distanceMeters}) =>
+      _vote(_eventOf[hazardId] ?? hazardId, kind, distanceMeters: distanceMeters);
+
+  /// The same on exactly the report [id], and not on the event it is part of.
+  Future<void> _vote(String id, VoteKind kind, {double? distanceMeters}) => _record(
         HazardEvent.vote(
           _uuid.v4(),
-          hazardId,
+          id,
           HazardVote(deviceId: deviceId, kind: kind, at: now.toUtc(), distanceMeters: distanceMeters == null ? null : roughDistance(distanceMeters)),
         ),
       );
@@ -323,21 +360,30 @@ class HazardRepository extends ChangeNotifier {
   /// [doubles], the same thing reported from here on the same spot goes too:
   /// otherwise it would stay, and it would look as if nothing had happened.
   /// Not for undoing a slip of the finger, which is about that one report.
+  ///
+  /// [hazardId] may be an event that somebody else reported first: only what
+  /// was reported from here goes.
   Future<void> takeBack(String hazardId, {bool doubles = false}) async {
-    final hazard = doubles ? byId(hazardId) : null;
-    final ids = [
-      hazardId,
-      if (hazard != null)
+    final event = byId(hazardId);
+    final asked = _reports[hazardId];
+    final own = asked != null && asked.reportedBy == deviceId;
+    final ids = {
+      if (own) hazardId,
+      if (event != null && (doubles || !own)) ...{
+        for (final report in _toTakeBack(event)) report.id,
+        // A drill doesn't join them.
         for (final other in hazards)
-          if (other.id != hazardId && _isDouble(other, hazard) && canTakeBack(other)) other.id,
-    ];
+          if (_isDouble(other, event) && canTakeBack(other))
+            for (final report in _toTakeBack(other)) report.id,
+      },
+    }.toList();
     _takenTogether[hazardId] = ids;
-    await Future.wait([for (final id in ids) vote(id, VoteKind.clear)]);
+    await Future.wait([for (final id in ids) _vote(id, VoteKind.clear)]);
   }
 
   /// Undoes [takeBack], for all that went with it.
   Future<void> putBack(String hazardId) =>
-      Future.wait([for (final id in _takenTogether.remove(hazardId) ?? [hazardId]) vote(id, VoteKind.confirm)]);
+      Future.wait([for (final id in _takenTogether.remove(hazardId) ?? [hazardId]) _vote(id, VoteKind.confirm)]);
 
   final _takenTogether = <String, List<String>>{};
 
@@ -347,10 +393,11 @@ class HazardRepository extends ChangeNotifier {
   static bool _isDouble(Hazard a, Hazard b) =>
       a.type == b.type && distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= _sameSpotMeters;
 
-  /// What this device reported that is on the map now, the latest first.
+  /// What this device reported that is on the map now, the latest first: when
+  /// and where it was reported from here, whoever else did.
   List<Hazard> get myLiveReports => [
     for (final h in hazards)
-      if (isMine(h) && !h.official && shows(h, showUnverified: true)) h,
+      if (!h.official && shows(h, showUnverified: true)) ?h.reports.where((r) => r.reportedBy == deviceId).lastOrNull,
   ]..sort((a, b) => b.reportedAt.compareTo(a.reportedAt));
 
   /// The latest vote this device cast on a hazard, if any.
@@ -518,23 +565,24 @@ class HazardRepository extends ChangeNotifier {
   }
 
   void _refold() {
-    _hazards = foldHazardEvents(_log);
+    _reports = foldHazardEvents(_log);
+    // A drill is about the reports it was written with, each on its own.
+    final joined = isSandbox ? null : joinReports(_reports);
+    _hazards = joined?.events ?? _reports;
+    _eventOf = joined?.eventOf ?? const {};
     _samples = foldSamples(_log);
     _reputation = computeReputation(_hazards.values, now, trained: trainedDevices(_log));
     _noticeNewConfirmations();
   }
 
-  /// Raises [thanks] when other devices newly confirm one of our reports.
-  /// The first pass only records the counts, so history never toasts.
+  /// Raises [thanks] when other devices newly confirm one of our reports, by
+  /// a vote or by reporting the same. The first pass only records the counts,
+  /// so history never toasts.
   void _noticeNewConfirmations() {
     final counts = {
       for (final h in _hazards.values)
-        if (h.reportedBy == deviceId)
-          h.id: h.votes
-              .where((v) => v.kind == VoteKind.confirm && v.deviceId != deviceId)
-              .map((v) => v.deviceId)
-              .toSet()
-              .length,
+        if (h.reports.where((r) => r.reportedBy == deviceId).firstOrNull case final mine?)
+          mine.id: backersOf(h, mine).length,
     };
     final seen = _confirmationsSeen;
     _confirmationsSeen = counts;
@@ -542,7 +590,7 @@ class HazardRepository extends ChangeNotifier {
     for (final MapEntry(key: id, value: count) in counts.entries) {
       final before = seen[id] ?? 0;
       if (count > before) {
-        thanks.value = ThankYou(hazard: _hazards[id]!, confirmations: count, multiplier: myRecord.multiplier);
+        thanks.value = ThankYou(hazard: byId(id)!, confirmations: count, multiplier: myRecord.multiplier);
       }
     }
   }
@@ -558,14 +606,14 @@ class HazardRepository extends ChangeNotifier {
     // one go at once.
     final cutoff = now.subtract(const Duration(days: 60));
     final stale = {
-      for (final MapEntry(key: id, value: hazard) in _hazards.entries)
+      for (final hazard in _hazards.values)
         if (assess(hazard) case final a when !a.status.isActive && a.expiresAt.isBefore(hazard.official ? now : cutoff))
-          id,
+          for (final report in hazard.reports) report.id,
     };
     final keep = [
       for (final e in _log)
         // However old, what nobody else has yet still has to go out.
-        if (_outbox.contains(e.id) || !stale.contains(e.hazardId) && !isSuperseded(e, _hazards)) e.toJson(),
+        if (_outbox.contains(e.id) || !stale.contains(e.hazardId) && !isSuperseded(e, _reports)) e.toJson(),
     ];
     await prefs.setString(_kLog, jsonEncode(keep));
     await prefs.setStringList(_kOutbox, _outbox.toList());

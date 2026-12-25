@@ -8,6 +8,7 @@ library;
 
 import 'package:latlong2/latlong.dart';
 
+import '../hazards/hazard.dart';
 import '../navigation/road_watch.dart';
 import '../navigation/route_track.dart';
 import '../routing/road_signs.dart';
@@ -53,6 +54,9 @@ class DriveVoice {
   SignAhead? _sign;
   LatLng? _saidStop;
 
+  /// Where you were when traffic lights last made a sound.
+  LatLng? _nudged;
+
   /// What to tell where you are now, or null. [pace] is how fast the road
   /// goes by, in metres a second: faster than [NavProgress] says in a
   /// preview that is played at speed.
@@ -88,7 +92,7 @@ class DriveVoice {
     }
 
     // A hazard goes before a turn: the turn is told again as it gets closer.
-    if (alert != null && _warned.add(alert.hazard.id)) return Told(_warn(alert), Cue.hazard);
+    if (alert != null && _isNews(alert.hazard)) return Told(_warn(alert), Cue.hazard);
 
     final turn = _turn(p, pace);
     if (_lost) {
@@ -103,11 +107,18 @@ class DriveVoice {
     return turn;
   }
 
-  /// Something is in the way at [meters], and [cost] is what going round it
+  /// Whether nothing was said of [hazard] yet. From now on something was.
+  bool _isNews(Hazard hazard) {
+    final ids = hazard.reportIds, news = !ids.any(_warned.contains);
+    _warned.addAll(ids);
+    return news;
+  }
+
+  /// [hazard] is in the way at [meters], and [cost] is what going round it
   /// takes. It isn't told of again further on.
-  Told offer(String id, String kind, double meters, String cost) {
-    _warned.add(id);
-    return Told('$kind in ${spokenDistance(meters)}. $cost', Cue.hazard);
+  Told offer(Hazard hazard, double meters, String cost) {
+    _warned.addAll(hazard.reportIds);
+    return Told('${hazard.kindLabel} in ${spokenDistance(meters)}. $cost', Cue.hazard);
   }
 
   /// Guidance planned again. What was told about the old turns is void.
@@ -121,27 +132,33 @@ class DriveVoice {
 
   /// A stop sign or a railway crossing ahead, each told once. Where there is
   /// a stop sign on every corner a knock is enough, and in a queue that crawls
-  /// up to one nothing is.
+  /// up to one nothing is. Traffic lights are never worth words, and in a
+  /// street full of them not each is worth a sound.
   Told? _signAhead(NavProgress p, double pace, SignAhead? sign) {
     if (sign == null || sign.isSameAs(_sign)) return null;
     _sign = sign;
     if (pace < 3) return null;
     if (sign.sign == RoadSign.rail) return const Told('Railway crossing ahead.', Cue.railway, after: true);
+    if (sign.sign == RoadSign.light) {
+      if (_nudged case final last? when const Distance().distance(last, p.at) < 250) return null;
+      _nudged = p.at;
+      return const Told(null, Cue.light);
+    }
     final last = _saidStop;
     if (last != null && const Distance().distance(last, p.at) < 600) return const Told(null, Cue.stopSign);
     _saidStop = p.at;
     return const Told('Stop sign ahead.', Cue.stopSign, after: true);
   }
 
-  /// The sign that stands right before the turn at [along], in words: a stop
-  /// sign then needs no sentence of its own.
+  /// The sign that stands right before the turn at [along], in words: it then
+  /// needs no sentence or sound of its own.
   String _atSign(NavProgress p, double along) {
     final sign = track.signs
         .where((s) => s.sign != RoadSign.rail && s.alongMeters > along - 40 && s.alongMeters < along + 15)
         .firstOrNull;
     if (sign == null || sign.alongMeters <= p.alongMeters) return '';
-    if (sign.sign == RoadSign.light) return 'at the traffic lights, ';
     _sign = SignAhead(sign.sign, sign.alongMeters - p.alongMeters, track.pointAt(sign.alongMeters));
+    if (sign.sign == RoadSign.light) return 'at the traffic lights, ';
     _saidStop = p.at;
     return 'at the stop sign, ';
   }

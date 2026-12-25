@@ -66,6 +66,7 @@ class RouteLeg {
     required this.steps,
     this.limits = const [],
     this.signs = const [],
+    this.oneWays = const [],
     this.paces = const [],
   });
   final LegKind kind;
@@ -80,6 +81,10 @@ class RouteLeg {
 
   /// The signs a drive comes to, each at one of [points].
   final List<(int, RoadSign)> signs;
+
+  /// Whether a drive is on a one-way road, each from one of [points] on until
+  /// the next. The halves of a divided road are two of those.
+  final List<(int, bool)> oneWays;
 
   /// How long a metre takes, in seconds: each from the stretch that ends at
   /// one of [points] on, until the next. Empty where it is the same all the
@@ -1261,7 +1266,7 @@ class Router {
   RouteLeg _toLeg(List<WayPiece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
-    final limits = <(int, SpeedLimit?)>[], signs = <(int, RoadSign)>[];
+    final limits = <(int, SpeedLimit?)>[], signs = <(int, RoadSign)>[], oneWays = <(int, bool)>[];
     final toRoad = 1 / profile.snapSpeed, paces = [(1, toRoad)];
     void goAt(int point, double pace) {
       if (paces.last.$2 != pace) paces.add((point, pace));
@@ -1272,6 +1277,8 @@ class Router {
         final limit = graph.limitOf(edge);
         if (limits.isEmpty || limits.last.$2 != limit) limits.add((points.length, limit));
         if (sign != null) signs.add((points.length + shape.length - 1, sign));
+        final oneWay = graph.edgeFlags[edge] & EdgeFlags.carOneway != 0;
+        if ((oneWays.lastOrNull?.$2 ?? false) != oneWay) oneWays.add((points.length, oneWay));
       }
       goAt(points.length + 1, 1 / profile.speed(graph, edge));
       points.addAll(shape);
@@ -1319,6 +1326,7 @@ class Router {
       steps: steps,
       limits: limits,
       signs: signs,
+      oneWays: oneWays,
       // A train's time is an estimate for the whole of its ride.
       paces: boardAt == null ? paces : const [],
     );

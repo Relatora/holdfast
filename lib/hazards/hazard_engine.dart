@@ -147,6 +147,9 @@ bool onlyItsFeedDecides(Hazard hazard) =>
 /// 7. Nobody but the feed votes on what a feed keeps up to date: see
 ///    [onlyItsFeedDecides].
 ///
+/// Other people's reports of the same event count as their "still there":
+/// `joinReports` has put them among the votes by the time one gets here.
+///
 /// [reputation], when given, scales each device's votes by its track record
 /// (see `reputation.dart`): a reliable reporter's "still there" or "it's
 /// gone" counts up to twice, a poor one's half. A reliable reporter's own
@@ -179,10 +182,16 @@ HazardAssessment assessHazard(
   var clearWeight = 0.0;
   // One that had to wait for a connection is news from when it got through:
   // it may have waited longer than it would have stayed on the map.
-  var lastActivity = switch (hazard.backAt) {
-    final back? when back.isAfter(hazard.reportedAt) && !back.isAfter(now) => back,
-    _ => hazard.reportedAt,
+  DateTime heard(Hazard report) => switch (report.backAt) {
+    final back? when back.isAfter(report.reportedAt) && !back.isAfter(now) => back,
+    _ => report.reportedAt,
   };
+  var lastActivity = heard(hazard);
+  // Reporting it again is news of it, even from the same person.
+  for (final report in hazard.others) {
+    final at = heard(report);
+    if (at.isAfter(lastActivity) && !at.isAfter(now)) lastActivity = at;
+  }
   for (final vote in latestByDevice.values) {
     final weight = voteWeight(vote, policy) * (reputation?.call(vote.deviceId) ?? 1.0);
     if (vote.kind == VoteKind.confirm) {

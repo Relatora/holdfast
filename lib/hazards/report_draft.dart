@@ -179,8 +179,9 @@ class ReportDraft extends ChangeNotifier {
   };
 
   /// Files the report. [from] is where the reporter is, when the device
-  /// knows; only how far away that is goes with it.
-  Future<Hazard?> submit(HazardRepository repo, {LatLng? from}) async {
+  /// knows; only how far away that is goes with it. [road] is what is known
+  /// of the road it is on.
+  Future<Hazard?> submit(HazardRepository repo, {LatLng? from, Map<String, Object?> road = const {}}) async {
     final type = _type;
     if (type == null || !ready || _sending) return null;
     update(() => _sending = true);
@@ -191,7 +192,7 @@ class ReportDraft extends ChangeNotifier {
         latitude: at.latitude,
         longitude: at.longitude,
         description: note.text,
-        details: _details,
+        details: {..._details, ...road},
         distanceMeters: from == null ? null : const Distance().as(LengthUnit.Meter, from, at),
       );
     } finally {

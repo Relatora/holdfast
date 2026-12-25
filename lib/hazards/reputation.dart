@@ -16,6 +16,7 @@ import 'dart:math' as math;
 
 import 'hazard.dart';
 import 'hazard_engine.dart';
+import 'same_event.dart';
 
 /// One device's track record.
 class ReporterRecord {
@@ -106,25 +107,29 @@ Map<String, ReporterRecord> computeReputation(
   ReporterRecord recordOf(String device) => records.putIfAbsent(device, ReporterRecord.new);
 
   for (final hazard in hazards) {
-    final reporter = recordOf(hazard.reportedBy);
-    reporter.confirmationsReceived += hazard.votes
-        .where((v) => v.kind == VoteKind.confirm && v.deviceId != hazard.reportedBy)
-        .map((v) => v.deviceId)
-        .toSet()
-        .length;
+    // Everybody who reported it while that was still news, once each. Whoever
+    // came later is among the voters.
+    final reporters = <String>{};
+    for (final report in hazard.reports) {
+      if (reporters.contains(report.reportedBy) || !wasNews(hazard, report)) continue;
+      reporters.add(report.reportedBy);
+      recordOf(report.reportedBy).confirmationsReceived += backersOf(hazard, report).length;
+    }
 
     final outcome = outcomeOf(hazard, now);
     if (outcome == null || outcome == ReportOutcome.unknown) continue;
-    if (outcome == ReportOutcome.heldUp) {
-      reporter.goodReports++;
-    } else {
-      reporter.badReports++;
+    for (final reporter in reporters.map(recordOf)) {
+      if (outcome == ReportOutcome.heldUp) {
+        reporter.goodReports++;
+      } else {
+        reporter.badReports++;
+      }
     }
 
     // Each other device's latest vote: right if it agreed with the outcome.
     final latest = <String, HazardVote>{};
     for (final vote in hazard.votes) {
-      if (vote.deviceId == hazard.reportedBy) continue;
+      if (reporters.contains(vote.deviceId)) continue;
       final previous = latest[vote.deviceId];
       if (previous == null || vote.at.isAfter(previous.at)) latest[vote.deviceId] = vote;
     }

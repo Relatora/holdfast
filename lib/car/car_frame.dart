@@ -107,7 +107,8 @@ class CarScene {
   /// Whether that has been faster than allowed for some seconds.
   final bool over;
 
-  /// The stop sign or railway crossing you are about to come to.
+  /// The stop sign, railway crossing or traffic lights you are about to come
+  /// to.
   final SignAhead? sign;
 
   /// The limit posted where you are, and whether people go by miles there.
@@ -257,7 +258,10 @@ List<Map<String, Object?>> carHazards(
       'confirmed': !unconfirmed.contains(h.id),
       'lat': h.latitude,
       'lon': h.longitude,
-      'radius': dangerZoneMeters(h),
+      // Wide enough for every place it was reported at.
+      'radius': h.everywhere
+          .map((at) => distanceMeters(h.latitude, h.longitude, at.latitude, at.longitude) + dangerZoneMeters(at))
+          .reduce(math.max),
       'cloud': flat(plumeAfter(h, math.max(0, hoursSinceStart(h, now)))?.outline ?? const []),
       'soon': flat(plumeAfter(h, math.max(0, hoursSinceStart(h, now)) + 1)?.outline ?? const []),
     },

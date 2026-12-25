@@ -38,7 +38,7 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
 
   static AchievementInput _input(HazardRepository repo, AppSettings settings) => AchievementInput(
         record: repo.myRecord,
-        reportsMade: repo.hazards.where((h) => h.reportedBy == repo.deviceId).length,
+        reportsMade: repo.reportsMade,
         trainingStars: settings.trainingStars,
       );
 

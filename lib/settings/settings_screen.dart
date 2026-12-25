@@ -180,6 +180,13 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           FeltSwitchTile(
+            secondary: const Icon(Icons.traffic_rounded),
+            title: const Text('Nudge before traffic lights'),
+            subtitle: const Text('On a trip by car: a small sign and one soft note, a few seconds ahead.'),
+            value: settings.nudgeAtLights,
+            onChanged: (value) => settings.nudgeAtLights = value,
+          ),
+          FeltSwitchTile(
             secondary: const Icon(Icons.zoom_in_rounded),
             title: const Text('Zoom buttons on the map'),
             subtitle: const Text('Handy with gloves. Without them, pinch or double-tap to zoom.'),

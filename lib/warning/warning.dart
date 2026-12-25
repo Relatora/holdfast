@@ -39,6 +39,12 @@ class Warning {
 
   /// The same for as long as it is the same hazard or alert.
   final String subject;
+
+  /// All it may be known by: a hazard several people reported has the name of
+  /// the first report, and that can be taken back.
+  Set<String> get subjects => {subject, for (final id in hazard?.reportIds ?? const <String>{}) _subjectOf(id)};
+
+  static String _subjectOf(String hazardId) => 'hazard:$hazardId';
   final WarningLevel level;
   final String headline, detail;
 
@@ -118,7 +124,7 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
     detail = firstSentences(says.detail, room: _room);
   }
   return Warning(
-    subject: 'hazard:${hazard.id}',
+    subject: Warning._subjectOf(hazard.id),
     level: switch (state) {
       OutlookState.clear => WarningLevel.notice,
       OutlookState.soon => WarningLevel.soon,
@@ -164,7 +170,7 @@ class WarningLog {
   Warning? next(List<Warning> current) {
     final fresh = [
       for (final w in current)
-        if (!_given.containsKey(w.key)) w,
+        if (!w.subjects.any((s) => _given.containsKey('$s/${w.level.name}'))) w,
     ];
     return fresh.isEmpty ? null : fresh.first.besides([for (final w in fresh.skip(1)) w.headline]);
   }
@@ -175,22 +181,30 @@ class WarningLog {
     _given.removeWhere((_, until) => until.isBefore(now));
     for (final w in current) {
       for (final level in WarningLevel.values) {
-        if (level.index <= w.level.index) _given['${w.subject}/${level.name}'] = w.forgetAfter;
+        if (level.index > w.level.index) continue;
+        for (final subject in w.subjects) {
+          _given['$subject/${level.name}'] = w.forgetAfter;
+        }
       }
     }
     _save?.call(_given);
   }
 
-  /// Keeps what is still going on from being forgotten while it lasts.
+  /// Keeps what is still going on from being forgotten while it lasts, also
+  /// under the names of reports that have joined it since.
   void stillOn(List<Warning> current) {
     var changed = false;
     for (final w in current) {
       for (final level in WarningLevel.values) {
-        final key = '${w.subject}/${level.name}', until = _given[key];
-        // By the hour, to save writing it down every few seconds.
-        if (until != null && w.forgetAfter.difference(until) > const Duration(hours: 1)) {
-          _given[key] = w.forgetAfter;
-          changed = true;
+        final keys = [for (final subject in w.subjects) '$subject/${level.name}'];
+        if (!keys.any(_given.containsKey)) continue;
+        for (final key in keys) {
+          final until = _given[key];
+          // By the hour, to save writing it down every few seconds.
+          if (until == null || w.forgetAfter.difference(until) > const Duration(hours: 1)) {
+            _given[key] = w.forgetAfter;
+            changed = true;
+          }
         }
       }
     }

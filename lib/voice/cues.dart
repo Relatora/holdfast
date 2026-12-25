@@ -18,6 +18,7 @@ enum Cue {
   back,
   stopSign,
   railway,
+  light,
   hazard,
 
   /// Off the route, and back on one.
@@ -53,6 +54,7 @@ List<_Note> _notesOf(Cue cue) => switch (cue) {
   Cue.back => const [(_b5, 0, 0.14), (_d5, 0.12, 0.14), (_b5, 0.24, 0.3)],
   Cue.stopSign => const [(_d5 / 2, 0, 0.14), (_d5 / 2, 0.18, 0.26)],
   Cue.railway => const [(_a5, 0, 0.18), (_g5, 0.16, 0.18), (_a5, 0.32, 0.18), (_g5, 0.48, 0.30)],
+  Cue.light => const [(_a5, 0, 0.08), (_d6, 0.07, 0.3)],
   Cue.hazard => const [(_d6, 0, 0.09), (_d6, 0.12, 0.09), (_d6, 0.24, 0.22)],
   Cue.lost => const [(_g5, 0, 0.2), (_d5, 0.16, 0.2), (_d5 / 2, 0.32, 0.4)],
   Cue.route => const [(_d5, 0, 0.18), (_g5, 0.14, 0.32)],
