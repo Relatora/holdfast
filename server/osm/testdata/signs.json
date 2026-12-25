@@ -1,0 +1,211 @@
+{
+ "elements": [
+  {
+   "type": "way",
+   "id": 1,
+   "nodes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Main Street",
+    "maxspeed": "50"
+   }
+  },
+  {
+   "type": "way",
+   "id": 2,
+   "nodes": [
+    20,
+    21,
+    3
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "First Street"
+   }
+  },
+  {
+   "type": "way",
+   "id": 3,
+   "nodes": [
+    5,
+    30,
+    31
+   ],
+   "tags": {
+    "highway": "secondary",
+    "name": "Second Street",
+    "oneway": "-1",
+    "maxspeed": "35 mph"
+   }
+  },
+  {
+   "type": "way",
+   "id": 4,
+   "nodes": [
+    7,
+    40
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Third Street"
+   }
+  },
+  {
+   "type": "way",
+   "id": 5,
+   "nodes": [
+    2,
+    50
+   ],
+   "tags": {
+    "highway": "footway"
+   }
+  },
+  {
+   "type": "way",
+   "id": 6,
+   "nodes": [
+    50,
+    51,
+    52
+   ],
+   "tags": {
+    "highway": "cycleway"
+   }
+  },
+  {
+   "type": "node",
+   "id": 1,
+   "lat": 45,
+   "lon": -75.01
+  },
+  {
+   "type": "node",
+   "id": 2,
+   "lat": 45,
+   "lon": -75.0055,
+   "tags": {
+    "highway": "stop",
+    "direction": "forward"
+   }
+  },
+  {
+   "type": "node",
+   "id": 3,
+   "lat": 45,
+   "lon": -75.005
+  },
+  {
+   "type": "node",
+   "id": 4,
+   "lat": 45,
+   "lon": -75.0045,
+   "tags": {
+    "highway": "stop",
+    "direction": "backward",
+    "stop": "minor"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5,
+   "lat": 45,
+   "lon": -75.0,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 6,
+   "lat": 45,
+   "lon": -74.9955,
+   "tags": {
+    "highway": "stop"
+   }
+  },
+  {
+   "type": "node",
+   "id": 7,
+   "lat": 45,
+   "lon": -74.995,
+   "tags": {
+    "highway": "stop",
+    "stop": "all"
+   }
+  },
+  {
+   "type": "node",
+   "id": 8,
+   "lat": 45,
+   "lon": -74.99
+  },
+  {
+   "type": "node",
+   "id": 20,
+   "lat": 45.004,
+   "lon": -75.005
+  },
+  {
+   "type": "node",
+   "id": 21,
+   "lat": 45.0002,
+   "lon": -75.005,
+   "tags": {
+    "highway": "stop"
+   }
+  },
+  {
+   "type": "node",
+   "id": 30,
+   "lat": 45.0003,
+   "lon": -75.0,
+   "tags": {
+    "highway": "traffic_signals",
+    "traffic_signals:direction": "backward"
+   }
+  },
+  {
+   "type": "node",
+   "id": 31,
+   "lat": 45.004,
+   "lon": -75.0
+  },
+  {
+   "type": "node",
+   "id": 40,
+   "lat": 45.004,
+   "lon": -74.995
+  },
+  {
+   "type": "node",
+   "id": 50,
+   "lat": 45.001,
+   "lon": -75.0055
+  },
+  {
+   "type": "node",
+   "id": 51,
+   "lat": 45.0012,
+   "lon": -75.0055,
+   "tags": {
+    "highway": "stop"
+   }
+  },
+  {
+   "type": "node",
+   "id": 52,
+   "lat": 45.002,
+   "lon": -75.0055
+  }
+ ]
+}

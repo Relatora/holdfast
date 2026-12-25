@@ -22,6 +22,7 @@ import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/report_draft.dart';
 import 'package:holdfast/home/home_deck.dart';
 import 'package:holdfast/navigation/drive_view.dart';
+import 'package:holdfast/navigation/road_sign_view.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/navigation/tilt.dart';
 import 'package:holdfast/outlook/outlook.dart';
@@ -29,6 +30,7 @@ import 'package:holdfast/placement/place_deck.dart';
 import 'package:holdfast/placement/report_start.dart';
 import 'package:holdfast/placement/place_flow.dart';
 import 'package:holdfast/placement/wind_ring.dart';
+import 'package:holdfast/routing/road_signs.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -166,10 +168,25 @@ void main() {
       () => ManeuverSign(progress: progress, destination: 'NE corner'),
       () => Row(
         children: [
+          const SpeedLimitSign(limit: SpeedLimit(50), look: LimitLook.plate),
+          const SizedBox(width: 8),
           const SpeedBubble(kmh: 48),
           const SizedBox(width: 24),
           DrivePuck(turn: 0, animate: false, lean: TiltGeometry.maxAngle),
           DrivePuck(turn: 40, animate: false),
+        ],
+      ),
+      () => const Row(
+        children: [
+          SpeedLimitSign(limit: SpeedLimit(89, miles: true), look: LimitLook.plate),
+          SizedBox(width: 8),
+          SpeedLimitSign(limit: SpeedLimit(100), look: LimitLook.ring),
+          SizedBox(width: 8),
+          SpeedBubble(kmh: 118, over: true),
+          SizedBox(width: 24),
+          RoadSignMarker(RoadSign.stop),
+          SizedBox(width: 8),
+          RoadSignMarker(RoadSign.light),
         ],
       ),
       () => Builder(

@@ -165,7 +165,7 @@ func (a *Areas) status(squares []osm.Square) AreaStatus {
 	for _, s := range squares {
 		status := SquareStatus{ID: s.ID(), State: "missing"}
 		place := slices.Index(a.waiting, s)
-		if bytes, built := a.files(s); !built.IsZero() {
+		if bytes, _, built := a.files(s); !built.IsZero() {
 			built = built.UTC().Truncate(time.Second)
 			status.State, status.Bytes, status.BuiltAt = "ready", bytes, &built
 		} else if a.running[s] {
@@ -190,26 +190,33 @@ func (a *Areas) fresh(s osm.Square, suffix string) bool {
 	return err == nil && (suffix == populationSuffix || time.Since(info.ModTime()) < squareAge)
 }
 
-// files are the sizes of a square's files, and when the oldest was made. Zero
-// when one of them isn't there. The population doesn't count for either: it is
+// files are the sizes of a square's files, and when the oldest and the newest
+// were made: the first says whether it is time to prepare it again, the second
+// whether a device has all there is. Zero when one isn't there. The population doesn't count for either: it is
 // only for estimates, and its absence mustn't cost anybody their map.
-func (a *Areas) files(s osm.Square) (map[string]int64, time.Time) {
-	bytes := map[string]int64{}
-	var oldest time.Time
+func (a *Areas) files(s osm.Square) (bytes map[string]int64, oldest, newest time.Time) {
+	bytes = map[string]int64{}
 	for _, p := range squareParts {
 		info, err := os.Stat(filepath.Join(a.dir, s.ID()+p.suffix))
 		if err != nil {
 			if p.suffix == populationSuffix {
 				continue
 			}
-			return nil, time.Time{}
+			return nil, time.Time{}, time.Time{}
 		}
 		bytes[p.part] = info.Size()
-		if t := info.ModTime(); p.suffix != populationSuffix && (oldest.IsZero() || t.Before(oldest)) {
+		if p.suffix == populationSuffix {
+			continue
+		}
+		t := info.ModTime()
+		if oldest.IsZero() || t.Before(oldest) {
 			oldest = t
 		}
+		if t.After(newest) {
+			newest = t
+		}
 	}
-	return bytes, oldest
+	return bytes, oldest, newest
 }
 
 // Ask queues what is missing or old of an area. from is who asks: one address
@@ -227,7 +234,7 @@ func (a *Areas) Ask(where area, from string) (AreaStatus, error) {
 			unfinished = true
 			continue
 		}
-		_, built := a.files(s)
+		_, built, _ := a.files(s)
 		retry := !a.fresh(s, populationSuffix) && time.Since(a.unpeopled[s]) >= populationPause
 		if time.Since(built) >= squareAge || retry {
 			needed = append(needed, s)

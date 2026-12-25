@@ -68,6 +68,12 @@ func networkOf(elements []overpassElement) *Network {
 		}
 		if i, ok := slices.BinarySearch(n.ids, e.ID); ok {
 			n.lat[i], n.lon[i] = fixed(e.Lat), fixed(e.Lon)
+			if s := signOf(func(key string) string { return e.Tags[key] }); s != 0 {
+				if n.signs == nil {
+					n.signs = map[uint32]sign{}
+				}
+				n.signs[uint32(i)] = s
+			}
 		}
 		if kind := e.Tags["railway"]; (kind == "station" || kind == "halt") && e.Tags["name"] != "" {
 			n.stations = append(n.stations, station{fixed(e.Lat), fixed(e.Lon), e.Tags["name"]})

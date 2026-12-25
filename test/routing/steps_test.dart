@@ -23,16 +23,16 @@ void main() {
     final split = b.vertex(44.9994, -75.006);
     final join = b.vertex(44.9984, -75.0), other = b.vertex(44.9996, -75.0);
     b
-      ..edge(ramp, split, cls: RoadClass.motorwayLink, oneway: OnewayBits.car)
-      ..edge(split, join, cls: RoadClass.motorwayLink, oneway: OnewayBits.car)
-      ..edge(split, other, cls: RoadClass.motorwayLink, oneway: OnewayBits.car);
+      ..edge(ramp, split, cls: RoadClass.motorwayLink, flags: EdgeFlags.carOneway)
+      ..edge(split, join, cls: RoadClass.motorwayLink, flags: EdgeFlags.carOneway)
+      ..edge(split, other, cls: RoadClass.motorwayLink, flags: EdgeFlags.carOneway);
     final before = b.vertex(44.9984, -75.01), exit = b.vertex(44.9984, -74.98), far = b.vertex(44.9984, -74.95);
     for (final (from, to) in [(before, join), (join, exit), (exit, far)]) {
-      b.edge(from, to, cls: RoadClass.motorway, oneway: OnewayBits.car, name: 'Highway 402', modes: ModeBits.car);
+      b.edge(from, to, cls: RoadClass.motorway, flags: EdgeFlags.carOneway, name: 'Highway 402', modes: ModeBits.car);
     }
     final foot = b.vertex(44.9978, -74.975), south = b.vertex(44.99, -74.975);
     b
-      ..edge(exit, foot, cls: RoadClass.motorwayLink, oneway: OnewayBits.car)
+      ..edge(exit, foot, cls: RoadClass.motorwayLink, flags: EdgeFlags.carOneway)
       ..edge(foot, south, name: 'Mill Road');
     return b;
   }
@@ -65,8 +65,8 @@ void main() {
     b
       ..edge(a, off, name: 'Long Road')
       ..edge(off, corner, name: 'Long Road')
-      ..edge(off, on, cls: RoadClass.primaryLink, oneway: OnewayBits.car)
-      ..edge(corner, on, name: 'Mill Road', oneway: OnewayBits.car)
+      ..edge(off, on, cls: RoadClass.primaryLink, flags: EdgeFlags.carOneway)
+      ..edge(corner, on, name: 'Mill Road', flags: EdgeFlags.carOneway)
       ..edge(on, south, name: 'Mill Road');
     expect(_say(b, const LatLng(45, -75), const LatLng(44.99, -74.9895)), [
       'Head east on Long Road',
@@ -121,7 +121,7 @@ void main() {
       b.vertex(45.0004, -75),
     ];
     for (var i = 0; i < 4; i++) {
-      b.edge(ring[i], ring[(i + 1) % 4], oneway: OnewayBits.car);
+      b.edge(ring[i], ring[(i + 1) % 4], flags: EdgeFlags.carOneway);
     }
     b
       ..edge(b.vertex(44.99, -75), ring[0], name: 'South St')

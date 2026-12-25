@@ -26,7 +26,7 @@ PackBuilder town({int eastOneway = 0}) {
   b
     ..edge(vSW, vSE, name: 'South St')
     // Drawn north to south, so a one-way flag means "southbound only".
-    ..edge(vNE, vSE, name: 'East Ave', oneway: eastOneway)
+    ..edge(vNE, vSE, name: 'East Ave', flags: eastOneway)
     ..edge(vNW, vNE, name: 'North St')
     ..edge(vSW, vNW, name: 'West Ave', shape: const [LatLng(45.005, -75.002)]);
   return b;
@@ -97,7 +97,7 @@ void main() {
     });
 
     test('nor is a one-way street', () {
-      final (router, _) = airport(eastOneway: OnewayBits.car);
+      final (router, _) = airport(eastOneway: EdgeFlags.carOneway);
       expect(router.plan(sw, ne, TravelMode.car).points.last, ne);
     });
 
@@ -147,7 +147,7 @@ void main() {
 
     test('against a one-way street it goes around', () {
       // East Ave is southbound only.
-      final router = routerFor(town(eastOneway: OnewayBits.car));
+      final router = routerFor(town(eastOneway: EdgeFlags.carOneway));
       const north = LatLng(45.008, -74.986), south = LatLng(45.002, -74.986);
       expect(router.plan(north, south, TravelMode.car).meters, closeTo(668, 10));
       final around = router.plan(south, north, TravelMode.car);
@@ -200,7 +200,7 @@ void main() {
     });
 
     test('cars obey one-way streets; people on foot do not', () {
-      final router = routerFor(town(eastOneway: OnewayBits.car));
+      final router = routerFor(town(eastOneway: EdgeFlags.carOneway));
       final drive = router.plan(sw, ne, TravelMode.car);
       expect(drive.steps.first.instruction, 'Head north on West Ave');
       expect(drive.steps[1].instruction, 'Turn right onto North St');

@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
 import '../location/locator.dart';
+import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import 'route_track.dart';
 
@@ -77,6 +78,13 @@ class DriveController extends ChangeNotifier {
 
   /// Ground speed when known: measured by GPS, or the preview's planned pace.
   double? get speedMps => _speedMps;
+
+  /// The limit posted where you are, while you are on the route.
+  SpeedLimit? get speedLimit =>
+      _progress?.state == NavState.guiding ? _track?.limitAt(_progress!.alongMeters) : null;
+
+  /// Whether the road here goes by miles an hour.
+  bool get inMiles => _track?.milesAt(_progress?.alongMeters ?? 0) ?? false;
 
   /// How fast the road goes by on the screen, in metres a second: a preview
   /// plays faster than anybody drives. Before the first measured speed, the

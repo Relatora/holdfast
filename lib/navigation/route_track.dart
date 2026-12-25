@@ -13,6 +13,7 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show onlyItsFeedDecides;
 import '../routing/directions.dart' show avoidAreas;
+import '../routing/road_signs.dart';
 import '../routing/router.dart';
 
 /// A step of the route with how far along the route it starts.
@@ -27,6 +28,13 @@ class TrackStep {
 class TrackStop {
   const TrackStop(this.label, this.alongMeters);
   final String label;
+  final double alongMeters;
+}
+
+/// A stop sign or a traffic light, with how far along the route it is.
+class TrackSign {
+  const TrackSign(this.sign, this.alongMeters);
+  final RoadSign sign;
   final double alongMeters;
 }
 
@@ -47,7 +55,17 @@ class Snap {
 /// A route as one line, with the distance and the planned travel time at
 /// every vertex, so any position maps to "this far along, this long left".
 class RouteTrack {
-  RouteTrack._(this.plan, this.points, this._along, this._seconds, this.steps, this.stops, this._accesses);
+  RouteTrack._(
+    this.plan,
+    this.points,
+    this._along,
+    this._seconds,
+    this.steps,
+    this.stops,
+    this._accesses,
+    this._limits,
+    this.signs,
+  );
 
   factory RouteTrack(RoutePlan plan) {
     final points = <LatLng>[];
@@ -56,19 +74,25 @@ class RouteTrack {
     final steps = <TrackStep>[];
     final stops = <TrackStop>[];
     final accesses = <int>{};
+    final limits = <(double, SpeedLimit?)>[];
+    final signs = <TrackSign>[];
     for (final (i, leg) in plan.legs.indexed) {
       // Planned speed of this leg, spread evenly over its length: a train
       // leg is fast, the walks to and from the station slow.
       final secondsPerMeter = leg.meters <= 0 ? 0.0 : leg.duration.inMilliseconds / 1000 / leg.meters;
       final legStart = points.length;
+      // Where each of the leg's points is along the route.
+      final reached = <double>[];
       for (final (n, p) in leg.points.indexed) {
         if (points.isEmpty) {
           points.add(p);
           along.add(0);
           seconds.add(0);
+          reached.add(0);
           continue;
         }
         final d = _meters(points.last, p);
+        reached.add(along.last + d);
         // Legs meet at a shared point; don't add it twice.
         if (d < 0.01) continue;
         if (n == 1 && leg.kind != LegKind.rail && d < accessMeters) accesses.add(points.length - 1);
@@ -85,12 +109,27 @@ class RouteTrack {
         steps.add(TrackStep(step, best.$2, leg.kind));
         from = best.$1;
       }
+      // The way to the road, and a leg that isn't driven, have no limit.
+      if (reached.isNotEmpty) limits.add((reached.first, null));
+      for (final (point, limit) in leg.limits) {
+        limits.add((reached[point], limit));
+      }
+      for (final (point, sign) in leg.signs) {
+        // Where each half of a wide road has its own lights, you still meet
+        // them as one set.
+        final at = reached[point];
+        if (signs.any((s) => s.sign == sign && at - s.alongMeters < sameSignMeters)) continue;
+        signs.add(TrackSign(sign, at));
+      }
       for (final stop in plan.stops) {
         if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
       }
     }
-    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses);
+    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, signs);
   }
+
+  /// Two of the same sign closer than this are for one junction.
+  static const sameSignMeters = 45.0;
 
   final RoutePlan plan;
   final List<LatLng> points;
@@ -106,6 +145,37 @@ class RouteTrack {
 
   /// The places it calls at before the end.
   final List<TrackStop> stops;
+
+  final List<(double, SpeedLimit?)> _limits;
+
+  /// The stop signs and traffic lights a drive comes to, in order.
+  final List<TrackSign> signs;
+
+  /// Those from [along] on for [ahead] metres, the nearest [most].
+  Iterable<TrackSign> signsAhead(double along, {double ahead = 1500, int most = 6}) =>
+      signs.where((s) => s.alongMeters >= along - 5 && s.alongMeters <= along + ahead).take(most);
+
+  /// The limit posted for the road [along] metres down the route; null when
+  /// it isn't known. Never a guess from the kind of road.
+  SpeedLimit? limitAt(double along) {
+    SpeedLimit? limit;
+    for (final (from, next) in _limits) {
+      if (from > along) break;
+      limit = next;
+    }
+    return limit;
+  }
+
+  /// Whether people drive by miles an hour [along] metres down the route:
+  /// what the last sign was in, or else the next one.
+  bool milesAt(double along) {
+    SpeedLimit? last;
+    for (final (from, limit) in _limits) {
+      if (from > along && last != null) break;
+      last = limit ?? last;
+    }
+    return last?.miles ?? false;
+  }
 
   /// How you travel at [along] metres: a trip by train starts on foot.
   LegKind kindAt(double along) {

@@ -14,16 +14,19 @@ import (
 )
 
 // The expected files were written by tool/build_routing.py and
-// tool/import_pois.py from the same data, the streets around Sarnia's station.
+// tool/import_pois.py from the same data, the streets around Sarnia's station
+// and a made-up street with signs.
 
 func TestStreetsAsThePythonTool(t *testing.T) {
-	want, err := os.ReadFile("testdata/sarnia_streets.routing.bin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := networkOf(readOverpass(t, "testdata/sarnia_streets.json")).Whole()
-	if !bytes.Equal(got, want) {
-		t.Errorf("%d bytes, not the same as the tool's %d", len(got), len(want))
+	for _, name := range []string{"sarnia_streets", "signs"} {
+		want, err := os.ReadFile("testdata/" + name + ".routing.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := networkOf(readOverpass(t, "testdata/"+name+".json")).Whole()
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: %d bytes, not the same as the tool's %d", name, len(got), len(want))
+		}
 	}
 }
 
@@ -269,6 +272,7 @@ type decoded struct {
 	lengths  []uint64 // decimetres
 	names    []string // of each edge
 	modes    []uint64
+	flags    []uint64
 	stations []string
 	joins    map[int64][2]int64 // node number to position
 	joinAt   map[int]int64      // vertex to node number
@@ -304,7 +308,8 @@ func decode(t *testing.T, pack []byte) decoded {
 	for range number() {
 		d.edges = append(d.edges, [2]uint64{number(), number()})
 		d.lengths, d.modes = append(d.lengths, number()), append(d.modes, number())
-		for range 3 { // one-way, class, speed
+		d.flags = append(d.flags, number())
+		for range 2 { // class, speed
 			number()
 		}
 		d.names = append(d.names, names[number()])
@@ -318,10 +323,12 @@ func decode(t *testing.T, pack []byte) decoded {
 		signed()
 		d.stations = append(d.stations, text())
 	}
-	index, id := uint64(0), int64(0)
-	for range number() {
-		index, id = index+number(), id+signed()
-		d.joins[id], d.joinAt[int(index)] = d.vertices[index], id
+	if d.version >= 2 {
+		index, id := uint64(0), int64(0)
+		for range number() {
+			index, id = index+number(), id+signed()
+			d.joins[id], d.joinAt[int(index)] = d.vertices[index], id
+		}
 	}
 	if at != len(pack) {
 		t.Errorf("%d bytes left over", len(pack)-at)
@@ -339,6 +346,7 @@ func TestReadsAcrossSquaresAndBorders(t *testing.T) {
 		{7, .1005, -.005, Tags{"railway": "station", "name": "Border"}},
 		{8, .12, -.01, Tags{"amenity": "drinking_water"}},
 		{9, .13, .01, nil}, {10, .13, .03, nil}, {11, .15, .01, nil},
+		{12, .1, .019, Tags{"highway": "stop", "direction": "forward"}},
 	}
 	street := Tags{"highway": "residential", "name": "Long Road"}
 	first := []testWay{
@@ -351,7 +359,7 @@ func TestReadsAcrossSquaresAndBorders(t *testing.T) {
 	}
 	second := []testWay{
 		{20, []int64{1, 2, 3}, street},
-		{22, []int64{3, 4}, street},
+		{22, []int64{3, 12, 4}, street},
 		{27, []int64{3, 6}, Tags{"highway": "footway"}},
 	}
 	relations := []testRelation{
@@ -374,8 +382,9 @@ func TestReadsAcrossSquaresAndBorders(t *testing.T) {
 	if len(w.edges) != 5 || !slices.Equal(w.stations, []string{"Border"}) {
 		t.Errorf("west: %+v", w)
 	}
-	// 3-4 and 3-6: way 20 is in both files but counts once.
-	if len(e.edges) != 2 {
+	// 3-12, 12-4 and 3-6: way 20 is in both files but counts once. At 12 there
+	// is a stop sign.
+	if len(e.edges) != 3 || !slices.Equal(e.flags, []uint64{stopAtEnd, 0, 0}) {
 		t.Errorf("east: %+v", e)
 	}
 	if w.version != 2 || len(w.joins) != 1 || !reflect.DeepEqual(w.joins, e.joins) || w.joins[3] != [2]int64{100000, 3000} {

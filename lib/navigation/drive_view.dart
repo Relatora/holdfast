@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../location/locator.dart';
 import '../routing/directions_panel.dart' show turnIcon;
+import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
@@ -230,21 +231,25 @@ class ManeuverSign extends StatelessWidget {
   };
 }
 
-/// Your speed, in a round gauge-like bubble.
+/// Your speed, in a round gauge-like bubble. It turns to the colour of
+/// danger when you go [over] the limit.
 class SpeedBubble extends StatelessWidget {
-  const SpeedBubble({super.key, required this.kmh});
+  const SpeedBubble({super.key, required this.kmh, this.miles = false, this.over = false});
   final double kmh;
+  final bool miles, over;
 
   static const size = 82.0;
 
   @override
   Widget build(BuildContext context) {
-    final colors = HoldfastColors.of(context);
+    final colors = HoldfastColors.of(context), scheme = Theme.of(context).colorScheme;
+    final speed = speedNumber(kmh, miles: miles);
+    final ink = over ? scheme.onError : colors.onChrome;
     return Semantics(
-      label: '${kmh.round()} kilometres an hour',
+      label: '$speed ${miles ? 'miles' : 'kilometres'} an hour${over ? ', over the limit' : ''}',
       excludeSemantics: true,
       child: Material(
-        color: colors.chrome,
+        color: over ? scheme.error : colors.chrome,
         shape: const CircleBorder(),
         elevation: 4,
         child: SizedBox.square(
@@ -253,8 +258,8 @@ class SpeedBubble extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('${kmh.round()}', style: ManeuverSign._display(36, FontWeight.w700, colors.onChrome)),
-                Text('km/h', style: TextStyle(fontSize: 14, height: 1.1, color: colors.onChrome)),
+                Text('$speed', style: ManeuverSign._display(36, FontWeight.w700, ink)),
+                Text(miles ? 'mph' : 'km/h', style: TextStyle(fontSize: 14, height: 1.1, color: ink)),
               ],
             ),
           ),
