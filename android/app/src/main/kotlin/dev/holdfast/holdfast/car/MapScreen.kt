@@ -198,10 +198,12 @@ class MapScreen(
                 // With something here or coming, the way out matters most.
                 .addAction(button("Search", first = safe) { open(SearchScreen(carContext, this, SearchScreen.For.GOING)) })
                 .addAction(button("Places") { open(PlacesScreen(carContext, this)) })
+                .addAction(button("Report") { open(ReportScreen(carContext, this)) })
                 .addAction(button("Way out", first = !safe) { request("wayOut") })
             CarNow.Mode.ARRIVED -> strip.addAction(button("Done", first = true) { request("end") })
             else -> strip
                 .addAction(button("Trip", first = true) { open(TripScreen(carContext, this)) })
+                .addAction(button("Report") { open(ReportScreen(carContext, this)) })
                 .addAction(button("Way out") { request("wayOut") })
                 .addAction(button("End") { request("end") })
         }
@@ -230,6 +232,30 @@ class MapScreen(
     private fun open(screen: Screen) {
         if (!busy) screenManager.push(screen)
     }
+
+    /**
+     * Reports [kind]. It is one tap, so there is one to undo it with too: a
+     * finger slips easily in a moving car.
+     */
+    internal fun report(kind: String, title: String) = working("report", kind) {
+        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
+            val how = "$title is on the map. It can be taken back on your phone."
+            CarToast.makeText(carContext, how, CarToast.LENGTH_LONG).show()
+            return@working
+        }
+        carContext.getCarService(AppManager::class.java).showAlert(reported(title))
+    }
+
+    internal fun reported(title: String): Alert =
+        Alert.Builder(REPORTED, CarText.create("$title is on the map"), UNDO_MILLIS)
+            .setSubtitle(CarText.create("Others see it as soon as your phone is online."))
+            .addAction(
+                Action.Builder().setTitle("Take it back").setOnClickListener {
+                    tell("takeBack") { CarToast.makeText(carContext, "Taken back.", CarToast.LENGTH_SHORT).show() }
+                }.build(),
+            )
+            .addAction(Action.Builder().setTitle("OK").setOnClickListener {}.build())
+            .build()
 
     // --- "Still there?"
 
@@ -274,6 +300,10 @@ class MapScreen(
 
     private companion object {
         const val ASK_MILLIS = 12_000L
+        const val UNDO_MILLIS = 8_000L
+
+        /** The alert's number; the others have a hazard's. */
+        const val REPORTED = 1
 
         /** Longer than the slowest phone takes to start the app. */
         const val START_MILLIS = 30_000L

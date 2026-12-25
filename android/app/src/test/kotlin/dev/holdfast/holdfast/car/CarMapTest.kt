@@ -29,6 +29,9 @@ class CarMapTest {
         val ICONS = listOf(
             "bigbox", "grocery", "hardware", "outdoor", "medical", "water", "fuel", "shelter", "airport", "parking",
             "home", "work", "other", "street", "nearest", "search", "go", "add", "order", "voice", "end", "up", "bin",
+            // What is reported on the road (lib/placement/place_flow.dart), and what stands for the rest.
+            "trafficJam", "police", "crash", "roadObject", "stoppedVehicle", "roadBlocked", "roadworks", "roadWeather",
+            "fire", "flood", "powerLines", "gasLeak", "peopleHurt", "chemicalSpill", "hazard",
         )
 
         /** The car's card takes the left; the map is told to keep clear of it. */
@@ -90,7 +93,7 @@ class CarMapTest {
     @Test
     fun `every picture a list can ask for is there`() {
         val signs = CarIcons.Signs(CarTheme.FOREST.day)
-        val sheet = Bitmap.createBitmap(8 * 140, 4 * 140, Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(8 * 140, 6 * 140, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(sheet).apply { drawColor(CarTheme.FOREST.day.land) }
         val plain = signs.sign("address").icon!!.bitmap!!
         ICONS.forEachIndexed { i, name ->
@@ -98,9 +101,9 @@ class CarMapTest {
             canvas.drawBitmap(picture, i % 8 * 140f, i / 8 * 140f, null)
             assertFalse("$name has no picture of its own", picture.sameAs(plain))
         }
-        canvas.drawBitmap(signs.sign("address").icon!!.bitmap!!, 0f, 420f, null)
-        canvas.drawBitmap(signs.number(3).icon!!.bitmap!!, 140f, 420f, null)
-        canvas.drawBitmap(signs.quiet("home").icon!!.bitmap!!, 280f, 420f, null)
+        canvas.drawBitmap(signs.sign("address").icon!!.bitmap!!, 0f, 700f, null)
+        canvas.drawBitmap(signs.number(3).icon!!.bitmap!!, 140f, 700f, null)
+        canvas.drawBitmap(signs.quiet("home").icon!!.bitmap!!, 280f, 700f, null)
         save("signs", sheet)
     }
 

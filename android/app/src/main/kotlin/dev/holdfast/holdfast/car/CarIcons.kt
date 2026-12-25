@@ -68,7 +68,8 @@ object CarIcons {
      * sign, in the theme's colour. Unlike the arrows the car does not tint them.
      */
     class Signs(private val colors: CarColors) {
-        fun sign(name: String): CarIcon = sign(glyph(name), colors.button, colors.onButton)
+        fun sign(name: String, orElse: String = "address"): CarIcon =
+            sign(glyph(if (name in glyphs) name else orElse), colors.button, colors.onButton)
 
         /** For what isn't set yet, or takes something away. */
         fun quiet(name: String): CarIcon =
@@ -131,6 +132,22 @@ object CarIcons {
         "shelter" to "M12 3.5 2.5 20h19ZM12 11 8 20M12 11l4 9",
         "airport" to "M12 2.5c1 0 1.5 1.2 1.5 2.5v4.5l7.5 5v2l-7.5-2.5v4l2.5 2v1.5l-4-1-4 1V20l2.5-2v-4L3 16.5v-2l7.5-5V5c0-1.3.5-2.5 1.5-2.5Z",
         "parking" to "M7.5 20.5V4H13a4.8 4.8 0 0 1 0 9.6H7.5",
+        // What can be reported, as HazardType in lib/hazards/hazard.dart names it.
+        "hazard" to "M12 3.5 2.5 20h19ZM12 10v4.5M12 17.2v.1",
+        "trafficJam" to "M8 2.5h8v19H8ZM12 7v.1M12 12v.1M12 17v.1",
+        "police" to "M4.5 20.5h15M7 20.5v-6a5 5 0 0 1 10 0v6M12 3v2.5M4.5 6.5l2 2M19.5 6.5l-2 2",
+        "crash" to "M12 2.5l2.2 5.3 5.3-2.3-2.3 5.3 5.3 2.2-5.3 2.2 2.3 5.3-5.3-2.3L12 23l-2.2-4.800-5.3 2.3 2.3-5.3L1.5 13l5.3-2.2-2.3-5.3 5.3 2.3Z",
+        "roadObject" to "M4 8l8-4 8 4v8l-8 4-8-4ZM4 8l8 4 8-4M12 12v8",
+        "stoppedVehicle" to "M4 16v-4l2.5-5.5h11L20 12v4ZM4 12h16M7 16v2.5M17 16v2.5",
+        "roadBlocked" to "M3 8h18v7H3ZM7 15l4-7M13 15l4-7M6 15v5M18 15v5",
+        "roadworks" to "M4 20.5h16M6.5 20.5 11 4h2l4.5 16.5M9.3 10.5h5.400M8 15.5h8",
+        "roadWeather" to "M12 2.5v19M3.800 7.2l16.400 9.600M20.2 7.2 3.800 16.800",
+        "fire" to "M12 21.5c-4 0-6.5-2.700-6.5-6.3 0-4.2 4-5.700 3.700-11.700 4 1.700 5.3 5 5 7.700 1-.5 1.600-1.5 1.800-2.700 1.700 1.900 2.5 4.2 2.5 6.5 0 3.800-2.5 6.5-6.5 6.5Z",
+        "flood" to "M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0",
+        "powerLines" to "M13 2.5 5 13.5h6l-1 8 8-11h-6Z",
+        "gasLeak" to "M7 18.5a4.5 4.5 0 0 1 0-9 5.5 5.5 0 0 1 10.5 1.2 4 4 0 0 1-.5 7.800Z",
+        "peopleHurt" to "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c.4-3.600 2.600-5.5 6-5.5 1.2 0 2.2.2 3.100.7M18 13v7M14.5 16.5h7",
+        "chemicalSpill" to "M9 3h6M10 3v6L4.800 18.5a1.400 1.400 0 0 0 1.2 2h12a1.400 1.400 0 0 0 1.2-2L14 9V3M7.5 15h9",
         "nearest" to "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 1.5V7M12 17v5.5M1.5 12H7M17 12h5.5",
         "search" to "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 21 21",
         "go" to "M12 3 19.5 20.5 12 16.5 4.5 20.5Z",

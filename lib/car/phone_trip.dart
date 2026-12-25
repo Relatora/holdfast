@@ -30,6 +30,7 @@ import '../weather/weather_alert.dart';
 import 'car_frame.dart';
 import 'car_link.dart';
 import 'car_places.dart';
+import 'car_reports.dart';
 import 'car_text.dart';
 import 'car_theme.dart';
 
@@ -67,6 +68,7 @@ class PhoneTrip implements CarHost {
     this.setSpoken,
     this.onCar,
     this.readPlaces = _nothing,
+    this.reports,
   }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges]),
        list = list ?? CarPlaces(pois: pois);
 
@@ -114,6 +116,11 @@ class PhoneTrip implements CarHost {
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
     onCar: (on) => trip.inCar = on,
+    reports: CarReports(
+      file: trip.reportHere,
+      takeBack: trip.hazardRepo.takeBack,
+      order: () => trip.settings.drivingReportOrder,
+    ),
     readPlaces: () async {
       if (trip.carMap case final map?) await trip.readPlacesOf(map);
     },
@@ -137,6 +144,7 @@ class PhoneTrip implements CarHost {
   /// nobody else may have asked for it.
   final Future<void> Function() readPlaces;
   static Future<void> _nothing() async {}
+  final CarReports? reports;
   final bool Function(Hazard) isConfirmed;
 
   /// The official weather alerts at a place.
@@ -444,6 +452,34 @@ class PhoneTrip implements CarHost {
     final before = directions.places;
     if (!await findQuickestOrder()) return 'No quicker order was found.';
     return listEquals(before, directions.places) ? 'This is the quickest order.' : null;
+  }
+
+  static const _nowhere = "Holdfast can't tell where you are, so it can't be put on the map.";
+
+  /// A report is worth nothing in the wrong place, so only a position that is
+  /// yours will do.
+  Future<LatLng?> _here() async {
+    final (:at, :here) = place();
+    return here ? at : await locate();
+  }
+
+  @override
+  Future<({List<CarPlace> places, String? problem})> reportKinds() async {
+    final here = await _here();
+    return (places: here == null ? const <CarPlace>[] : reports?.kinds(here) ?? const <CarPlace>[], problem: here == null ? _nowhere : null);
+  }
+
+  @override
+  Future<String?> report(String kind) async {
+    final here = await _here();
+    if (here == null) return _nowhere;
+    return await reports?.report(kind, here: here) ?? false ? null : 'That could not be reported.';
+  }
+
+  @override
+  Future<String?> takeBack() async {
+    await reports?.undo();
+    return null;
   }
 
   @override

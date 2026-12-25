@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/favorites/favorites_store.dart';
+import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
@@ -81,6 +82,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  testWidgets('a report from the car is yours, and you can take it back', (tester) async {
+    await start(tester);
+    final hazard = (await trip.reportHere(HazardType.crash, const LatLng(35.7, 139.69)))!;
+    expect(hazards.isMine(hazard), isTrue);
+    expect(trip.allHazards().map((h) => h.id), contains(hazard.id));
+    await hazards.takeBack(hazard.id);
+    expect(trip.allHazards(), isEmpty);
+  });
 
   testWidgets('a trip needs no screen, shows on one that opens, and outlives it', (tester) async {
     await start(tester);
