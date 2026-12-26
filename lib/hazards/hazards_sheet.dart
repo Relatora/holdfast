@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../arrange/arrange.dart';
 import '../arrange/arrange_screens.dart';
 import '../centre/outages_view.dart';
+import '../centre/world_event.dart';
+import '../centre/world_lines.dart';
 import '../map/hazard_marker.dart';
 import '../outlook/outlook.dart';
 import '../coach/coach_target.dart';
@@ -212,16 +214,25 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                 if (widget.weather case (WeatherAlerts(:final solar?) && final alerts, final place))
                   ListenableBuilder(
                     listenable: alerts,
-                    builder: (context, _) {
-                      final here = solar.at(place).isNotEmpty;
-                      return ListTile(
-                        leading: const Icon(Icons.flare_rounded),
-                        title: const Text('Solar storms'),
-                        subtitle: Text(sunStatus(solar, place, DateTime.now())),
-                        trailing: here ? const Icon(Icons.chevron_right_rounded) : null,
-                        onTap: here ? () => showWeatherSheet(context, alerts, place) : null,
-                      );
-                    },
+                    // What it means here comes first; elsewhere there is the
+                    // week to look back on.
+                    builder: (context, _) => WithWorld(
+                      builder: (context, feed) {
+                        final here = solar.at(place).isNotEmpty;
+                        final week = !repo.isSandbox && hasLooked(feed?.picture, WorldKind.solar);
+                        return ListTile(
+                          leading: const Icon(Icons.flare_rounded),
+                          title: const Text('Solar storms'),
+                          subtitle: Text(sunStatus(solar, place, DateTime.now())),
+                          trailing: here || week ? const Icon(Icons.chevron_right_rounded) : null,
+                          onTap: here
+                              ? () => showWeatherSheet(context, alerts, place)
+                              : week
+                              ? () => showWorldSheet(context, feed!, WorldKind.solar)
+                              : null,
+                        );
+                      },
+                    ),
                   ),
                 if (widget.weather != null && !repo.isSandbox) const OutagesTile(),
                 if (far.isNotEmpty)

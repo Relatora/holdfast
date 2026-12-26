@@ -331,7 +331,8 @@ class DetailPanel extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                CentreButton(label: 'Open on the map', icon: Icons.map_rounded, main: true, onPressed: onMap),
+                if (event.isPlace)
+                  CentreButton(label: 'Open on the map', icon: Icons.map_rounded, main: true, onPressed: onMap),
                 if (hazard != null)
                   CentreButton(
                     label: 'Full report',

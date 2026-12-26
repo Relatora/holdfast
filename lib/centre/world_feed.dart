@@ -99,13 +99,34 @@ class WorldFeed extends ChangeNotifier {
   bool failed = false;
 
   Timer? _timer;
-  bool _watched = false, _busy = false, _gone = false;
+  bool _centre = false, _watched = false, _busy = false, _gone = false;
+  int _lookers = 0;
 
   /// Whether anyone is looking. Nothing is fetched otherwise: most of the
   /// time the app is on the map, or on a phone.
   bool get watched => _watched;
+
+  /// The command centre is looking, or has stopped.
   set watched(bool value) {
-    if (value == _watched) return;
+    _centre = value;
+    _watch();
+  }
+
+  /// A line or a page somewhere shows some of it, until [lookAway]. There can
+  /// be several at once, beside the command centre.
+  void look() {
+    _lookers++;
+    _watch();
+  }
+
+  void lookAway() {
+    _lookers--;
+    _watch();
+  }
+
+  void _watch() {
+    final value = _centre || _lookers > 0;
+    if (value == _watched || _gone) return;
     _watched = value;
     _timer?.cancel();
     _timer = value ? Timer.periodic(_every, (_) => refresh()) : null;

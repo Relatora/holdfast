@@ -89,6 +89,8 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 
   static double _closeness(WorldEvent event) => switch (event.kind) {
     WorldKind.drought || WorldKind.outage => 1.5,
+    // The whole ring.
+    WorldKind.solar => 1.1,
     // Out at sea, so that some coast is in sight.
     WorldKind.storm => 1.7,
     WorldKind.people => 3.4,
@@ -99,7 +101,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   void choose(WorldEvent event) {
     if (!_model.watches(event.kind)) _model.watch(event.kind, true);
     _model.chosen = event;
-    widget.globe.flyTo(event.lon, event.lat, zoom: math.max(widget.globe.zoom.clamp(1, 4), _closeness(event)));
+    widget.globe.flyTo(event.lon, event.lat, zoom: event.isPlace ? math.max(widget.globe.zoom.clamp(1, 4), _closeness(event)) : _closeness(event));
   }
 
   void _open(WorldEvent event) => widget.onMap(LatLng(event.lat, event.lon), switch (event.hazard) {

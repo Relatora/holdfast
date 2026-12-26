@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
+import '../weather/solar_storm.dart' show StormLevel;
 import 'globe/globe_view.dart';
 
 /// The kinds the centre tells apart, in the order they start in.
@@ -31,6 +32,8 @@ enum WorldKind {
       'Slow, but serious for water and crops.'),
   outage('Internet outages', Icons.wifi_off_rounded, Color(0xFFC3B5FF), Color(0xFF5A3FC0),
       'Card payments may be down too. Calls and texts may still work.'),
+  solar('Solar storms', Icons.flare_rounded, Color(0xFFD4F55B), Color(0xFF557000),
+      'It can’t hurt you. Power lines, GPS and long-range radio feel it.'),
   people('People’s reports', Icons.person_pin_circle_rounded, Color(0xFFA6DCC2), Color(0xFF1E6D4B),
       'Reported by people nearby.');
 
@@ -150,6 +153,13 @@ class WorldEvent {
 
   bool get official => kind != WorldKind.people;
 
+  /// Whether it is somewhere. A solar storm is all around both poles, and
+  /// there is no spot on a street map to open.
+  bool get isPlace => kind != WorldKind.solar;
+
+  /// How strong a solar storm got, on NOAA's scale.
+  StormLevel? get solarLevel => StormLevel.of(_number('g')?.toInt() ?? 0);
+
   /// How many it stands for.
   int get count => 1;
 
@@ -179,6 +189,10 @@ class WorldEvent {
     WorldKind.drought => _in('Drought'),
     WorldKind.fire => hazard == null ? _in('Large fire') : name,
     WorldKind.outage => _in('Internet outage'),
+    WorldKind.solar => switch (solarLevel) {
+      final level? => '${level.word} solar storm (${level.code})',
+      null => 'Solar storm',
+    },
   };
 
   String _in(String what) {
@@ -219,6 +233,13 @@ class WorldEvent {
         final left = _number('left'), least = _number('least');
         if (till != null) return least == null ? 'Back again' : 'Back again. At worst ${least.round()}% was reachable';
         return left == null ? 'Much of it can’t be reached' : 'Only ${left.round()}% of its usual networks can be reached';
+      case WorldKind.solar:
+        final felt = switch (solarLevel) {
+          StormLevel.g5 || StormLevel.g4 => 'Power cuts are possible, and GPS and radio can fail',
+          StormLevel.g3 => 'Lights may flicker, and GPS and radio may be less reliable',
+          _ => 'Northern and southern lights, further from the poles than usual',
+        };
+        return till == null ? felt : 'Over. $felt while it lasted';
       case WorldKind.people:
         return switch (facts['said']) {
           final String said => said,
@@ -248,6 +269,7 @@ class WorldEvent {
     WorldKind.flood => 35 + level * 12,
     WorldKind.outage => 44 + level * 12,
     WorldKind.fire => 38 + level * 6,
+    WorldKind.solar => 34 + level * 12,
     WorldKind.people => 36 + level * 6 + (confirmed ? 4 : 0),
   };
 }

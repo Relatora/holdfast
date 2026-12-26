@@ -32,6 +32,7 @@ HazardType? _typeOf(WorldKind kind) => switch (kind) {
 Iterable<WorldEvent> eventsBeside(WorldModel model, List<Hazard> drawn) => model.all.where(
   (event) =>
       event.hazard == null &&
+      event.isPlace &&
       (!event.isMinor || event.id == model.chosen?.id) &&
       model.watches(event.kind) &&
       event.showsAt(model.time) &&
