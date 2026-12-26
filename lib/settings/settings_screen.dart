@@ -297,7 +297,7 @@ class SettingsScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              'Holdfast is an open-source emergency map. Map data © OpenStreetMap '
+              'Holdfast is an emergency map. © 2026 Amr Abdallah, all rights reserved. Map data © OpenStreetMap '
               'contributors (ODbL). Basemaps by Protomaps. Hazard reports come from '
               'people like you and can be wrong: always follow local authorities.',
               style: theme.textTheme.bodySmall,

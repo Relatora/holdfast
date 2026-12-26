@@ -54,7 +54,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOG = REPO_ROOT / "assets" / "regions" / "catalog.json"
 OUT_DIR = REPO_ROOT / "regions"
-USER_AGENT = "holdfast-cells-build/0.1 (open-source emergency map)"
+USER_AGENT = "holdfast-cells-build/0.1 (emergency map)"
 DOWNLOAD_URL = "https://opencellid.org/ocid/downloads?token={token}&type=mcc&file={mcc}.csv.gz"
 
 # Mobile country codes of the catalog's countries, and who borders whom.

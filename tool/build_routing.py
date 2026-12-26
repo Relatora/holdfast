@@ -66,7 +66,7 @@ OVERPASS_URLS = [
     "https://overpass.private.coffee/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
-USER_AGENT = "holdfast-routing-build/0.1 (open-source emergency map)"
+USER_AGENT = "holdfast-routing-build/0.1 (emergency map)"
 FORMAT_VERSION = 1
 
 # Mode bits. Must match lib/routing/routing_graph.dart.

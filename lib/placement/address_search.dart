@@ -575,7 +575,7 @@ class PhotonClient {
       ..._roughly(near),
     });
     final response = await client
-        .get(uri, headers: {'User-Agent': 'holdfast (open-source emergency map)'})
+        .get(uri, headers: {'User-Agent': 'holdfast (emergency map)'})
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) throw http.ClientException('Photon answered ${response.statusCode}', uri);
     return jsonDecode(utf8.decode(response.bodyBytes));

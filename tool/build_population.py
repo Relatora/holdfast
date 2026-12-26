@@ -43,7 +43,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOG = REPO_ROOT / "assets" / "regions" / "catalog.json"
 OUT_DIR = REPO_ROOT / "regions"
-USER_AGENT = "holdfast-population-build/0.1 (open-source emergency map)"
+USER_AGENT = "holdfast-population-build/0.1 (emergency map)"
 
 TILE_URL = ("https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_POP_GLOBE_R2023A/"
             "GHS_POP_E2025_GLOBE_R2023A_4326_30ss/V1-0/tiles/"
