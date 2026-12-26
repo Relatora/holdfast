@@ -17,6 +17,9 @@ class SceneClock extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   Duration _elapsed = Duration.zero;
 
+  /// How long it has ticked in all.
+  Duration get elapsed => _elapsed;
+
   /// How far round a loop of [period] is, from 0 to 1. A different [phase]
   /// keeps neighbours from moving in step.
   double turn(Duration period, [double phase = 0]) => (_elapsed.inMicroseconds / period.inMicroseconds + phase) % 1.0;

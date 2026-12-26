@@ -8,9 +8,7 @@ import 'package:provider/provider.dart';
 import '../deck/answer_deck.dart';
 import '../placement/place_deck.dart';
 import '../hazards/effects/nuclear_effects.dart';
-import '../hazards/effects/nuclear_view.dart';
 import '../hazards/effects/survival_odds.dart';
-import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../location/locator.dart';
 import '../map/basemap_layer.dart';
@@ -26,6 +24,7 @@ import '../theme/switch_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import '../pois/poi.dart';
+import 'blast_layer.dart';
 
 /// Opens the page over everything, so leaving it is back to where you were.
 void openBlastLab(BuildContext context, {LatLng? blast, NuclearDetails? bomb}) {
@@ -60,6 +59,10 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   /// What a tap on the map moves.
   bool _movesYou = false;
   MapFiles _maps = MapFiles.none;
+
+  /// Both of you are on the map, and the bomb may go off.
+  bool _ready = false;
+  final _busy = ValueNotifier(false);
   late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   VoidCallback? _flying;
 
@@ -93,6 +96,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     _flight.dispose();
+    _busy.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -115,8 +119,12 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     ]);
   }
 
-  CameraFit get _fit =>
-      CameraFit.bounds(bounds: _view, padding: const EdgeInsets.fromLTRB(30, 84, 30, 24), maxZoom: 15);
+  /// With room at the top for the bar, and for the cloud on the bomb.
+  CameraFit get _fit {
+    final tall = _map.camera.nonRotatedSize.height;
+    final top = math.min(tall * 0.64, 84 + BlastLayer.markerHeight(tall) * 0.8);
+    return CameraFit.bounds(bounds: _view, padding: EdgeInsets.fromLTRB(30, top, 30, 24), maxZoom: 15);
+  }
 
   void _frame({bool fly = true}) {
     final to = _fit.fit(_map.camera);
@@ -190,7 +198,9 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             initialCenter: _you,
             initialZoom: 11,
             onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _frame(fly: false);
+              if (!mounted) return;
+              _frame(fly: false);
+              setState(() => _ready = true);
             }),
             minZoom: 2,
             maxZoom: BasemapLayer.maxMapZoom,
@@ -199,33 +209,34 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             onTap: (_, at) => _move(at),
           ),
           children: [
-            if (!_maps.isEmpty || planet != null)
-              BasemapLayer(local: _maps, remote: planet, mode: mode),
-            nuclearRingsLayer([
-              Hazard(
-                id: 'lab',
-                type: HazardType.nuclearDetonation,
-                severity: HazardSeverity.extreme,
-                latitude: _blast.latitude,
-                longitude: _blast.longitude,
-                reportedBy: 'lab',
-                reportedAt: DateTime.utc(2026),
-                details: {'nuclear': _bomb.toJson()},
+            if (!_maps.isEmpty || planet != null) BasemapLayer(local: _maps, remote: planet, mode: mode),
+            BlastLayer(
+              at: _blast,
+              bomb: _bomb,
+              ready: _ready,
+              moves: Motion.enabled(context),
+              busy: _busy,
+              child: PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: [_blast, _you],
+                    color: colors.map.ink,
+                    strokeWidth: 3,
+                    pattern: const StrokePattern.dotted(spacingFactor: 2.4),
+                  ),
+                ],
               ),
-            ], NuclearView.human),
-            PolylineLayer(
-              polylines: [
-                Polyline(
-                  points: [_blast, _you],
-                  color: colors.map.ink,
-                  strokeWidth: 3,
-                  pattern: const StrokePattern.dotted(spacingFactor: 2.4),
-                ),
-              ],
             ),
             MarkerLayer(
               markers: [
-                _pin(_blast, Icons.brightness_7_rounded, 'The bomb', colors),
+                // The cloud is drawn; this is what a screen reader finds.
+                Marker(
+                  point: _blast,
+                  width: 48,
+                  height: 72,
+                  alignment: Alignment.topCenter,
+                  child: Semantics(label: 'The bomb', child: const SizedBox.expand()),
+                ),
                 _pin(_you, Icons.person_rounded, 'You', colors),
               ],
             ),
@@ -235,34 +246,42 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
           top: 12,
           left: 12,
           right: 12,
-          child: Center(
-            child: Material(
-              color: colors.chrome,
-              elevation: 3,
-              borderRadius: BorderRadius.circular(26),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 10,
-                  children: [
-                    Text('${isDesktop ? 'Click' : 'Tap'} the map to move', style: TextStyle(color: colors.onChrome)),
-                    SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      style: SegmentedButton.styleFrom(
-                        foregroundColor: colors.onChrome,
-                        selectedForegroundColor: colors.chrome,
-                        selectedBackgroundColor: colors.onChrome,
-                        side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
+          // Out of the way while the cloud climbs, and back when it has.
+          child: ValueListenableBuilder(
+            valueListenable: _busy,
+            builder: (context, busy, child) => IgnorePointer(
+              ignoring: busy,
+              child: AnimatedOpacity(opacity: busy ? 0 : 1, duration: const Duration(milliseconds: 250), child: child),
+            ),
+            child: Center(
+              child: Material(
+                color: colors.chrome,
+                elevation: 3,
+                borderRadius: BorderRadius.circular(26),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    children: [
+                      Text('${isDesktop ? 'Click' : 'Tap'} the map to move', style: TextStyle(color: colors.onChrome)),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          foregroundColor: colors.onChrome,
+                          selectedForegroundColor: colors.chrome,
+                          selectedBackgroundColor: colors.onChrome,
+                          side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
+                        ),
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('the bomb')),
+                          ButtonSegment(value: true, label: Text('you')),
+                        ],
+                        selected: {_movesYou},
+                        onSelectionChanged: (s) => setState(() => _movesYou = s.first),
                       ),
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('the bomb')),
-                        ButtonSegment(value: true, label: Text('you')),
-                      ],
-                      selected: {_movesYou},
-                      onSelectionChanged: (s) => setState(() => _movesYou = s.first),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

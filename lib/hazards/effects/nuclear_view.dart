@@ -42,25 +42,31 @@ List<EffectRing> ringsFor(NuclearDetails details, NuclearView view) {
 }
 
 /// Map layer with the rings of every nuclear detonation in [hazards].
-Widget nuclearRingsLayer(Iterable<Hazard> hazards, NuclearView view) {
-  final circles = <CircleMarker>[];
-  for (final hazard in hazards) {
-    final details = hazard.nuclear;
-    if (details == null) continue;
-    final rings = ringsFor(details, view).reversed; // big first, small on top
-    for (final ring in rings) {
-      circles.add(CircleMarker(
-        point: LatLng(hazard.latitude, hazard.longitude),
-        radius: ring.radiusMeters,
-        useRadiusInMeter: true,
-        color: ring.kind.color.withValues(alpha: 0.14),
-        borderColor: ring.kind.color,
-        borderStrokeWidth: 2,
-      ));
-    }
-  }
-  return CircleLayer(circles: circles);
-}
+Widget nuclearRingsLayer(Iterable<Hazard> hazards, NuclearView view) => CircleLayer(
+  circles: [
+    for (final hazard in hazards)
+      if (hazard.nuclear case final details?)
+        ..._circles(LatLng(hazard.latitude, hazard.longitude), ringsFor(details, view)),
+  ],
+);
+
+/// The same for a bomb that is no report.
+Widget nuclearRingsAt(LatLng at, List<EffectRing> rings) => CircleLayer(circles: _circles(at, rings));
+
+List<CircleMarker> _circles(LatLng at, List<EffectRing> rings) => [
+  for (final ring in rings.reversed) // big first, small on top
+    CircleMarker(
+      point: at,
+      radius: ring.radiusMeters,
+      useRadiusInMeter: true,
+      color: ring.kind.color.withValues(alpha: ringFill),
+      borderColor: ring.kind.color,
+      borderStrokeWidth: ringLine,
+    ),
+];
+
+/// How solid a ring is filled, and how thick its edge is.
+const ringFill = 0.14, ringLine = 2.0;
 
 String _km(double meters) => meters < 1000 ? '${(meters / 10).round() * 10} m' : '${(meters / 1000).toStringAsFixed(1)} km';
 
