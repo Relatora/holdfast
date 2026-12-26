@@ -34,7 +34,7 @@ const worldSpan = 7 * 24 * time.Hour
 // WorldEvent is one hazard somewhere on Earth.
 type WorldEvent struct {
 	ID    string  `json:"id"`
-	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage, solar or tsunami
+	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage, solar, tsunami or weather
 	Name  string  `json:"name"` // of the storm or volcano, or where it is
 	Lat   float64 `json:"lat"`
 	Lon   float64 `json:"lon"`
@@ -49,6 +49,8 @@ type WorldEvent struct {
 
 	Facts map[string]any `json:"facts,omitempty"`
 	URL   string         `json:"url,omitempty"` // for people
+	// Source is whose word it is, where that isn't the main source of its kind.
+	Source string `json:"source,omitempty"`
 }
 
 // worldSource is one place the picture is put together from.
@@ -83,6 +85,9 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 		{ID: "swpc", Name: "NOAA Space Weather Prediction Center", Kinds: []string{"solar"}, Every: 10 * time.Minute, read: solarStorms(client, solarURL)},
 		{ID: "tsunami", Name: "U.S. Tsunami Warning Centers", Kinds: []string{"tsunami"}, Every: 2 * time.Minute, read: newTsunamiSource(client, tsunamiURL).read},
+		// Floods as well, but that kind has its main source above. Each says for
+		// itself whose word it is.
+		{ID: "alerts", Name: alertsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWeatherSource(client).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})

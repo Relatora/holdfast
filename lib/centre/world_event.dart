@@ -35,6 +35,8 @@ enum WorldKind {
       'Slow, but serious for water and crops.'),
   outage('Internet outages', Icons.wifi_off_rounded, Color(0xFFC3B5FF), Color(0xFF5A3FC0),
       'Card payments may be down too. Calls and texts may still work.'),
+  weather('Severe weather', Icons.thunderstorm_rounded, Color(0xFFE9EEF6), Color(0xFF46566A),
+      'Alerts differ from one county to the next. If you are there, look at the ones for your own place.'),
   solar('Solar storms', Icons.flare_rounded, Color(0xFFD4F55B), Color(0xFF557000),
       'It can’t hurt you. Power lines, GPS and long-range radio feel it.'),
   people('People’s reports', Icons.person_pin_circle_rounded, Color(0xFFA6DCC2), Color(0xFF1E6D4B),
@@ -99,7 +101,8 @@ class WorldEvent {
         till: switch (json['till']) { final String t => DateTime.tryParse(t), _ => null },
         facts: switch (json['facts']) { final Map facts => facts.cast<String, Object?>(), _ => const {} },
         url: switch (json['url']) { final String u => Uri.tryParse(u), _ => null },
-        source: source,
+        // Some kinds have more than one source.
+        source: switch (json['source']) { final String own => own, _ => source },
       );
     }
     return null;
@@ -156,9 +159,11 @@ class WorldEvent {
 
   bool get official => kind != WorldKind.people;
 
-  /// Whether it is somewhere. A solar storm is all around both poles, and
-  /// there is no spot on a street map to open.
-  bool get isPlace => kind != WorldKind.solar;
+  /// Whether it is somewhere. A solar storm is all around both poles, and a
+  /// mark for fifty weather alerts is only in the middle of them: neither has
+  /// a spot on a street map to open. The alerts for the place looked at are
+  /// there anyway.
+  bool get isPlace => kind != WorldKind.solar && alerts == 0;
 
   /// How strong a solar storm got, on NOAA's scale.
   StormLevel? get solarLevel => StormLevel.of(_number('g')?.toInt() ?? 0);
@@ -196,7 +201,8 @@ class WorldEvent {
     WorldKind.eruption => name.ifEmpty('A volcano'),
     WorldKind.people => name,
     WorldKind.storm => 'Cyclone $name'.trim(),
-    WorldKind.flood => _in('Flood'),
+    WorldKind.flood => alerts > 0 ? _alerts : _in('Flood'),
+    WorldKind.weather => _alerts,
     WorldKind.drought => _in('Drought'),
     WorldKind.fire => hazard == null ? _in('Large fire') : name,
     WorldKind.outage => _in('Internet outage'),
@@ -205,6 +211,36 @@ class WorldEvent {
       null => 'Solar storm',
     },
   };
+
+  /// How many official weather alerts it stands for.
+  int get alerts => _number('alerts')?.toInt() ?? 0;
+
+  /// "High wind warnings, Oregon and 2 more".
+  String get _alerts {
+    final what = switch (facts['what']) { final String w => w, _ => 'Weather alert' };
+    final places = [for (final p in name.split(', ')) if (p.isNotEmpty) p];
+    final where = switch (places) {
+      [] => '',
+      [final one] => ', $one',
+      [final one, final two] => ', $one and $two',
+      [final one, ...] => ', $one and ${places.length - 1} more',
+    };
+    return '$what${alerts > 1 ? 's' : ''}$where';
+  }
+
+  String get _alertsDetail {
+    final until = switch (facts['until']) { final String t => DateTime.tryParse(t), _ => null };
+    return [
+      if (alerts < 2) 'One official alert' else '$alerts official alerts',
+      if (until != null) '${alerts < 2 ? '' : 'the last '}until ${dayAndMonth(until)} ${utcClock(until)} UTC',
+      if (name.split(', ') case final places when places.length > 2)
+        'for ${places.take(places.length - 1).join(', ')} and ${places.last}',
+    ].join(', ');
+  }
+
+  /// The title, for where it stands beside the mark and everybody sees where
+  /// that is.
+  String get short => alerts > 0 ? title.split(', ').first : title;
 
   String _in(String what) {
     final places = name.split(', ');
@@ -231,7 +267,9 @@ class WorldEvent {
           if (near is String && near.isNotEmpty) 'near $near',
         ].join(', ');
       case WorldKind.flood:
-        return 'Flooding reported';
+        return alerts > 0 ? _alertsDetail : 'Flooding reported';
+      case WorldKind.weather:
+        return _alertsDetail;
       case WorldKind.drought:
         final area = _number('areaKm2'), places = name.split(', ');
         return [
@@ -297,9 +335,11 @@ class WorldEvent {
     WorldKind.storm => 70 + level * 8,
     WorldKind.eruption => 50 + level * 10,
     WorldKind.drought => 40 + level * 5,
-    WorldKind.flood => 35 + level * 12,
+    // A river over its banks is not a country under water.
+    WorldKind.flood => (alerts > 0 ? 26 : 35) + level * 12,
     WorldKind.outage => 44 + level * 12,
     WorldKind.fire => 38 + level * 6,
+    WorldKind.weather => 30 + level * 9 + math.min(6, alerts / 8),
     WorldKind.solar => 34 + level * 12,
     WorldKind.people => 36 + level * 6 + (confirmed ? 4 : 0),
   };

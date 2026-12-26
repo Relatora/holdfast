@@ -93,6 +93,9 @@ List<WorldEvent> _madeUp(DateTime now) => [
     (WorldKind.fire, 'Australia', -31.0, 146.0, 1),
     (WorldKind.solar, '', 80.8, -72.8, 2),
     (WorldKind.tsunami, 'Kuril Islands', 28.0, 146.0, 3),
+    (WorldKind.weather, 'California, Nevada, Oregon', 40.0, -120.0, 2),
+    (WorldKind.weather, 'Quebec', 52.0, -72.0, 1),
+    (WorldKind.weather, 'Korea', 37.0, 110.0, 3),
   ].indexed)
     WorldEvent(
       id: '$i',
@@ -107,6 +110,7 @@ List<WorldEvent> _madeUp(DateTime now) => [
         WorldKind.quake => const {'magnitude': 7.1, 'depthKm': 33},
         WorldKind.solar => const {'g': 3},
         WorldKind.tsunami => const {'magnitude': 7.2, 'state': 'threat'},
+        WorldKind.weather => const {'what': 'Blizzard warning', 'alerts': 7},
         _ => const {},
       },
     ),
