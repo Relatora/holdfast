@@ -1,6 +1,7 @@
 package dev.holdfast.holdfast
 
 import android.content.Context
+import dev.holdfast.holdfast.calendar.CalendarChannel
 import dev.holdfast.holdfast.car.CarLink
 import dev.holdfast.holdfast.voice.Voice
 import io.flutter.FlutterInjector
@@ -8,7 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 
 /**
- * The running app, which the phone's screen and the car's screen share.
+ * The running app, which the phone's screen and the car's screen share, and
+ * the calendar's reminders for the minute they need it (CalendarJob).
  *
  * Whichever comes first starts it, and it runs for as long as either is
  * there. So a car can start Holdfast with the phone locked in a pocket, and
@@ -33,6 +35,7 @@ object EngineKeeper {
         holders.removeAll { it === holder }
         if (holders.isNotEmpty()) return
         CarLink.detach()
+        CalendarChannel.detach()
         voice?.close()
         voice = null
         engine?.destroy()
@@ -47,6 +50,7 @@ object EngineKeeper {
         val messenger = engine.dartExecutor.binaryMessenger
         // Before the app runs: it speaks to these as it starts.
         CarLink.attach(messenger)
+        CalendarChannel.attach(context, messenger)
         voice = Voice(context, messenger)
         CellTowers(context, messenger)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())

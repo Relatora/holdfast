@@ -7,6 +7,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../calendar/calendar_trips.dart';
+import '../calendar/calendar_view.dart';
 import '../credits/ripe_credit.dart';
 import '../favorites/favorites_store.dart';
 import '../places/place_finder.dart';
@@ -33,7 +35,7 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace, this.parked, this.onParked});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace, this.parked, this.onParked, this.calendar, this.onAppointment});
 
   /// Where to look for streets and addresses, and what to do with one, or
   /// with a saved place. Without them the search is over the map's places.
@@ -48,6 +50,10 @@ class PlaceSearchBar extends StatelessWidget {
   /// where you are.
   final ParkedCar? parked;
   final ValueChanged<bool>? onParked;
+
+  /// What is next in the calendar, and to go there.
+  final CalendarTrips? calendar;
+  final ValueChanged<AppointmentTrip>? onAppointment;
 
   /// Which of these are across a border from you, to say so.
   final Future<Set<Poi>> Function(List<Poi>)? acrossBorder;
@@ -111,6 +117,8 @@ class PlaceSearchBar extends StatelessWidget {
         final query = oneLine(controller.text);
         if (query.isEmpty) {
           return [
+            if ((calendar, onAppointment) case (final calendar?, final onAppointment?))
+              NextAppointments(calendar: calendar, onOpen: (trip) => leave(() => onAppointment(trip))),
             if (onSaved case final onSaved?)
               SavedPlacesList(
                 onSelected: (place) => leave(() => onSaved(place)),

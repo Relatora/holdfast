@@ -275,6 +275,44 @@ void main() {
     FlutterError.onError = report;
   });
 
+  testWidgets('a tapped reminder opens the way it counted, by car', (tester) async {
+    const channel = MethodChannel('holdfast/links');
+    String? link = 'geo:0,0?q=35.70,139.69(Dentist)&mode=d';
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async {
+      final taken = link;
+      link = null;
+      return taken;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final folder = Directory.systemTemp.createTempSync('holdfast');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pack = PackBuilder()..shared = {};
+    pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road');
+    final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
+    final files = FakeFiles()..streetsIn = streets.path;
+    await files.download(
+      regionId: '9-454-201',
+      basemap: Uri(),
+      pois: Uri(),
+      packs: {SidePack.routing: Uri()},
+      onProgress: (_, _) {},
+      cancel: DownloadCancel(),
+    );
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    await home(tester, saved: true, on: files);
+    final byCar = find.textContaining('min by car');
+    for (var i = 0; i < 40 && byCar.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(byCar, findsOneWidget);
+    expect(find.textContaining('Dentist'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 40));
+    FlutterError.onError = report;
+  });
+
   testWidgets('a saved area is a map like any other', (tester) async {
     await home(tester, saved: true);
     expect(tester.takeException(), isNull);

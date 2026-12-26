@@ -15,6 +15,12 @@
          does. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <!-- "Tell me when to leave", off until somebody switches it on: reads the
+         appointments that have an address, and reminds in time. Android forgets
+         reminders when the phone restarts, so they are set again then. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Android Auto: turn-by-turn templates, and drawing the map behind them. -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES"/>
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE"/>
@@ -93,6 +99,20 @@
         </receiver>
         <service
             android:name=".world.WorldRefresh"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <!-- When to leave for what is in the calendar. -->
+        <receiver
+            android:name=".calendar.LeaveReminder"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".calendar.CalendarJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <meta-data

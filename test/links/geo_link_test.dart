@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/links/geo_link.dart';
+import 'package:holdfast/routing/router.dart' show TravelMode;
 import 'package:latlong2/latlong.dart';
 
 void main() {
@@ -29,6 +30,12 @@ void main() {
     expect(GeoLink.parse('geo:0,0?q=restaurants+nearby', search: true)!.wish, GeoWish.look);
     expect(GeoLink.parse('geo:1.1,2.2', search: true)!.wish, GeoWish.look);
     expect(GeoLink.parse('geo:0,0?q=home&intent=navigation', search: true)!.wish, GeoWish.go);
+  });
+
+  test('a link can say how to get there', () {
+    expect(GeoLink.parse('geo:0,0?q=42.97,-82.39(Dentist)&mode=d')!.by, TravelMode.car);
+    expect(GeoLink.parse('geo:0,0?q=42.97,-82.39(Dentist)&mode=w')!.by, TravelMode.walk);
+    expect(GeoLink.parse('geo:42.97,-82.39')!.by, isNull, reason: 'as you went the last time');
   });
 
   test('anything else is no place', () {

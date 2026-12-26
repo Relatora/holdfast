@@ -8,12 +8,14 @@ library;
 
 import 'package:latlong2/latlong.dart';
 
+import '../routing/router.dart' show TravelMode;
+
 /// What to do with the place.
 enum GeoWish { look, go, addStop }
 
 /// A place, by its position or by words to search for.
 class GeoLink {
-  const GeoLink({this.at, this.near, this.words = '', this.wish = GeoWish.go, this.avoid = ''});
+  const GeoLink({this.at, this.near, this.words = '', this.wish = GeoWish.go, this.avoid = '', this.by});
 
   /// Where the place is, with [words] for its name. Null when it has to be
   /// found by its words.
@@ -24,6 +26,9 @@ class GeoLink {
   final LatLng? near;
   final String words;
   final GeoWish wish;
+
+  /// How to get there, where the link says so, as links to Google Maps do.
+  final TravelMode? by;
 
   /// Of f, h and t: ferries, highways and tolls.
   final String avoid;
@@ -57,6 +62,12 @@ class GeoLink {
         _ => GeoWish.go,
       },
       avoid: fields['avoid'] ?? '',
+      by: switch (fields['mode']) {
+        'd' => TravelMode.car,
+        'w' => TravelMode.walk,
+        'b' => TravelMode.bike,
+        _ => null,
+      },
     );
   }
 
