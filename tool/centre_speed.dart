@@ -1,15 +1,22 @@
-/// Measures how smoothly the command centre moves on this computer, with
-/// the world as the map server has it now.
+/// Measures how smoothly the command centre moves, here or in a browser,
+/// with the world as the map server has it now.
 ///
 ///     flutter build windows --profile -t tool/centre_speed.dart
 ///     build\windows\x64\runner\Profile\holdfast.exe
 ///
-/// It shows the globe at rest, on patrol, replaying the week and unrolling,
-/// writes centre-speed.txt where it was started, and closes.
+///     flutter build web --profile -t tool/centre_speed.dart [--wasm]
+///     (serve build/web, and open it in a window that stays in front)
+///
+/// It shows the globe at rest, turned by hand, on patrol, replaying the week
+/// and unrolling. On Windows it writes centre-speed.txt where it was started,
+/// and closes; in a browser it prints to the console, ending with "done".
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FramePhase;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/scheduler.dart';
 import 'package:holdfast/centre/globe/globe_controller.dart';
 import 'package:holdfast/centre/home_link.dart';
@@ -35,6 +42,7 @@ Future<void> main() async {
   final reports = HazardRepository.sandbox(deviceId: 'speed');
   final model = WorldModel(feed: feed, reports: reports, settings: settings);
   final view = GlobalKey<WorldViewState>();
+  final globe = GlobeController(-30, 15);
   runApp(
     MultiProvider(
       providers: [
@@ -46,8 +54,8 @@ Future<void> main() async {
         theme: AppTheme.dark(),
         home: WorldView(
           key: view,
-          globe: GlobeController(-30, 15),
-          link: HomeLink(onComeForward: () {}),
+          globe: globe,
+          link: HomeLink(onComeForward: () {}, onWorld: (_) {}, onEvent: (_) {}),
           keys: FocusNode(),
           onAct: (_) {},
           onMap: (_, _) {},
@@ -70,8 +78,15 @@ Future<void> main() async {
       return '${part(0.5).toStringAsFixed(1)} / ${part(0.95).toStringAsFixed(1)} / ${all.last.toStringAsFixed(1)}';
     }
 
+    // The longest that nothing new was shown: what the eye sees as a stutter.
+    final shown = [for (final f in frames) f.timestampInMicroseconds(FramePhase.rasterFinish)];
+    var gap = 0;
+    for (var i = 1; i < shown.length; i++) {
+      gap = math.max(gap, shown[i] - shown[i - 1]);
+    }
+    if (frames.isEmpty) return lines.add('$what: nothing drawn');
     lines.add(
-      '$what: ${(frames.length / seconds).round()} frames a second; '
+      '$what: ${(frames.length / seconds).round()} frames a second, longest gap ${(gap / 1000).round()} ms; '
       'ms (middle, 95%, worst): build ${at((f) => f.buildDuration)}, draw ${at((f) => f.rasterDuration)}',
     );
   }
@@ -80,12 +95,23 @@ Future<void> main() async {
   final size = view.currentContext!.size!;
   lines.add('${model.events.length} events, ${size.width.round()} by ${size.height.round()}');
   await measure('at rest', 4);
+  await measure('turned by hand', 6, () {
+    late final Ticker hand;
+    hand = Ticker((t) => t.inSeconds < 7 ? globe.drag(const Offset(6, 1)) : hand.dispose())..start();
+  });
   await measure('patrol', 8, () => view.currentState!.patrol());
   view.currentState!.endPatrol();
   await measure('replay', 8, () => view.currentState!.playPause());
   view.currentState!.playPause();
   model.at = null;
   await measure('unrolling', 3, () => view.currentState!.unroll());
+  if (kIsWeb) {
+    for (final line in [...lines, 'done']) {
+      // ignore: avoid_print
+      print('SPEED $line');
+    }
+    return;
+  }
   File('centre-speed.txt').writeAsStringSync('${lines.join('\n')}\n');
   exit(0);
 }
