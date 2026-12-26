@@ -34,6 +34,7 @@ import '../location/locator.dart';
 import '../map/map_files.dart';
 import '../map/open_maps.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
+import '../navigation/closing.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
@@ -41,10 +42,12 @@ import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
+import '../placement/business_book.dart' show samePlaceMeters;
 import '../placement/search_order.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
-import '../pois/poi.dart' show Poi;
+import '../pois/opening_hours.dart';
+import '../pois/poi.dart' show Poi, PoiCategory;
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
 import '../regions/region_files.dart' show SidePack;
@@ -84,6 +87,7 @@ class AppTrip {
     this.parked,
     this.speeds,
     this.works,
+    this.isDrill = false,
   }) {
     drive
       ..hazards = shownHazards
@@ -101,6 +105,7 @@ class AppTrip {
     // Both follow the drive from its first moment, asked for or not.
     ways;
     detours;
+    closings;
     announcer = Announcer(
       drive: drive,
       destination: () => directions.destinationLabel,
@@ -119,6 +124,9 @@ class AppTrip {
   /// running with no screen to ask.
   final SavedPlaces? saved;
   final FavoritesStore? favorites;
+
+  /// Made-up trips, of the practice scenarios.
+  final bool isDrill;
 
   /// Where the car was left.
   final ParkedCar? parked;
@@ -215,6 +223,39 @@ class AppTrip {
     onOffer: (offer) => announcer.offer(offer),
   );
 
+  /// Whether what the trip goes to is open by then. Not in a drill: those are
+  /// about getting away.
+  late final ClosingWatch closings = ClosingWatch(
+    drive: drive,
+    directions: directions,
+    hoursOf: isDrill ? (_, _) async => null : hoursOf,
+    trackOf: traffic.planned,
+    end: end,
+    // One question at a time.
+    canAsk: () => detours.offer == null,
+    onAsk: (question) => announcer.closed(question.closed, clock),
+  );
+
+  /// When the place called [name] at [at] is open, if that is known. Never for
+  /// a hospital or a shelter: the map may have the hours of its office, and
+  /// "closed" would keep somebody away who needs it.
+  Future<OpeningHours?> hoursOf(LatLng at, String name) async {
+    final region = mapFor(at);
+    if (region == null) return null;
+    if (screen == null) await readPlacesOf(region);
+    for (final pack in _placesAround(at)) {
+      for (final hit in pack.index.nearest(at.latitude, at.longitude, limit: 12, where: (poi) => poi.title == name)) {
+        if (hit.meters > 400) break;
+        // Its door may be far from its middle.
+        final door = hit.poi.wayIn;
+        if (hit.meters > samePlaceMeters && const Distance().distance(door, at) > samePlaceMeters) continue;
+        if (hit.poi.isHospital || hit.poi.category == PoiCategory.shelter) return null;
+        if (OpeningHours.parse(hit.poi.hours) case final hours?) return hours;
+      }
+    }
+    return OpeningHours.parse(await finder.hoursOf(at, name, map: region));
+  }
+
   /// Says the directions out loud, on the phone or through the car.
   late final Announcer announcer;
 
@@ -271,6 +312,7 @@ class AppTrip {
     traffic.dispose();
     ways.dispose();
     detours.dispose();
+    closings.dispose();
     announcer.dispose();
     drive.dispose();
     directions.dispose();
@@ -622,10 +664,16 @@ class AppTrip {
     TravelMode.train => 6,
   };
 
-  /// Go (live, from the device) or Preview (played back along the route).
-  void start(DriveSource source) {
-    final plan = directions.plan;
-    if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+  /// Go (live, from the device) or Preview (played back along the route). Asks
+  /// first when the place will be closed, unless [toDoor]: that is the last
+  /// bit on foot of a trip that has been asked about.
+  void start(DriveSource source, {bool toDoor = false}) {
+    void go() {
+      final plan = directions.plan;
+      if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+    }
+
+    source == DriveSource.preview || toDoor ? go() : closings.setOff(go);
   }
 
   /// Goes over to [plan], a way from the road you are on to the same places.

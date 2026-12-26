@@ -13,6 +13,8 @@ import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart' show Turn;
 import '../traffic/road_traffic.dart';
 import '../weather/weather_alert.dart';
+import 'closing.dart';
+import 'closing_view.dart';
 import 'detour.dart';
 import 'drive_answer.dart';
 import 'drive_controller.dart';
@@ -39,12 +41,16 @@ class DriveDeck extends StatefulWidget {
     this.onAddStop,
     this.onSkipStop,
     this.detours,
+    this.closings,
   });
 
   final DriveController drive;
 
   /// Offers a way round what is on the road.
   final DetourWatch? detours;
+
+  /// Asks whether to go on to a place that will be closed.
+  final ClosingWatch? closings;
 
   /// The weather alerts where you are. Only one that says to take shelter
   /// is worth taking the road's place for.
@@ -89,7 +95,7 @@ class _DriveDeckState extends State<DriveDeck> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.drive, widget.detours]),
+    listenable: Listenable.merge([widget.drive, widget.detours, widget.closings]),
     builder: (context, _) {
       final drive = widget.drive;
       final track = drive.track;
@@ -101,7 +107,8 @@ class _DriveDeckState extends State<DriveDeck> {
       final arrived = progress?.state == NavState.arrived;
       final looking = drive.peekMeters;
       final detour = arrived ? null : widget.detours?.offer;
-      final alert = arrived || looking != null || detour != null ? null : drive.alert;
+      final closing = arrived || detour != null ? null : widget.closings?.question;
+      final alert = arrived || looking != null || detour != null || closing != null ? null : drive.alert;
       String clock(DateTime t) => formatClock(context, t);
 
       var says = describeDrive(
@@ -123,12 +130,13 @@ class _DriveDeckState extends State<DriveDeck> {
         final away = formatTurnDistance(math.max(0, detour.atMeters - along));
         says = Statement(detour.title, 'On your road in $away. ${detour.cost}', OutlookState.soon);
       }
+      if (closing != null) says = closingStatement(context, closing);
       final arrival = now.add(Duration(milliseconds: ((track.totalSeconds - track.secondsAt(along)) * 1000).round()));
       final length = track.length <= 0 ? 1.0 : track.length;
 
       return AnswerDeck(
         state: says.state,
-        asks: detour?.hazard.id ?? alert?.hazard.id ?? (arrived ? 'arrived' : null),
+        asks: detour?.hazard.id ?? (closing == null ? null : 'closed') ?? alert?.hazard.id ?? (arrived ? 'arrived' : null),
         dial: (field) => TimeDial(
           value: ((looking ?? along) / length).clamp(0.0, 1.0),
           onChanged: arrived ? null : (v) => drive.peek(v * length),
@@ -142,7 +150,7 @@ class _DriveDeckState extends State<DriveDeck> {
         ),
         children: [
           DeckSentence(says.headline, detail: _detail(says.detail, drive), small: true),
-          if (_steps && !arrived && alert == null && detour == null)
+          if (_steps && !arrived && alert == null && detour == null && closing == null)
             _StepsLeft(
               track: track,
               along: along,
@@ -162,6 +170,8 @@ class _DriveDeckState extends State<DriveDeck> {
               ),
               DeckButton(label: 'Stay on', tooltip: 'Stay on this road', onPressed: widget.detours!.decline),
             ])
+          else if (closing != null)
+            ClosingAnswers(watch: widget.closings!, question: closing)
           else if (alert != null)
             DeckActions([
               if (drive.preview || !alert.asks)

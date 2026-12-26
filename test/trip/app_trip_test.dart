@@ -15,15 +15,18 @@ import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/hazards/same_event.dart' show isYourSide;
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
+import 'package:holdfast/navigation/closing.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
 import 'package:holdfast/navigation/route_track.dart' show NavState, RouteTrack;
 import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/parking/parked_car.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
+import 'package:holdfast/pois/opening_hours.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
-import 'package:holdfast/routing/router.dart' show TravelMode;
+import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/router.dart' show Avoid, TravelMode;
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/navigation/drive_view.dart' show DrivePuck, OtherWaySign;
@@ -60,6 +63,7 @@ void main() {
     bool bypass = false,
     DeviceLocator? locator,
     List<Object?>? parking,
+    List<Object>? pois,
     SharedSpeeds? speeds,
   }) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
@@ -100,7 +104,9 @@ void main() {
         cancel: DownloadCancel(),
       );
     }
-    if (parking != null) files.saved['9-454-201'] = jsonEncode({'pois': <Object>[], 'parking': parking});
+    if (parking != null || pois != null) {
+      files.saved['9-454-201'] = jsonEncode({'pois': pois ?? <Object>[], 'parking': ?parking});
+    }
     regions = RegionStore(files: files, client: MockClient((_) async => http.Response('', 503)));
     await tester.runAsync(regions.load);
     parked = ParkedCar.from(await SharedPreferences.getInstance());
@@ -391,6 +397,329 @@ void main() {
     await tester.pump();
     expect(parked.spot!.note, 'Level 3');
     trip.end();
+  });
+
+  group('a place that will be closed', () {
+    const from = LatLng(35.62, 139.69), shop = LatLng(35.70, 139.69), clinic = LatLng(35.65, 139.69);
+    Map<String, Object> place(String name, LatLng at, String hours, {String cat = 'hardware', String? amenity}) => {
+      'id': 'n${name.length}', 'cat': cat, 'name': name, 'lat': at.latitude, 'lon': at.longitude, //
+      'tags': {'opening_hours': hours, 'amenity': ?amenity},
+    };
+    late _Road road;
+
+    /// Until the hours of every place have been looked up, on another thread.
+    Future<void> read(WidgetTester tester) async {
+      do {
+        await work(tester);
+      } while (trip.closings.isReading);
+    }
+
+    /// The way to [to] is open, and its hours have been looked up.
+    Future<void> open(WidgetTester tester, List<Object> pois, {LatLng to = shop, String name = 'The shop'}) async {
+      road = _Road()..here = from;
+      await start(tester, locator: road, pois: pois);
+      await tester.runAsync(() => trip.openDirections(to, name, by: TravelMode.car));
+      await read(tester);
+      expect(trip.directions.plan, isNotNull);
+    }
+
+    testWidgets('is asked about, and gone to when nobody says no', (tester) async {
+      await open(tester, [place('The shop', shop, 'off')]);
+      trip.start(DriveSource.device);
+      expect(trip.drive.active, isFalse);
+      expect(trip.closings.question!.closed.title, 'The shop will be closed');
+      // Pressed again, it is still the same question.
+      trip.start(DriveSource.device);
+      await tester.pump(const Duration(seconds: 9));
+      expect(trip.drive.active, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(trip.drive.active, isTrue);
+      expect(trip.closings.question, isNull);
+      road.go(const LatLng(35.63, 139.69), speed: 14);
+      await tester.pump();
+      expect(trip.closings.question, isNull, reason: 'that has been answered');
+      trip.end();
+
+      // The next trip is another one.
+      trip.start(DriveSource.device);
+      expect(trip.closings.question, isNotNull);
+      trip.closings.decline();
+      expect(trip.drive.active, isFalse);
+      expect(trip.directions.isOpen, isTrue, reason: 'you may want to leave later, or go somewhere else');
+      await tester.pump(const Duration(seconds: 20));
+      expect(trip.drive.active, isFalse);
+    });
+
+    testWidgets('closing the directions or going elsewhere starts nothing', (tester) async {
+      await open(tester, [place('The shop', shop, 'off')]);
+      trip.start(DriveSource.device);
+      trip.directions.close();
+      expect(trip.closings.question, isNull);
+      await tester.pump(const Duration(seconds: 20));
+      expect(trip.drive.active, isFalse);
+
+      await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+      await read(tester);
+      trip.start(DriveSource.device);
+      expect(trip.closings.question, isNotNull);
+      await tester.runAsync(() => trip.openDirections(clinic, 'Somewhere', by: TravelMode.car));
+      await work(tester);
+      expect(trip.closings.question, isNull);
+      await tester.pump(const Duration(seconds: 20));
+      expect(trip.drive.active, isFalse);
+    });
+
+    testWidgets('the walk from the parking is not asked about again', (tester) async {
+      road = _Road()..here = from;
+      const lot = LatLng(35.698, 139.69);
+      await start(tester, locator: road, pois: [place('The shop', shop, 'off')], parking: [
+        [lot.latitude, lot.longitude, 2, 40],
+      ]);
+      await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+      await read(tester);
+      await tester.runAsync(() => PhoneTrip.of(trip).park(1));
+      await read(tester);
+      trip.start(DriveSource.device);
+      expect(trip.closings.question!.closed.place.label, 'The shop');
+      trip.closings.accept();
+      for (var lat = 35.62; lat < 35.698; lat += 0.004) {
+        road.go(LatLng(lat, 139.69), speed: 14);
+        await tester.pump();
+      }
+      road.go(lot, speed: 0);
+      await tester.pump();
+      expect(trip.drive.progress!.state, NavState.arrived);
+
+      trip.end();
+      expect(trip.directions.walkFromParking(lot), isNotNull);
+      trip.start(DriveSource.device, toDoor: true);
+      expect(trip.drive.active, isTrue);
+      for (final lat in [35.6983, 35.6986, 35.699]) {
+        road.go(LatLng(lat, 139.69), speed: 1);
+        await tester.pump(const Duration(seconds: 1));
+        expect(trip.closings.question, isNull);
+      }
+      trip.end();
+    });
+
+    testWidgets('a report that comes in while it waits changes the way, not the question', (tester) async {
+      await open(tester, [place('The shop', shop, 'off')]);
+      trip.start(DriveSource.device);
+      final asked = trip.closings.question, plan = trip.directions.plan;
+      await tester.pump(const Duration(seconds: 4));
+      await tester.runAsync(() async => trip.directions.updateAvoid([const Avoid(LatLng(35.66, 139.75), 200)]));
+      await work(tester);
+      expect(trip.directions.plan, isNot(same(plan)));
+      expect(trip.closings.question, same(asked));
+      await tester.pump(const Duration(seconds: 7));
+      expect(trip.drive.active, isTrue);
+      expect(trip.drive.track!.plan, same(trip.directions.plan));
+      trip.end();
+    });
+
+    testWidgets('a preview that starts while it waits is all that starts', (tester) async {
+      await open(tester, [place('The shop', shop, 'off')]);
+      trip.start(DriveSource.device);
+      trip.start(DriveSource.preview);
+      expect(trip.closings.question, isNull);
+      await tester.pump(const Duration(seconds: 12));
+      expect(trip.drive.preview, isTrue);
+      trip.end();
+    });
+
+    testWidgets('a preview goes there', (tester) async {
+      await open(tester, [place('The shop', shop, 'off')]);
+      trip.start(DriveSource.preview);
+      expect(trip.drive.active, isTrue);
+      expect(trip.closings.question, isNull);
+      trip.end();
+    });
+
+    for (final (what, hours, name) in [
+      ('an open place', '24/7', 'The shop'),
+      ('hours that can\'t be read', 'sunrise-sunset', 'The shop'),
+      ('the bank next door', 'off', 'The bank'),
+    ]) {
+      testWidgets('nothing is asked because of $what', (tester) async {
+        await open(tester, [place(name, shop, hours)]);
+        trip.start(DriveSource.device);
+        expect(trip.drive.active, isTrue);
+        await tester.pump(const Duration(seconds: 40));
+        road.go(const LatLng(35.63, 139.69), speed: 14);
+        await tester.pump();
+        expect(trip.closings.question, isNull);
+        trip.end();
+      });
+    }
+
+    for (final (cat, amenity, asks) in [
+      ('medical', 'hospital', false),
+      ('shelter', 'community_centre', false),
+      ('medical', 'clinic', true),
+      ('medical', 'pharmacy', true),
+    ]) {
+      testWidgets('a $amenity is ${asks ? 'asked about' : 'never called closed'}', (tester) async {
+        await open(tester, [place('The shop', shop, 'off', cat: cat, amenity: amenity)]);
+        trip.start(DriveSource.device);
+        expect(trip.drive.active, !asks);
+        expect(trip.closings.question, asks ? isNotNull : isNull);
+        asks ? trip.closings.decline() : trip.end();
+        await tester.pump(const Duration(seconds: 1)); // The buzz has two halves.
+      });
+    }
+
+    testWidgets('a stop on the way counts too, and the car asks the same', (tester) async {
+      await open(tester, [place('The shop', shop, 'off'), place('A clinic', clinic, 'off', cat: 'medical')]);
+      await tester.runAsync(() => trip.addStop(const TripStop(clinic, 'A clinic')));
+      await read(tester);
+      final car = PhoneTrip.of(trip);
+      expect(await car.start(), isNull);
+      final asks = carNow(car.scene())['closing']! as Map;
+      expect(asks['title'], 'A clinic will be closed');
+      expect(asks['detail'], endsWith('The shop will be closed too.'));
+      expect(asks['underWay'], isFalse);
+      expect(asks['left'], inInclusiveRange(8000, 10000));
+      await car.closing(go: true);
+      expect(trip.drive.active, isTrue);
+      expect(carNow(car.scene())['closing'], isNull);
+      await car.end();
+
+      await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+      await read(tester);
+      await car.start();
+      await car.closing(go: false);
+      expect(trip.drive.active, isFalse);
+      expect(trip.directions.isOpen, isFalse, reason: 'the car has left its page about the trip');
+      await tester.pump(const Duration(seconds: 20));
+    });
+
+    testWidgets('on the road, a delay that makes it too late is said once', (tester) async {
+      await open(tester, const []);
+      var now = DateTime(2026, 12, 28, 16);
+      final told = <String>[];
+      final watch = ClosingWatch(
+        drive: trip.drive,
+        directions: trip.directions,
+        hoursOf: (_, _) async => OpeningHours.parse('Mo-Fr 09:00-17:00'),
+        trackOf: RouteTrack.new,
+        end: trip.end,
+        now: () => now,
+        onAsk: (question) => told.add(question.closed.title),
+      );
+      addTearDown(watch.dispose);
+      trip.directions.learn(const []);
+      await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+      await work(tester);
+      var gone = false;
+      watch.setOff(() => gone = true);
+      expect(gone, isTrue, reason: 'it is open until five');
+      trip.start(DriveSource.device);
+      road.go(const LatLng(35.63, 139.69), speed: 14);
+      await tester.pump();
+      expect(watch.question, isNull);
+
+      now = DateTime(2026, 12, 28, 16, 59);
+      road.go(const LatLng(35.631, 139.69), speed: 1);
+      await tester.pump();
+      expect(watch.question!.underWay, isTrue);
+      expect(watch.question!.closed.opens, DateTime(2026, 12, 29, 9));
+      await tester.pump(const Duration(seconds: 11));
+      expect(watch.question, isNull);
+      expect(trip.drive.active, isTrue, reason: 'no answer is to drive on');
+      now = DateTime(2026, 12, 28, 17, 30);
+      road.go(const LatLng(35.632, 139.69), speed: 1);
+      await tester.pump();
+      expect(told, ['The shop will be closed']);
+      trip.end();
+    });
+
+    for (final (name, size, letters) in [('phone', const Size(400, 860), 1.0), ('small', const Size(360, 640), 1.3)]) {
+      testWidgets('the panel says so before Go, and asks after it ($name)', (tester) async {
+        const shopName = 'Riverside Garden Centre';
+        await open(tester, [place(shopName, shop, 'off')], name: shopName);
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await ownLetters(tester);
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppSettings>.value(
+            value: settings,
+            child: MaterialApp(
+              theme: AppTheme.dark(),
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: ListenableBuilder(
+                    listenable: trip.closings,
+                    builder: (context, _) => DirectionsPanel(
+                      directions: trip.directions,
+                      closings: trip.closings,
+                      onStepTap: (_) {},
+                      onGo: () => trip.start(DriveSource.device),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('$shopName will be closed when you arrive.'), findsOneWidget);
+
+        await tester.tap(find.text('Go'));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(trip.drive.active, isFalse);
+        expect(find.text('$shopName will be closed'), findsOneWidget);
+        expect(find.text('Go'), findsNothing);
+        await tester.pump(const Duration(seconds: 4));
+        await photo(tester, 'closed-asks-$name');
+        await tester.tap(find.text('Cancel'));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('Go'), findsOneWidget);
+
+        await tester.tap(find.text('Go'));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.text('Continue'));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(trip.drive.active, isTrue);
+        trip.end();
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    test('the clocks of far places may differ', () {
+      const sarnia = LatLng(42.97, -82.4);
+      expect(ClosingWatch.hoursApart(sarnia, const LatLng(42.98, -81.7)), 0);
+      expect(ClosingWatch.hoursApart(sarnia, const LatLng(41.88, -87.63)), 1);
+      expect(ClosingWatch.hoursApart(sarnia, const LatLng(49.28, -123.12)), 3);
+      expect(ClosingWatch.hoursApart(const LatLng(-17, 179), const LatLng(-17, -179)), 1);
+    });
+
+    testWidgets('arriving as it opens is on time', (tester) async {
+      await open(tester, const []);
+      Future<bool> asks(DateTime now, String hours) async {
+        final watch = ClosingWatch(
+          drive: trip.drive,
+          directions: trip.directions,
+          hoursOf: (_, _) async => OpeningHours.parse(hours),
+          trackOf: RouteTrack.new,
+          end: () {},
+          now: () => now,
+        );
+        await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+        await work(tester);
+        watch.setOff(() {});
+        final asked = watch.question != null;
+        watch.dispose();
+        return asked;
+      }
+
+      final opens = DateTime(2026, 12, 28, 9), drive = trip.directions.plan!.duration;
+      expect(await asks(opens.subtract(drive + const Duration(minutes: 3)), 'Mo-Fr 09:00-17:00'), isFalse);
+      expect(await asks(opens.subtract(drive + const Duration(minutes: 30)), 'Mo-Fr 09:00-17:00'), isTrue);
+    });
   });
 
   testWidgets('another way is on the map while you drive, and is taken by pressing it or turning into it', (tester) async {

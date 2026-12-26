@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../favorites/favorites_store.dart';
+import '../navigation/drive_view.dart' show formatClock;
 import '../placement/address_finder.dart';
 import '../placement/address_search.dart';
 import '../placement/business_book.dart';
 import '../placement/typed_address.dart';
+import '../pois/opening_hours.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -320,6 +322,7 @@ class _AddressMatchesState extends State<AddressMatches> {
     // Online the country is in it already.
     subtitle: switch ([
       if (hit.subtitle.isNotEmpty) hit.subtitle,
+      ?openNow(hit.hours, longitude: hit.point.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t)),
       if (hit.isAcross && hit.source != AddressSource.online) 'across the border',
     ]) {
       [] => null,
@@ -495,7 +498,7 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
     Widget poiTile(Poi poi, {bool isAcross = false}) => ListTile(
       leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
-      subtitle: Text([poi.kind, ?poi.address, if (isAcross) 'across the border'].join(' · ')),
+      subtitle: Text([poi.kind, ?poi.address, ?openNow(poi.hours, longitude: poi.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t)), if (isAcross) 'across the border'].join(' · ')),
       trailing: Text(formatDistance(distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude))),
       onTap: () => _pick(poi.wayIn, poi.title),
     );

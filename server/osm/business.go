@@ -2,6 +2,7 @@ package osm
 
 import (
 	"cmp"
+	"encoding/binary"
 	"slices"
 	"strings"
 )
@@ -24,6 +25,7 @@ type business struct {
 	name, other  uint32
 	street, town uint32
 	number       string
+	hours        uint32 // when it is open, as the map says it
 	lat, lon     int32
 }
 
@@ -96,7 +98,7 @@ func businessKind(tag tagReader) string {
 }
 
 // businessTags is what is kept of one, before its texts are counted.
-type businessTags struct{ kind, name, other, street, town, number string }
+type businessTags struct{ kind, name, other, street, town, number, hours string }
 
 func businessOf(tag tagReader) (businessTags, bool) {
 	kind := businessKind(tag)
@@ -112,6 +114,10 @@ func businessOf(tag tagReader) (businessTags, bool) {
 		return ""
 	}
 	b := businessTags{kind: kind, name: first("name", "brand", "operator")}
+	// Longer than most texts, and cut short they would say something else.
+	if hours := strings.TrimSpace(tag("opening_hours")); len(hours) <= 255 {
+		b.hours = hours
+	}
 	if b.name == "" && !namelessBusinesses[kind] {
 		return b, false
 	}
@@ -329,6 +335,7 @@ func (r *businessReader) add(b businessTags, at spot) {
 	r.out.all = append(r.out.all, business{
 		kind: kind, name: r.text(b.name), other: r.text(b.other),
 		street: r.text(b.street), town: r.text(b.town), number: b.number, lat: at.lat, lon: at.lon,
+		hours: r.text(b.hours),
 	})
 }
 
@@ -357,6 +364,13 @@ func (r *businessReader) text(s string) uint32 {
 //	  house number: a text
 //	  ±latitude, ±longitude: the difference from the one before it of the same
 //	  kind, in hundred-thousandths of a degree
+//
+// Opening hours came later, and stand where a reader that doesn't know of them
+// never looks:
+//
+//	hours: count, then the texts
+//	for each business, in the order above: which of them, from 1; 0 is none
+//	how many bytes that is, in four bytes, the lowest first, and "HFOH"
 //
 // A search goes through the names and the kinds first, and most of the time
 // that is all it has to read.
@@ -402,8 +416,9 @@ func (b *Businesses) pack(inside func(lat, lon int32) bool) []byte {
 	}
 	name, names := numbered()
 	where, wheres := numbered()
+	open, hours := numbered()
 
-	index, body := writer{}, writer{}
+	index, body, times := writer{}, writer{}, writer{}
 	index.uint(uint64(len(kinds)))
 	for _, kind := range kinds {
 		start, last := len(body), place5{}
@@ -415,6 +430,7 @@ func (b *Businesses) pack(inside func(lat, lon int32) bool) []byte {
 			body.uint(where(one.town))
 			body.text(one.number)
 			body.place(spot{one.lat, one.lon}, &last)
+			times.uint(open(one.hours))
 		}
 		index.text(b.kinds[kind])
 		index.uint(uint64(len(group)))
@@ -427,7 +443,14 @@ func (b *Businesses) pack(inside func(lat, lon int32) bool) []byte {
 			head.text(t)
 		}
 	}
-	return append(append(head, index...), body...)
+	tail := writer{}
+	tail.uint(uint64(len(*hours)))
+	for _, t := range *hours {
+		tail.text(t)
+	}
+	tail = append(tail, times...)
+	tail = binary.LittleEndian.AppendUint32(tail, uint32(len(tail)))
+	return slices.Concat(head, index, body, tail, []byte("HFOH"))
 }
 
 // apart sorts businesses of one kind so that neighbours follow each other, and
@@ -461,6 +484,9 @@ func (b *Businesses) apart(group []business) []business {
 			// Of the two, what only one of them says.
 			if out[again].number == "" && one.number != "" {
 				out[again].number, out[again].street, out[again].town = one.number, one.street, one.town
+			}
+			if out[again].hours == 0 {
+				out[again].hours = one.hours
 			}
 			continue
 		}

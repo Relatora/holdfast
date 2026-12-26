@@ -46,6 +46,8 @@ class _Host implements CarHost {
   @override
   Future<String?> detour({required bool go}) => _did('detour $go');
   @override
+  Future<String?> closing({required bool go}) => _did('closing $go');
+  @override
   Future<String?> takeWay(int way) => _did('takeWay $way');
   @override
   Future<({List<CarPlace> places, String? problem})> reportKinds() async => (

@@ -14,6 +14,7 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/spread.dart';
 import '../hazards/hazard.dart';
+import '../navigation/closing.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
 import '../navigation/road_watch.dart';
@@ -55,6 +56,8 @@ class CarScene {
     this.alert,
     this.ways = const [],
     this.detour,
+    this.closing,
+    this.clock,
     this.destination = '',
     this.preview = false,
     this.nightVision = false,
@@ -93,6 +96,10 @@ class CarScene {
   /// The other ways there, and the way round something that is offered now.
   final List<OtherWay> ways;
   final Detour? detour;
+
+  /// Whether to go to a place that will be closed, and how times are written.
+  final ClosingQuestion? closing;
+  final String Function(DateTime)? clock;
   final String destination;
   final bool preview;
   final bool nightVision;
@@ -180,6 +187,14 @@ Map<String, Object?> carNow(CarScene s) {
         'meters': math.max(0.0, detour.atMeters - (progress?.alongMeters ?? 0)),
         'cost': detour.cost,
         'left': detour.left?.inMilliseconds,
+      },
+    if ((s.closing, s.clock) case (final closing?, final clock?))
+      'closing': {
+        'id': closing.askedAt.millisecondsSinceEpoch,
+        'title': closing.closed.title,
+        'detail': closing.closed.detail(now: s.now, clock: clock),
+        'underWay': closing.underWay,
+        'left': closing.left.inMilliseconds,
       },
     if (s.alert case final alert?)
       'alert': {'id': alert.hazard.id, 'title': alert.title, 'meters': alert.aheadMeters, 'asks': alert.asks},

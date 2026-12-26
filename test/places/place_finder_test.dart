@@ -261,7 +261,7 @@ void main() {
       await photo(tester, 'finder-$name');
       await type(tester, 'coffee');
       expect(find.text('Bean There'), findsOneWidget);
-      expect(find.text('Cafe · 10 Oak Street, Elmford'), findsOneWidget);
+      expect(find.textContaining('Cafe · 10 Oak Street, Elmford'), findsOneWidget);
       await photo(tester, 'business-kind-$name');
       await type(tester, 'elm');
       // The bank, a pharmacy from the places list, the station and the park.

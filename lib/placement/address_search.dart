@@ -37,6 +37,7 @@ class AddressResult {
     this.isStreet = false,
     this.isEstimate = false,
     this.kind,
+    this.hours,
     this.country,
     this.areas = const [],
     this.isAcross = false,
@@ -63,6 +64,9 @@ class AddressResult {
   /// What sort of business this is, as the map calls it (`business_book.dart`).
   final String? kind;
 
+  /// When that business is open, as the map says it (`opening_hours.dart`).
+  final String? hours;
+
   /// The country it is in, as two letters, and the names of that country and
   /// of the state or province. Only what is found online says so.
   final String? country;
@@ -83,6 +87,7 @@ class AddressResult {
     isStreet: isStreet,
     isEstimate: isEstimate,
     kind: kind,
+    hours: hours,
     country: country,
     areas: areas,
     isAcross: true,

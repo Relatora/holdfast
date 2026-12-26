@@ -102,6 +102,9 @@ abstract interface class CarHost {
   /// Goes round what is in the way, or stays on the road.
   Future<String?> detour({required bool go});
 
+  /// Goes to a place that will be closed, or doesn't.
+  Future<String?> closing({required bool go});
+
   /// Takes one of the other ways, by its place in the list of them.
   Future<String?> takeWay(int way);
 
@@ -307,6 +310,7 @@ class CarLink {
       'start' => host.start(),
       'go' => host.go(call.arguments as String),
       'detour' => host.detour(go: call.arguments as bool),
+      'closing' => host.closing(go: call.arguments as bool),
       'takeWay' => host.takeWay(call.arguments as int),
       'addStop' => host.addStop(call.arguments as String),
       'goFirstTo' => host.goFirstTo(call.arguments as int),

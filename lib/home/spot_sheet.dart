@@ -13,6 +13,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../navigation/drive_view.dart' show formatClock;
+import '../pois/opening_hours.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'package:provider/provider.dart';
 import '../terrain/heights.dart';
@@ -45,7 +47,8 @@ String formatCoordinates(LatLng p) {
 /// Shows the sheet for [point]. [from] is where you are, when known, for
 /// the distance. [canSave]: there is somewhere to keep an area. Returns the
 /// chosen action, or null when dismissed.
-/// [title] and [address] are for a spot that was found by its address.
+/// [title] and [address] are for a spot that was found by its address, and
+/// [hours] for a business, as the map writes them.
 /// [onTrip]: there is a trip to add a stop to. [canKeep]: places can be saved.
 /// [canPark]: so can the spot where the car is.
 Future<SpotAction?> showSpotSheet(
@@ -58,6 +61,7 @@ Future<SpotAction?> showSpotSheet(
   bool onTrip = false,
   String title = 'This spot',
   String? address,
+  String? hours,
 }) {
   return showModalBottomSheet<SpotAction>(
     context: context,
@@ -67,6 +71,7 @@ Future<SpotAction?> showSpotSheet(
       from: from,
       title: title,
       address: address,
+      hours: hours,
       actions: [
         for (final action in SpotAction.values)
           if (switch (action) {
@@ -88,13 +93,14 @@ class _SpotSheet extends StatelessWidget {
     required this.from,
     required this.title,
     required this.address,
+    required this.hours,
     required this.actions,
   });
 
   final LatLng point;
   final LatLng? from;
   final String title;
-  final String? address;
+  final String? address, hours;
   final List<SpotAction> actions;
 
   /// Those that take a row to themselves.
@@ -127,6 +133,10 @@ class _SpotSheet extends StatelessWidget {
                     children: [
                       Text(title, style: theme.textTheme.titleLarge),
                       if (address case final address? when address.isNotEmpty) Text(address),
+                      if (openNow(hours, longitude: point.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t))
+                          case final open?)
+                        Text(open, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (hours case final hours?) Text(hoursByLine(hours)),
                       Text(
                         away == null ? coordinates : '$coordinates  ·  $away from you',
                         style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),

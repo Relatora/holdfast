@@ -112,6 +112,35 @@ void main() {
     expect(businessesIn([cut, null, newer, Uint8List(0), _elmford], 'pizza', near: _near), hasLength(1));
   });
 
+  group('opening hours', () {
+    const cafe = LatLng(43.001, -82.001);
+
+    test('come with what a search finds', () {
+      final hits = businessesIn([_elmford], 'elmford', near: _near);
+      expect({for (final hit in hits) hit.title: hit.hours}, containsPair('Bank of Elmford', 'Mo-Fr 09:30-16:00'));
+      expect(businessesIn([_elmford], 'bean there', near: _near).single.hours, 'Mo-Fr 08:00-17:00; Sa 09:00-13:00');
+      expect(businessesIn([_elmford], 'roma', near: _near).single.hours, isNull);
+    });
+
+    test('are found by the name of a place and where it is', () {
+      expect(hoursIn(_elmford, cafe, 'Bean There'), 'Mo-Fr 08:00-17:00; Sa 09:00-13:00');
+      expect(hoursIn(_elmford, const LatLng(43.0013, -82.0013), 'bean there'), isNotNull, reason: 'at its door');
+      expect(hoursIn(_elmford, const LatLng(43.003, -82.001), 'Bean There'), isNull, reason: 'that is the bank');
+      expect(hoursIn(_elmford, cafe, 'Roma'), isNull);
+      expect(hoursIn(_elmford, const LatLng(43.004, -82.001), 'Roma'), isNull, reason: 'nobody has said');
+    });
+
+    test('are missing from an older map, which works as it did', () {
+      final tail = ByteData.sublistView(_elmford).getUint32(_elmford.length - 8, Endian.little) + 8;
+      final older = Uint8List.sublistView(_elmford, 0, _elmford.length - tail);
+      expect(businessesIn([older], 'bean there', near: _near).single.hours, isNull);
+      expect(hoursIn(older, cafe, 'Bean There'), isNull);
+      // Nor does half a file throw.
+      expect(hoursIn(Uint8List.sublistView(_elmford, 0, 200), cafe, 'Bean There'), isNull);
+      expect(hoursIn(Uint8List(0), cafe, 'Bean There'), isNull);
+    });
+  });
+
   group('one list with the places people live on', () {
     final businesses = businessesIn([_elmford], 'elmford', near: _near);
 

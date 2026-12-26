@@ -42,6 +42,54 @@ List<AddressResult> businessesIn(Iterable<Uint8List?> packs, String query, {requ
   return [for (final hit in found.take(limit)) hit.result];
 }
 
+/// When the business called [name] at [at] is open, as the map says it: null
+/// when it isn't in [pack], or the map doesn't say. A place is only known by
+/// its name and where it is once somebody has chosen it.
+String? hoursIn(Uint8List pack, LatLng at, String name) {
+  try {
+    final r = PackReader(pack)..expect('HFBU', 1);
+    final hours = _Hours.of(pack);
+    if (hours == null) return null;
+    final names = _skipTexts(r);
+    _skipTexts(r);
+    final kinds = _kindsOf(r);
+    final cosLat = math.cos(at.latitude * math.pi / 180);
+    ({double meters, int nth, String kind})? closest;
+    var nth = 0;
+    for (final group in kinds) {
+      var lat = 0, lon = 0;
+      for (var i = 0; i < group.count; i++, nth++) {
+        final called = r.uint();
+        r
+          ..uint() // its other name
+          ..uint() // the street
+          ..uint(); // the town
+        final length = r.uint();
+        r.at += length;
+        lat += r.sint();
+        lon += r.sint();
+        final dy = (lat / 1e5 - at.latitude) * 111200;
+        final dx = ((lon / 1e5 - at.longitude + 540) % 360 - 180) * 111200 * cosLat;
+        final meters = math.sqrt(dx * dx + dy * dy);
+        if (meters > samePlaceMeters || closest != null && meters >= closest.meters) continue;
+        if (called >= names.length) throw const FormatException('No such text');
+        final title = called == 0 ? businessLabel(group.kind) : (PackReader(pack)..at = names[called]).text();
+        if (_fold(title) == _fold(name)) closest = (meters: meters, nth: nth, kind: group.kind);
+      }
+    }
+    return closest == null ? null : hours.ofBusiness(closest.nth, closest.kind);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The hours at a hospital may be those for visitors.
+final _alwaysThere = RegExp('hospital|emergency|hospice|nursing');
+
+/// Two mentions of one place are this close: a point in its middle and one at
+/// its door.
+const samePlaceMeters = 80.0;
+
 /// Whether [query] sounds like a street: "queen street", "king st w". Those
 /// go above the businesses that have one in their name.
 bool soundsLikeStreet(String query) {
@@ -373,6 +421,58 @@ class _Term {
       unit > 0xbf && !(unit >= 0x2000 && unit <= 0x206f) && !(unit >= 0x3000 && unit <= 0x303f) && unit != 0x30fb;
 }
 
+/// Where each of the texts that come next in [r] is, from 1.
+List<int> _skipTexts(PackReader r) {
+  final count = r.uint();
+  if (count > r.bytes.length) throw const FormatException('More texts than bytes');
+  final at = List.filled(count + 1, 0);
+  for (var i = 1; i <= count; i++) {
+    at[i] = r.at;
+    final length = r.uint();
+    r.at += length;
+  }
+  return at;
+}
+
+typedef _Kind = ({String kind, int count, int bytes});
+
+List<_Kind> _kindsOf(PackReader r) => [
+  for (var i = r.uint(); i > 0; i--) (kind: r.text(), count: r.uint(), bytes: r.uint()),
+];
+
+/// The end of the file, which says when its businesses are open. Maps from
+/// before 0.47 end without it.
+class _Hours {
+  _Hours._(this._pack, this._texts, this._list);
+  final Uint8List _pack;
+  final List<int> _texts;
+
+  /// Where the list of which hours each business has starts.
+  final int _list;
+
+  static _Hours? of(Uint8List pack) {
+    final end = pack.length - 8;
+    if (end < 5 || ascii.decode(Uint8List.sublistView(pack, end + 4), allowInvalid: true) != 'HFOH') return null;
+    final start = end - ByteData.sublistView(pack).getUint32(end, Endian.little);
+    if (start < 5) return null;
+    final r = PackReader(pack)..at = start;
+    final texts = _skipTexts(r);
+    return _Hours._(pack, texts, r.at);
+  }
+
+  /// The hours of business number [nth] in the file, which is a [kind].
+  String? ofBusiness(int nth, String kind) {
+    if (_alwaysThere.hasMatch(kind)) return null;
+    final r = PackReader(_pack)..at = _list;
+    for (var i = 0; i < nth; i++) {
+      r.uint();
+    }
+    final which = r.uint();
+    if (which >= _texts.length) throw const FormatException('No such hours');
+    return which == 0 ? null : (PackReader(_pack)..at = _texts[which]).text();
+  }
+}
+
 void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> into) {
   final r = PackReader(pack)..expect('HFBU', 1);
   // Where each text is, and which terms it has. Kept as numbers: a big city
@@ -399,7 +499,7 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
   }
 
   final names = texts(), wheres = texts();
-  final kinds = [for (var i = r.uint(); i > 0; i--) (kind: r.text(), count: r.uint(), bytes: r.uint())];
+  final kinds = _kindsOf(r);
   final all = wanted.all, anyName = names.whole.any((m) => m > 0) || names.begun.any((m) => m > 0);
   final cosLat = math.cos(near.latitude * math.pi / 180);
 
@@ -412,13 +512,14 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
     return text;
   }
 
-  final best = <({double score, String kind, int name, int street, int town, int numberAt, int lat, int lon})>[];
-  var start = r.at;
+  final best = <({double score, String kind, int name, int street, int town, int numberAt, int lat, int lon, int nth})>[];
+  var start = r.at, before = 0;
   for (final group in kinds) {
     final end = start + group.bytes;
     final kind = wanted.inText(_wordsOf(group.kind));
     if (kind.whole | kind.begun == 0 && !anyName) {
       start = end;
+      before += group.count;
       continue;
     }
     r.at = start;
@@ -454,7 +555,8 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
       final score = _score(math.sqrt(dx * dx + dy * dy), fit);
       if (best.length >= limit && score >= best.last.score) continue;
       final hit = (
-        score: score, kind: group.kind, name: name, street: street, town: town, numberAt: numberAt, lat: lat, lon: lon, //
+        score: score, kind: group.kind, name: name, street: street, town: town, numberAt: numberAt, lat: lat, lon: lon,
+        nth: before + i,
       );
       var place = best.length;
       while (place > 0 && best[place - 1].score > score) {
@@ -465,7 +567,9 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
     }
     if (r.at != end) throw const FormatException('A kind of the wrong length');
     start = end;
+    before += group.count;
   }
+  final hours = best.isEmpty ? null : _Hours.of(pack);
   for (final hit in best) {
     final label = businessLabel(hit.kind);
     final name = textAt(names.at[hit.name]) ?? label;
@@ -484,6 +588,7 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
         kind: hit.kind,
         street: street,
         town: town,
+        hours: hours?.ofBusiness(hit.nth, hit.kind),
       ),
       hit.score,
     ));

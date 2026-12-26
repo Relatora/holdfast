@@ -1,3 +1,4 @@
+import '../navigation/closing.dart';
 import '../navigation/detour.dart';
 import '../navigation/drive_controller.dart';
 import '../platform/feel.dart';
@@ -58,6 +59,12 @@ class Announcer {
     if (told == null) return;
     Feel.warn();
     _tell(told);
+  }
+
+  /// Where the trip goes will be closed.
+  void closed(ClosedPlace closed, String Function(DateTime) clock) {
+    Feel.warn();
+    _tell(Told('${closed.title}. ${closed.detail(now: DateTime.now(), clock: clock)}', Cue.hazard));
   }
 
   void _tell(Told told) {

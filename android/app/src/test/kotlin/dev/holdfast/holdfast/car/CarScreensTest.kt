@@ -587,6 +587,35 @@ class CarScreensTest {
     }
 
     @Test
+    fun `a trip to a closed place is asked about first`() {
+        Recording.play("looking") { method, map ->
+            if (method == "now") {
+                map["closing"] = mapOf(
+                    "id" to 7,
+                    "title" to "Bean There will be closed",
+                    "detail" to "You get there at 9:40 PM. It opens tomorrow at 8:00 AM.",
+                    "underWay" to false,
+                    "left" to 9000,
+                )
+            }
+        }
+        // A car only shows an alert over a map.
+        assertTrue(template() is NavigationTemplate)
+        val question = CarLink.now!!.closing!!
+        val alert = (screens.top as MapScreen).closedAlert(question)
+        assertEquals("Bean There will be closed", alert.title.toString())
+        assertEquals(9000L, alert.durationMillis)
+        assertEquals(listOf("Continue", "Cancel"), alert.actions.map { it.title.toString() })
+        click(alert.actions[0].onClickDelegate!!)
+        click(alert.actions[1].onClickDelegate!!)
+        assertEquals(listOf(true, false), asked("closing"))
+        val underWay = (screens.top as MapScreen).closedAlert(question.copy(underWay = true))
+        assertEquals("End trip", underWay.actions[1].title.toString())
+        Recording.play("looking")
+        assertNull(CarLink.now!!.closing)
+    }
+
+    @Test
     fun `a report is two taps, and one more to take it back`() {
         Recording.play("guiding")
         answers("reportKinds" to listOf(place("crash", "crash", "Crash"), place("volcano", "nobody drew this", "New")))

@@ -9,11 +9,14 @@ import '../deck/outlook_dial.dart';
 import '../deck/time_dial.dart';
 import '../hazards/hazard.dart';
 import '../map/map_palette.dart';
+import '../navigation/closing.dart';
+import '../navigation/closing_view.dart';
 import '../navigation/drive_view.dart' show formatClock, trafficLayer;
 import '../navigation/route_track.dart' show RouteTrack;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../parking/parking_choice.dart';
+import '../pois/opening_hours.dart' show openingTime;
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
 import 'route_answer.dart';
@@ -62,10 +65,15 @@ class DirectionsPanel extends StatefulWidget {
     this.onAddStop,
     this.track,
     this.onShareSpeed,
+    this.closings,
   });
 
   /// The route's road with the traffic on it, where that is known.
   final RouteTrack? track;
+
+  /// Knows whether the place will be open, and asks before setting off when it
+  /// won't be.
+  final ClosingWatch? closings;
 
   /// Asks whether to share how fast the road is; null once that is answered.
   final VoidCallback? onShareSpeed;
@@ -159,6 +167,19 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             },
             traffic: widget.track?.traffic ?? const [],
           );
+    final closings = widget.closings;
+    if (closings?.question case final question? when plan != null && !question.underWay) {
+      final asks = closingStatement(context, question);
+      return AnswerDeck(
+        state: asks.state,
+        asks: 'closed',
+        children: [
+          DeckSentence(asks.headline, detail: asks.detail, small: true),
+          ClosingAnswers(watch: closings!, question: question),
+        ],
+      );
+    }
+    final closed = plan == null ? null : closings?.on(plan, start: start);
     final outlook = widget.outlook, place = widget.place;
     final tooLate = leave.tooLate(start);
     final sentence = CoachTarget(
@@ -234,6 +255,16 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           note
         else if (plan?.crossesBorder ?? false)
           const DeckNote(icon: Icons.flag_rounded, text: 'This route crosses a border. Check that you can.'),
+        if (closed != null)
+          DeckNote(
+            icon: Icons.schedule_rounded,
+            text: switch (closed.opens) {
+              final opens? =>
+                '${closed.title} when you arrive. It opens '
+                    '${openingTime(opens, now: now, clock: (t) => formatClock(context, t))}.',
+              null => '${closed.title} when you arrive.',
+            },
+          ),
         // Go is no longer what to do, so something else has to be.
         if (tooLate && !leave.tooLate(now))
           DeckNote(

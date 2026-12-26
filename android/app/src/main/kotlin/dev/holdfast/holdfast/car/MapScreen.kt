@@ -53,9 +53,13 @@ class MapScreen(
     /** The hazard a way round is being offered for. */
     private var offering: String? = null
 
+    /** The question whether to go to a closed place that is being asked. */
+    private var closing: Long? = null
+
     private val listener = CarLink.Listener { what ->
         if (what == "now" || what == "attached" || what == "detached") {
             offer(CarLink.now?.detour)
+            askClosed(CarLink.now?.closing)
             ask(CarLink.now?.alert)
             warn(CarLink.now)
             refresh()
@@ -383,6 +387,30 @@ class MapScreen(
             .build()
     }
 
+    // --- "It will be closed"
+
+    /** Like [offer]: the phone keeps the time, and goes on where there are no alerts. */
+    private fun askClosed(question: CarNow.Closing?) {
+        if (question?.id == closing) return
+        val alerts = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5
+        if (closing != null && alerts) carContext.getCarService(AppManager::class.java).dismissAlert(CLOSED)
+        closing = question?.id
+        if (question == null) return
+        if (alerts) carContext.getCarService(AppManager::class.java).showAlert(closedAlert(question)) else say("${question.title}. ${question.detail}")
+    }
+
+    /** Swiping it away is no answer, and no answer is to go: only the button says no. */
+    internal fun closedAlert(question: CarNow.Closing): Alert {
+        fun button(title: String, go: Boolean) = Action.Builder().setTitle(title).setOnClickListener {
+            CarLink.ask("closing", go) {}
+        }
+        return Alert.Builder(CLOSED, CarText.create(question.title), max(MIN_ALERT_MILLIS, question.left))
+            .setSubtitle(CarText.create(question.detail))
+            .addAction(button("Continue", true).apply { mainButton(carContext) }.build())
+            .addAction(button(if (question.underWay) "End trip" else "Cancel", false).build())
+            .build()
+    }
+
     // --- "Still there?"
 
     private fun ask(ahead: CarNow.Ahead?) {
@@ -433,6 +461,7 @@ class MapScreen(
         const val REPORTED = 1
         const val DETOUR = 2
         const val TAKE_BACK = 3
+        const val CLOSED = 4
         const val MIN_ALERT_MILLIS = 1_000L
 
         /** Longer than the slowest phone takes to start the app. */
