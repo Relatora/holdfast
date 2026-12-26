@@ -21,6 +21,7 @@ import '../navigation/route_track.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
+import '../pois/parking_price.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/directions.dart';
 import '../routing/road_signs.dart';
@@ -256,7 +257,7 @@ Map<String, Object?>? carParking(Directions directions) {
       for (final option in options)
         {
           'title': option.lot.title,
-          'detail': ['${formatDistance(option.walkMeters)} on foot', ?option.lot.parkingFacts?.toLowerCase()].join(', '),
+          'detail': ['${formatDistance(option.walkMeters)} on foot', ?option.lot.parkingFactsShort?.inSentence].join(', '),
           'picked': option.lot.id == parked?.lot.id,
         },
     ],

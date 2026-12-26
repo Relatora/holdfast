@@ -27,6 +27,7 @@ const parkingSignsFrom = 14.3;
 String parkingInShort(Poi lot) => switch (lot.tags) {
   {'access': 'customers'} => 'Customers only',
   {'fee': 'no'} => 'Free',
+  {'fee': 'yes', 'charge': _} => lot.parkingPrice?.short ?? 'See price',
   {'fee': 'yes'} => 'Paid',
   _ when lot.name.isNotEmpty => lot.name,
   {'parking': 'multi-storey'} => 'Garage',
@@ -75,8 +76,9 @@ class ParkingStrip extends StatelessWidget {
           DeckNote(
             icon: Icons.directions_walk_rounded,
             text:
-                '${[parked.lot.title, ?parked.lot.parkingFacts?.toLowerCase()].join(', ')}. '
-                'Then ${formatDistance(parked.walkMeters)} on foot to ${d.doorLabel}.',
+                '${[parked.lot.title, ?parked.lot.parkingFacts?.inSentence].join(', ')}. '
+                'Then ${formatDistance(parked.walkMeters)} on foot to ${d.doorLabel}.'
+                '${parked.lot.parkingPrice == null ? '' : ' Prices change: check the sign.'}',
           ),
       ],
     );
@@ -274,16 +276,17 @@ class ParkingLayer extends StatelessWidget {
           Marker(
             key: ValueKey('park-${option.lot.id}'),
             point: option.lot.wayIn,
-            width: 116,
-            height: 48,
+            width: 132,
+            height: 50,
             child: Center(
               child: _Sign(
                 color: blue,
                 picked: option.lot.id == parked?.lot.id,
                 text: formatDistance(option.walkMeters),
+                price: option.lot.parkingPrice?.short,
                 says:
                     '${option.lot.id == parked?.lot.id ? 'You park here' : 'Park here'}: '
-                    '${option.lot.title}, ${formatDistance(option.walkMeters)} on foot',
+                    '${[option.lot.title, ?option.lot.parkingPrice?.text, '${formatDistance(option.walkMeters)} on foot'].join(', ')}',
                 onTap: () => onPick(option),
               ),
             ),
@@ -295,10 +298,13 @@ class ParkingLayer extends StatelessWidget {
 
 /// A parking sign with a word beside the P; the [picked] one turned inside out.
 class _Sign extends StatelessWidget {
-  const _Sign({required this.color, required this.text, required this.says, required this.onTap, this.picked = false});
+  const _Sign({required this.color, required this.text, required this.says, this.price, required this.onTap, this.picked = false});
   final Color color;
   final bool picked;
   final String text, says;
+
+  /// Under the rest, where it is known.
+  final String? price;
   final VoidCallback onTap;
 
   @override
@@ -326,9 +332,12 @@ class _Sign extends StatelessWidget {
               children: [
                 const TextSpan(text: 'P ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 TextSpan(text: text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                if (price case final price?)
+                  TextSpan(text: '\n$price', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               ],
             ),
-            maxLines: 1,
+            maxLines: price == null ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
             textScaler: TextScaler.noScaling,
             style: TextStyle(color: picked ? color : white, height: 1.15),
           ),

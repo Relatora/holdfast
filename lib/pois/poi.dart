@@ -6,7 +6,10 @@ import 'package:latlong2/latlong.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'parking_price.dart';
+
 export '../map/distance.dart';
+export 'parking_price.dart';
 
 /// What a place can supply in an emergency.
 ///
@@ -112,10 +115,26 @@ class Poi {
         }
       : category.label;
 
-  /// What the map says about parking here: "Free, 45 spaces".
-  String? get parkingFacts {
+  /// What the map says about parking here: "Free, 45 spaces", "Paid: 4
+  /// CAD/hour".
+  String? get parkingFacts => _parkingFacts(parkingPrice);
+
+  /// The same where there is one line for it.
+  String? get parkingFactsShort => _parkingFacts(parkingPrice?.short);
+
+  /// What parking costs here, as somebody wrote it on the map.
+  ParkingPrice? get parkingPrice => switch (tags['charge']) {
+    final charge? when category == PoiCategory.parking => ParkingPrice(charge),
+    _ => null,
+  };
+
+  String? _parkingFacts(Object? price) {
     final facts = [
-      ...switch (tags['fee']) { 'no' => ['Free'], 'yes' => ['Paid'], _ => const <String>[] },
+      ...switch (tags['fee']) {
+        'no' => ['Free'],
+        'yes' => [price == null ? 'Paid' : 'Paid: $price'],
+        _ => const <String>[],
+      },
       if (tags['capacity'] case final spaces?) '$spaces space${spaces == '1' ? '' : 's'}',
       if (tags['access'] == 'customers') 'customers only',
     ];
@@ -129,7 +148,7 @@ class Poi {
       ? 'Vet'
       : isHospital
       ? 'Hospital'
-      : parkingFacts ?? category.shortLabel;
+      : parkingFactsShort ?? category.shortLabel;
 
   /// Whether [words], in lower case, begin what the map calls this kind of
   /// place: "hospital", "fire station".

@@ -16,6 +16,48 @@ final _index = PoiIndex.fromPack({
 });
 
 void main() {
+  test('what parking costs is shown as it was written, only tidier', () {
+    String? short(String text) => ParkingPrice(text).short;
+    // All of these are on the map, in Ontario, Michigan or Tokyo.
+    expect(short('4 CAD/hour'), '4 CAD/hour');
+    expect(short(r'$4CAD/hour'), '4 CAD/hour');
+    expect(short('1.50 CAD/Hour'), '1.50 CAD/hour');
+    expect(short('1.75 CAD/30 minutes'), '1.75 CAD/30 min');
+    expect(short('4 Cad'), '4 CAD');
+    expect(short(r'$3'), r'$3');
+    expect(short('1.25 USD per hour'), '1.25 USD/hour');
+    expect(short('300yen'), '300 yen');
+    expect(short('500jpy'), '500 JPY');
+    expect(short('200 JPY / 40 minutes'), '200 JPY/40 min');
+    expect(short('700 JPY/24 hours'), '700 JPY/24 hours');
+    expect(short('400 JPY/days'), '400 JPY/day');
+    expect(short('2,50 €/hour'), '2,50 €/hour');
+    // More to it than fits: the dots say so.
+    expect(short(r'$2/hr;$5 max'), r'$2/hour…');
+    expect(short('1.00 USD/hour;5.00 USD/day'), '1.00 USD/hour…');
+    // Half of these would be a lie.
+    expect(short('First 15 min free, 5.50 CAD/30 min, 12.25 CAD/day max'), isNull);
+    expect(short('08:00-22:00 220 JPY/30minutes;22:00-08:00 100 JPY/1hour'), isNull);
+    expect(short(r'$18 a day weekdays'), isNull);
+    expect(short('昼 200円/30分(最大1700円)、夜 100円/60分'), isNull);
+    expect(ParkingPrice('1.00 USD/hour;5.00 USD/day').text, '1.00 USD/hour; 5.00 USD/day');
+  });
+
+  test('a lot with a price says it instead of Paid', () {
+    final index = PoiIndex.fromPack({
+      'pois': <Object>[],
+      'parking': [
+        [47.0, -75.0, 2, 0, '', '4 CAD / 1 hour'],
+        [47.001, -75.0, 2, 60, '', 'First 15 min free, 5.50 CAD/30 min'],
+      ],
+    });
+    final lots = [for (final hit in index.parking.near(47, -75)) hit.poi];
+    expect(lots.map((p) => p.name), ['', '']);
+    expect(lots.map((p) => p.parkingFacts), ['Paid: 4 CAD/hour', 'Paid: First 15 min free, 5.50 CAD/30 min, 60 spaces']);
+    expect(lots.map((p) => p.parkingFactsShort), ['Paid: 4 CAD/hour', 'Paid, 60 spaces']);
+    expect(Poi.fromJson(lots[0].toJson())!.parkingPrice!.short, '4 CAD/hour');
+  });
+
   test('what the map knows of a lot is said in words', () {
     final lots = [for (final hit in _index.parking.near(45, -75)) hit.poi];
     expect(lots.map((p) => p.title), ['Parking lot', 'Parking lot', 'Harbour Garage', 'Underground parking']);

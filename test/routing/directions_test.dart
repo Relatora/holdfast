@@ -35,6 +35,12 @@ void main() {
       expect(d.parking, isEmpty);
     });
 
+    test('a shop with parking at its door still offers all of it', () async {
+      // 12 m away: not the place itself, as it is when the way leads to a lot.
+      expect((await drive(lots: [lot('Theirs', 45.0, -74.98615), far])).parking, hasLength(2));
+      expect((await drive(lots: [lot('Itself', se.latitude, se.longitude), far])).parking, isEmpty);
+    });
+
     test('it leads there, then on foot to the door', () async {
       final d = await drive();
       d.park(d.parking.last);

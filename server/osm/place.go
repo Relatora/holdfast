@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Which places matter in an emergency, and what is kept of them. The same rules
@@ -172,20 +173,24 @@ func placeOf(e element) (place, bool) {
 	return p, true
 }
 
-// lot is a place to park: [lat, lon, flags, spaces, name], with what is blank at
-// the end left out. There are more of them than of all other places together,
+// lot is a place to park: [lat, lon, flags, spaces, name, price], with what is
+// blank at the end left out. There are more of them than of all other places together,
 // so they are kept as short as they get.
 type lot struct {
 	lat, lon float64
 	flags    int
 	spaces   int
 	name     string
+	// price is what somebody wrote, in any form: "4 CAD/hour", "昼 200円/30分".
+	price string
 }
 
 func (l lot) MarshalJSON() ([]byte, error) {
-	row := []any{l.lat, l.lon, l.flags, l.spaces, l.name}
+	row := []any{l.lat, l.lon, l.flags, l.spaces, l.name, l.price}
 	switch {
+	case l.price != "":
 	case l.name != "":
+		row = row[:5]
 	case l.spaces != 0:
 		row = row[:4]
 	case l.flags != 0:
@@ -217,7 +222,25 @@ func lotOf(e element) lot {
 	if n, err := strconv.ParseUint(e.tags["capacity"], 10, 31); err == nil {
 		l.spaces = int(n)
 	}
+	if e.tags["fee"] != "no" {
+		if l.price = priceOf(e.tags["charge"]); l.price != "" {
+			l.flags |= parkingPaid
+		}
+	}
 	return l
+}
+
+// maxPrice is about three lines on a phone. What is longer is a table of rates.
+const maxPrice = 120
+
+// priceOf is a charge as it can be shown: not a link to where it is told, and
+// not "0".
+func priceOf(charge string) string {
+	charge = strings.Join(strings.Fields(charge), " ")
+	if utf8.RuneCountInString(charge) > maxPrice || strings.Contains(charge, "://") || !strings.ContainsAny(charge, "123456789１２３４５６７８９") {
+		return ""
+	}
+	return charge
 }
 
 // maxDoorMetres is the furthest a terminal may be from the middle of its
@@ -301,7 +324,7 @@ func (found Places) Divide(lists []string, generated string, listOf func(lat, lo
 		})
 		slices.SortFunc(pack.Parking, func(a, b lot) int {
 			return cmp.Or(cmp.Compare(a.lat, b.lat), cmp.Compare(a.lon, b.lon), cmp.Compare(a.flags, b.flags),
-				cmp.Compare(a.spaces, b.spaces), cmp.Compare(a.name, b.name))
+				cmp.Compare(a.spaces, b.spaces), cmp.Compare(a.name, b.name), cmp.Compare(a.price, b.price))
 		})
 	}
 	return packs
