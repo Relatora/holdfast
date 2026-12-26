@@ -117,6 +117,9 @@ class AnswerDeck extends StatelessWidget {
                         ),
                         child: Material(
                           type: MaterialType.transparency,
+                          // Its own would be the theme's, which is light on
+                          // a light field when the app is dark.
+                          textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.onField),
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(
                               20,
