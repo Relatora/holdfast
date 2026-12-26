@@ -129,6 +129,15 @@ void main() {
     expect(trafficAhead(all, 6200), isNull);
     expect(trafficOnTheWay(all), 'A traffic jam on 1.2 km and slow traffic on 800 m of the way.');
     expect(trafficOnTheWay(const []), isNull);
+    // How long it takes is not the agency's word.
+    const works = [TrafficStretch(500, 1000, Traffic.works, by: 'Kansas DOT', extra: 120)];
+    expect(trafficAhead(works, 0), 'Roadworks in 500 m, for 500 m, says Kansas DOT, 2 min longer than usual.');
+    const barrier = [TrafficStretch(500, 1000, Traffic.closed, by: 'Kansas DOT')];
+    expect(trafficAhead(barrier, 0), 'Road closed in 500 m, for 500 m, says Kansas DOT.');
+    expect(
+      trafficOnTheWay([...barrier, _slow(2000, 3000), _standing(3000, 4000)]),
+      'Road closed on 500 m, a traffic jam on 1.0 km and slow traffic on 1.0 km of the way.',
+    );
     const wait = [TrafficStretch(1000, 2000, Traffic.standing, extra: 240)];
     expect(trafficAhead(wait, 0), 'A traffic jam in 1.0 km, for 1.0 km, 4 min longer than usual.');
     expect(trafficAhead(wait, 1500), 'A traffic jam for another 500 m, 2 min longer than usual.');
@@ -171,12 +180,17 @@ void main() {
     expect(traffic.on(null), isEmpty);
   });
 
-  testWidgets('slow and standing look different in every light', (tester) async {
+  testWidgets('roadworks, slow, standing and closed look different in every light', (tester) async {
     tester.view
       ..physicalSize = const Size(400, 420)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    track.traffic = [_slow(middle - 900, middle - 100), _standing(middle - 100, middle + 700)];
+    track.traffic = [
+      TrafficStretch(middle - 900, middle - 500, Traffic.works),
+      _slow(middle - 500, middle - 100),
+      _standing(middle - 100, middle + 300),
+      TrafficStretch(middle + 300, middle + 700, Traffic.closed),
+    ];
     addTearDown(() => track.traffic = const []);
     for (final (name, map) in [('day', MapPalette.day), ('dusk', MapPalette.dusk), ('night', MapPalette.night)]) {
       for (final driving in [true, false]) {
@@ -193,9 +207,10 @@ void main() {
         );
         await tester.pump();
         final layer = tester.widgetList<PolylineLayer>(find.byType(PolylineLayer)).last;
-        final [slow, standing, slowCars, standingCars] = layer.polylines;
+        final [works, slow, standing, closed, slowCars, standingCars, barrier] = layer.polylines;
         expect({slow.color, standing.color, map.route}, hasLength(3));
-        expect(slowCars.pattern, isNot(standingCars.pattern));
+        expect((works.color, closed.color), (slow.color, standing.color));
+        expect({slowCars.pattern, standingCars.pattern, barrier.pattern}, hasLength(3));
         await photo(tester, 'traffic-$name-${driving ? 'drive' : 'plan'}');
       }
     }

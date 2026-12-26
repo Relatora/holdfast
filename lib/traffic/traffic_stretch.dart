@@ -5,10 +5,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-/// How the traffic moves, the mildest first.
+/// What the traffic runs into, the mildest first.
 enum Traffic {
+  works('Roadworks'),
   slow('Slow traffic'),
-  standing('A traffic jam');
+  standing('A traffic jam'),
+  closed('Road closed');
 
   const Traffic(this.words);
   final String words;
@@ -17,12 +19,15 @@ enum Traffic {
 /// A stretch of a trip's road, from and to so many metres down it.
 @immutable
 class TrafficStretch {
-  const TrafficStretch(this.from, this.to, this.traffic, {this.extra = 0});
+  const TrafficStretch(this.from, this.to, this.traffic, {this.extra = 0, this.by});
   final double from, to;
   final Traffic traffic;
 
   /// How many seconds longer than usual it takes, where that is known.
   final double extra;
+
+  /// Who says so, when that is a road agency.
+  final String? by;
 
   double get length => to - from;
 
@@ -32,10 +37,11 @@ class TrafficStretch {
       other.from == from &&
       other.to == to &&
       other.traffic == traffic &&
-      other.extra == extra;
+      other.extra == extra &&
+      other.by == by;
 
   @override
-  int get hashCode => Object.hash(from, to, traffic, extra);
+  int get hashCode => Object.hash(from, to, traffic, extra, by);
 
   @override
   String toString() => '${traffic.name} ${from.round()}-${to.round()}${extra > 0 ? ' +${extra.round()} s' : ''}';
@@ -59,13 +65,13 @@ List<TrafficStretch> layTraffic(Iterable<TrafficStretch> all) {
       here.add(open[next++]);
     }
     if (here.isEmpty) continue;
-    final worst = Traffic.values[here.map((s) => s.traffic.index).reduce(math.max)];
+    final worst = here.reduce((a, b) => b.traffic.index > a.traffic.index ? b : a);
     final extra = here.map((s) => s.extra / s.length).reduce(math.max) * (to - from);
     final last = laid.lastOrNull;
-    if (last != null && last.to == from && last.traffic == worst) {
-      laid.last = TrafficStretch(last.from, to, worst, extra: last.extra + extra);
+    if (last != null && last.to == from && last.traffic == worst.traffic && last.by == worst.by) {
+      laid.last = TrafficStretch(last.from, to, last.traffic, extra: last.extra + extra, by: last.by);
     } else {
-      laid.add(TrafficStretch(from, to, worst, extra: extra));
+      laid.add(TrafficStretch(from, to, worst.traffic, extra: extra, by: worst.by));
     }
   }
   return laid;

@@ -54,6 +54,7 @@ import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../settings/app_settings.dart';
 import '../traffic/road_traffic.dart';
+import '../traffic/road_works.dart';
 import '../traffic/shared_speeds.dart';
 import '../traffic/speed_sharer.dart';
 import '../voice/announcer.dart';
@@ -81,6 +82,7 @@ class AppTrip {
     this.favorites,
     this.parked,
     this.speeds,
+    this.works,
   }) {
     drive
       ..hazards = shownHazards
@@ -124,7 +126,10 @@ class AppTrip {
   /// sharing, as in a drill.
   final SharedSpeeds? speeds;
 
-  /// Tells it of your own drive, if you agreed to that.
+  /// Roadworks and closed roads, from the road agencies.
+  final RoadWorks? works;
+
+  /// Tells the others of your own drive, if you agreed to that.
   late final SpeedSharer? _sharer = switch (speeds) {
     final speeds? => SpeedSharer(
       drive: drive,
@@ -195,7 +200,7 @@ class AppTrip {
   late final DriveController drive = DriveController(locator: locator);
 
   /// Where the road of the trip is slow.
-  late final RoadTraffic traffic = RoadTraffic(hazards: shownHazards, speeds: speeds);
+  late final RoadTraffic traffic = RoadTraffic(hazards: shownHazards, speeds: speeds, works: works);
 
   /// The other ways there, and the way round what is on this one.
   late final OtherWays ways = OtherWays(drive: drive, find: directions.waysFrom);

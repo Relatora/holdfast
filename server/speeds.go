@@ -272,17 +272,12 @@ const maxTrafficSquares = 24
 // getTraffic answers for whole squares of one degree, so that asking doesn't
 // say which road you are on.
 func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
-	squares := strings.Split(r.URL.Query().Get("in"), "_")
-	if len(squares) > maxTrafficSquares {
-		httpError(w, http.StatusBadRequest, "at most %d squares", maxTrafficSquares)
+	squares, ok := askedSquares(w, r)
+	if !ok {
 		return
 	}
 	slow := map[string]map[string]float64{}
 	for _, square := range squares {
-		if !speedSquare.MatchString(square) {
-			httpError(w, http.StatusBadRequest, "in must be squares such as 43,-83_43,-82")
-			return
-		}
 		if s.speeds == nil {
 			continue
 		}
@@ -290,5 +285,22 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 			slow[square] = roads
 		}
 	}
-	writeJSON(w, map[string]any{"slow": slow})
+	writePacked(w, r, map[string]any{"slow": slow})
+}
+
+// askedSquares are those a request names. When it doesn't, the answer has been
+// given.
+func askedSquares(w http.ResponseWriter, r *http.Request) ([]string, bool) {
+	squares := strings.Split(r.URL.Query().Get("in"), "_")
+	if len(squares) > maxTrafficSquares {
+		httpError(w, http.StatusBadRequest, "at most %d squares", maxTrafficSquares)
+		return nil, false
+	}
+	for _, square := range squares {
+		if !speedSquare.MatchString(square) {
+			httpError(w, http.StatusBadRequest, "in must be squares such as 43,-83_43,-82")
+			return nil, false
+		}
+	}
+	return squares, true
 }

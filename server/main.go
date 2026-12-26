@@ -43,6 +43,9 @@
 // proxy CALLER_HEADER has to name the header it writes the caller's address
 // in, such as CF-Connecting-IP. SPEEDS=off leaves it out.
 //
+// Roadworks and closed roads come from the agencies that publish them freely
+// (see roadworks.go). ROADWORKS=off leaves them out.
+//
 // Offline maps for any area are prepared on demand from Geofabrik's country
 // files (see areas.go), which are kept in COUNTRY_FILES_DIR (default .osm in
 // REGIONS_DIR, at most 10 GB). AREA_WORKERS is how many processor cores that
@@ -93,6 +96,10 @@ func main() {
 		}
 		server.speeds = NewSpeeds(drivers)
 		go server.speeds.Run(ctx.Done())
+	}
+	if os.Getenv("ROADWORKS") != "off" {
+		server.roadworks = NewRoadWorks(roadFeeds())
+		go server.roadworks.Run(ctx)
 	}
 	if os.Getenv("PLANET_BUILDS") != "off" {
 		server.planet = NewPlanetSource(ctx, planetBuildsURL, 12*time.Hour)

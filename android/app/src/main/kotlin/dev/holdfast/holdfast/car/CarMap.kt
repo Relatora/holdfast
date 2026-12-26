@@ -502,8 +502,13 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 val end = min(jam.to, road.length)
                 if (end - start < 1) continue
                 val wide = if (start < next) 9f else 6f
-                way(start, end, if (jam.standing) colors.standing else colors.slow, wide)
-                cars(canvas, ground, road, start, end, jam.standing, wide * dp * broad)
+                val bad = jam.kind >= CarTraffic.Kind.STANDING
+                way(start, end, if (bad) colors.standing else colors.slow, wide)
+                when (jam.kind) {
+                    CarTraffic.Kind.WORKS -> {}
+                    CarTraffic.Kind.CLOSED -> barrier(canvas, ground, road, from, start, end, wide * dp * broad)
+                    else -> cars(canvas, ground, road, start, end, bad, wide * dp * broad)
+                }
             }
         }
         tilt?.let { sky(canvas, it, pose.heading, dp) }
@@ -693,6 +698,20 @@ class CarMap(private val context: Context) : SurfaceCallback {
                 val size = ground.size(ahead) / ground.scale
                 val radius = width * 0.27f * size
                 if (radius > 1) canvas.drawCircle(ground.screenX(right, ahead), ground.screenY(ahead), radius, fill)
+            }
+            at += step
+        }
+    }
+
+    /** The stripes of a barrier along a closed stretch of your road. They keep their places as [cars] do. */
+    private fun barrier(canvas: Canvas, ground: Ground, road: RoadLine, from: Float, start: Float, end: Float, width: Float) {
+        val step = 2f.pow(log2(width * 2.6f / ground.scale).roundToInt())
+        var at = ceil(start / step) * step
+        while (at < end) {
+            val ahead = ground.ahead(road.x(at), road.y(at))
+            val right = ground.right(road.x(at), road.y(at))
+            if (ahead > ground.near && ground.sees(right, ahead, step) && width * ground.size(ahead) / ground.scale > 2) {
+                way(canvas, ground, road, from, at, min(end, at + step / 2), colors.standingCars, width * 0.6f)
             }
             at += step
         }

@@ -502,6 +502,7 @@ void main() {
   testWidgets('a jam reported on the way is on your side of the road, whatever road it is', (tester) async {
     final road = _Road()..here = const LatLng(35.61, 139.69);
     await start(tester, locator: road);
+    trip.directions.mode = TravelMode.car;
     await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
     trip.start(DriveSource.device);
     road.go(const LatLng(35.62, 139.69));

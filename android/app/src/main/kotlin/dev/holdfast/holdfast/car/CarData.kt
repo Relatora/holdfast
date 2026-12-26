@@ -148,11 +148,14 @@ class CarRoute(
     }
 }
 
-/** A slow stretch of your road, from and to so many metres down it; [standing] when nothing moves. */
-class CarTraffic(val from: Float, val to: Float, val standing: Boolean) {
+/** What the traffic runs into on a stretch of your road, from and to so many metres down it. */
+class CarTraffic(val from: Float, val to: Float, val kind: Kind) {
+    /** The names and the order of the phone's (lib/traffic/traffic_stretch.dart). */
+    enum class Kind { WORKS, SLOW, STANDING, CLOSED }
+
     companion object {
         fun of(all: DoubleArray) = List(all.size / 3) {
-            CarTraffic(all[it * 3].toFloat(), all[it * 3 + 1].toFloat(), all[it * 3 + 2] >= 1)
+            CarTraffic(all[it * 3].toFloat(), all[it * 3 + 1].toFloat(), Kind.entries[all[it * 3 + 2].toInt().coerceIn(0, 3)])
         }
     }
 }

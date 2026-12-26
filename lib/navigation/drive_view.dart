@@ -518,10 +518,11 @@ List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
   ];
 }
 
-/// Where the road is slow, over the route: its own colour, with a row of cars
-/// on it as dots. Some way apart they still move; bumper to bumper they don't.
-/// So it can be told without telling the colours apart, as in night vision,
-/// which has only one.
+/// What the traffic runs into, over the route: its own colour, and on it
+/// something that can be told without telling the colours apart, as night
+/// vision has only one. Slow and standing traffic have a row of cars as dots,
+/// some way apart or bumper to bumper; a closed road has the stripes of a
+/// barrier; roadworks have neither.
 Widget trafficLayer(
   RouteTrack track,
   MapPalette map, {
@@ -539,25 +540,23 @@ Widget trafficLayer(
           points: line,
           strokeWidth: width,
           color: switch (traffic) {
-            Traffic.slow => map.slow,
-            Traffic.standing => map.standing,
+            Traffic.works || Traffic.slow => map.slow,
+            Traffic.standing || Traffic.closed => map.standing,
           },
         ),
       for (final (:line, :traffic) in ahead)
-        Polyline(
-          points: line,
-          strokeWidth: width * 0.6,
-          color: switch (traffic) {
-            Traffic.slow => map.slowCars,
-            Traffic.standing => map.standingCars,
-          },
-          pattern: StrokePattern.dotted(
-            spacingFactor: switch (traffic) {
-              Traffic.slow => 3.8,
-              Traffic.standing => 1.5,
+        if (traffic != Traffic.works)
+          Polyline(
+            points: line,
+            strokeWidth: width * 0.6,
+            strokeCap: traffic == Traffic.closed ? StrokeCap.butt : StrokeCap.round,
+            color: traffic == Traffic.slow ? map.slowCars : map.standingCars,
+            pattern: switch (traffic) {
+              Traffic.closed => StrokePattern.dashed(segments: [width * 1.2, width * 1.2]),
+              Traffic.standing => const StrokePattern.dotted(spacingFactor: 1.5),
+              _ => const StrokePattern.dotted(spacingFactor: 3.8),
             },
           ),
-        ),
     ],
   );
 }

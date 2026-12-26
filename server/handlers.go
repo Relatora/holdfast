@@ -38,6 +38,8 @@ type Server struct {
 	// speeds is how fast the roads are, from drivers who share it; nil turns
 	// that off.
 	speeds *Speeds
+	// roadworks is what the road agencies say; nil turns that off.
+	roadworks *RoadWorks
 	// callerHeader is where the proxy in front of this server writes who a
 	// request came from; empty when there is none.
 	callerHeader string
@@ -57,6 +59,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/world", s.getWorld)
 	mux.HandleFunc("POST /v1/speeds", s.postSpeeds)
 	mux.HandleFunc("GET /v1/traffic", s.getTraffic)
+	mux.HandleFunc("GET /v1/roadworks", s.getRoadworks)
 	mux.HandleFunc("GET /regions/index.json", s.regionIndex)
 	// Registered before /regions/{file}, and more specific, so it wins.
 	mux.HandleFunc("GET /regions/planet.pmtiles", s.planetProxy)
