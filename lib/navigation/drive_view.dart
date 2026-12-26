@@ -24,6 +24,7 @@ import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import 'other_ways.dart';
+import 'road_traffic.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
 import '../theme/app_theme.dart';
@@ -502,7 +503,12 @@ void paintPuck(
 
 /// The route while guiding: the road ahead bold, the road behind faded.
 /// The destination stands on the map as a sign (see tilt.dart).
-List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
+List<Widget> driveRouteLayers(
+  RouteTrack track,
+  double along,
+  MapPalette map, {
+  List<TrafficStretch> traffic = const [],
+}) {
   final ahead = track.slice(along, track.length);
   final behind = track.slice(0, along);
   return [
@@ -513,7 +519,53 @@ List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
           Polyline(points: ahead, strokeWidth: 9, color: map.route, borderStrokeWidth: 3, borderColor: map.routeCasing),
       ],
     ),
+    if (traffic.isNotEmpty) trafficLayer(track, traffic, map, width: 9, from: along),
   ];
+}
+
+/// Where the road is slow, over the route: its own colour, with a row of cars
+/// on it as dots. Some way apart they still move; bumper to bumper they don't.
+/// So it can be told without telling the colours apart, as in night vision,
+/// which has only one.
+Widget trafficLayer(
+  RouteTrack track,
+  List<TrafficStretch> traffic,
+  MapPalette map, {
+  required double width,
+  double from = 0,
+}) {
+  final ahead = [
+    for (final s in traffic)
+      if (s.to > from + 1) (line: track.slice(math.max(from, s.from), s.to), traffic: s.traffic),
+  ];
+  return PolylineLayer(
+    polylines: [
+      for (final (:line, :traffic) in ahead)
+        Polyline(
+          points: line,
+          strokeWidth: width,
+          color: switch (traffic) {
+            Traffic.slow => map.slow,
+            Traffic.standing => map.standing,
+          },
+        ),
+      for (final (:line, :traffic) in ahead)
+        Polyline(
+          points: line,
+          strokeWidth: width * 0.6,
+          color: switch (traffic) {
+            Traffic.slow => map.slowCars,
+            Traffic.standing => map.standingCars,
+          },
+          pattern: StrokePattern.dotted(
+            spacingFactor: switch (traffic) {
+              Traffic.slow => 3.8,
+              Traffic.standing => 1.5,
+            },
+          ),
+        ),
+    ],
+  );
 }
 
 /// The other ways there, under the route and fainter than it.

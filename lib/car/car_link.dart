@@ -17,6 +17,7 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/effects/distant.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/other_ways.dart';
+import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
@@ -131,6 +132,7 @@ class CarLink {
 
   // What the car already has.
   RouteTrack? _track;
+  List<TrafficStretch>? _traffic;
   List<OtherWay>? _ways;
   String? _hazards;
   String? _trip;
@@ -195,9 +197,15 @@ class CarLink {
     final host = _host;
     if (host == null || !_connected) return;
     final scene = host.scene();
-    if (first || !identical(scene.road, _track)) {
+    final newRoad = first || !identical(scene.road, _track);
+    if (newRoad) {
       _track = scene.road;
       _send('route', carRoute(scene.road));
+    }
+    // The car forgets it with the road that it was on.
+    if (newRoad || !listEquals(scene.traffic, _traffic)) {
+      _traffic = scene.traffic;
+      _send('traffic', carTraffic(scene.traffic));
     }
     if (first || !listEquals(scene.ways, _ways)) {
       _ways = scene.ways;

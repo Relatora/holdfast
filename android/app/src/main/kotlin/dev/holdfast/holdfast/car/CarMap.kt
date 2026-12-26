@@ -26,8 +26,11 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -494,6 +497,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
             }
             way(from, next, colors.routeCasing, 14f)
             way(from, next, colors.route, 9f)
+            for (jam in CarLink.traffic) {
+                val start = max(from, jam.from)
+                val end = min(jam.to, road.length)
+                if (end - start < 1) continue
+                val wide = if (start < next) 9f else 6f
+                way(start, end, if (jam.standing) colors.standing else colors.slow, wide)
+                cars(canvas, ground, road, start, end, jam.standing, wide * dp * broad)
+            }
         }
         tilt?.let { sky(canvas, it, pose.heading, dp) }
 
@@ -656,6 +667,34 @@ class CarMap(private val context: Context) : SurfaceCallback {
             ground.line(part, shape)
             line.strokeWidth = max(2f, width * ground.size(away) / ground.scale)
             canvas.drawPath(shape, line)
+        }
+    }
+
+    /**
+     * The cars on a slow stretch of your road, as dots: some way apart they
+     * still move, bumper to bumper they don't. That tells it without telling
+     * the colours apart. They keep their places on the ground, so they come
+     * towards you as the road does.
+     */
+    private fun cars(canvas: Canvas, ground: Ground, road: RoadLine, start: Float, end: Float, standing: Boolean, width: Float) {
+        // About this far apart on the screen where you are. In doubling steps
+        // of metres, as they would crawl along the road if it went evenly.
+        val apart = width * (if (standing) 0.8f else 2.4f) / ground.scale
+        val step = 2f.pow(log2(apart).roundToInt())
+        fill.color = if (standing) colors.standingCars else colors.slowCars
+        var at = ceil(start / step) * step
+        // Far off they run together, and the road's colour has to do.
+        while (at < end) {
+            val x = road.x(at)
+            val y = road.y(at)
+            val ahead = ground.ahead(x, y)
+            val right = ground.right(x, y)
+            if (ahead > ground.near && ground.sees(right, ahead, 0f)) {
+                val size = ground.size(ahead) / ground.scale
+                val radius = width * 0.27f * size
+                if (radius > 1) canvas.drawCircle(ground.screenX(right, ahead), ground.screenY(ahead), radius, fill)
+            }
+            at += step
         }
     }
 

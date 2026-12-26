@@ -3011,19 +3011,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         // guiding, the road ahead bold and the road behind faded.
                         if (driving)
                           ListenableBuilder(
-                            listenable: Listenable.merge([_drive, _trip.ways, _trip.detours]),
+                            listenable: Listenable.merge([_drive, _trip.ways, _trip.detours, _trip.traffic]),
                             builder: (context, _) => switch (_drive.track) {
                               final track? => Stack(
                                 children: [
                                   otherWaysLayer([..._trip.ways.ways, ?_trip.detours.offer?.way], colors.map),
-                                  ...driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, colors.map),
+                                  ...driveRouteLayers(
+                                    track,
+                                    _drive.progress?.alongMeters ?? 0,
+                                    colors.map,
+                                    traffic: _drive.preview ? const [] : _trip.traffic.on(track),
+                                  ),
                                 ],
                               ),
                               null => const SizedBox.shrink(),
                             },
                           )
                         else if (_directions.plan case final plan?)
-                          ...routeLayers(plan, colors.map),
+                          ListenableBuilder(
+                            listenable: _trip.traffic,
+                            builder: (context, _) {
+                              final track = _trip.traffic.trackOf(plan);
+                              return Stack(
+                                children: routeLayers(plan, colors.map, track: track, traffic: _trip.traffic.on(track)),
+                              );
+                            },
+                          ),
                         WorldMarkerLayer(
                           markers: [
                             // While driving, the road and what's wrong with it.
@@ -3623,6 +3636,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         (_) => DriveDeck(
                           drive: _drive,
                           detours: _trip.detours,
+                          traffic: _trip.traffic,
                           destination: _directions.destinationLabel,
                           hazards: all,
                           // Without a fix, these are about the middle of the map.
@@ -3643,6 +3657,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       null when _directions.isOpen => _deck(
                         (dial) => DirectionsPanel(
                           directions: _directions,
+                          traffic: switch (_directions.plan) {
+                            final plan? => _trip.traffic.on(_trip.traffic.trackOf(plan)),
+                            null => const [],
+                          },
                           onPark: _park,
                           parkingUnknown: _parkingUnknown,
                           onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),

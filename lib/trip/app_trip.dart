@@ -37,6 +37,7 @@ import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/drive_controller.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
+import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../parking/parked_car.dart';
@@ -88,6 +89,8 @@ class AppTrip {
     directions.addListener(_onDirections);
     // New or expired reports change what a route should avoid.
     hazardRepo.addListener(_onHazards);
+    // Which kinds of report are shown decides what the road is coloured by.
+    settings.addListener(traffic.changed);
     // Both follow the drive from its first moment, asked for or not.
     ways;
     detours;
@@ -170,6 +173,9 @@ class AppTrip {
 
   late final DriveController drive = DriveController(locator: locator);
 
+  /// Where the road of the trip is slow.
+  late final RoadTraffic traffic = RoadTraffic(hazards: shownHazards);
+
   /// The other ways there, and the way round what is on this one.
   late final OtherWays ways = OtherWays(drive: drive, find: directions.waysFrom);
   late final DetourWatch detours = DetourWatch(
@@ -234,6 +240,8 @@ class AppTrip {
   void dispose() {
     locator.removeListener(_onInCar);
     hazardRepo.removeListener(_onHazards);
+    settings.removeListener(traffic.changed);
+    traffic.dispose();
     ways.dispose();
     detours.dispose();
     announcer.dispose();
@@ -452,6 +460,7 @@ class AppTrip {
   List<EstimatedZone> _zones = const [];
 
   void _onHazards() {
+    traffic.changed();
     if (!drive.active) return directions.updateAvoid(avoidNow());
     // While guiding, the road isn't swapped under you: a way round what is on
     // it is offered, and the next plan knows of it.
@@ -475,7 +484,7 @@ class AppTrip {
   /// What goes with a report of [type] at [at] about the road there: which
   /// way it leads, if you are driving on a one-way road, as each half of a
   /// divided highway is. It tells apart what is on the one from what is on the
-  /// other.
+  /// other. A jam has a side on any road.
   Map<String, Object?> roadAt(HazardType type, LatLng at) {
     final track = drive.track, progress = drive.progress;
     if (!type.isTraffic && type != HazardType.police && type != HazardType.roadBlocked) return const {};
@@ -483,7 +492,8 @@ class AppTrip {
     // Where it was seen, and by now you are some way past it.
     final back = const Distance().distance(at, progress!.at);
     if (back > 1000) return const {};
-    final way = track.oneWayAt(math.max(0, progress.alongMeters - back));
+    final there = math.max(0.0, progress.alongMeters - back);
+    final way = type == HazardType.trafficJam ? track.bearingAt(there) : track.oneWayAt(there);
     return {if (way != null) roadDirectionKey: (way / 10).round() * 10 % 360};
   }
 

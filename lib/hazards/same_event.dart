@@ -53,6 +53,9 @@ Duration? _momentary(HazardType type) => switch (type) {
 /// Under this key in a report made while driving on a one-way road: which way
 /// it goes, in degrees to the nearest ten. The halves of a divided highway are
 /// two such roads, metres apart, and a crash on one is nothing to the other.
+///
+/// In a report of a traffic jam it is there on every road, as the way the
+/// queue is facing: on a street with two directions the other one may be empty.
 const roadDirectionKey = 'roadDirection';
 
 int? _roadDirection(Hazard h) => switch (h.details[roadDirectionKey]) {
@@ -60,14 +63,26 @@ int? _roadDirection(Hazard h) => switch (h.details[roadDirectionKey]) {
   _ => null,
 };
 
-/// Whether both are known to be on one-way roads that lead opposite ways.
+/// Whether both are known to be about opposite sides of the road.
 /// Not knowing is no reason to think so.
 bool _oppositeSides(Hazard a, Hazard b) {
   final x = _roadDirection(a), y = _roadDirection(b);
   if (x == null || y == null) return false;
-  final turn = (x - y).abs();
-  return (turn > 180 ? 360 - turn : turn) > 120;
+  return _between(x.toDouble(), y.toDouble()) > 120;
 }
+
+/// Between two directions, 0 to 180 degrees.
+double _between(double a, double b) {
+  final turn = (a - b).abs() % 360;
+  return turn > 180 ? 360 - turn : turn;
+}
+
+/// Whether [report] is about the side of the road that leads to [bearing].
+/// One that doesn't say which way it was going may be.
+bool isYourSide(Hazard report, double bearing) => switch (_roadDirection(report)) {
+  final way? => _between(way.toDouble(), bearing) <= 60,
+  null => true,
+};
 
 /// Whether [report] may be put together with others at all. An official one
 /// is kept up to date by its feed, a planned one is about its own hour, and a

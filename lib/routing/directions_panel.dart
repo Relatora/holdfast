@@ -9,7 +9,9 @@ import '../deck/outlook_dial.dart';
 import '../deck/time_dial.dart';
 import '../hazards/hazard.dart';
 import '../map/map_palette.dart';
-import '../navigation/drive_view.dart' show formatClock;
+import '../navigation/drive_view.dart' show formatClock, trafficLayer;
+import '../navigation/road_traffic.dart';
+import '../navigation/route_track.dart' show RouteTrack;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../parking/parking_choice.dart';
@@ -59,7 +61,11 @@ class DirectionsPanel extends StatefulWidget {
     this.onDial,
     this.note,
     this.onAddStop,
+    this.traffic = const [],
   });
+
+  /// Where the route is slow.
+  final List<TrafficStretch> traffic;
 
   /// More about where it goes, under the answer.
   final Widget? note;
@@ -148,6 +154,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               (final end?, final to?) => distanceMeters(end.latitude, end.longitude, to.latitude, to.longitude),
               _ => 0,
             },
+            traffic: trafficOnTheWay(widget.traffic),
           );
     final outlook = widget.outlook, place = widget.place;
     final tooLate = leave.tooLate(start);
@@ -353,8 +360,13 @@ class _StepList extends StatelessWidget {
 }
 
 /// The route on the map: one line per leg (walking legs dotted, the train
-/// leg thicker), plus start and destination markers.
-List<Widget> routeLayers(RoutePlan plan, MapPalette map) {
+/// leg thicker), where it is slow, and start and destination markers.
+List<Widget> routeLayers(
+  RoutePlan plan,
+  MapPalette map, {
+  RouteTrack? track,
+  List<TrafficStretch> traffic = const [],
+}) {
   return [
     PolylineLayer(
       polylines: [
@@ -371,6 +383,7 @@ List<Widget> routeLayers(RoutePlan plan, MapPalette map) {
           ),
       ],
     ),
+    if (track != null && traffic.isNotEmpty) trafficLayer(track, traffic, map, width: 6),
     MarkerLayer(
       markers: [
         _endpoint(plan.legs.first.points.first, Icons.trip_origin_rounded, map.route, map.routeCasing),

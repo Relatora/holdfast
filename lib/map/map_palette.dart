@@ -20,6 +20,10 @@ class MapPalette {
     required this.ink,
     required this.route,
     required this.routeCasing,
+    required this.slow,
+    required this.standing,
+    required this.slowCars,
+    required this.standingCars,
   });
 
   final Color land, water, green, building;
@@ -37,6 +41,12 @@ class MapPalette {
   final Color ink;
 
   final Color route, routeCasing;
+
+  /// Your road where the traffic is slow, and where it stands.
+  final Color slow, standing;
+
+  /// The cars drawn on those.
+  final Color slowCars, standingCars;
 
   /// The palette for a resolved mode (never [AppThemeMode.system]).
   static MapPalette of(AppThemeMode resolved) => switch (resolved) {
@@ -57,6 +67,10 @@ class MapPalette {
     ink: Color(0xFFEAF1EA),
     route: Color(0xFFFFF3C4),
     routeCasing: Color(0xFF0A1A1E),
+    slow: Color(0xFFF2A33A),
+    standing: Color(0xFFE5483B),
+    slowCars: Color(0xFF0A1A1E),
+    standingCars: Color(0xFF0A1A1E),
   );
 
   static const day = MapPalette(
@@ -71,6 +85,10 @@ class MapPalette {
     ink: Color(0xFF10262B),
     route: Color(0xFF17434F),
     routeCasing: Color(0xFFFFFFFF),
+    slow: Color(0xFFE08A00),
+    standing: Color(0xFFC4201A),
+    slowCars: Color(0xFF10262B),
+    standingCars: Color(0xFFFFFFFF),
   );
 
   /// Reds only: any blue or green would undo the eyes' dark adaptation.
@@ -86,5 +104,9 @@ class MapPalette {
     ink: Color(0xFFFF2200),
     route: Color(0xFFFF2200),
     routeCasing: Color(0xFF000000),
+    slow: Color(0xFF6B1000),
+    standing: Color(0xFF3D0900),
+    slowCars: Color(0xFFFF2200),
+    standingCars: Color(0xFFFF2200),
   );
 }

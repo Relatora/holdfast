@@ -1,0 +1,186 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/same_event.dart';
+import 'package:holdfast/map/map_palette.dart';
+import 'package:holdfast/navigation/drive_view.dart';
+import 'package:holdfast/navigation/road_traffic.dart';
+import 'package:holdfast/navigation/route_track.dart';
+import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/router.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../photo.dart';
+import '../routing/router_test.dart' show routerFor;
+import 'bypass.dart' as bypass;
+
+Hazard _jam(
+  LatLng at, {
+  HazardSeverity severity = HazardSeverity.moderate,
+  HazardType type = HazardType.trafficJam,
+  int? facing,
+}) => Hazard(
+  id: 'jam-${at.longitude}-$facing',
+  type: type,
+  severity: severity,
+  latitude: at.latitude,
+  longitude: at.longitude,
+  reportedBy: 'someone',
+  reportedAt: DateTime.utc(2026, 12, 26),
+  details: {roadDirectionKey: ?facing},
+);
+
+TrafficStretch _slow(double from, double to) => TrafficStretch(from, to, Traffic.slow);
+TrafficStretch _standing(double from, double to) => TrafficStretch(from, to, Traffic.standing);
+
+/// 1 km east, a right turn, and 1 km south.
+final _corner = RouteTrack(
+  RoutePlan(
+    mode: TravelMode.car,
+    legs: [
+      RouteLeg(
+        kind: LegKind.car,
+        points: const [LatLng(45, -75), LatLng(45, -74.9873), LatLng(44.991, -74.9873)],
+        meters: 2000,
+        duration: const Duration(seconds: 200),
+        steps: const [
+          RouteStep(instruction: 'Head east on Long Rd', meters: 1000, turn: Turn.start, at: LatLng(45, -75)),
+          RouteStep(instruction: 'Turn right onto Last St', meters: 1000, turn: Turn.right, at: LatLng(45, -74.9873)),
+          RouteStep(instruction: 'Arrive', meters: 0, turn: Turn.arrive, at: LatLng(44.991, -74.9873)),
+        ],
+      ),
+    ],
+  ),
+);
+
+void main() {
+  final router = routerFor(bypass.town());
+  // East along the Main St, about 4.7 km.
+  final track = RouteTrack(router.plan(bypass.start, bypass.end, TravelMode.car));
+  final middle = track.passes(bypass.middle, 40).single;
+
+  group('a reported jam', () {
+    test('slows the road up to it, and a little after', () {
+      final [stretch] = reportedJams(track, [_jam(bypass.middle)]);
+      expect(stretch.traffic, Traffic.slow);
+      expect(stretch.from, closeTo(middle - jamBefore, 1));
+      expect(stretch.to, closeTo(middle + jamAfter, 1));
+    });
+
+    test('stands still when it was reported as bad', () {
+      expect(reportedJams(track, [_jam(bypass.middle, severity: HazardSeverity.high)]).single.traffic, Traffic.standing);
+    });
+
+    test('on the other side of the road is somebody else\'s, on the map and in the warnings', () {
+      expect(reportedJams(track, [_jam(bypass.middle, facing: 270)]), isEmpty);
+      expect(reportedJams(track, [_jam(bypass.middle, facing: 90)]), hasLength(1));
+      expect(hazardsAhead(track, middle - 500, [_jam(bypass.middle, facing: 270)]), isEmpty);
+      expect(hazardsAhead(track, middle - 500, [_jam(bypass.middle, facing: 90)]), hasLength(1));
+      // Of a crash there you still hear: it may be in your way as well.
+      expect(hazardsAhead(track, middle - 500, [_jam(bypass.middle, type: HazardType.crash, facing: 270)]), hasLength(1));
+    });
+
+    test('on another road, or of another kind, is not on this one', () {
+      expect(reportedJams(track, [_jam(bypass.beside)]), isEmpty);
+      expect(reportedJams(track, [_jam(bypass.middle, type: HazardType.crash)]), isEmpty);
+    });
+
+    test('is no matter on foot', () {
+      final walk = RouteTrack(router.plan(bypass.start, bypass.end, TravelMode.walk));
+      expect(reportedJams(walk, [_jam(bypass.middle)]), isEmpty);
+    });
+
+    test('says nothing of the road before the turn', () {
+      final after = _corner.pointAt(1100);
+      final [stretch] = reportedJams(_corner, [_jam(after)]);
+      expect(stretch.from, closeTo(1000, 3));
+      expect(stretch.to, closeTo(1300, 3));
+      final before = reportedJams(_corner, [_jam(_corner.pointAt(900))]).single;
+      expect(before.to, closeTo(1000, 3));
+    });
+
+    test('counts at every place it was seen, as one stretch', () {
+      final further = track.pointAt(middle + 700);
+      final jam = _jam(bypass.middle);
+      final [stretch] = reportedJams(track, [
+        jam.copyWith(alsoAt: [_jam(further)]),
+      ]);
+      expect(stretch.from, closeTo(middle - jamBefore, 1));
+      expect(stretch.to, closeTo(middle + 700 + jamAfter, 1));
+    });
+  });
+
+  test('where stretches overlap the worse one counts', () {
+    expect(layTraffic([_slow(0, 1000), _standing(400, 600), _slow(900, 1200), _slow(2000, 2000)]), [
+      _slow(0, 400),
+      _standing(400, 600),
+      _slow(600, 1200),
+    ]);
+    expect(layTraffic([_standing(5, 10), _slow(10, 20)]), [_standing(5, 10), _slow(10, 20)]);
+    expect(layTraffic(const []), isEmpty);
+  });
+
+  test('it is put in words', () {
+    final all = [_slow(1000, 1800), _standing(5000, 6200)];
+    expect(trafficAhead(all, 0), 'Slow traffic in 1.0 km, for 800 m.');
+    expect(trafficAhead(all, 1400), 'Slow traffic for another 400 m.');
+    expect(trafficAhead(all, 1790), 'A traffic jam in 3.2 km, for 1.2 km.');
+    expect(trafficAhead(all, 6200), isNull);
+    expect(trafficOnTheWay(all), 'A traffic jam on 2.0 km of the way.');
+    expect(trafficOnTheWay(const []), isNull);
+  });
+
+  test('it is worked out once, again when something changes, and a report runs out', () {
+    var asked = 0, now = DateTime.utc(2026, 12, 26);
+    var jams = [_jam(bypass.middle)];
+    final traffic = RoadTraffic(
+      hazards: () {
+        asked++;
+        return jams;
+      },
+      clock: () => now,
+    );
+    addTearDown(traffic.dispose);
+    final first = traffic.on(track);
+    expect(first, hasLength(1));
+    expect(traffic.on(track), same(first));
+    expect(asked, 1);
+    traffic.changed();
+    expect(traffic.on(track), same(first), reason: 'the car is not sent the same again');
+    expect(asked, 2);
+    jams = [];
+    now = now.add(RoadTraffic.lasts * 2);
+    expect(traffic.on(track), isEmpty);
+    expect(traffic.on(null), isEmpty);
+  });
+
+  testWidgets('slow and standing look different in every light', (tester) async {
+    tester.view
+      ..physicalSize = const Size(400, 420)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final stretches = [_slow(middle - 900, middle - 100), _standing(middle - 100, middle + 700)];
+    for (final (name, map) in [('day', MapPalette.day), ('dusk', MapPalette.dusk), ('night', MapPalette.night)]) {
+      for (final driving in [true, false]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FlutterMap(
+              key: ValueKey('$name $driving'),
+              options: MapOptions(initialCenter: track.pointAt(middle - 100), initialZoom: 14, backgroundColor: map.land),
+              children: driving
+                  ? driveRouteLayers(track, middle - 1100, map, traffic: stretches)
+                  : routeLayers(track.plan, map, track: track, traffic: stretches),
+            ),
+          ),
+        );
+        await tester.pump();
+        final layer = tester.widgetList<PolylineLayer>(find.byType(PolylineLayer)).last;
+        final [slow, standing, slowCars, standingCars] = layer.polylines;
+        expect({slow.color, standing.color, map.route}, hasLength(3));
+        expect(slowCars.pattern, isNot(standingCars.pattern));
+        await photo(tester, 'traffic-$name-${driving ? 'drive' : 'plan'}');
+      }
+    }
+  });
+}

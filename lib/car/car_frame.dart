@@ -17,6 +17,7 @@ import '../hazards/hazard.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
 import '../navigation/road_watch.dart';
+import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
@@ -47,6 +48,7 @@ class CarScene {
     this.stopped = false,
     this.track,
     this.planned,
+    this.traffic = const [],
     this.progress,
     this.speedMps,
     this.over = false,
@@ -85,6 +87,9 @@ class CarScene {
 
   /// The trip that has been worked out but not started.
   final RouteTrack? planned;
+
+  /// Where that road is slow.
+  final List<TrafficStretch> traffic;
   final NavProgress? progress;
   final double? speedMps;
   final HazardAhead? alert;
@@ -200,6 +205,11 @@ Map<String, Object?>? carRoute(RouteTrack? track) => track == null || track.poin
           ]),
         'places': flat([for (final stop in track.stops) track.pointAt(stop.alongMeters), track.points.last]),
       };
+
+/// Where the road of the trip is slow: from, to and how slow, for each stretch.
+Float64List carTraffic(Iterable<TrafficStretch> traffic) => Float64List.fromList([
+  for (final s in traffic) ...[s.from, s.to, s.traffic.index.toDouble()],
+]);
 
 /// The other ways there: the line of each, how far down the road it turns off,
 /// and what is written on it.

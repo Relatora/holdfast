@@ -16,6 +16,7 @@ import '../navigation/detour.dart';
 import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/other_ways.dart';
+import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart' show Statement;
@@ -79,7 +80,8 @@ class PhoneTrip implements CarHost {
     this.reports,
     this.ways,
     this.detours,
-  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours]),
+    this.traffic,
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours, traffic]),
        list = list ?? CarPlaces(pois: pois),
        _say = say ?? _silent;
 
@@ -130,6 +132,7 @@ class PhoneTrip implements CarHost {
     endDrive: trip.end,
     ways: trip.ways,
     detours: trip.detours,
+    traffic: trip.traffic,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
@@ -146,6 +149,9 @@ class PhoneTrip implements CarHost {
       if (trip.carMap case final map?) await trip.readPlacesOf(map);
     },
   );
+
+  /// Where the road of the trip is slow.
+  final RoadTraffic? traffic;
 
   final DriveController drive;
   final Directions directions;
@@ -290,6 +296,8 @@ class PhoneTrip implements CarHost {
     final all = hazards();
     final (:at, :here) = place();
     final track = drive.track, progress = drive.progress, now = drive.now;
+    final planned = track == null ? _planned() : null;
+    final slow = traffic?.on(track ?? planned) ?? const <TrafficStretch>[];
     final Statement says;
     if (_lost(now)) {
       says = lostForCar;
@@ -304,6 +312,7 @@ class PhoneTrip implements CarHost {
         arrived: arrived,
         clock: clock,
         distance: formatDistance,
+        traffic: preview ? null : trafficAhead(slow, progress.alongMeters),
       );
       says = arrived
           ? arrivedForCar(directions.destinationLabel, clearOf: clearAtTheEnd(road), state: drive.state)
@@ -335,7 +344,8 @@ class PhoneTrip implements CarHost {
       mine: {for (final h in reports?.mine() ?? const <Hazard>[]) h.id},
       stopped: (track == null || progress?.state == NavState.arrived) && _standing.still(now),
       track: track,
-      planned: track == null ? _planned() : null,
+      planned: planned,
+      traffic: slow,
       progress: progress,
       speedMps: drive.speedMps,
       over: drive.overLimit,
