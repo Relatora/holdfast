@@ -321,7 +321,8 @@ class RouteTrack {
     final t = span <= 0 ? 0.0 : (m - _along[i]) / span;
     final a = points[i], b = points[i + 1];
     // The short way round, where the road crosses the date line.
-    final east = (b.longitude - a.longitude + 540) % 360 - 180;
+    var east = b.longitude - a.longitude;
+    if (east.abs() > 180) east -= 360 * east.sign;
     final longitude = a.longitude + east * t;
     return LatLng(
       a.latitude + (b.latitude - a.latitude) * t,

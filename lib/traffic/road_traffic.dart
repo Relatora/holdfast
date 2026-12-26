@@ -1,5 +1,5 @@
 /// How the traffic moves on the road of a trip: which stretches of it are
-/// slow, and which stand still.
+/// slow, stand still, are being worked on or are closed.
 ///
 /// Only what somebody knows is here. A stretch nothing is known of is left as
 /// it is, never shown as free: that nobody said so doesn't mean it is.
@@ -17,6 +17,7 @@ import '../pois/parking_price.dart' show InSentence;
 import '../pois/poi.dart' show formatDistance;
 import '../routing/router.dart';
 import 'road_cells.dart';
+import 'road_works.dart';
 import 'shared_speeds.dart';
 import 'traffic_stretch.dart';
 
@@ -50,11 +51,12 @@ List<TrafficStretch> reportedJams(RouteTrack track, Iterable<Hazard> hazards) {
 String? trafficAhead(List<TrafficStretch> stretches, double along) {
   final next = stretches.where((s) => s.to > along + 20).firstOrNull;
   if (next == null) return null;
+  final says = next.by == null ? '' : ', says ${next.by}';
   final from = math.max(along, next.from), still = formatDistance(next.to - from);
   final extra = _extraWords(extraUntil([next], next.to) - extraUntil([next], from));
   return next.from <= along
-      ? '${next.traffic.words} for another $still$extra.'
-      : '${next.traffic.words} in ${formatDistance(next.from - along)}, for $still$extra.';
+      ? '${next.traffic.words} for another $still$says$extra.'
+      : '${next.traffic.words} in ${formatDistance(next.from - along)}, for $still$says$extra.';
 }
 
 /// What to know of [stretches] before setting off; null when there are none.
@@ -65,9 +67,11 @@ String? trafficOnTheWay(List<TrafficStretch> stretches) {
     return meters == 0 ? null : '${kind.words} on ${formatDistance(meters)}';
   }
 
-  final all = [?on(Traffic.standing), ?on(Traffic.slow)];
+  final all = [for (final kind in Traffic.values.reversed) ?on(kind)];
   final extra = stretches.fold(0.0, (sum, s) => sum + s.extra);
-  return '${[all.first, for (final next in all.skip(1)) next.inSentence].join(' and ')} of the way${_extraWords(extra)}.';
+  final words = [all.first, for (final next in all.skip(1)) next.inSentence];
+  final last = words.removeLast();
+  return '${words.isEmpty ? '' : '${words.join(', ')} and '}$last of the way${_extraWords(extra)}.';
 }
 
 /// ", 4 min longer than usual", from half a minute on.
@@ -95,9 +99,17 @@ List<TrafficStretch> sharedSlowness(
 ]);
 
 class _Road {
-  _Road(this.cells);
+  _Road(this.track);
 
-  final List<RoadCell> cells;
+  final RouteTrack track;
+  late final List<RoadCell> cells = roadCells(track);
+  late final RoadPlaces places = RoadPlaces(track);
+
+  /// The squares of one degree it goes through.
+  late final Set<String> squares = {
+    for (var along = 0.0; along < track.length; along += 1000) squareOf(track.pointAt(along)),
+    squareOf(track.pointAt(track.length)),
+  };
   List<TrafficStretch> stretches = const [];
 
   /// When, and after how many changes, that was worked out.
@@ -108,8 +120,9 @@ class _Road {
 /// The traffic on the road of a trip, kept up to date and worked out once for
 /// all who show it: the map, the panel and the car.
 class RoadTraffic extends ChangeNotifier {
-  RoadTraffic({required this.hazards, this.speeds, this.clock = DateTime.now}) {
+  RoadTraffic({required this.hazards, this.speeds, this.works, this.clock = DateTime.now}) {
     speeds?.addListener(changed);
+    works?.addListener(changed);
   }
 
   /// The reports to go by.
@@ -117,6 +130,9 @@ class RoadTraffic extends ChangeNotifier {
 
   /// What other drivers share.
   final SharedSpeeds? speeds;
+
+  /// What the road agencies say.
+  final RoadWorks? works;
   final DateTime Function() clock;
 
   /// A report runs out without anybody saying so.
@@ -138,16 +154,19 @@ class RoadTraffic extends ChangeNotifier {
   /// count with it.
   List<TrafficStretch> on(RouteTrack? track) {
     if (track == null || track.plan.mode != TravelMode.car) return const [];
-    final road = _roads[track.plan] ??= _Road(speeds == null ? const [] : roadCells(track));
+    final road = _roads[track.plan] ??= _Road(track);
     final now = clock(), at = road.at;
     if (at == null || road.changes != _changes || now.difference(at).abs() > lasts) {
       road
         ..at = now
         ..changes = _changes;
-      speeds?.want({for (final cell in road.cells) cell.square});
+      speeds?.want(road.squares);
+      works?.want(road.squares);
       final found = layTraffic([
         ...reportedJams(track, hazards()),
         if (speeds case final speeds?) ...sharedSlowness(track, road.cells, speeds.paceOf),
+        if (works case final works?)
+          for (final work in works.among(road.squares)) ...road.places.where(work),
       ]);
       // The same list for as long as it says the same: others compare it.
       if (!listEquals(found, road.stretches)) road.stretches = found;
@@ -165,6 +184,7 @@ class RoadTraffic extends ChangeNotifier {
   @override
   void dispose() {
     speeds?.removeListener(changed);
+    works?.removeListener(changed);
     super.dispose();
   }
 }

@@ -176,7 +176,13 @@ func (s *Server) getWorld(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "this server has no worldwide picture")
 		return
 	}
-	body, err := json.Marshal(s.world.view(time.Now().Truncate(time.Second)))
+	writePacked(w, r, s.world.view(time.Now().Truncate(time.Second)))
+}
+
+// writePacked answers with v as JSON, packed for whoever can unpack it: lists
+// that repeat the same words get to a tenth of their size.
+func writePacked(w http.ResponseWriter, r *http.Request, v any) {
+	body, err := json.Marshal(v)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "%v", err)
 		return
@@ -184,7 +190,6 @@ func (s *Server) getWorld(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set("Vary", "Accept-Encoding")
-	// Several hundred events that repeat the same words: a tenth of the size.
 	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 		var packed bytes.Buffer
 		zip := gzip.NewWriter(&packed)

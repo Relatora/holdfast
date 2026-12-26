@@ -43,6 +43,7 @@ import 'platform/frame_log.dart';
 import 'platform/somebody_looking.dart';
 import 'pois/known_airports.dart';
 import 'terrain/heights.dart';
+import 'traffic/road_works.dart';
 import 'traffic/shared_speeds.dart';
 import 'trip/app_trip.dart';
 import 'weather/weather_service.dart';
@@ -169,6 +170,7 @@ Future<void> main() async {
     parked: ParkedCar.from(prefs),
     favorites: favorites,
     speeds: SharedSpeeds(gate: network),
+    works: RoadWorks(gate: network),
   );
   if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
   // Before there is a screen as well: Android starts the app for a new

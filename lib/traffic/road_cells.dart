@@ -58,7 +58,7 @@ List<RoadCell> roadCells(RouteTrack track) {
         RoadCell(
           from,
           to,
-          '${inside!.latitude.floor()},${inside.longitude.floor()}',
+          squareOf(inside!),
           '$row/$column/$heading/${_kind((to - from) / seconds * 3.6)}',
         ),
       );
@@ -68,13 +68,23 @@ List<RoadCell> roadCells(RouteTrack track) {
   for (var along = 0.0; along < track.length; along += _step) {
     final at = track.pointAt(along), here = _cellOf(at);
     if (here == now) continue;
-    close(along);
+    // Just where it crosses: a road that leads halfway between two of the
+    // directions would else be another one for each phone.
+    var before = math.max(0.0, along - _step), border = along;
+    while (now != null && border - before > 0.2) {
+      final middle = (before + border) / 2;
+      _cellOf(track.pointAt(middle)) == now ? before = middle : border = middle;
+    }
+    close(border);
     now = here;
     inside = at;
-    from = along;
+    from = border;
   }
   return cells;
 }
+
+/// The square of one degree that [at] is in, by its south-west corner.
+String squareOf(LatLng at) => '${at.latitude.floor()},${at.longitude.floor()}';
 
 (int, int) _cellOf(LatLng at) {
   final row = (at.latitude / _cell).floor();

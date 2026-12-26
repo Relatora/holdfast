@@ -61,6 +61,18 @@ void main() {
       }
     });
 
+    test('has that name too when the road leads halfway between two directions', () {
+      for (final heading in [22.5, 67.5, 112.4, 202.6]) {
+        const from = LatLng(45.0021, -75.05);
+        final road = [for (var m = 0; m <= 8000; m += 400) const Distance().offset(from, m, heading)];
+        final all = named(_road(road, 54));
+        for (var start = 0; start < 400; start += 7) {
+          final trip = named(_road([const Distance().offset(from, start, heading), ...road.skip(1)], 54));
+          expect(all.keys, containsAll(trip.keys), reason: '$heading from $start m');
+        }
+      }
+    });
+
     test('has another on the way back, and on the motorway beside it', () {
       final there = named(_road(const [_west, _east], 54)).keys.toSet();
       expect(there.intersection(named(_road(const [_east, _west], 54)).keys.toSet()), isEmpty);
@@ -237,7 +249,7 @@ void main() {
       traffic.on(track);
       expect(asked, hasLength(1));
       slow = {};
-      now = now.add(SharedSpeeds.every);
+      now = now.add(shared.every);
       traffic.on(track);
       await answer();
       expect(asked, hasLength(2));
