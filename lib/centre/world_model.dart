@@ -72,6 +72,14 @@ class WorldModel extends ChangeNotifier {
     settings.watchHidden = hidden;
   }
 
+  /// Whether every kind is watched, and whether none is.
+  bool get watchesAll => settings.watchHidden.isEmpty;
+  bool get watchesNone => kinds.every((kind) => !watches(kind));
+
+  /// Watches everything, or nothing: from there it takes one click to look at
+  /// a single kind.
+  void watchEvery(bool on) => settings.watchHidden = on ? const {} : {for (final kind in WorldKind.values) kind.name};
+
   void moveKind(int from, int to) => settings.watchOrder = moved(kinds, from, to);
 
   /// The one looked at closely. It goes when it is no longer going on.
