@@ -34,7 +34,7 @@ const worldSpan = 7 * 24 * time.Hour
 // WorldEvent is one hazard somewhere on Earth.
 type WorldEvent struct {
 	ID    string  `json:"id"`
-	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage or solar
+	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage, solar or tsunami
 	Name  string  `json:"name"` // of the storm or volcano, or where it is
 	Lat   float64 `json:"lat"`
 	Lon   float64 `json:"lon"`
@@ -82,6 +82,7 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash},
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 		{ID: "swpc", Name: "NOAA Space Weather Prediction Center", Kinds: []string{"solar"}, Every: 10 * time.Minute, read: solarStorms(client, solarURL)},
+		{ID: "tsunami", Name: "U.S. Tsunami Warning Centers", Kinds: []string{"tsunami"}, Every: 2 * time.Minute, read: newTsunamiSource(client, tsunamiURL).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})

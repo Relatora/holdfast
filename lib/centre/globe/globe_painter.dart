@@ -311,7 +311,7 @@ class GlobeArtist {
       if (spot.facing > 0.5) {
         final reach = switch (event.kind) {
           _ when event.isMinor => 9.0,
-          WorldKind.storm => size * 3,
+          WorldKind.storm || WorldKind.tsunami => size * 3,
           WorldKind.drought || WorldKind.outage => size * 2.2,
           _ => size * 1.7,
         };

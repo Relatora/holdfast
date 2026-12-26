@@ -22,6 +22,9 @@ enum WorldKind {
       'Expect aftershocks. Stay out of damaged buildings.'),
   eruption('Eruptions', Icons.volcano_rounded, Color(0xFFFF6F52), Color(0xFFC3371A),
       'Stay out of the closed zone. Ash can ground flights far downwind.'),
+  tsunami('Tsunamis', Icons.tsunami_rounded, Color(0xFF35D9E0), Color(0xFF006F78),
+      'On that coast, do what local officials say. Waves can keep coming for hours, and the first is often not the '
+      'largest.'),
   storm('Storms', Icons.cyclone_rounded, Color(0xFF9FDCFF), Color(0xFF0F6A99),
       'Finish getting ready before the wind rises, and stay away from the coast.'),
   flood('Floods', Icons.flood_rounded, Color(0xFF5AB4FF), Color(0xFF1160B0),
@@ -180,7 +183,15 @@ class WorldEvent {
   bool isUrgent(DateTime now) =>
       level == 3 && (kind != WorldKind.quake || now.difference(from) < const Duration(days: 1));
 
+  /// Of a tsunami: warning, threat, advisory, watch, or open while nobody
+  /// knows yet. The gravest there was, once it is over.
+  String get _state => switch (facts['state']) { final String s => s, _ => '' };
+
   String get title => switch (kind) {
+    WorldKind.tsunami => switch (_state) {
+      'warning' || 'threat' || 'advisory' || 'watch' => 'Tsunami $_state, $name',
+      _ => 'Possible tsunami, $name',
+    },
     WorldKind.quake => 'Magnitude ${magnitude?.toStringAsFixed(1) ?? 'unknown'}',
     WorldKind.eruption => name.ifEmpty('A volcano'),
     WorldKind.people => name,
@@ -233,6 +244,25 @@ class WorldEvent {
         final left = _number('left'), least = _number('least');
         if (till != null) return least == null ? 'Back again' : 'Back again. At worst ${least.round()}% was reachable';
         return left == null ? 'Much of it can’t be reached' : 'Only ${left.round()}% of its usual networks can be reached';
+      case WorldKind.tsunami:
+        return [
+          if (magnitude case final m?) 'After a magnitude ${m.toStringAsFixed(1)} earthquake',
+          // The centres' words where there are any, and never an all-clear
+          // of our own: that is for the officials on that coast.
+          switch (facts['ended']) {
+            'cancelled' => 'Cancelled by the warning centre. Local officials say when it is safe to go back',
+            'passed' => 'The warning centre says the threat has passed. Local officials say when it is safe to go back',
+            'silent' => 'No newer word from the warning centre. Local officials know more',
+            _ => switch (facts['says']) {
+              final String says => says.endsWith('.') ? says.substring(0, says.length - 1) : says,
+              _ => switch (_state) {
+                'open' => 'The warning centre is still working out whether there is one',
+                'watch' => 'The warning centre says one may come',
+                _ => 'Dangerous waves are possible on coasts nearby',
+              },
+            },
+          },
+        ].join('. ');
       case WorldKind.solar:
         final felt = switch (solarLevel) {
           StormLevel.g5 || StormLevel.g4 => 'Power cuts are possible, and GPS and radio can fail',
@@ -252,7 +282,7 @@ class WorldEvent {
   String when(DateTime now) => switch (kind) {
     WorldKind.quake || WorldKind.people => ago(now.difference(from)),
     // Most last hours, so the day alone says little.
-    WorldKind.outage => 'Began ${ago(now.difference(from)).toLowerCase()}',
+    WorldKind.tsunami || WorldKind.outage => 'Began ${ago(now.difference(from)).toLowerCase()}',
     // Since the picture begins, for all it can say.
     WorldKind.eruption when now.difference(from).inDays >= 6 => 'For a week or longer',
     _ => 'Since ${dayAndMonth(from)}',
@@ -263,6 +293,7 @@ class WorldEvent {
   double rank(DateTime now) => switch (kind) {
     WorldKind.quake =>
       (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 8,
+    WorldKind.tsunami => 85 + level * 12,
     WorldKind.storm => 70 + level * 8,
     WorldKind.eruption => 50 + level * 10,
     WorldKind.drought => 40 + level * 5,

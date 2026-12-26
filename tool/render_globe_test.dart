@@ -92,6 +92,7 @@ List<WorldEvent> _madeUp(DateTime now) => [
     (WorldKind.drought, 'Brazil', -10.0, -50.0, 2),
     (WorldKind.fire, 'Australia', -31.0, 146.0, 1),
     (WorldKind.solar, '', 80.8, -72.8, 2),
+    (WorldKind.tsunami, 'Kuril Islands', 28.0, 146.0, 3),
   ].indexed)
     WorldEvent(
       id: '$i',
@@ -105,6 +106,7 @@ List<WorldEvent> _madeUp(DateTime now) => [
       facts: switch (kind) {
         WorldKind.quake => const {'magnitude': 7.1, 'depthKm': 33},
         WorldKind.solar => const {'g': 3},
+        WorldKind.tsunami => const {'magnitude': 7.2, 'state': 'threat'},
         _ => const {},
       },
     ),
