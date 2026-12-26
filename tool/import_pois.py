@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOG = REPO_ROOT / "assets" / "regions" / "catalog.json"
 OUT_DIR = REPO_ROOT / "regions"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-USER_AGENT = "holdfast-poi-import/0.1 (open-source emergency map)"
+USER_AGENT = "holdfast-poi-import/0.1 (emergency map)"
 
 # Tag filters sent to Overpass, grouped by the category they usually map to.
 # Order matters in classify(): the first matching rule wins.

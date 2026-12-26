@@ -1,24 +1,83 @@
-MIT License
+Copyright (c) 2026 Amr Abdallah. All rights reserved.
 
-Copyright (c) 2026 Amr Abdallah
+HOLDFAST PROPRIETARY LICENSE
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository and everything in it (source code, documentation, designs,
+images and other assets), and the applications built from it (together "the
+Software"), are proprietary and are protected by copyright law. The source
+code is published so that people can read it, not so that they can use it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permitted: viewing for evaluation
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+   You may view the Software's source code through the website that hosts
+   this repository, solely to evaluate the author's skills and work, for
+   example as part of a hiring decision.
 
-Map data used by this project is © OpenStreetMap contributors and licensed
-separately under the Open Database License (ODbL 1.0).
+2. Permitted: using the official applications
+
+   You may download, install and run the applications that the copyright
+   holder publishes as releases of Holdfast, unmodified, for your own
+   personal and non-commercial use. This permission is not exclusive and
+   cannot be passed on.
+
+3. Not permitted
+
+   Except as allowed in sections 1 and 2, you may not, in whole or in part:
+
+   a. use, run, build, install, deploy or host the Software;
+   b. copy, download or reproduce the Software, other than temporary copies
+      your browser makes while you view it;
+   c. modify, translate, adapt or create derivative works of the Software;
+   d. reverse engineer, decompile or disassemble the applications, except
+      where the law allows it regardless of this license;
+   e. distribute, publish, sublicense, sell, rent or otherwise make the
+      Software available to anyone;
+   f. use the Software, or any part of it, to train, fine-tune or evaluate a
+      machine-learning or artificial-intelligence model, or include it in a
+      dataset.
+
+4. What belongs to others
+
+   Map data, databases made from it, other data, fonts and software
+   libraries that come with the Software or are used by it belong to their
+   owners and stay under their own licenses. This includes map data (c)
+   OpenStreetMap contributors and the databases derived from it, which are
+   available under the Open Database License (ODbL) 1.0. Nothing in this
+   license limits the rights those licenses give you. The README lists the
+   sources.
+
+5. Earlier versions
+
+   Versions of the Software that were published under the MIT License, up to
+   and including version 0.39.0, stay available under that license to
+   whoever received them under it. This license applies to everything
+   published after them.
+
+6. Hosting platform terms
+
+   Where the hosting platform's terms of service grant its users limited
+   rights (such as viewing or forking the repository on that platform),
+   those rights apply only as far as those terms require. They give no right
+   to use, run or distribute the Software.
+
+7. Reservation of rights
+
+   No other right or license is granted, whether expressly, by implication,
+   by estoppel or otherwise. All rights not expressly granted here are
+   reserved by the copyright holder. To ask for permission to use the
+   Software, contact the copyright holder through the hosting platform.
+
+8. Termination
+
+   Any use of the Software that breaks these terms ends the permissions in
+   sections 1 and 2 immediately and may infringe the copyright holder's
+   rights.
+
+9. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. HAZARD REPORTS, WARNINGS, MAPS AND DIRECTIONS CAN BE WRONG, LATE
+   OR MISSING: ALWAYS FOLLOW LOCAL AUTHORITIES. TO THE EXTENT THE LAW ALLOWS,
+   IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR
+   OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+   ANY USE OF IT.

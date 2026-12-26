@@ -34,7 +34,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-USER_AGENT = "holdfast-report-tool/0.1 (open-source emergency map)"
+USER_AGENT = "holdfast-report-tool/0.1 (emergency map)"
 
 # Types whose report carries wind (keep in step with HazardType.spreadsWithWind).
 WIND_TYPES = {"fire", "gasLeak", "chemicalSpill", "volcanicAsh", "volcanicEruption",
