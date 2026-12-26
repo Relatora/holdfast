@@ -86,7 +86,8 @@ class ParkingStrip extends StatelessWidget {
 }
 
 /// Side by side, further than the panel is wide. A mouse can drag them too,
-/// and sees by the bar that there are more.
+/// and sees by the bar that there are more. A finger needs no bar: it would
+/// come up over the words while they move.
 class _Row extends StatefulWidget {
   const _Row({required this.cards});
   final List<Widget> cards;
@@ -105,29 +106,28 @@ class _RowState extends State<_Row> {
   }
 
   @override
-  Widget build(BuildContext context) => ScrollConfiguration(
-    behavior: ScrollConfiguration.of(context).copyWith(
-      dragDevices: PointerDeviceKind.values.toSet(),
-      scrollbars: false,
-    ),
-    child: Scrollbar(
+  Widget build(BuildContext context) {
+    final cards = SingleChildScrollView(
       controller: _scroll,
-      thumbVisibility: isDesktop,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.only(bottom: isDesktop ? 12 : 0),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, card) in widget.cards.indexed) ...[if (i > 0) const SizedBox(width: 8), card],
-            ],
-          ),
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.only(bottom: isDesktop ? 12 : 0),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, card) in widget.cards.indexed) ...[if (i > 0) const SizedBox(width: 8), card],
+          ],
         ),
       ),
-    ),
-  );
+    );
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        dragDevices: PointerDeviceKind.values.toSet(),
+        scrollbars: false,
+      ),
+      child: isDesktop ? Scrollbar(controller: _scroll, thumbVisibility: true, child: cards) : cards,
+    );
+  }
 }
 
 class _Card extends StatelessWidget {

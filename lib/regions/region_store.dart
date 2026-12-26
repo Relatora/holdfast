@@ -111,8 +111,8 @@ class RegionStore extends ChangeNotifier {
   List<Region> regions = const [];
   final Map<String, int> _hostedBytes = {};
   final Map<String, bool> _hostedPois = {};
-  /// Side packs the server hosts, per region id.
-  final Map<String, Set<SidePack>> _hostedPacks = {};
+  /// Side packs the server hosts, per region id, and their bytes.
+  final Map<String, Map<SidePack, int>> _hostedPacks = {};
 
   /// When the server last built each region it hosts.
   final Map<String, DateTime> _hostedBuiltAt = {};
@@ -252,7 +252,7 @@ class RegionStore extends ChangeNotifier {
         _hostedPois[id] = entry['poisBytes'] != null;
         _hostedPacks[id] = {
           for (final pack in SidePack.values)
-            if (entry[pack.indexKey] != null) pack,
+            if (entry[pack.indexKey] case final num bytes) pack: bytes.toInt(),
         };
       });
       // Older servers send neither key: no on-demand preparation.
@@ -289,6 +289,53 @@ class RegionStore extends ChangeNotifier {
     }
     notifyListeners();
     await areas.refresh();
+    unawaited(fillIn());
+  }
+
+  /// The largest file that comes without asking: a few seconds, also on a
+  /// phone's own connection.
+  static const _smallPack = 6 << 20;
+  bool _filling = false;
+
+  /// What didn't arrive whole, by file name and announced size. Not asked for
+  /// again until the app restarts or the server has another: this runs with
+  /// every look at the server, also on somebody's mobile data.
+  final Set<(String, int)> _broken = {};
+
+  /// Gets the small files that maps on this device were saved without,
+  /// because there were none then: whoever has a map expects to find the
+  /// shops on it, and wouldn't think of updating the map for that.
+  ///
+  /// Only what is missing. A newer one of what is here is an update, and
+  /// comes when that is asked for.
+  @visibleForTesting
+  Future<void> fillIn() async {
+    if (_filling || !files.storesOffline || offlineMode || !serverReachable) return;
+    _filling = true;
+    try {
+      for (final id in _ready.toList()) {
+        for (final MapEntry(key: pack, value: bytes) in {...?_hostedPacks[id]}.entries) {
+          if (bytes > _smallPack || offlineMode || !_ready.contains(id) || _states.containsKey(id)) continue;
+          final file = (pack.fileName(id), bytes);
+          if (_broken.contains(file) || await files.packSource(id, pack) != null) continue;
+          final response = await _client
+              .get(Uri.parse('${Config.regionsUrl}/${pack.fileName(id)}'))
+              .timeout(const Duration(seconds: 60));
+          // Half a file would find half the shops, for good.
+          if (response.statusCode != 200 || response.bodyBytes.length != bytes) {
+            _broken.add(file);
+            continue;
+          }
+          // The map may have been deleted meanwhile, or be on its way anew.
+          if (!_ready.contains(id) || _states.containsKey(id)) continue;
+          await files.savePack(id, pack, response.bodyBytes);
+        }
+      }
+    } on Exception catch (e) {
+      debugPrint('Not all files of the maps are here: $e'); // The next look tries again.
+    } finally {
+      _filling = false;
+    }
   }
 
   // ---- Queries -------------------------------------------------------------
@@ -582,7 +629,7 @@ class RegionStore extends ChangeNotifier {
             ? Uri.parse('${Config.regionsUrl}/${region.id}.pois.json')
             : null,
         packs: {
-          for (final pack in _hostedPacks[region.id] ?? const <SidePack>{})
+          for (final pack in _hostedPacks[region.id]?.keys ?? const <SidePack>[])
             pack: Uri.parse('${Config.regionsUrl}/${pack.fileName(region.id)}'),
         },
         cancel: cancel,
@@ -626,7 +673,7 @@ class RegionStore extends ChangeNotifier {
     if (prepareMaxBytes == null || region.remoteUrl != null || !_hostedBytes.containsKey(region.id)) return false;
     final city = region.level == RegionLevel.city;
     final supplies = city || region.level == RegionLevel.province;
-    final packs = _hostedPacks[region.id] ?? const <SidePack>{};
+    final packs = _hostedPacks[region.id]?.keys ?? const <SidePack>[];
     return (supplies && !(_hostedPois[region.id] ?? false)) ||
         (city && !packs.contains(SidePack.routing)) ||
         (supplies && !packs.contains(SidePack.population));

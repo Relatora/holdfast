@@ -84,6 +84,28 @@ void main() {
     });
   });
 
+  test('what has just that name comes before what is in it', () {
+    AddressResult at(String title, String kind, {double lat = 43.01}) =>
+        AddressResult(title: title, subtitle: '', point: LatLng(lat, -82.001), source: AddressSource.business, kind: kind);
+    List<String> order(String query, List<AddressResult> all) => [
+      for (final p in withBusinesses(query, const [], all, near: _near)) '${p.business!.title}, ${p.business!.kind}',
+    ];
+    // All at one door, as they are on the map.
+    expect(
+      order('elm mall', [at('Elm Mall Food Court', 'food_court'), at('Elm Mall', 'toilets'), at('Elm Mall', 'mall')]),
+      ['Elm Mall, mall', 'Elm Mall, toilets', 'Elm Mall Food Court, food_court'],
+    );
+    expect(
+      order('Rideau Centre', [at('Post in Rideau Centre', 'post_office'), at('CF Rideau Centre', 'mall')]).first,
+      'CF Rideau Centre, mall',
+    );
+    // But of a chain the closest is meant, whatever it adds to its name.
+    expect(
+      order('burger barn', [at('Burger Barn', 'fast_food', lat: 43.05), at('Burger Barn Express', 'fast_food')]).first,
+      'Burger Barn Express, fast_food',
+    );
+  });
+
   test('what is broken or newer costs only itself', () {
     final cut = Uint8List.sublistView(_elmford, 0, 200);
     final newer = Uint8List.fromList(_elmford)..[4] = 9;

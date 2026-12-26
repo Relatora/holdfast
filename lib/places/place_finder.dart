@@ -222,7 +222,8 @@ class _AddressMatchesState extends State<AddressMatches> {
         for (final hit in streets)
           if (!isOnline(hit)) _tile(hit),
         ...places.skip(above).map(row),
-        if (_noBusinesses && places.isEmpty && addresses.isEmpty && streets.isEmpty && number == null)
+        // A street may be called after the shopping centre that isn't found.
+        if (_noBusinesses && places.isEmpty && addresses.isEmpty && number == null && !soundsLikeStreet(widget.query))
           const ListTile(
             leading: Icon(Icons.storefront_rounded),
             title: Text('This map has no shops or restaurants yet'),

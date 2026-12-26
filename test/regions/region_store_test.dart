@@ -70,14 +70,19 @@ class _FakeFiles implements RegionFiles {
   @override
   Future<String?> readPois(String regionId) async => null;
 
+  /// The side files that are here, by file name, and how long they are.
+  final packs = <String, int>{};
+
   @override
-  Future<String?> packSource(String regionId, SidePack pack) async => null;
+  Future<String?> packSource(String regionId, SidePack pack) async =>
+      packs.containsKey(pack.fileName(regionId)) ? pack.fileName(regionId) : null;
 
   @override
   Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
 
   @override
-  Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {}
+  Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async =>
+      packs[pack.fileName(regionId)] = bytes.length;
 
   @override
   Future<void> delete(String regionId) async => downloaded.remove(regionId);
@@ -97,6 +102,9 @@ class _FakeServer {
 
   /// Hosted regions whose supply list is missing.
   final mapOnly = <String>{};
+
+  /// How many bytes of a file get through before the connection breaks.
+  int? breaksAfter;
 
   String? planet;
   final requests = <String>[];
@@ -123,6 +131,10 @@ class _FakeServer {
         }),
         200,
       );
+    }
+    if (path.endsWith('.bin')) {
+      final bytes = path.contains('population') ? 100 : 1000;
+      return http.Response.bytes(List.filled(breaksAfter ?? bytes, 7), 200);
     }
     if (path == '/sarnia/prepare') {
       if (request.method == 'GET') statusChecks++;
@@ -193,6 +205,36 @@ void main() {
 
     expect(server.requests, contains('POST /sarnia/prepare'));
     expect(files.downloaded, ['sarnia']);
+  });
+
+  group('the small files a map was saved without', () {
+    Future<void> saved() => store.download(store.byId('ottawa')!);
+
+    test('come by themselves, once', () async {
+      await saved();
+      files.packs['ottawa.population.bin'] = 5;
+      await store.fillIn();
+      expect(files.packs, {'ottawa.population.bin': 5, 'ottawa.routing.bin': 1000}, reason: 'and nothing is replaced');
+      server.requests.clear();
+      await store.fillIn();
+      expect(server.requests, isEmpty);
+    });
+
+    test('are not kept when only half came', () async {
+      await saved();
+      server.breaksAfter = 40;
+      await store.fillIn();
+      expect(files.packs, isEmpty);
+      server.requests.clear();
+      await store.fillIn();
+      expect(server.requests, isEmpty, reason: 'the same half again would only cost data');
+    });
+
+    test('are left where they are for a map that is not here', () async {
+      server.requests.clear();
+      await store.fillIn();
+      expect(server.requests, isEmpty);
+    });
   });
 
   test('a hosted region downloads without asking for preparation', () async {
