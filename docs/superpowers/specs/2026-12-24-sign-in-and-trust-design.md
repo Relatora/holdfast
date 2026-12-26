@@ -1,6 +1,8 @@
 # Sign-in, and reports nobody can fake in bulk
 
-Approved 2026-12-24. Step 1 is built.
+Approved 2026-12-24. Step 1 is built. On 2026-12-26 the sign-in service moved
+from Supabase to Cloudflare, as the operator chose. What people see, the keys and
+the rules are as approved.
 
 Two aims: every report and vote belongs to an account, and whoever breaks into
 the map server still can't make events up. It should cost as little as possible
@@ -10,9 +12,8 @@ until there is an audience.
 
 By the operator on 2026-12-24:
 
-1. **Google and Facebook first.** All three ways are built, and email is switched
-   on once there is a domain name, which the map server needs before it goes
-   public anyway.
+1. **Google and Facebook first.** Email is added once there is a domain name and
+   the paid plan, which sending email to the public needs.
 2. **A grave report backed only by new members** goes in the panel at once, "3 new
    members report a tsunami, not official", and doesn't fill the screen.
 3. **Official alerts are signed at the sign-in service**, by its scheduled jobs, if
@@ -162,37 +163,64 @@ falls with it.
 
 | Where | Cost | Catch |
 |---|---|---|
-| Scheduled jobs at the sign-in service | None expected | Not tried. Then one break-in there reaches both the feeds and the enrolment key |
+| Scheduled jobs at the sign-in service | None expected | Not tried, and 10 ms may be too short to read the larger feeds. Then one break-in there reaches both the feeds and the enrolment key |
 | A PC at home, which only sends | None | While it is off or restarting there are no new official alerts, anywhere |
 | A second small rented machine | Monthly | The cleanest |
 
-## The sign-in service: Supabase, if step 0 works
+## The sign-in service: Cloudflare
 
-| | Supabase | Firebase | Our own on the map server |
-|---|---|---|---|
-| Free for | 50,000 active people a month | Not limited that we found; 50,000 with its larger edition | Any number |
-| Email, Google, Facebook | Yes | Yes | Yes, built by us |
-| Windows app | Its package lists Windows | Through a sign-in window package reported as unmaintained | Built by us |
-| Stays signed in | No end by default, single-use renewal | Yes | Built by us |
-| Map server broken into | Accounts are elsewhere | Accounts are elsewhere | Accounts lost with it |
+One small Worker (a program that runs at Cloudflare when it is asked something),
+in `accounts/` in this repository, with a D1 database of its own. Checked against
+Cloudflare's own pages on 2026-12-26:
 
-Catches:
+| Free plan | | What it means here |
+|---|---|---|
+| Requests | 100,000 a day | Signing in takes about four, renewing a pass one |
+| Work per request | 10 ms | Enough to sign a pass, to be measured in step 0 |
+| Database | 500 MB, 100,000 rows written and 5 million read a day | An account is a few hundred bytes |
+| Undo | 7 days back | A mistake in the database can be taken back |
+| Check against scripts | Turnstile, unlimited | At sign-up |
+| Email | Only to the operator's own addresses | No sign-in by email |
+| Scheduled jobs | 5 | For the feeds, if they fit |
 
-- A free project pauses after a week with too little use. Enrolment uses its
-  database, and so does the map server's daily check that it answers. If it is
-  paused, only new sign-ins fail.
-- It doesn't send email to the public itself, and lets 30 new people an hour in
-  by email through another service unless that is raised. Free mail services
-  send about 100 to 300 a day. A disaster is when most people sign up, so a full
-  hour says "Too many people are signing up by email right now. Use Google or
-  Facebook, or try again at 15:00. You can view everything meanwhile."
-- Beyond the free size, or never to be paused, it has a paid plan.
+Past a daily limit, Cloudflare refuses until midnight UTC. Then nobody new can sign
+in, and nothing else changes: a pass lasts a year, and maps, reports and warnings
+don't go through here. The paid plan is US$5 a month, for 10 million requests and
+3,000 emails.
 
-Google and Facebook open in the normal browser and come back to the app;
-Google refuses sign-in inside an app's own window. Facebook also wants a public
-privacy policy and an app in live mode, so it may follow a little later. An
-iPhone version will need Sign in with Apple or an equal; on hold with the rest
-of iOS.
+**Signing in never happens inside the app.** Google refuses that, and it would let
+the app see a password.
+
+1. The app makes up a secret, and opens the normal browser at the Worker with
+   that secret's fingerprint.
+2. The Worker sends the browser on to Google or Facebook, and gets it back with
+   who it is. Only the Worker talks to them, so each needs one registration for
+   all platforms, and their secret keys are never in the app.
+3. The Worker sends the browser back to the app with a code that is good once,
+   for a minute: on Windows to a door the app holds open on the PC itself
+   (`127.0.0.1`), on Android by a link that only Holdfast can open.
+4. The app trades code and secret for its session. Somebody who catches the code
+   has no use for it without the secret.
+
+It asks Google for the least there is: an account number, name and email
+address. That needs no review by Google. Showing the name Holdfast on Google's page
+does: it wants a privacy page on a domain of our own.
+
+**What the database holds**
+
+| | |
+|---|---|
+| Account | Number, the day it began, whether it is blocked |
+| Way in | Google or Facebook, their number for the person, email address |
+| Device | Phone key, a name such as "Windows PC", when it last renewed |
+| Session | A fingerprint of the renewal code, never the code |
+
+The name is not kept, because nothing shows it. Reports are not here either:
+they stay on the map server (step 2).
+
+**Why not the map server itself?** Whoever breaks into it would have the accounts
+and the enrolment key too. **Why not Cloudflare for the reports as well?** They are
+asked for by area, by every app, all the time, and the map server does that already.
 
 ## Privacy
 
@@ -212,10 +240,11 @@ of iOS.
 Each its own issue and pull request. The map server doesn't go public before 1 to
 5 are done.
 
-0. **Prove the sign-in service** with a throwaway page of the app: Google
-   sign-in from the unzipped Windows app and from the phone, still signed in
-   after a restart, not signed out when a renewal fails for want of a signal,
-   and an enrolment job on the free plan. If not, choose again.
+0. **Prove the sign-in service.** The Worker is built and tested on a PC with a
+   pretend Google. Then with the real one: Google sign-in from the unzipped
+   Windows app and from the phone, still signed in after a restart, not signed
+   out when a renewal fails for want of a signal, and a pass signed within the
+   free plan's 10 ms.
 1. **Signed events** (#14): keys, passes, exact bytes, checks on server and
    phone, account in place of device. Needs no outside accounts: tested with a test
    key. Unsigned reports are still accepted, or this release would end reporting.
@@ -234,9 +263,10 @@ that have no owner and aren't carried over.
 
 Only the operator can do these, and none is needed for step 1:
 
-- For step 0: an account at Supabase and one at Google Cloud.
+- For step 0: an account at Cloudflare and one at Google Cloud, both free. Google
+  gives a secret key, which the operator types into Cloudflare, and nowhere else.
 - For step 3: one at Meta, a public page for the privacy policy and for deleting
-  an account (free hosting will do), and for email a mail service and a domain.
+  an account (the website will do), and for email a domain and the paid plan.
 - For step 5: a safe place for the root key's backup, away from the PC.
 
 ## How it is tested
