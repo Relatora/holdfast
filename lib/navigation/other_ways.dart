@@ -9,12 +9,13 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../routing/router.dart';
+import '../traffic/traffic_stretch.dart';
 import 'drive_controller.dart';
 import 'route_track.dart';
 
 /// A way that parts from the one being driven.
 class OtherWay {
-  OtherWay._(this.plan, this.extra, this.line, this.forkMeters, this.labelAt);
+  OtherWay._(this._now, this.track, this._usualExtra, this.line, this.forkMeters, this._joinMeters, this._apart, this.labelAt);
 
   /// [plan], which sets off from [along] metres down [now], the way being
   /// driven. Null when it is the same road after all.
@@ -41,12 +42,15 @@ class OtherWay {
         start = track.alongOf(leaves),
         length = track.alongOf(joins) - start;
     if (length < leastApart) return null;
-    final rest = now.totalSeconds - now.secondsAt(along);
+    final rest = now.usualSecondsAt(now.length) - now.usualSecondsAt(along);
     return OtherWay._(
-      plan,
+      now,
+      track,
       plan.duration - Duration(milliseconds: (rest * 1000).round()),
       line,
       fork,
+      shared[points[joins]] ?? now.length,
+      (from: start, to: start + length),
       // Close to where they part, as that is where you look for it.
       track.pointAt(start + (length / 2).clamp(0.0, labelMeters(plan.mode))),
     );
@@ -61,16 +65,30 @@ class OtherWay {
     _ => 180,
   };
 
-  final RoutePlan plan;
+  /// The way being driven, and this one.
+  final RouteTrack _now, track;
+  RoutePlan get plan => track.plan;
 
-  /// How much longer it takes than the way being driven; negative is sooner.
-  final Duration extra;
+  /// How much longer it takes than the way being driven, in the traffic there
+  /// is where they are apart; negative is sooner.
+  Duration get extra {
+    double waits(RouteTrack on, double from, double to) => extraUntil(on.traffic, to) - extraUntil(on.traffic, from);
+    final seconds = waits(track, _apart.from, _apart.to) - waits(_now, forkMeters, _joinMeters);
+    return _usualExtra + Duration(milliseconds: (seconds * 1000).round());
+  }
+
+  final Duration _usualExtra;
 
   /// The part of it that is another road.
   final List<LatLng> line;
 
   /// How far along the way being driven they part.
   final double forkMeters;
+
+  /// How far along that they meet again, and between where this one is another
+  /// road, along itself.
+  final double _joinMeters;
+  final ({double from, double to}) _apart;
   final LatLng labelAt;
 
   String get label => extraLabel(extra);
@@ -148,6 +166,7 @@ class OtherWays extends ChangeNotifier {
       for (final way in _ways)
         if (way.forkMeters > along) way,
     ];
+    _readTraffic(left);
     _passed.removeWhere((way) => along - way.forkMeters > 400);
     if (left.length != _ways.length) {
       _passed.addAll(_ways.where((way) => !left.contains(way)));
@@ -191,10 +210,18 @@ class OtherWays extends ChangeNotifier {
           if (OtherWay.beside(track, plan, along: along) case final way? when way.forkMeters > soonest) way,
       ]..sort((a, b) => a.forkMeters.compareTo(b.forkMeters));
       if (_ways.length > most) _ways = _ways.sublist(0, most);
+      _readTraffic(_ways);
       _next = _ways.isEmpty ? math.min(_next * 2, seldomMeters) : againMeters;
       notifyListeners();
     } finally {
       _looking = false;
+    }
+  }
+
+  void _readTraffic(List<OtherWay> ways) {
+    if (drive.preview) return;
+    for (final way in ways) {
+      drive.readTraffic?.call(way.track);
     }
   }
 

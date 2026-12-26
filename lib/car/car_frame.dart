@@ -17,7 +17,6 @@ import '../hazards/hazard.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
 import '../navigation/road_watch.dart';
-import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
@@ -27,6 +26,7 @@ import '../pois/poi.dart' show distanceMeters;
 import '../routing/directions.dart';
 import '../routing/road_signs.dart';
 import '../routing/routing_graph.dart';
+import '../traffic/road_traffic.dart';
 import '../vehicle/vehicle.dart';
 import '../voice/cues.dart' show DriveSound;
 import 'car_theme.dart';
@@ -48,7 +48,6 @@ class CarScene {
     this.stopped = false,
     this.track,
     this.planned,
-    this.traffic = const [],
     this.progress,
     this.speedMps,
     this.over = false,
@@ -87,9 +86,6 @@ class CarScene {
 
   /// The trip that has been worked out but not started.
   final RouteTrack? planned;
-
-  /// Where that road is slow.
-  final List<TrafficStretch> traffic;
   final NavProgress? progress;
   final double? speedMps;
   final HazardAhead? alert;

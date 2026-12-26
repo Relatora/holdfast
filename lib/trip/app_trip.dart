@@ -37,7 +37,6 @@ import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/drive_controller.dart';
 import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
-import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../parking/parked_car.dart';
@@ -54,6 +53,9 @@ import '../routing/router.dart';
 import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../settings/app_settings.dart';
+import '../traffic/road_traffic.dart';
+import '../traffic/shared_speeds.dart';
+import '../traffic/speed_sharer.dart';
 import '../voice/announcer.dart';
 import '../weather/weather_service.dart';
 
@@ -78,12 +80,14 @@ class AppTrip {
     this.saved,
     this.favorites,
     this.parked,
+    this.speeds,
   }) {
     drive
       ..hazards = shownHazards
       ..asksAbout = ((hazard) => !hazardRepo.isMine(hazard) && !detours.speaksFor(hazard))
       ..nudgeAtLights = (() => settings.nudgeAtLights)
       ..reroute = _reroute
+      ..readTraffic = traffic.on
       ..onStops = directions.visited
       ..addListener(_onDrive);
     directions.addListener(_onDirections);
@@ -115,6 +119,23 @@ class AppTrip {
 
   /// Where the car was left.
   final ParkedCar? parked;
+
+  /// How fast the roads are, from drivers who share it; null where there is no
+  /// sharing, as in a drill.
+  final SharedSpeeds? speeds;
+
+  /// Tells it of your own drive, if you agreed to that.
+  late final SpeedSharer? _sharer = switch (speeds) {
+    final speeds? => SpeedSharer(
+      drive: drive,
+      agreed: () => settings.shareSpeed ?? false,
+      tell: (cell, pace) => unawaited(speeds.tell(cell, pace)),
+    ),
+    null => null,
+  };
+
+  /// Whether to ask if you want to share it: once, and only where it works.
+  bool get asksToShareSpeed => speeds != null && settings.shareSpeed == null && (network?.online ?? true);
 
   /// A car is showing the trip.
   bool get inCar => _inCar;
@@ -174,7 +195,7 @@ class AppTrip {
   late final DriveController drive = DriveController(locator: locator);
 
   /// Where the road of the trip is slow.
-  late final RoadTraffic traffic = RoadTraffic(hazards: shownHazards);
+  late final RoadTraffic traffic = RoadTraffic(hazards: shownHazards, speeds: speeds);
 
   /// The other ways there, and the way round what is on this one.
   late final OtherWays ways = OtherWays(drive: drive, find: directions.waysFrom);
@@ -647,6 +668,7 @@ class AppTrip {
   }
 
   void _onDrive() {
+    _sharer?.update();
     // A preview goes along the route, and never off it.
     if (!drive.active || drive.preview) return;
     if (drive.progress?.at case final at?) directions.follow(at);

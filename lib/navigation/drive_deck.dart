@@ -11,12 +11,12 @@ import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart' show Turn;
+import '../traffic/road_traffic.dart';
 import '../weather/weather_alert.dart';
 import 'detour.dart';
 import 'drive_answer.dart';
 import 'drive_controller.dart';
 import 'drive_view.dart' show formatClock;
-import 'road_traffic.dart';
 import 'route_track.dart';
 
 /// The panel while driving. The dial has become the trip: you are the arrow
@@ -39,11 +39,7 @@ class DriveDeck extends StatefulWidget {
     this.onAddStop,
     this.onSkipStop,
     this.detours,
-    this.traffic,
   });
-
-  /// Where the road is slow.
-  final RoadTraffic? traffic;
 
   final DriveController drive;
 
@@ -93,7 +89,7 @@ class _DriveDeckState extends State<DriveDeck> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.drive, widget.detours, widget.traffic]),
+    listenable: Listenable.merge([widget.drive, widget.detours]),
     builder: (context, _) {
       final drive = widget.drive;
       final track = drive.track;
@@ -116,7 +112,7 @@ class _DriveDeckState extends State<DriveDeck> {
         arrived: arrived,
         clock: clock,
         distance: formatDistance,
-        traffic: drive.preview ? null : trafficAhead(widget.traffic?.on(track) ?? const [], along),
+        traffic: trafficAhead(track.traffic, along),
       );
       if (!arrived && !drive.preview) {
         says = withWeather(says, shelterNow(widget.weather, now), now, now: now, here: true, clock: clock);

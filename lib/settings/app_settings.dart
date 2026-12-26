@@ -43,6 +43,7 @@ class AppSettings extends ChangeNotifier {
   static const _kShowIntro = 'showIntro';
   static const _kTiltedDriving = 'tiltedDriving';
   static const _kNudgeAtLights = 'nudgeAtLights';
+  static const _kShareSpeed = 'shareSpeed';
   static const _kVehicle = 'vehicle';
   static const _kVehicleColor = 'vehicleColor';
   static const _kSawVehicleHint = 'sawVehicleHint';
@@ -118,6 +119,14 @@ class AppSettings extends ChangeNotifier {
   bool get nudgeAtLights => _prefs.getBool(_kNudgeAtLights) ?? true;
   set nudgeAtLights(bool value) {
     _prefs.setBool(_kNudgeAtLights, value);
+    notifyListeners();
+  }
+
+  /// Whether a drive tells others how fast the road is; null until you were
+  /// asked. Nothing is shared before you say yes.
+  bool? get shareSpeed => _prefs.getBool(_kShareSpeed);
+  set shareSpeed(bool? value) {
+    value == null ? _prefs.remove(_kShareSpeed) : _prefs.setBool(_kShareSpeed, value);
     notifyListeners();
   }
 

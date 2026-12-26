@@ -23,8 +23,8 @@ import '../location/locator.dart';
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import '../traffic/road_traffic.dart';
 import 'other_ways.dart';
-import 'road_traffic.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
 import '../theme/app_theme.dart';
@@ -503,12 +503,7 @@ void paintPuck(
 
 /// The route while guiding: the road ahead bold, the road behind faded.
 /// The destination stands on the map as a sign (see tilt.dart).
-List<Widget> driveRouteLayers(
-  RouteTrack track,
-  double along,
-  MapPalette map, {
-  List<TrafficStretch> traffic = const [],
-}) {
+List<Widget> driveRouteLayers(RouteTrack track, double along, MapPalette map) {
   final ahead = track.slice(along, track.length);
   final behind = track.slice(0, along);
   return [
@@ -519,7 +514,7 @@ List<Widget> driveRouteLayers(
           Polyline(points: ahead, strokeWidth: 9, color: map.route, borderStrokeWidth: 3, borderColor: map.routeCasing),
       ],
     ),
-    if (traffic.isNotEmpty) trafficLayer(track, traffic, map, width: 9, from: along),
+    if (track.traffic.isNotEmpty) trafficLayer(track, map, width: 9, from: along),
   ];
 }
 
@@ -529,13 +524,12 @@ List<Widget> driveRouteLayers(
 /// which has only one.
 Widget trafficLayer(
   RouteTrack track,
-  List<TrafficStretch> traffic,
   MapPalette map, {
   required double width,
   double from = 0,
 }) {
   final ahead = [
-    for (final s in traffic)
+    for (final s in track.traffic)
       if (s.to > from + 1) (line: track.slice(math.max(from, s.from), s.to), traffic: s.traffic),
   ];
   return PolylineLayer(

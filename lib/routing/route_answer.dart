@@ -10,6 +10,7 @@ import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
+import '../traffic/road_traffic.dart';
 import 'router.dart';
 
 /// How many places along a route are checked against each hazard. Enough
@@ -18,15 +19,15 @@ const _checks = 160;
 
 /// The last moment to set out on [plan]; [LeaveBy.never] when nothing
 /// reaches it within the outlook's horizon.
-LeaveBy leaveByFor(RoutePlan plan, List<Hazard> hazards, {required DateTime now}) {
+LeaveBy leaveByFor(RoutePlan plan, List<Hazard> hazards, {required DateTime now, RouteTrack? track}) {
   final dangers = hazards.firm.toList();
   if (dangers.isEmpty) return LeaveBy.never;
-  final track = RouteTrack(plan);
+  track ??= RouteTrack(plan);
   final leave = leaveBy(
     [
       for (var i = 0; i <= _checks; i++)
         () {
-          final along = track.length * i / _checks;
+          final along = track!.length * i / _checks;
           return (at: track.pointAt(along), after: Duration(seconds: track.secondsAt(along).round()));
         }(),
     ],
@@ -52,7 +53,7 @@ String tripLength(Duration d) {
 
 /// The panel's words for [plan] to [label], setting out at [start] (the
 /// time on the dial). [setBack] is how far the place is from where the route
-/// ends, in metres, and [traffic] a sentence about what is slow on it.
+/// ends, in metres, and [traffic] where the route is slow.
 Statement describeRoute(
   RoutePlan plan,
   String label,
@@ -61,7 +62,7 @@ Statement describeRoute(
   required DateTime start,
   required String Function(DateTime) clock,
   double setBack = 0,
-  String? traffic,
+  List<TrafficStretch> traffic = const [],
 }) {
   final ahead = start.difference(now) >= const Duration(minutes: 1);
   final by = leave.at;
@@ -76,13 +77,15 @@ Statement describeRoute(
       OutlookState.now,
     );
   }
+  final takes = plan.duration + Duration(seconds: extraUntil(traffic, double.infinity).round());
+  final slow = trafficOnTheWay(traffic);
   final facts =
-      '${formatDistance(plan.meters)}, arrive ${clock(start.add(plan.duration))}'
+      '${formatDistance(plan.meters)}, arrive ${clock(start.add(takes))}'
       '${ahead ? ' if you leave at ${clock(start)}' : ''}.'
       '${plan.stops.isEmpty ? '' : ' Time at the stops isn\'t counted.'}'
       '${setBack > Router.setBackMeters ? ' The road ends about ${formatDistance(setBack)} from it.' : ''}'
-      '${traffic == null ? '' : ' $traffic'}';
-  final headline = '$label, ${tripLength(plan.duration)} ${byMode(plan.mode)}';
+      '${slow == null ? '' : ' $slow'}';
+  final headline = '$label, ${tripLength(takes)} ${byMode(plan.mode)}';
   final from = leave.startsIn;
   if (from != null && !leave.leadsOut) {
     return Statement(
