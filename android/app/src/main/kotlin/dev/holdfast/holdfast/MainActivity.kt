@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import dev.holdfast.holdfast.world.WorldChannel
+import dev.holdfast.holdfast.world.WorldWatch
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,9 +15,13 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var screen: MethodChannel? = null
     private var links: MethodChannel? = null
+    private var world: MethodChannel? = null
 
     /** A place another app opened Holdfast with, until the app has taken it. */
     private var link: String? = null
+
+    /** An event tapped in the World watch widget, until the app has taken it. */
+    private var event: Map<String, String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,15 +34,27 @@ class MainActivity : FlutterActivity() {
         // Not again when the window is made anew, or comes back out of the
         // list of recent apps.
         val old = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!old) link = placeIn(intent)
+        if (!old) {
+            link = placeIn(intent)
+            event = eventIn(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link = placeIn(intent) ?: link
+        event = eventIn(intent) ?: event
     }
 
     private fun placeIn(intent: Intent) = intent.data?.takeIf { it.scheme == "geo" }?.toString()
+
+    private fun eventIn(intent: Intent): Map<String, String>? {
+        if (intent.action != WorldWatch.EVENT) return null
+        return mapOf(
+            "id" to (intent.getStringExtra("id") ?: return null),
+            "kind" to (intent.getStringExtra("kind") ?: return null),
+        )
+    }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine = EngineKeeper.hold(context, this)
 
@@ -67,6 +85,7 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "take") result.success(link.also { link = null }) else result.notImplemented()
             }
         }
+        world = WorldChannel.open(this, flutterEngine.dartExecutor.binaryMessenger) { event.also { event = null } }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -74,6 +93,8 @@ class MainActivity : FlutterActivity() {
         screen = null
         links?.setMethodCallHandler(null)
         links = null
+        world?.setMethodCallHandler(null)
+        world = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

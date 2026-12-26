@@ -71,7 +71,13 @@ class WorldPicture {
 }
 
 class WorldFeed extends ChangeNotifier {
-  WorldFeed({required this.prefs, required this.gate, http.Client? client, String server = Config.serverUrl})
+  WorldFeed({
+    required this.prefs,
+    required this.gate,
+    http.Client? client,
+    String server = Config.serverUrl,
+    this.onAnswer,
+  })
     : _client = client ?? GatedClient(gate),
       _url = Uri.parse('$server/v1/world') {
     if (prefs.getString(_kLast) case final last?) {
@@ -91,6 +97,9 @@ class WorldFeed extends ChangeNotifier {
   final NetworkGate gate;
   final http.Client _client;
   final Uri _url;
+
+  /// Gets every new answer of the server as it came.
+  final void Function(String body)? onAnswer;
 
   /// The last one there was; null before the first.
   WorldPicture? picture;
@@ -137,6 +146,20 @@ class WorldFeed extends ChangeNotifier {
     if (_watched && gate.online) unawaited(refresh());
   }
 
+  /// Takes a picture that came another way (the home screen widget's), if it
+  /// is newer than the one there is.
+  void offer(String body) {
+    try {
+      final other = WorldPicture.fromJson(jsonDecode(body));
+      if (picture?.now.isBefore(other.now) == false) return;
+      picture = other;
+      prefs.setString(_kLast, body).ignore();
+      notifyListeners();
+    } on FormatException catch (error) {
+      debugPrint('World picture: $error');
+    }
+  }
+
   Future<void> refresh() async {
     if (_busy || !gate.online) return;
     _busy = true;
@@ -147,6 +170,7 @@ class WorldFeed extends ChangeNotifier {
       picture = WorldPicture.fromJson(jsonDecode(body));
       failed = false;
       prefs.setString(_kLast, body).ignore();
+      onAnswer?.call(body);
       // A server that has only just started has some of it still to come.
       if (_watched && !_gone && picture!.sources.any((s) => s.ok == null)) {
         Timer(const Duration(seconds: 15), () {

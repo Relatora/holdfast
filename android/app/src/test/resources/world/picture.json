@@ -1,0 +1,1936 @@
+{
+"now": "2026-12-26T04:20:58Z",
+"from": "2026-12-19T04:20:58Z",
+"sources": [
+{
+"id": "usgs",
+"name": "U.S. Geological Survey",
+"kinds": [
+"quake"
+],
+"ok": "2026-12-26T04:19:02.5265555Z"
+},
+{
+"id": "ash",
+"name": "Air traffic ash warnings and USGS volcano alerts",
+"kinds": [
+"eruption"
+],
+"ok": "2026-12-26T04:09:22.1633598Z"
+},
+{
+"id": "gdacs",
+"name": "GDACS, the UN and EU disaster alert service",
+"kinds": [
+"storm",
+"flood",
+"drought",
+"fire"
+],
+"ok": "2026-12-26T03:54:02.1944769Z"
+},
+{
+"id": "swpc",
+"name": "NOAA Space Weather Prediction Center",
+"kinds": [
+"solar"
+],
+"ok": "2026-12-26T04:14:02.4672656Z"
+},
+{
+"id": "tsunami",
+"name": "U.S. Tsunami Warning Centers",
+"kinds": [
+"tsunami"
+],
+"ok": "2026-12-26T04:20:06.8295134Z"
+},
+{
+"id": "alerts",
+"name": "U.S. National Weather Service, and Environment and Climate Change Canada",
+"kinds": [
+"weather"
+],
+"ok": "2026-12-26T04:14:04.911746Z"
+},
+{
+"id": "ris",
+"name": "RIPE NCC Routing Information Service",
+"kinds": [
+"outage"
+],
+"ok": "2026-12-26T04:16:02.1645602Z"
+}
+],
+"events": [
+{
+"id": "gdacs:DR:1018545",
+"kind": "drought",
+"name": "Brunei, Indonesia, Cambodia, Laos, Malaysia, Papua New Guinea, Philippines, Vietnam",
+"lat": 13.746,
+"lon": 107.999,
+"level": 2,
+"from": "2026-03-21T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"areaKm2": 860054
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1018545&episodeid=25&eventtype=DR"
+},
+{
+"id": "gdacs:DR:1023877",
+"kind": "drought",
+"name": "Aruba, Bolivia, Brazil, Colombia, Ecuador, Guyana, Panama, Peru, Suriname, Trinidad & Tobago, Venezuela",
+"lat": 9.161,
+"lon": -79.547,
+"level": 2,
+"from": "2026-04-21T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"areaKm2": 3207231
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1023877&episodeid=19&eventtype=DR"
+},
+{
+"id": "gdacs:DR:1027449",
+"kind": "drought",
+"name": "Belize, Costa Rica, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, Panama, El Salvador",
+"lat": 14.402,
+"lon": -88.561,
+"level": 2,
+"from": "2026-05-21T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"areaKm2": 303811
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1027449&episodeid=19&eventtype=DR"
+},
+{
+"id": "gdacs:DR:1027450",
+"kind": "drought",
+"name": "Democratic Republic of Congo, Cameroon, Ethiopia, Kenya, Nigeria, Rwanda, Sudan, South Sudan, Chad, Tanzania, Uganda",
+"lat": 8.351,
+"lon": 31.169,
+"level": 2,
+"from": "2026-05-21T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"areaKm2": 765904
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1027450&episodeid=18&eventtype=DR"
+},
+{
+"id": "gdacs:DR:1018431",
+"kind": "drought",
+"name": "Madagascar",
+"lat": -16.985,
+"lon": 48.402,
+"level": 1,
+"from": "2025-11-21T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"areaKm2": 89575
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1018431&episodeid=25&eventtype=DR"
+},
+{
+"id": "alerts:flood:canada:CFW:fea1-3035",
+"kind": "flood",
+"name": "British Columbia, Washington",
+"lat": 49.49062937047887,
+"lon": -124.91948635221674,
+"level": 2,
+"from": "2026-12-26T00:05:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 36,
+"until": "2026-12-29T22:20:00Z",
+"what": "Coastal flooding warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:flood:canada:CFW:fea1-3224",
+"kind": "flood",
+"name": "Quebec",
+"lat": 50.669366489247174,
+"lon": -60.64523827154794,
+"level": 1,
+"from": "2026-12-25T19:55:04.082Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 5,
+"until": "2026-12-26T22:00:00Z",
+"what": "Storm surge warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:flood:nws:KAKQ.FL.W.0008:VAC041",
+"kind": "flood",
+"name": "New Jersey, Connecticut, Maine, North Carolina, Massachusetts, Rhode Island, Pennsylvania, New Hampshire, New York, Vermont, Virginia, Maryland, West Virginia",
+"lat": 41.18214270051215,
+"lon": -73.4366723948751,
+"level": 1,
+"from": "2026-12-25T16:17:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 65,
+"until": "2026-12-28T15:00:00Z",
+"what": "Flood warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:flood:nws:KCAE.FL.W.0007:SCC017",
+"kind": "flood",
+"name": "Florida, Georgia, Alabama, South Carolina, North Carolina",
+"lat": 30.815437641723356,
+"lon": -83.28347278911565,
+"level": 1,
+"from": "2026-12-25T16:07:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 42,
+"until": "2026-12-31T06:00:00Z",
+"what": "Flood warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:flood:nws:KEKA.CF.W.0011:CAZ103",
+"kind": "flood",
+"name": "California",
+"lat": 38.17425997253908,
+"lon": -122.67754785791172,
+"level": 1,
+"from": "2026-12-25T21:32:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 4,
+"until": "2026-12-26T23:00:00Z",
+"what": "Coastal flood warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:flood:nws:KILX.FL.W.0043:ILC025",
+"kind": "flood",
+"name": "Indiana, Illinois, Ohio",
+"lat": 39.92994047619048,
+"lon": -85.95235714285714,
+"level": 1,
+"from": "2026-12-26T01:23:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 4,
+"until": "2026-12-29T12:00:00Z",
+"what": "Flood warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "gdacs:FL:1104167",
+"kind": "flood",
+"name": "Ecuador",
+"lat": -2.4673,
+"lon": -80.563,
+"level": 1,
+"from": "2026-09-15T01:00:00Z",
+"till": "2026-12-24T01:00:00Z",
+"at": "2026-12-21T01:00:00Z",
+"url": "https://www.gdacs.org/report.aspx?eventid=1104167&episodeid=44&eventtype=FL"
+},
+{
+"id": "gdacs:FL:1104253",
+"kind": "flood",
+"name": "Indonesia",
+"lat": -7.3032,
+"lon": 110.0044,
+"level": 1,
+"from": "2026-10-24T01:00:00Z",
+"at": "2026-12-25T01:00:00Z",
+"url": "https://www.gdacs.org/report.aspx?eventid=1104253&episodeid=152&eventtype=FL"
+},
+{
+"id": "gdacs:WF:1034309",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.0383,
+"lon": 29.2766,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 20372
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034309&episodeid=19&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034318",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.793,
+"lon": 26.9805,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 13644
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034318&episodeid=20&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034324",
+"kind": "fire",
+"name": "Benin, Burkina Faso",
+"lat": 10.9799,
+"lon": 1.3512,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 18935
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034324&episodeid=21&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034348",
+"kind": "fire",
+"name": "Nigeria",
+"lat": 8.6008,
+"lon": 5.4104,
+"level": 1,
+"from": "2026-12-08T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 31374
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034348&episodeid=21&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034356",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.5829,
+"lon": 26.8407,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 30956
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034356&episodeid=24&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034363",
+"kind": "fire",
+"name": "Ghana",
+"lat": 7.9436,
+"lon": -0.2839,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 9446
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034363&episodeid=13&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034366",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.3196,
+"lon": 28.3574,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 14167
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034366&episodeid=15&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034371",
+"kind": "fire",
+"name": "South Sudan, Central African Republic",
+"lat": 7.5673,
+"lon": 25.2638,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 119738
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034371&episodeid=28&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034378",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 9.1837,
+"lon": 31.1843,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 7957
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034378&episodeid=16&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034390",
+"kind": "fire",
+"name": "Australia",
+"lat": -32.3211,
+"lon": 119.8758,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 17851
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034390&episodeid=17&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034424",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.5382,
+"lon": 29.0355,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 19404
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034424&episodeid=15&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034426",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 8.8496,
+"lon": 21.2407,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 13456
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034426&episodeid=14&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034428",
+"kind": "fire",
+"name": "Ghana",
+"lat": 8.315,
+"lon": -0.5054,
+"level": 1,
+"from": "2026-12-08T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 5940
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034428&episodeid=8&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034436",
+"kind": "fire",
+"name": "Australia",
+"lat": -20.0837,
+"lon": 143.521,
+"level": 1,
+"from": "2026-12-11T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 24248
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034436&episodeid=25&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034441",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.8125,
+"lon": 28.9476,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 23794
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034441&episodeid=18&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034442",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.6829,
+"lon": 29.448,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {
+"hectares": 18862
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034442&episodeid=25&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034445",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.7248,
+"lon": 27.2345,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 8346
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034445&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034448",
+"kind": "fire",
+"name": "Cameroon, Chad",
+"lat": 8.4564,
+"lon": 14.8468,
+"level": 1,
+"from": "2026-12-10T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 7258
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034448&episodeid=11&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034451",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 7.7054,
+"lon": 20.3658,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 25501
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034451&episodeid=20&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034452",
+"kind": "fire",
+"name": "Ghana",
+"lat": 7.0807,
+"lon": -0.3743,
+"level": 1,
+"from": "2026-12-06T00:00:00Z",
+"till": "2026-12-23T00:00:00Z",
+"at": "2026-12-21T00:00:00Z",
+"facts": {
+"hectares": 10470
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034452&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034465",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 8.8256,
+"lon": 22.1435,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 6041
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034465&episodeid=10&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034466",
+"kind": "fire",
+"name": "Central African Republic, South Sudan",
+"lat": 7.4418,
+"lon": 24.8308,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"at": "2026-12-25T00:00:00Z",
+"facts": {
+"hectares": 47625
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034466&episodeid=35&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034469",
+"kind": "fire",
+"name": "South Sudan, Central African Republic",
+"lat": 7.3651,
+"lon": 25.9587,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 15156
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034469&episodeid=23&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034471",
+"kind": "fire",
+"name": "Central African Republic, Sudan",
+"lat": 8.5512,
+"lon": 23.8092,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 35663
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034471&episodeid=21&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034475",
+"kind": "fire",
+"name": "Australia",
+"lat": -12.2888,
+"lon": 142.8116,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 10364
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034475&episodeid=19&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034476",
+"kind": "fire",
+"name": "Nigeria",
+"lat": 8.0157,
+"lon": 6.3604,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 8130
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034476&episodeid=12&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034479",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 7.1504,
+"lon": 24.9593,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 36659
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034479&episodeid=17&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034480",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 6.9597,
+"lon": 24.1339,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 12796
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034480&episodeid=16&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034483",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.199,
+"lon": 28.779,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 12178
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034483&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034484",
+"kind": "fire",
+"name": "Australia",
+"lat": -18.1331,
+"lon": 145.5386,
+"level": 1,
+"from": "2026-12-08T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 11794
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034484&episodeid=16&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034485",
+"kind": "fire",
+"name": "Australia",
+"lat": -33.0542,
+"lon": 120.6882,
+"level": 1,
+"from": "2026-12-11T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 10934
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034485&episodeid=7&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034486",
+"kind": "fire",
+"name": "India",
+"lat": 25.1685,
+"lon": 84.0288,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 6601
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034486&episodeid=8&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034489",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.8991,
+"lon": 28.327,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 13344
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034489&episodeid=20&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034490",
+"kind": "fire",
+"name": "Central African Republic, South Sudan",
+"lat": 7.9794,
+"lon": 24.2388,
+"level": 1,
+"from": "2026-12-10T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {
+"hectares": 16273
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034490&episodeid=20&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034491",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.9533,
+"lon": 28.1433,
+"level": 1,
+"from": "2026-12-10T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 22477
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034491&episodeid=22&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034493",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.9076,
+"lon": 28.6432,
+"level": 1,
+"from": "2026-12-10T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 8198
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034493&episodeid=16&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034495",
+"kind": "fire",
+"name": "South Sudan, Central African Republic",
+"lat": 7.1541,
+"lon": 26.2265,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 17551
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034495&episodeid=16&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034496",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 5.3516,
+"lon": 29.975,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 10199
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034496&episodeid=6&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034497",
+"kind": "fire",
+"name": "Australia",
+"lat": -32.4328,
+"lon": 120.998,
+"level": 1,
+"from": "2026-12-09T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 5897
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034497&episodeid=4&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034505",
+"kind": "fire",
+"name": "Côte d'Ivoire",
+"lat": 8.9489,
+"lon": -3.5288,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 12890
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034505&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034506",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 8.5983,
+"lon": 19.7241,
+"level": 1,
+"from": "2026-12-11T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 7775
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034506&episodeid=11&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034508",
+"kind": "fire",
+"name": "Côte d'Ivoire",
+"lat": 9.1362,
+"lon": -3.6405,
+"level": 1,
+"from": "2026-12-11T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 9659
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034508&episodeid=15&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034514",
+"kind": "fire",
+"name": "Nigeria",
+"lat": 8.3575,
+"lon": 5.4026,
+"level": 1,
+"from": "2026-12-07T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 5929
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034514&episodeid=7&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034517",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.6418,
+"lon": 27.7094,
+"level": 1,
+"from": "2026-12-06T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 41277
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034517&episodeid=17&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034518",
+"kind": "fire",
+"name": "Central African Republic, South Sudan",
+"lat": 7.9576,
+"lon": 24.393,
+"level": 1,
+"from": "2026-12-05T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 8796
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034518&episodeid=8&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034519",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.6189,
+"lon": 27.1281,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 6631
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034519&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034520",
+"kind": "fire",
+"name": "Nigeria",
+"lat": 7.6461,
+"lon": 8.1597,
+"level": 1,
+"from": "2026-12-04T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 10199
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034520&episodeid=5&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034524",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 7.7273,
+"lon": 24.6497,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 8322
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034524&episodeid=10&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034528",
+"kind": "fire",
+"name": "Australia",
+"lat": -16.1302,
+"lon": 143.0526,
+"level": 1,
+"from": "2026-12-16T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 19440
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034528&episodeid=12&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034530",
+"kind": "fire",
+"name": "Australia",
+"lat": -16.7271,
+"lon": 144.1847,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 7816
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034530&episodeid=11&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034533",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 7.8457,
+"lon": 24.2671,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"at": "2026-12-23T00:00:00Z",
+"facts": {
+"hectares": 14481
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034533&episodeid=18&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034534",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 9.0278,
+"lon": 22.0986,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 21985
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034534&episodeid=13&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034535",
+"kind": "fire",
+"name": "South Sudan, Sudan",
+"lat": 9.6447,
+"lon": 33.7425,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"till": "2026-12-23T00:00:00Z",
+"at": "2026-12-21T00:00:00Z",
+"facts": {
+"hectares": 8905
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034535&episodeid=12&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034537",
+"kind": "fire",
+"name": "Ghana",
+"lat": 7.2879,
+"lon": -1.0255,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 9247
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034537&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034538",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.0047,
+"lon": 28.7923,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {
+"hectares": 6327
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034538&episodeid=9&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034539",
+"kind": "fire",
+"name": "Chad",
+"lat": 9.4801,
+"lon": 18.6337,
+"level": 1,
+"from": "2026-12-13T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {
+"hectares": 16774
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034539&episodeid=18&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034540",
+"kind": "fire",
+"name": "Central African Republic",
+"lat": 7.9864,
+"lon": 18.9129,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-21T00:00:00Z",
+"at": "2026-12-19T00:00:00Z",
+"facts": {
+"hectares": 7014
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034540&episodeid=4&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034541",
+"kind": "fire",
+"name": "Central African Republic, South Sudan",
+"lat": 8.2155,
+"lon": 23.9885,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-24T00:00:00Z",
+"at": "2026-12-22T00:00:00Z",
+"facts": {
+"hectares": 12884
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034541&episodeid=15&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034542",
+"kind": "fire",
+"name": "South Sudan, Central African Republic",
+"lat": 6.1591,
+"lon": 27.0295,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 18206
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034542&episodeid=11&eventtype=WF"
+},
+{
+"id": "gdacs:WF:1034543",
+"kind": "fire",
+"name": "South Sudan",
+"lat": 6.6704,
+"lon": 27.9461,
+"level": 1,
+"from": "2026-12-12T00:00:00Z",
+"till": "2026-12-22T00:00:00Z",
+"at": "2026-12-20T00:00:00Z",
+"facts": {
+"hectares": 10024
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1034543&episodeid=11&eventtype=WF"
+},
+{
+"id": "ash:sheveluch:1797704820",
+"kind": "eruption",
+"name": "Sheveluch",
+"lat": 56.63333333333333,
+"lon": 161.31666666666666,
+"level": 3,
+"from": "2026-12-19T18:27:00Z",
+"at": "2026-12-26T06:00:00Z",
+"facts": {
+"ashTopM": 10058.4
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:fuego:1797640200",
+"kind": "eruption",
+"name": "Fuego",
+"lat": 14.466666666666667,
+"lon": -90.86666666666666,
+"level": 2,
+"from": "2026-12-19T00:30:00Z",
+"at": "2026-12-26T08:40:00Z",
+"facts": {
+"ashMoves": "NW",
+"ashTopM": 4267.2
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:purace:1797632700",
+"kind": "eruption",
+"name": "Purace",
+"lat": 2.3166666666666664,
+"lon": -76.4,
+"level": 2,
+"from": "2026-12-18T22:25:00Z",
+"at": "2026-12-26T09:40:00Z",
+"facts": {
+"ashMoves": "SW",
+"ashTopM": 5486.400000000001
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:reventador:1797647280",
+"kind": "eruption",
+"name": "Reventador",
+"lat": -0.06666666666666667,
+"lon": -77.65,
+"level": 2,
+"from": "2026-12-19T02:28:00Z",
+"at": "2026-12-26T09:55:00Z",
+"facts": {
+"ashMoves": "W",
+"ashTopM": 4572
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:sangay:1797643320",
+"kind": "eruption",
+"name": "Sangay",
+"lat": -2,
+"lon": -78.33333333333333,
+"level": 2,
+"from": "2026-12-19T01:22:00Z",
+"at": "2026-12-26T07:09:00Z",
+"facts": {
+"ashMoves": "NW",
+"ashTopM": 6705.6
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:semeru:1797671400",
+"kind": "eruption",
+"name": "Semeru",
+"lat": -8.1,
+"lon": 112.91666666666667,
+"level": 2,
+"from": "2026-12-19T09:10:00Z",
+"at": "2026-12-26T04:40:00Z",
+"facts": {
+"ashMoves": "NE",
+"ashTopM": 4572
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "usgs-volcano:311120",
+"kind": "eruption",
+"name": "Great Sitkin",
+"lat": 52.0765,
+"lon": -176.1109,
+"level": 2,
+"from": "2026-12-25T19:49:56Z",
+"at": "2026-12-25T19:49:56Z",
+"facts": {
+"alert": "orange"
+},
+"url": "https://volcanoes.usgs.gov/hans-public/notice/DOI-USGS-AVO-2026-12-25T19:35:46+00:00"
+},
+{
+"id": "ash:dukono:1797631800",
+"kind": "eruption",
+"name": "Dukono",
+"lat": 1.7,
+"lon": 127.9,
+"level": 1,
+"from": "2026-12-18T22:10:00Z",
+"at": "2026-12-26T05:30:00Z",
+"facts": {
+"ashMoves": "W",
+"ashTopM": 2133.6
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:ibu:1797651600",
+"kind": "eruption",
+"name": "Ibu",
+"lat": 1.4833333333333334,
+"lon": 127.63333333333334,
+"level": 1,
+"from": "2026-12-19T03:40:00Z",
+"at": "2026-12-26T09:00:00Z",
+"facts": {
+"ashMoves": "SW",
+"ashTopM": 2133.6
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:karangetang:1797739800",
+"kind": "eruption",
+"name": "Karangetang",
+"lat": 2.783333333333333,
+"lon": 125.4,
+"level": 1,
+"from": "2026-12-20T04:10:00Z",
+"till": "2026-12-22T16:10:00Z",
+"at": "2026-12-21T04:10:00Z",
+"facts": {
+"ashMoves": "S",
+"ashTopM": 3048
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:marapi:1797831720",
+"kind": "eruption",
+"name": "Marapi",
+"lat": -0.38333333333333336,
+"lon": 100.46666666666667,
+"level": 1,
+"from": "2026-12-21T05:42:00Z",
+"till": "2026-12-22T23:40:00Z",
+"at": "2026-12-21T11:40:00Z",
+"facts": {
+"ashMoves": "SW",
+"ashTopM": 3657.6000000000004
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:marapi:1798247400",
+"kind": "eruption",
+"name": "Marapi",
+"lat": -0.38333333333333336,
+"lon": 100.46666666666667,
+"level": 1,
+"from": "2026-12-26T01:10:00Z",
+"at": "2026-12-26T07:10:00Z",
+"facts": {
+"ashMoves": "SE",
+"ashTopM": 3352.8
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:santa-maria:1797631800",
+"kind": "eruption",
+"name": "Santa Maria",
+"lat": 14.75,
+"lon": -91.55,
+"level": 1,
+"from": "2026-12-18T22:10:00Z",
+"at": "2026-12-25T04:41:00Z",
+"facts": {
+"ashMoves": "S",
+"ashTopM": 3962.4
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "ash:suwanosejima:1797904140",
+"kind": "eruption",
+"name": "Suwanosejima",
+"lat": 29.633333333333333,
+"lon": 129.71666666666667,
+"level": 1,
+"from": "2026-12-22T01:49:00Z",
+"till": "2026-12-23T19:49:00Z",
+"at": "2026-12-22T07:49:00Z",
+"facts": {
+"ashTopM": 1828.8000000000002
+},
+"url": "https://aviationweather.gov/gfa/#isigmet"
+},
+{
+"id": "usgs:us7000u7bn",
+"kind": "quake",
+"name": "34 km ESE of Erciş, Turkey",
+"lat": 38.91,
+"lon": 43.7259,
+"level": 2,
+"from": "2026-12-19T21:36:22.332Z",
+"at": "2026-12-23T18:14:21.731Z",
+"facts": {
+"alert": "yellow",
+"depthKm": 10,
+"magnitude": 5.8
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7bn"
+},
+{
+"id": "usgs:us7000u7ci",
+"kind": "quake",
+"name": "South Sandwich Islands region",
+"lat": -60.9289,
+"lon": -23.2279,
+"level": 2,
+"from": "2026-12-20T01:00:18.662Z",
+"at": "2026-12-21T01:06:24.685Z",
+"facts": {
+"alert": "green",
+"depthKm": 10,
+"magnitude": 5.8
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7ci"
+},
+{
+"id": "usgs:us7000u78e",
+"kind": "quake",
+"name": "56 km S of Champerico, Guatemala",
+"lat": 13.7809,
+"lon": -91.9133,
+"level": 1,
+"from": "2026-12-19T04:56:46.701Z",
+"at": "2026-12-20T05:02:12.529Z",
+"facts": {
+"alert": "green",
+"depthKm": 35,
+"magnitude": 5.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u78e"
+},
+{
+"id": "usgs:us7000u78h",
+"kind": "quake",
+"name": "44 km SSE of Champerico, Guatemala",
+"lat": 13.9482,
+"lon": -91.7017,
+"level": 1,
+"from": "2026-12-19T05:42:53.637Z",
+"at": "2026-12-19T08:12:42.04Z",
+"facts": {
+"depthKm": 35,
+"magnitude": 4.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u78h"
+},
+{
+"id": "usgs:us7000u78j",
+"kind": "quake",
+"name": "252 km SE of Masohi, Indonesia",
+"lat": -5.059,
+"lon": 130.4188,
+"level": 1,
+"from": "2026-12-19T06:03:01.622Z",
+"at": "2026-12-20T06:10:26.508Z",
+"facts": {
+"alert": "green",
+"depthKm": 10,
+"magnitude": 5.7
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u78j"
+},
+{
+"id": "usgs:us7000u79d",
+"kind": "quake",
+"name": "170 km ESE of Kimbe, Papua New Guinea",
+"lat": -6.181,
+"lon": 151.5398,
+"level": 1,
+"from": "2026-12-19T08:22:59.141Z",
+"at": "2026-12-19T10:26:28.04Z",
+"facts": {
+"depthKm": 10,
+"magnitude": 4.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u79d"
+},
+{
+"id": "usgs:us7000u79f",
+"kind": "quake",
+"name": "43 km SE of Astypálaia, Greece",
+"lat": 36.2756,
+"lon": 26.6955,
+"level": 1,
+"from": "2026-12-19T08:30:45.439Z",
+"at": "2026-12-19T09:24:16.04Z",
+"facts": {
+"depthKm": 127.872,
+"magnitude": 4.6
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u79f"
+},
+{
+"id": "usgs:us7000u7ac",
+"kind": "quake",
+"name": "45 km S of Jurm, Afghanistan",
+"lat": 36.46,
+"lon": 70.8944,
+"level": 1,
+"from": "2026-12-19T14:13:58.751Z",
+"at": "2026-12-19T15:03:17.04Z",
+"facts": {
+"depthKm": 210.61,
+"magnitude": 4.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7ac"
+},
+{
+"id": "usgs:us7000u7af",
+"kind": "quake",
+"name": "294 km E of Levuka, Fiji",
+"lat": -18.1089,
+"lon": -177.9005,
+"level": 1,
+"from": "2026-12-19T14:43:33.467Z",
+"at": "2026-12-19T15:00:51.04Z",
+"facts": {
+"depthKm": 525.171,
+"magnitude": 4.9
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7af"
+},
+{
+"id": "usgs:us7000u7b4",
+"kind": "quake",
+"name": "Kermadec Islands, New Zealand",
+"lat": -29.0162,
+"lon": -178.6966,
+"level": 1,
+"from": "2026-12-19T18:29:59.491Z",
+"at": "2026-12-19T18:56:55.04Z",
+"facts": {
+"depthKm": 213.822,
+"magnitude": 4.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7b4"
+},
+{
+"id": "usgs:us7000u7bi",
+"kind": "quake",
+"name": "181 km SSW of Severo-Kuril’sk, Russia",
+"lat": 49.1678,
+"lon": 155.1675,
+"level": 1,
+"from": "2026-12-19T20:53:19.061Z",
+"at": "2026-12-19T21:14:05.04Z",
+"facts": {
+"depthKm": 61.97,
+"magnitude": 4.7
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7bi"
+},
+{
+"id": "usgs:us7000u7bu",
+"kind": "quake",
+"name": "105 km SSE of Lata, Solomon Islands",
+"lat": -11.6288,
+"lon": 166.0975,
+"level": 1,
+"from": "2026-12-19T21:56:15.341Z",
+"at": "2026-12-19T22:18:43.04Z",
+"facts": {
+"depthKm": 74.967,
+"magnitude": 4.5
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7bu"
+},
+{
+"id": "usgs:us7000u7bx",
+"kind": "quake",
+"name": "57 km SW of Port-Vila, Vanuatu",
+"lat": -18.1242,
+"lon": 167.9554,
+"level": 1,
+"from": "2026-12-19T22:17:53.262Z",
+"at": "2026-12-21T00:39:24.499Z",
+"facts": {
+"depthKm": 35,
+"magnitude": 4.7
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7bx"
+},
+{
+"id": "usgs:us7000u7cg",
+"kind": "quake",
+"name": "43 km S of Guisa, Cuba",
+"lat": 19.8674,
+"lon": -76.6138,
+"level": 1,
+"from": "2026-12-20T00:32:44.682Z",
+"at": "2026-12-20T02:26:14.495Z",
+"facts": {
+"depthKm": 10,
+"magnitude": 4.8
+},
+"url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7cg"
+},
+{
+"id": "gdacs:TC:1001357",
+"kind": "storm",
+"name": "Zita",
+"lat": -15.3,
+"lon": -148.9,
+"level": 2,
+"from": "2026-12-22T06:00:00Z",
+"at": "2026-12-25T06:00:00Z",
+"facts": {
+"near": "French Polynesia",
+"windKmh": 120.3696
+},
+"url": "https://www.gdacs.org/report.aspx?eventid=1001357&episodeid=7&eventtype=TC"
+},
+{
+"id": "swpc:2026-12-23T15",
+"kind": "solar",
+"name": "",
+"lat": 80.8,
+"lon": -72.8,
+"level": 1,
+"from": "2026-12-23T15:00:00Z",
+"till": "2026-12-24T21:00:00Z",
+"at": "2026-12-24T21:00:00Z",
+"facts": {
+"g": 2
+},
+"url": "https://www.spaceweather.gov/"
+},
+{
+"id": "ris:TD:1798122600",
+"kind": "outage",
+"name": "Chad",
+"lat": 15.3,
+"lon": 18.6,
+"level": 2,
+"from": "2026-12-24T14:30:00Z",
+"till": "2026-12-24T15:30:00Z",
+"at": "2026-12-24T15:35:00Z",
+"facts": {
+"least": 26,
+"left": 100
+},
+"url": "https://www.ripe.net/ris"
+},
+{
+"id": "ris:VG:1798249500",
+"kind": "outage",
+"name": "British Virgin Islands",
+"lat": 18.4,
+"lon": -64.6,
+"level": 1,
+"from": "2026-12-26T01:45:00Z",
+"at": "2026-12-26T04:10:00Z",
+"facts": {
+"least": 69,
+"left": 69
+},
+"url": "https://www.ripe.net/ris"
+},
+{
+"id": "alerts:rain:canada:RFW:fea1-1051",
+"kind": "weather",
+"name": "Newfoundland and Labrador, Quebec",
+"lat": 49.49850784960149,
+"lon": -57.5849964351054,
+"level": 2,
+"from": "2026-12-26T02:04:37.223Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 10,
+"until": "2026-12-26T13:03:52.522Z",
+"what": "Rainfall warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:snow:canada:BZW:fea1-1091",
+"kind": "weather",
+"name": "Quebec",
+"lat": 61.26132711441511,
+"lon": -72.83948453638813,
+"level": 2,
+"from": "2026-12-26T03:14:46.555Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 5,
+"until": "2026-12-26T19:00:46.555Z",
+"what": "Blizzard warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:snow:canada:BZW:fea1-1510",
+"kind": "weather",
+"name": "Nunavut, Manitoba",
+"lat": 60.457451688743035,
+"lon": -92.30111024324967,
+"level": 2,
+"from": "2026-12-25T20:22:12.606Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 5,
+"until": "2026-12-27T00:00:00Z",
+"what": "Blizzard warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:snow:canada:BZW:fea1-2511",
+"kind": "weather",
+"name": "Nunavut",
+"lat": 64.19310906857145,
+"lon": -83.48094125666667,
+"level": 2,
+"from": "2026-12-25T20:22:12.606Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 1,
+"until": "2026-12-26T18:00:00Z",
+"what": "Blizzard warning"
+},
+"url": "https://weather.gc.ca/mainmenu/alert_menu_e.html",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:snow:nws:KEKA.WS.W.0007:CAZ117",
+"kind": "weather",
+"name": "California, Nevada, Oregon",
+"lat": 40.50378391582033,
+"lon": -121.56803311426141,
+"level": 2,
+"from": "2026-12-25T18:10:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 7,
+"until": "2026-12-27T06:00:00Z",
+"what": "Winter storm warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:wind:canada:WDW:fea1-2304",
+"kind": "weather",
+"name": "British Columbia, Oregon, Washington, Pacific coast, California",
+"lat": 47.28559477979893,
+"lon": -123.55866537813036,
+"level": 2,
+"from": "2026-12-25T20:52:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 20,
+"until": "2026-12-27T07:00:00Z",
+"what": "High wind warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:wind:nws:KEKA.SR.W.0010:PZZ470",
+"kind": "weather",
+"name": "Pacific coast",
+"lat": 39.69287294274811,
+"lon": -124.59486281679389,
+"level": 2,
+"from": "2026-12-26T03:10:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 1,
+"until": "2026-12-26T15:00:00Z",
+"what": "Storm warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "alerts:wind:nws:PAFC.SR.W.8419:PKZ786",
+"kind": "weather",
+"name": "Alaskan waters",
+"lat": 52.530132227759054,
+"lon": 174.52620930535875,
+"level": 2,
+"from": "2026-12-26T00:39:00Z",
+"at": "2026-12-26T04:14:04.911746Z",
+"facts": {
+"alerts": 2,
+"until": "2026-12-27T14:00:00Z",
+"what": "Storm warning"
+},
+"url": "https://www.weather.gov/alerts",
+"source": "U.S. National Weather Service, and Environment and Climate Change Canada"
+},
+{
+"id": "t:1",
+"kind": "tsunami",
+"name": "South Pacific",
+"lat": -20.1,
+"lon": -175.2,
+"level": 3,
+"from": "2026-12-25T22:10:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"state": "warning",
+"magnitude": 7.9,
+"says": "Waves of 1 to 3 metres are possible."
+}
+},
+{
+"id": "t:2",
+"kind": "tsunami",
+"name": "Alaska",
+"lat": 55.0,
+"lon": -160.0,
+"level": 1,
+"from": "2026-12-25T20:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"state": "open"
+}
+},
+{
+"id": "t:3",
+"kind": "tsunami",
+"name": "Chile",
+"lat": -33.0,
+"lon": -72.0,
+"level": 2,
+"from": "2026-12-20T20:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"state": "watch",
+"ended": "passed"
+},
+"till": "2026-12-20T23:00:00Z"
+},
+{
+"id": "s:1",
+"kind": "storm",
+"name": "Odette",
+"lat": 14.2,
+"lon": 128.9,
+"level": 3,
+"from": "2026-12-22T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"windKmh": 204.5,
+"near": "Philippines"
+}
+},
+{
+"id": "s:2",
+"kind": "storm",
+"name": "",
+"lat": -14.2,
+"lon": 60.0,
+"level": 1,
+"from": "2026-12-24T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {}
+},
+{
+"id": "g:4",
+"kind": "solar",
+"name": "",
+"lat": 65,
+"lon": -90,
+"level": 3,
+"from": "2026-12-25T12:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"g": 4
+}
+},
+{
+"id": "g:0",
+"kind": "solar",
+"name": "",
+"lat": 65,
+"lon": -90,
+"level": 1,
+"from": "2026-12-25T12:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {}
+},
+{
+"id": "f:line1",
+"kind": "fire",
+"name": "Fiji",
+"lat": -17.5,
+"lon": 179.4,
+"level": 1,
+"from": "2026-12-26T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"hectares": 1200.4
+}
+},
+{
+"id": "f:line2",
+"kind": "fire",
+"name": "Fiji",
+"lat": -17.0,
+"lon": -179.2,
+"level": 1,
+"from": "2026-12-26T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"hectares": 0
+}
+},
+{
+"id": "o:9",
+"kind": "outage",
+"name": "",
+"lat": 12,
+"lon": 43,
+"level": 2,
+"from": "2026-12-25T02:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {}
+},
+{
+"id": "later",
+"kind": "quake",
+"name": "Not yet",
+"lat": 0,
+"lon": 0,
+"level": 3,
+"from": "2027-01-01T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"magnitude": 9
+}
+},
+{
+"id": "odd",
+"kind": "plague",
+"name": "From a newer server",
+"lat": 0,
+"lon": 0,
+"level": 3,
+"from": "2026-12-25T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {}
+},
+{
+"id": "nowhere",
+"kind": "quake",
+"name": "Off the map",
+"lat": 123,
+"lon": 0,
+"level": 3,
+"from": "2026-12-25T00:00:00Z",
+"at": "2026-12-26T04:20:58Z",
+"facts": {
+"magnitude": 9
+}
+}
+]
+}

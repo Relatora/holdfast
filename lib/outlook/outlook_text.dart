@@ -161,7 +161,8 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     // Where the volcano is, is known too, and it isn't here.
     if (threat.hazard.eruption case final eruption? when type == HazardType.volcanicEruption && !drifted) {
       return Statement(
-        '${eruption.label}, ${formatDistance(threat.metersAway)} away',
+        // The map can be right on it, for whoever only looks at it.
+        threat.metersAway < 100 ? eruption.label : '${eruption.label}, ${formatDistance(threat.metersAway)} away',
         '${sure(threat, [if (eruption.ash case final ash?) '${sentenceCase(ash)}.', adviceForEruption(eruption)].join(' '))}$more',
         state,
       );

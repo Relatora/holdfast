@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No updatePeriodMillis: that wakes a sleeping phone. WorldRefresh waits
+     until it is awake anyway. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/world_loading"
+    android:previewImage="@drawable/world_preview"
+    android:description="@string/world_watch_about"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s"/>

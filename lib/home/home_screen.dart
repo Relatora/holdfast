@@ -29,6 +29,8 @@ import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
 import '../brand/intro_overlay.dart';
 import '../centre/home_link.dart';
+import '../centre/world_event_sheet.dart';
+import '../centre/world_feed.dart';
 import '../centre/world_model.dart';
 import '../centre/world_on_map.dart';
 import '../outlook/outlook.dart';
@@ -52,6 +54,7 @@ import '../hazards/report_draft.dart';
 import '../hazards/same_event.dart' show metersToNearest;
 import '../hazards/wind_service.dart';
 import '../links/link_inbox.dart';
+import '../links/world_widget.dart';
 import '../location/locate_flow.dart';
 import '../location/locator.dart';
 import '../reputation/achievement_badge.dart';
@@ -2071,6 +2074,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   Future<void> _openLink() async {
     // It keeps until the intro has gone: that would lie over the search.
     if (widget.training || IntroOverlay.covers(context)) return;
+    unawaited(_openWorldEvent());
     final link = await takeGeoLink();
     if (link == null) return;
     while (!_regions.loaded) {
@@ -2084,6 +2088,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (link.near case final near?) _flyTo(near, 14);
       _openSearch(link.words);
     }
+  }
+
+  /// An event tapped on the home screen.
+  Future<void> _openWorldEvent() async {
+    final tapped = await WorldWidget.take();
+    if (tapped == null || !mounted || _onTrip()) return;
+    final feed = context.read<WorldFeed?>();
+    if (feed == null) return;
+    if (tapped.picture case final picture?) feed.offer(picture);
+    // Whatever was open is not what was asked for now.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await showWorldEvent(
+      context,
+      feed,
+      id: tapped.id,
+      kind: tapped.kind,
+      onMap: (at) {
+        // The pin of a half-made report goes where the map goes.
+        if (_draft != null) _stopPlacing();
+        _flyTo(at, 6);
+      },
+    );
   }
 
   /// Ctrl F. A key pressed by habit is no reason to lose a half-made report.

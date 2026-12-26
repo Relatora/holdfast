@@ -23,6 +23,7 @@ import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
 import 'hazards/hazard_winds.dart';
 import 'net/network_gate.dart';
+import 'links/world_widget.dart';
 import 'location/cell_pack.dart';
 import 'location/locator.dart';
 import 'location/tower_locator.dart';
@@ -141,6 +142,9 @@ Future<void> main() async {
   hazards.windsChanged();
   hazardWinds.want(hazards.hazards);
 
+  // Lives as long as the app does, by listening to the settings.
+  WorldWidget(settings);
+
   UpdateWatcher(regions: regions, settings: settings, notifications: notifications).start();
 
   final weather = WeatherAlerts(
@@ -176,9 +180,10 @@ Future<void> main() async {
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
         ),
         ChangeNotifierProvider.value(value: weather),
-        // The whole world, for the command centre. Made when that is first
-        // opened, which on a phone is never.
-        ChangeNotifierProvider(create: (_) => WorldFeed(prefs: prefs, gate: network)),
+        // The whole world, made when somebody first looks at some of it.
+        ChangeNotifierProvider(
+          create: (_) => WorldFeed(prefs: prefs, gate: network, onAnswer: WorldWidget.picture),
+        ),
         // One locator for the whole app, so the dot survives screen changes.
         ChangeNotifierProvider.value(value: locator),
         Provider<Heights?>.value(value: heights),
