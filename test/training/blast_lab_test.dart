@@ -8,6 +8,8 @@ import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/training/blast_lab.dart';
+import 'package:holdfast/training/blast_layer.dart';
+import 'package:holdfast/training/mushroom_cloud.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -27,14 +29,20 @@ Future<void> _loadBarlow() async {
   await loader.load();
 }
 
+final _theBomb = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'The bomb');
+
 void main() {
   Future<void> show(
     WidgetTester tester, {
     Size size = const Size(400, 860),
     double text = 1,
     NuclearDetails? bomb,
+    bool moving = false,
+    ThemeData? theme,
   }) async {
-    SharedPreferences.setMockInitialValues({'batterySaver': true});
+    SharedPreferences.setMockInitialValues({'batterySaver': !moving});
+    // Read from a picture that is worked out off the test's own clock.
+    await tester.runAsync(SmokeSheet.make);
     final settings = await AppSettings.load();
     final regions = RegionStore(client: MockClient((_) async => http.Response('', 503)));
     addTearDown(regions.dispose);
@@ -49,7 +57,7 @@ void main() {
           ChangeNotifierProvider<RegionStore>.value(value: regions),
         ],
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: theme ?? AppTheme.light(),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)),
             child: child!,
@@ -58,6 +66,8 @@ void main() {
         ),
       ),
     );
+    // The map is ready, the bomb is dropped, and it goes off.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
 
@@ -69,9 +79,11 @@ void main() {
     await tester.pump();
     final bar = tester.getRect(find.text('Tap the map to move'));
     final map = tester.getRect(find.byType(FlutterMap));
-    for (final icon in [Icons.brightness_7_rounded, Icons.person_rounded]) {
-      final at = tester.getCenter(find.byIcon(icon));
-      expect(map.contains(at), isTrue, reason: '$icon at $at');
+    for (final (what, at) in [
+      ('the bomb', tester.getRect(_theBomb).bottomCenter),
+      ('you', tester.getCenter(find.byIcon(Icons.person_rounded))),
+    ]) {
+      expect(map.contains(at), isTrue, reason: '$what at $at');
       expect(at.dy, greaterThan(bar.bottom));
     }
     expect(find.text('Outside'), findsOneWidget);
@@ -89,6 +101,63 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('The bomb: 50 Mt of TNT'), findsOneWidget);
     expect(find.text('Under 1 in 100 live'), findsNWidgets(3));
+  });
+
+  bool goingOff(WidgetTester tester) => tester.state<BlastLayerState>(find.byType(BlastLayer)).goingOff;
+  final rings = find.byType(CircleLayer);
+
+  /// Until it is over: a frame starts it, and one more sees it end.
+  Future<void> watch(WidgetTester tester) async {
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('it goes off once, when the page opens', (tester) async {
+    await show(tester, moving: true);
+    expect(goingOff(tester), isTrue);
+    expect(rings, findsNothing, reason: 'the shock wave brings them');
+    final bar = find.ancestor(of: find.text('Tap the map to move'), matching: find.byType(AnimatedOpacity));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.widget<AnimatedOpacity>(bar).opacity, 0, reason: 'the cloud climbs there');
+    await watch(tester);
+    expect(tester.widget<AnimatedOpacity>(bar).opacity, 1);
+    expect(goingOff(tester), isFalse);
+    expect(rings, findsOneWidget);
+    await watch(tester);
+    expect(goingOff(tester), isFalse, reason: 'it does not start over');
+
+    // Another bomb changes the rings, not the place.
+    final hBomb = find.textContaining(NuclearPreset.tsar.label);
+    await tester.ensureVisible(hBomb);
+    await tester.pump();
+    await tester.tap(hBomb);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(goingOff(tester), isFalse);
+
+    // Nor does moving it: a flash with every tap is hard on the eyes.
+    final map = tester.getRect(find.byType(FlutterMap)), before = tester.getRect(_theBomb);
+    await tester.tapAt(map.center + const Offset(40, 60));
+    await tester.pump(const Duration(milliseconds: 400)); // It could still become a double tap.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(goingOff(tester), isFalse);
+    expect(tester.getRect(_theBomb), isNot(before), reason: 'the cloud went there');
+    await tester.pumpWidget(const SizedBox());
+
+    // Leaving in the middle of it leaves nothing running.
+    await show(tester, moving: true);
+    expect(goingOff(tester), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with the battery saver the rings and the cloud are just there', (tester) async {
+    await show(tester);
+    expect(goingOff(tester), isFalse);
+    expect(rings, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'nothing moves');
   });
 
   testWidgets('it fits a small phone in large text, and a wide window', (tester) async {
