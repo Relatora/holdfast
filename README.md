@@ -191,6 +191,22 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 
 Next up (see [issues](https://github.com/Relatora/holdfast/issues)): more official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). Android comes first; iPhone, Mac and Linux builds (#18) are on hold. The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 
+## The website
+
+[`site/`](site) is the public website: what Holdfast is, the world right now on a globe, privacy and credits. It isn't online yet.
+
+```sh
+cd site && npm ci
+PUBLIC_MAP_SERVER=http://localhost:8787 npm run dev   # http://localhost:4321
+npm run check                                         # types and tests
+npm run build && npm run links                        # and that every link leads somewhere
+```
+
+It is made with [Astro](https://astro.build): plain pages, with a script only where something moves. `PUBLIC_MAP_SERVER` is the server the live parts ask; without it, or when it can't be reached, the pages say so and link to the agencies. `SITE_URL` is the address it will have. Nothing is loaded from anybody else.
+
+- **The globe on the home page is under 150 lines** ([`globe.ts`](site/src/lib/globe.ts)), so that a page to read doesn't bring a map library along. The hard part is land that goes on behind the edge: see `horizon` in [`outline.ts`](site/src/lib/outline.ts). The World page has [MapLibre](https://maplibre.org), drawing the same 30 KB outline that comes with the app.
+- **The words are the app's.** Titles, details and ranking of what goes on in the world follow [`world_event.dart`](lib/centre/world_event.dart).
+
 ## Data and licences
 
 Code: proprietary, all rights reserved. You may read it here and use the released apps for yourself; anything else needs permission ([`LICENSE`](LICENSE)). Versions up to 0.39.0 were published under the MIT License. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), whose sources are credited in the app; the supply packs are derived databases under the same licence. Basemap tiles and styles by [Protomaps](https://protomaps.com). Cell-tower positions from [OpenCelliD](https://opencellid.org), CC BY-SA 4.0. Online address search by [Photon](https://photon.komoot.io) (Komoot), from OpenStreetMap data. Weather and air quality from [Open-Meteo](https://open-meteo.com), CC BY 4.0, the latter from Copernicus Atmosphere Monitoring Service data. Weather alerts from the [US National Weather Service](https://www.weather.gov) and Environment and Climate Change Canada ([MSC GeoMet](https://api.weather.gc.ca)). Earthquakes from the [U.S. Geological Survey](https://earthquake.usgs.gov), public domain. The world's storms, floods, droughts and large fires from [GDACS](https://www.gdacs.org), of the United Nations and the European Commission, and eruptions from volcanic ash advisories through the US [Aviation Weather Center](https://aviationweather.gov). Internet outages are worked out from the [RIPE Routing Information Service](https://www.ripe.net/ris) (RIS) of the RIPE NCC, described below. Wildfires in the United States from the [National Interagency Fire Center](https://www.nifc.gov) (WFIGS), and in Canada from Natural Resources Canada: Canadian Forest Service, Canadian Wildland Fire Information System (CWFIS), Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton, Alberta, https://cwfis.cfs.nrcan.gc.ca. Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). How far an earthquake shook is estimated after Allen, Wald and Worden (2012). Hazard reports come from users and can be wrong: always follow local authorities.

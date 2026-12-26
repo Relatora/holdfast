@@ -1,0 +1,41 @@
+---
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '../styles/site.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** The header lies over the page's first picture. */
+  over?: boolean;
+  /** Always dark, as the sky behind a globe is. */
+  night?: boolean;
+}
+const { title, description, over = false, night = false } = Astro.props;
+const address = Astro.site && new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en" class:list={{ night }}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {address && <link rel="canonical" href={address} />}
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <Header over={over} />
+    <main id="main"><slot /></main>
+    <Footer />
+  </body>
+</html>

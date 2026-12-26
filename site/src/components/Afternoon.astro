@@ -1,0 +1,216 @@
+---
+/**
+ * The first screen: a landscape with a road sign in it. The slider is the
+ * time of day. It moves the sun and the smoke, and the sign says what the app
+ * would say. Without JavaScript it stands still at a quarter to three.
+ */
+import { answer, clock, day, fire, home, smokePath, sun } from '../lib/day';
+
+const start = day.opening;
+const says = answer(start);
+const at = sun(start);
+/** Firs on a slope: x, y of the foot, height. */
+const firs = [
+  [600, 520, 40], [628, 508, 48], [660, 500, 44], [694, 492, 54], [724, 487, 50], [766, 486, 56], [796, 490, 46],
+  [828, 498, 50], [858, 508, 42], [886, 520, 36],
+];
+const fir = ([x, y, h]: number[]) => `M${x} ${y - h}l${h * 0.3} ${h * 0.55}h${-h * 0.13}l${h * 0.2} ${h * 0.45}h${-h * 0.74}l${h * 0.2} ${-h * 0.45}h${-h * 0.13}z`;
+const town = [[968, 590, 40], [1020, 604, 34], [1064, 586, 38], [1316, 600, 38], [1370, 588, 44]];
+---
+
+<section class="afternoon" data-state={says.state} aria-labelledby="title">
+  <svg class="view" viewBox="0 0 1440 760" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="river" x2="0" y2="1">
+        <stop offset="0" stop-color="#cfeef2" /><stop offset="1" stop-color="#6fb9cb" />
+      </linearGradient>
+    </defs>
+    <g class="sun" transform={`translate(${at.x} ${at.y})`}>
+      <circle r="74" fill="#fff" opacity=".35" /><circle r="46" fill="#ffc53d" />
+    </g>
+
+    <path fill="#a8d2c6" d="M0 430C160 360 270 400 400 372S640 300 800 368s230 60 340 8 190-40 300 6v378H0z" />
+    <path fill="#7fbba9" d="M0 500c140-60 300-52 440-34s240-44 380-30 260 84 380 62 170-40 240-22v284H0z" />
+    <path fill="#4f957e" d="M620 620c60-80 150-150 280-152s200 70 290 138l20 154H590z" />
+    <path fill="#3f836d" d="M900 468c130 0 200 72 290 138l20 154H1010c10-130-20-220-110-292z" />
+    <path fill="#1f5b49" d={firs.map(fir).join('')} transform="translate(150 0)" />
+    <g class="fire" transform={`translate(${fire.x} ${fire.y})`}>
+      <path fill="#e2461f" d="M-24 20c-10-24 6-34 6-54 14 8 16 20 16 28 6-6 8-14 6-22 18 14 26 32 18 48z" />
+      <path fill="#ffc53d" d="M-12 20c-6-14 4-20 6-32 10 8 12 14 12 20 4-2 5-6 5-10 8 8 8 16 3 22z" />
+    </g>
+
+    <path fill="#2f7a61" d="M0 640c200-70 420-60 620-34s420-44 560-26 190 30 260 16v164H0z" />
+    <path fill="url(#river)" d="M880 760c40-50 160-60 170-92s-110-30-104-54 130-16 220-26l8 6c-60 12-150 14-150 24s120 22 110 60-90 52-104 82z" />
+    <path fill="#1a5241" d="M0 700c260-50 520-40 760-10l120 70H0zM1090 760c50-60 190-96 350-90v90z" />
+    {town.map(([x, y, w]) => (
+      <g>
+        <path fill="#f3efe2" d={`M${x} ${y}h${w}v${-w * 0.55}h${-w}z`} />
+        <path fill="#cfc8b4" d={`M${x + w * 0.62} ${y}h${w * 0.38}v${-w * 0.55}h${-w * 0.38}z`} />
+        <path fill="#8d4a3a" d={`M${x - 5} ${y - w * 0.52}l${w / 2 + 5} ${-w * 0.42}l${w / 2 + 5} ${w * 0.42}z`} />
+      </g>
+    ))}
+    <g transform={`translate(${home.x} ${home.y + 74})`}>
+      <path fill="#0f3a2e" opacity=".5" d="M-60 2h150l40 14H-40z" />
+      <path fill="#fffaf0" d="M-46 0h92v-54h-92z" /><path fill="#ddd3bd" d="M16 0h30v-54H16z" />
+      <path fill="#b0503a" d="M-58-50L0-96l58 46z" /><path fill="#8d3b29" d="M0-96l58 46H16z" />
+      <path fill="#0f2227" d="M-10 0h18v-30h-18z" /><path fill="#ffc53d" d="M-36-38h16v16h-16zM24-38h14v16H24z" />
+    </g>
+    <path class="smoke" d={smokePath(start)} fill="#4c5358" />
+    <g class="you" transform={`translate(${home.x} ${home.y - 66})`}>
+      <path d="M0 40L-13 16h26z" /><rect x="-40" y="-22" width="80" height="42" rx="21" />
+      <text y="8" text-anchor="middle">You</text>
+    </g>
+  </svg>
+
+  <div class="gold"></div>
+
+  <div class="words">
+    <h1 id="title">Know where it’s safe.</h1>
+    <p>
+      An offline map for fires, floods, storms and long outages. It says in one sentence whether you are safe where you
+      are, and shows the way out when you aren’t.
+    </p>
+  </div>
+
+  <div class="gantry">
+    <div class="sign" role="status">
+      <p class="headline">{says.headline}</p>
+      <p class="advice">{says.advice}</p>
+    </div>
+  </div>
+
+  <div class="time">
+    <label for="time">Drag the time. This fire is practice.</label>
+    <input id="time" type="range" min="0" max={day.end} step="5" value={start} aria-valuetext={clock(start)} />
+    <output for="time">{clock(start)}</output>
+  </div>
+</section>
+
+<style>
+  .afternoon {
+    --field: var(--go);
+    --on: #fff;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template: 'words .' auto 'gantry .' 1fr 'time time' auto / minmax(0, clamp(480px, 40vw, 600px)) 1fr;
+    min-height: max(700px, min(100svh, 860px));
+    padding: 88px var(--side) 0;
+    background: linear-gradient(#a9dcea, #eef7ee 78%);
+    color: #0f2227;
+    overflow: hidden;
+  }
+  .afternoon[data-state='soon'] { --field: var(--watch); --on: #0f2227; }
+  .afternoon[data-state='now'] { --field: var(--stop); }
+
+  .view { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; max-width: none; }
+  .gold { position: absolute; inset: 0; z-index: -2; opacity: 0; background: linear-gradient(#f6c58d, #ffe7bd 78%); }
+  .smoke { opacity: 0.62; }
+  .fire { transition: opacity 0.4s; }
+  .afternoon[data-state='clear'] .fire { opacity: 0; }
+  .you { fill: #0f2227; font: 600 25px var(--sign); }
+  .you text { fill: #fff; }
+
+  .words { grid-area: words; display: grid; gap: 14px; }
+  .words p { max-width: 46ch; font-weight: 600; }
+
+  /* A sign as the road has them: a plate with a line round it, on two posts. */
+  .gantry { grid-area: gantry; position: relative; padding-top: 28px; }
+  .gantry::before, .gantry::after {
+    content: '';
+    position: absolute;
+    top: 40px;
+    bottom: 0;
+    width: 14px;
+    background: linear-gradient(90deg, #a7b3b2 55%, #6f7f7e 55%);
+    z-index: -1;
+  }
+  .gantry::before { left: 15%; }
+  .gantry::after { right: 15%; }
+  .sign {
+    display: grid;
+    align-content: center;
+    gap: 10px;
+    min-height: 206px;
+    padding: 26px 32px;
+    border-radius: 18px;
+    background: var(--field);
+    color: var(--on);
+    box-shadow: inset 0 0 0 6px var(--field), inset 0 0 0 10px var(--on);
+    transition: background-color 0.35s;
+  }
+  .headline { font: 600 clamp(2.1rem, 3.6vw, 3.1rem)/1.02 var(--sign); text-wrap: balance; }
+  .advice { font-weight: 600; font-size: 1.0625rem; line-height: 1.4; }
+
+  .time {
+    grid-area: time;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 5.2em;
+    align-items: center;
+    gap: 6px 22px;
+    margin: 0 calc(-1 * var(--side));
+    padding: 12px var(--side);
+    background: var(--night);
+    color: #fff;
+    font-weight: 600;
+  }
+  output { font: 600 1.7rem/1 var(--sign); text-align: right; }
+  input {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 48px;
+    margin: 0;
+    background: linear-gradient(#5d7a78, #5d7a78) center / 100% 4px no-repeat;
+    cursor: grab;
+  }
+  input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 0;
+    background: #ffc53d;
+    box-shadow: 0 0 0 7px rgb(255 197 61 / 0.28);
+  }
+  input::-moz-range-thumb { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #ffc53d; }
+
+  @media (max-width: 1159px) {
+    .afternoon { display: block; min-height: 0; padding-top: 80px; }
+    .view { inset: auto 0 72px; height: 330px; }
+    .gantry { padding-top: 22px; }
+    .gantry::before, .gantry::after { display: none; }
+    .gantry { max-width: 640px; }
+    .sign { min-height: 176px; max-width: 640px; padding: 24px 26px; }
+    .time { margin-top: 288px; grid-template-columns: 1fr auto; }
+    .time input { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
+
+<script>
+  import { answer, clock, day, smokePath, sun } from '../lib/day';
+
+  const section = document.querySelector<HTMLElement>('.afternoon')!;
+  const find = <T extends Element>(name: string) => section.querySelector<T>(name)!;
+  const slider = find<HTMLInputElement>('input');
+  const [disc, gold, cloud] = [find('.sun'), find<HTMLElement>('.gold'), find('.smoke')];
+  const [headline, advice, time] = [find('.headline'), find('.advice'), find('output')];
+
+  function show(minutes: number) {
+    const says = answer(minutes);
+    const { x, y } = sun(minutes);
+    section.dataset.state = says.state;
+    // Only what changed: a screen reader says it again otherwise.
+    if (headline.textContent !== says.headline) headline.textContent = says.headline;
+    if (advice.textContent !== says.advice) advice.textContent = says.advice;
+    time.textContent = clock(minutes);
+    slider.setAttribute('aria-valuetext', clock(minutes));
+    disc.setAttribute('transform', `translate(${x} ${y})`);
+    gold.style.opacity = String((minutes / day.end) ** 2);
+    cloud.setAttribute('d', smokePath(minutes));
+  }
+
+  slider.addEventListener('input', () => show(slider.valueAsNumber));
+  // The browser may have kept where the slider was.
+  show(slider.valueAsNumber);
+</script>

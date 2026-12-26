@@ -1,0 +1,391 @@
+---
+import 'maplibre-gl/dist/maplibre-gl.css';
+import Page from '../layouts/Page.astro';
+import { sources } from '../lib/sources';
+---
+
+<Page
+  night
+  title="The world right now, by Holdfast"
+  description="Earthquakes, eruptions, storms, floods, fires and internet outages going on now, on a globe, each with the agency that reported it."
+>
+  <div class="world" data-state="waiting">
+    <div class="globe">
+      <div id="globe" role="region" aria-label="Globe. The list has everything that is on it."></div>
+    </div>
+
+    <div class="panel">
+      <h1>The world right now</h1>
+      <p class="about" role="status"></p>
+
+      <div class="kinds" role="group" aria-label="Kinds to show"></div>
+      <ul class="list"></ul>
+      <button class="button quiet more" hidden></button>
+
+      <div class="none" hidden>
+        <h2>No live picture at the moment</h2>
+        <p>
+          This page shows what the Holdfast server has gathered, and it can’t be reached from here. These are the
+          agencies it asks. Their own pages have the latest.
+        </p>
+        <button class="button quiet again">Try again</button>
+        <ul>{sources.map((s) => <li><a href={s.url}>{s.name}</a>: {s.gives}</li>)}</ul>
+      </div>
+      <noscript>
+        <p>The globe and its list need JavaScript. These are the agencies they come from:</p>
+        <ul>{sources.map((s) => <li><a href={s.url}>{s.name}</a>: {s.gives}</li>)}</ul>
+      </noscript>
+
+      <p class="note">
+        For looking at, not a warning service: it can be late, and it doesn’t have everything. When you are in danger,
+        listen to your local officials. <a href="/credits/">Where it all comes from</a>
+      </p>
+      <p class="note outlines">Outlines © OpenStreetMap contributors and Natural Earth.</p>
+    </div>
+  </div>
+</Page>
+
+<template id="row">
+  <li>
+    <button aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path /></svg>
+      <span class="title"></span><span class="when"></span><span class="detail"></span>
+    </button>
+    <div class="full" hidden><p class="advice"></p><p class="source"></p><a>Read more there</a></div>
+  </li>
+</template>
+
+<style is:global>
+  .world { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); }
+  .world .panel { grid-row: 1; padding: 8px 24px 48px var(--side); }
+  .world .globe { position: sticky; top: 0; height: 100svh; margin-top: -76px; z-index: 0; }
+  #globe { position: absolute; inset: 0; }
+  #globe canvas { max-width: none; }
+  #globe canvas:focus-visible { outline-offset: -6px; }
+
+  #globe .maplibregl-ctrl-group { background: var(--night); border-radius: 10px; box-shadow: 0 0 0 2px var(--line); }
+  #globe .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+  #globe .maplibregl-ctrl-group button + button { border-color: var(--line); }
+  #globe .maplibregl-ctrl-icon { filter: invert(1); }
+
+  .world h1 { font-size: clamp(2.4rem, 4vw, 3.4rem); }
+  .world .about { margin-top: 8px; color: var(--soft); min-height: 1.55em; }
+
+  .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 12px; }
+  .kinds button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 13px 0 10px;
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    background: none;
+    color: var(--soft);
+    font: 600 0.9375rem/1 var(--text);
+    cursor: pointer;
+  }
+  .kinds button[aria-pressed='true'] { border-color: var(--color); color: var(--ink); }
+  .kinds svg { width: 18px; height: 18px; fill: currentColor; }
+  .kinds button[aria-pressed='true'] svg { fill: var(--color); }
+
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { border-top: 1px solid var(--line); }
+  .list button {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: baseline;
+    width: 100%;
+    padding: 13px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 1rem/1.4 var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .list svg { grid-row: 1 / 3; align-self: start; width: 30px; height: 30px; fill: var(--color); margin-top: 1px; }
+  .list .title { font: 600 1.4rem/1.1 var(--sign); overflow-wrap: anywhere; }
+  .list button:hover .title { text-decoration: underline; text-underline-offset: 0.15em; }
+  .list .when { color: var(--soft); font-size: 0.9375rem; }
+  .list .detail { grid-column: 2 / 4; color: var(--soft); }
+  .list .full { padding: 0 0 16px 46px; }
+  .list .full .source { color: var(--soft); }
+  .list .full a { display: inline-flex; align-items: center; min-height: 44px; }
+  .list li:has([aria-expanded='true']) { box-shadow: inset 5px 0 0 var(--color); }
+  .list li:has([aria-expanded='true']) > * { padding-left: 16px; }
+  .list li:has([aria-expanded='true']) .full { padding-left: 62px; }
+
+  .world .more { margin-top: 14px; }
+  .world .none { margin-top: 28px; display: grid; gap: 14px; justify-items: start; }
+  .world .none h2 { font-size: 1.9rem; }
+  .world .none ul, .world noscript ul { padding-left: 1.1em; margin: 0; display: grid; gap: 8px; }
+  .world .note { margin-top: 32px; color: var(--soft); }
+  .world .outlines { margin-top: 12px; font-size: 0.9375rem; }
+  /* Without WebGL there is no globe, only the list. */
+  .world.flat .globe { display: none; }
+  .world[data-state='none'] :is(.kinds, .list, .more) { display: none; }
+
+  @media (max-width: 899px) {
+    .world { display: block; }
+    /* The list goes by under the globe, which stays in sight. */
+    .world .globe { top: 0; height: 44svh; margin: 0; z-index: 1; background: var(--ground); border-bottom: 1px solid var(--line); }
+    .world .panel { padding: 20px var(--side) 48px; }
+    .kinds { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); scrollbar-width: none; }
+    .kinds button { flex: none; }
+    .list li { scroll-margin-top: calc(44svh + 8px); }
+  }
+</style>
+
+<script>
+  import type { GeoJSONSource, Map as Globe } from 'maplibre-gl';
+  import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+  import { coasts, dense } from '../lib/outline';
+  import { fetchOutline, fetchWorld } from '../lib/server';
+  import { signs } from '../lib/signs';
+  import { ago, busiest, detail, goingOn, kinds, title, when, type Kind, type World, type WorldEvent } from '../lib/world';
+
+  const page = document.querySelector<HTMLElement>('.world')!;
+  const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(name)!;
+  const [about, list, more, chips, none] = ['.about', '.list', '.more', '.kinds', '.none'].map((n) => find(n));
+  const row = document.querySelector<HTMLTemplateElement>('#row')!;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const narrow = matchMedia('(max-width: 899px)');
+
+  const off = new Set<Kind>();
+  let world: World | undefined;
+  let events: WorldEvent[] = [];
+  let chosen: string | undefined;
+  let all = false;
+  let globe: Globe | undefined;
+
+  const shown = () => events.filter((e) => !off.has(e.kind));
+
+  // ---- The list ----
+
+  const rows = new Map<string, HTMLLIElement>();
+
+  function showList() {
+    const long = shown(), few = all ? long : long.slice(0, 25);
+    const picked = long.find((e) => e.id === chosen);
+    if (picked && !few.includes(picked)) few.push(picked);
+    rows.clear();
+    list.replaceChildren(...few.map((event) => {
+      const li = row.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+      const put = (name: string, words: string) => { li.querySelector(name)!.textContent = words; };
+      li.style.setProperty('--color', kinds[event.kind].color);
+      li.querySelector('path')!.setAttribute('d', signs[event.kind]);
+      put('.title', title(event));
+      put('.when', when(event, world!.now));
+      put('.detail', detail(event));
+      put('.advice', kinds[event.kind].advice);
+      put('.source', `From ${event.source}.`);
+      const link = li.querySelector('a')!;
+      if (event.url) link.href = event.url;
+      else link.remove();
+      const open = event.id === chosen;
+      li.querySelector('button')!.setAttribute('aria-expanded', String(open));
+      li.querySelector<HTMLElement>('.full')!.hidden = !open;
+      li.querySelector('button')!.addEventListener('click', () => choose(event.id === chosen ? undefined : event.id));
+      rows.set(event.id, li);
+      return li;
+    }));
+    more.hidden = all || long.length <= few.length;
+    more.textContent = `Show all ${long.length}`;
+  }
+
+  function showChips() {
+    const counts = new Map<Kind, number>();
+    for (const e of events) counts.set(e.kind, (counts.get(e.kind) ?? 0) + e.count);
+    chips.replaceChildren(...(Object.keys(kinds) as Kind[]).filter((k) => counts.has(k)).map((kind) => {
+      const chip = document.createElement('button');
+      chip.style.setProperty('--color', kinds[kind].color);
+      chip.setAttribute('aria-pressed', String(!off.has(kind)));
+      chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${signs[kind]}"/></svg>`;
+      chip.append(`${kinds[kind].plural} ${counts.get(kind)}`);
+      chip.addEventListener('click', () => {
+        if (!off.delete(kind)) off.add(kind);
+        chip.setAttribute('aria-pressed', String(!off.has(kind)));
+        showList();
+        showMarks();
+      });
+      return chip;
+    }));
+  }
+
+  function choose(id: string | undefined, from: 'list' | 'globe' = 'list') {
+    chosen = id;
+    const before = document.activeElement;
+    const had = [...rows].find(([, li]) => li.contains(before))?.[0];
+    showList();
+    if (had) rows.get(had)?.querySelector('button')!.focus({ preventScroll: true });
+    showMarks();
+    history.replaceState(null, '', id ? `#${encodeURIComponent(id)}` : location.pathname);
+    const event = events.find((e) => e.id === id);
+    if (!event) return;
+    globe?.stop();
+    globe?.easeTo({ center: [event.lon, event.lat], zoom: Math.max(globe.getZoom(), closer()), duration: still.matches ? 0 : 1400 });
+    if (from === 'globe' || narrow.matches) {
+      rows.get(event.id)?.scrollIntoView({ block: narrow.matches ? 'start' : 'center', behavior: still.matches ? 'auto' : 'smooth' });
+    }
+  }
+
+  // ---- The globe ----
+
+  /** The whole ball in sight, in whatever space there is. */
+  const whole = () => {
+    const { clientWidth, clientHeight } = find('#globe');
+    return Math.log2((Math.min(clientWidth, clientHeight) * 0.86 * Math.PI) / 512);
+  };
+  const closer = () => whole() + 0.9;
+
+  const collection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
+  const feature = (geometry: GeoJSON.Geometry, properties = {}): GeoJSON.Feature => ({ type: 'Feature', geometry, properties });
+
+  function showMarks() {
+    const source = globe?.getSource<GeoJSONSource>('events');
+    source?.setData(collection(shown().map((e, i) => feature({ type: 'Point', coordinates: [e.lon, e.lat] }, {
+      id: e.id, kind: e.kind, order: -i, chosen: e.id === chosen,
+      size: e.id === chosen ? 1 : e.kind === 'quake' && e.level === 1 ? 0.42 : 0.6 + e.level * 0.1,
+    }))));
+  }
+
+  /** A plate in the colour of its kind, with its sign: 64 pixels, shown at half. */
+  function plate(kind: Kind, white: boolean): ImageData {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 72;
+    const paint = canvas.getContext('2d')!;
+    paint.beginPath();
+    paint.arc(36, 36, 31, 0, 7);
+    paint.fillStyle = kinds[kind].color;
+    paint.fill();
+    paint.lineWidth = white ? 7 : 4;
+    paint.strokeStyle = white ? '#fff' : '#0f2227';
+    paint.stroke();
+    paint.translate(16, 16);
+    paint.scale(40 / 24, 40 / 24);
+    paint.fillStyle = '#0f2227';
+    paint.fill(new Path2D(signs[kind]), 'evenodd');
+    return paint.getImageData(0, 0, 72, 72);
+  }
+
+  async function makeGlobe() {
+    const [{ Map, NavigationControl, setWorkerUrl }, outline] = await Promise.all([import('maplibre-gl'), fetchOutline()]);
+    setWorkerUrl(new URL(worker, location.href).href);
+    const made: Globe = new Map({
+      container: 'globe',
+      center: [-40, 18],
+      zoom: whole(),
+      minZoom: whole() - 0.6,
+      maxZoom: 6,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      style: {
+        version: 8,
+        projection: { type: 'globe' },
+        sources: {
+          land: { type: 'geojson', data: collection(outline.land.map((r) => feature({ type: 'Polygon', coordinates: [dense(r)] }))) },
+          lakes: { type: 'geojson', data: collection(outline.lakes.map((r) => feature({ type: 'Polygon', coordinates: [dense(r)] }))) },
+          coast: { type: 'geojson', data: collection(outline.land.flatMap(coasts).map((l) => feature({ type: 'LineString', coordinates: l }))) },
+          borders: { type: 'geojson', data: collection(outline.borders.map((l) => feature({ type: 'LineString', coordinates: l }))) },
+          events: { type: 'geojson', data: collection([]) },
+        },
+        layers: [
+          { id: 'sea', type: 'background', paint: { 'background-color': '#17414b' } },
+          { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#3f7d69', 'fill-antialias': false } },
+          { id: 'lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': '#17414b' } },
+          { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': '#245446', 'line-width': 1 } },
+          { id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': '#9ad0b9', 'line-width': 1.2 } },
+        ],
+      },
+    });
+    made.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
+    made.touchZoomRotate.disableRotation();
+    made.keyboard.disableRotation();
+    await made.once('load');
+    for (const kind of Object.keys(kinds) as Kind[]) {
+      made.addImage(kind, plate(kind, false), { pixelRatio: 2 });
+      made.addImage(`${kind}-chosen`, plate(kind, true), { pixelRatio: 2 });
+    }
+    made.addLayer({
+      id: 'events',
+      type: 'symbol',
+      source: 'events',
+      layout: {
+        'icon-image': ['case', ['get', 'chosen'], ['concat', ['get', 'kind'], '-chosen'], ['get', 'kind']],
+        'icon-size': ['get', 'size'],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'symbol-sort-key': ['case', ['get', 'chosen'], 1, ['get', 'order']],
+      },
+    });
+    made.on('click', (e) => {
+      const { x, y } = e.point;
+      // As wide as a finger.
+      const hits = made.queryRenderedFeatures([[x - 12, y - 12], [x + 12, y + 12]], { layers: ['events'] });
+      if (hits.length) choose(String(hits[0].properties.id), 'globe');
+    });
+    made.on('mousemove', 'events', () => { made.getCanvas().style.cursor = 'pointer'; });
+    made.on('mouseleave', 'events', () => { made.getCanvas().style.cursor = ''; });
+    globe = made;
+    showMarks();
+    face();
+  }
+
+  /** Once, when both the globe and what is on it are there: towards what was linked to, or where most goes on. */
+  let faced = false;
+  function face() {
+    if (!globe || !events.length || faced) return;
+    faced = true;
+    const event = events.find((e) => e.id === chosen);
+    globe.easeTo({ center: event ? [event.lon, event.lat] : busiest(events), duration: still.matches ? 0 : 1800 });
+  }
+
+  // ---- The picture ----
+
+  async function load() {
+    if (!world) about.textContent = 'Getting the latest picture…';
+    try {
+      world = await fetchWorld();
+    } catch {
+      // What is there stays, with how old it is.
+      if (!world) {
+        page.dataset.state = 'none';
+        about.textContent = '';
+        none.hidden = false;
+      } else {
+        about.textContent = `This picture is from ${ago(Date.now() - world.now.getTime()).toLowerCase()}. The server can’t be reached now.`;
+      }
+      return;
+    }
+    none.hidden = true;
+    page.dataset.state = 'there';
+    events = goingOn(world);
+    const checked = world.checked ? `Checked ${ago(world.now.getTime() - world.checked.getTime()).toLowerCase()}. ` : '';
+    about.textContent = world.silent.length
+      ? `${checked}Nothing new for a while from ${world.silent.join(', ')}.`
+      : `${checked}Earthquakes stay for a week, the rest while it lasts.`;
+    showChips();
+    showList();
+    showMarks();
+    face();
+  }
+
+  more.addEventListener('click', () => {
+    const at = list.children.length;
+    all = true;
+    showList();
+    list.children[at]?.querySelector('button')?.focus();
+  });
+  find('.again').addEventListener('click', load);
+  setInterval(() => { if (!document.hidden) void load(); }, 5 * 60_000);
+
+  try {
+    chosen = decodeURIComponent(location.hash.slice(1)) || undefined;
+  } catch { /* A link that was cut off. */ }
+  void load().then(() => { if (chosen) rows.get(chosen)?.scrollIntoView({ block: 'center' }); });
+  // Without WebGL there is still the list.
+  makeGlobe().catch(() => page.classList.add('flat'));
+</script>

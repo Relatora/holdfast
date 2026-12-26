@@ -1,0 +1,28 @@
+{
+  "name": "holdfast-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 4321",
+    "build": "astro build",
+    "preview": "astro preview --port 4321",
+    "check": "astro check && node --experimental-strip-types --test test/*.test.mjs",
+    "links": "node test/links.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "6.0.0",
+    "@fontsource/barlow-condensed": "6.0.0",
+    "astro": "6.4.8",
+    "maplibre-gl": "6.22.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/geojson": "7946.0.16",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@napi-rs/wasm-runtime": {
+      "@emnapi/runtime": "2.0.0-beta.3"
+    }
+  }
+}
