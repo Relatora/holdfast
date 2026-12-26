@@ -67,6 +67,8 @@ void main() {
   test('a lot is told from the next by what is known about it', () {
     expect(parkingInShort(_lot('a', 0, {'fee': 'no', 'access': 'customers'})), 'Customers only');
     expect(parkingInShort(_lot('a', 0, {'fee': 'yes'}, 'Green P')), 'Paid');
+    expect(parkingInShort(_lot('a', 0, {'fee': 'yes', 'charge': '4 CAD/hour'}, 'Green P')), '4 CAD/hour');
+    expect(parkingInShort(_lot('a', 0, {'fee': 'yes', 'charge': 'First hour is free. \$1 per 1/2 hour.'})), 'See price');
     expect(parkingInShort(_lot('a', 0, const {}, 'Green P')), 'Green P');
     expect(parkingInShort(_lot('a', 0, {'capacity': '45'})), '45 spaces');
     expect(parkingInShort(_lot('a', 0)), 'Parking lot');

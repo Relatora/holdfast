@@ -613,8 +613,8 @@ class Directions extends ChangeNotifier {
       for (final lot in parkingNear?.call(at) ?? const <Poi>[])
         if (!_avoid.any((a) => distance(lot.wayIn, a.center) <= a.radiusMeters)) lot,
     ];
-    // The place is a parking lot itself.
-    if (lots.any((lot) => distance(lot.wayIn, at) < 15)) {
+    // The place is a parking lot itself, and not a shop with one at the door.
+    if (lots.any((lot) => distance(lot.wayIn, at) < 3)) {
       _parking = const [];
       return;
     }

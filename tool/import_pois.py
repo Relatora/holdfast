@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 import urllib.error
@@ -198,8 +199,16 @@ SMALL_PARKING = ("street_side", "lane", "on_kerb", "half_on_kerb", "shoulder", "
 PARKING_FREE, PARKING_PAID, PARKING_CUSTOMERS, PARKING_GARAGE, PARKING_UNDERGROUND = 1, 2, 4, 8, 16
 
 
+def parking_price(charge: str) -> str:
+    """A charge as it can be shown: not a link, a whole table of rates, or "0"."""
+    charge = " ".join(charge.split())
+    if len(charge) > 120 or "://" in charge or not re.search("[1-9１-９]", charge):
+        return ""
+    return charge
+
+
 def parking_lot(element: dict) -> list | None:
-    """One lot as [lat, lon, flags, spaces, name], blanks at the end left out.
+    """One lot as [lat, lon, flags, spaces, name, price], blanks at the end left out.
 
     A city has more of them than of all other places together, so they are
     kept apart from those, and as short as they get.
@@ -225,7 +234,10 @@ def parking_lot(element: dict) -> list | None:
         flags |= PARKING_UNDERGROUND
     capacity = tags.get("capacity", "")
     spaces = int(capacity) if capacity.isascii() and capacity.isdigit() else 0
-    lot = [round(lat, 5), round(lon, 5), flags, spaces, tags.get("name") or ""]
+    price = "" if fee == "no" else parking_price(tags.get("charge", ""))
+    if price:
+        flags |= PARKING_PAID
+    lot = [round(lat, 5), round(lon, 5), flags, spaces, tags.get("name") or "", price]
     while not lot[-1] and len(lot) > 2:
         lot.pop()
     return lot

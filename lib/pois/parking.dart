@@ -12,25 +12,26 @@ import 'dart:typed_data';
 import 'poi.dart';
 
 class ParkingLots {
-  ParkingLots._(this._at, this._flags, this._spaces, this._names);
+  ParkingLots._(this._at, this._flags, this._spaces, this._names, this._prices);
 
-  static final none = ParkingLots._(Float64List(0), Uint8List(0), Uint16List(0), const {});
+  static final none = ParkingLots._(Float64List(0), Uint8List(0), Uint16List(0), const {}, const {});
 
   /// Reads what `tool/import_pois.py` writes: `[lat, lon, flags, spaces,
-  /// name]` for each, without the zeros and blanks at the end.
+  /// name, price]` for each, without the zeros and blanks at the end.
   factory ParkingLots.fromPack(List<Object?> raw) {
     final at = Float64List(raw.length * 2);
     final flags = Uint8List(raw.length), spaces = Uint16List(raw.length);
-    final names = <int, String>{};
+    final names = <int, String>{}, prices = <int, String>{};
     for (final (i, item) in raw.indexed) {
       final lot = item! as List<Object?>;
       at[i * 2] = (lot[0]! as num).toDouble();
       at[i * 2 + 1] = (lot[1]! as num).toDouble();
       if (lot.length > 2) flags[i] = (lot[2]! as num).toInt();
       if (lot.length > 3) spaces[i] = math.min((lot[3]! as num).toInt(), 65535);
-      if (lot.length > 4) names[i] = lot[4]! as String;
+      if (lot.length > 4 && lot[4] != '') names[i] = lot[4]! as String;
+      if (lot.length > 5) prices[i] = lot[5]! as String;
     }
-    return ParkingLots._(at, flags, spaces, names);
+    return ParkingLots._(at, flags, spaces, names, prices);
   }
 
   /// The bits of a lot's flags, as `tool/import_pois.py` sets them.
@@ -39,7 +40,7 @@ class ParkingLots {
   final Float64List _at;
   final Uint8List _flags;
   final Uint16List _spaces;
-  final Map<int, String> _names;
+  final Map<int, String> _names, _prices;
 
   int get length => _flags.length;
 
@@ -56,6 +57,7 @@ class ParkingLots {
       tags: {
         'amenity': 'parking',
         if (has(_free)) 'fee': 'no' else if (has(_paid)) 'fee': 'yes',
+        'charge': ?_prices[i],
         if (has(_customers)) 'access': 'customers',
         if (has(_garage)) 'parking': 'multi-storey' else if (has(_underground)) 'parking': 'underground',
         if (_spaces[i] > 0) 'capacity': '${_spaces[i]}',
