@@ -178,6 +178,7 @@ class WatchPanel extends StatelessWidget {
                         container: true,
                         toggled: on,
                         label: '${kind.plural}, $n',
+                        onTap: () => model.watch(kind, !on),
                         excludeSemantics: true,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),

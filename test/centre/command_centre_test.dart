@@ -404,6 +404,19 @@ void main() {
     await putAway(tester);
   });
 
+  testWidgets('a screen reader switches a kind off and on again', (tester) async {
+    final reader = tester.ensureSemantics();
+    await showCentre(tester);
+    final floods = find.semantics.byLabel(RegExp('^Floods, '));
+    for (final shown in [false, true]) {
+      tester.semantics.tap(floods);
+      await settle(tester, 6);
+      expect(model(tester).events.any((e) => e.kind == WorldKind.flood), shown);
+    }
+    await putAway(tester);
+    reader.dispose();
+  });
+
   testWidgets('a kind is dragged to another place', (tester) async {
     await showCentre(tester);
     final grip = find.bySemanticsLabel(RegExp('^Move ${WorldKind.values.first.plural}'));
