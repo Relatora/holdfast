@@ -1,8 +1,10 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
+import 'package:holdfast/home/map_overlays.dart';
 import 'package:holdfast/map/hazard_marker.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
@@ -11,6 +13,7 @@ import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -148,6 +151,74 @@ void main() {
       await close(tester);
     });
   }
+
+  group('the place under the ring stays there', () {
+    Offset ring(WidgetTester tester) => tester.getCenter(find.byType(SpotRing));
+    MapCamera camera(WidgetTester tester) => MapCamera.of(tester.element(find.byType(MarkerLayer).first));
+
+    /// The keyboard goes as it does on a phone, a little every frame.
+    Future<void> lower(WidgetTester tester, {double from = 320}) async {
+      for (var up = from - 40; up >= 0; up -= 40) {
+        tester.view.viewInsets = FakeViewPadding(bottom: up);
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await settle(tester);
+    }
+
+    Future<Hazard> fireUnderRing(WidgetTester tester) async {
+      final at = camera(tester).screenOffsetToLatLng(ring(tester));
+      final fire = await theirs(HazardType.fire, latitude: at.latitude, longitude: at.longitude);
+      await settle(tester);
+      return fire;
+    }
+
+    void expectOnFire(WidgetTester tester, Hazard fire) {
+      final at = camera(tester).latLngToScreenOffset(LatLng(fire.latitude, fire.longitude));
+      expect((at - ring(tester)).distance, lessThan(3), reason: 'fire at $at, ring at ${ring(tester)}');
+      expect(find.textContaining('Fire at this spot'), findsOneWidget);
+      expect(find.textContaining('Clear'), findsNothing);
+    }
+
+    testWidgets('when what it says makes the panel taller, and when the keyboard goes', (tester) async {
+      await open(tester, const HomeScreen());
+      // A map that was never moved stays in the middle anyway.
+      await tester.dragFrom(const Offset(60, 200), const Offset(0, 30));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await settle(tester);
+      final fire = await fireUnderRing(tester);
+      expectOnFire(tester, fire);
+      await lower(tester);
+      expectOnFire(tester, fire);
+      await close(tester);
+    });
+
+    testWidgets('when the keyboard comes and goes on the way to it', (tester) async {
+      await open(tester, const HomeScreen());
+      settings.batterySaver = false;
+      await settle(tester);
+      final fire = await fireUnderRing(tester);
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pump(const Duration(milliseconds: 60));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await settle(tester);
+      await lower(tester);
+      expectOnFire(tester, fire);
+      await close(tester);
+    });
+
+    testWidgets('and moving the map by hand still looks somewhere else', (tester) async {
+      await open(tester, const HomeScreen());
+      await fireUnderRing(tester);
+      final before = camera(tester).screenOffsetToLatLng(ring(tester));
+      await tester.dragFrom(const Offset(60, 200), const Offset(0, 90));
+      await settle(tester);
+      final after = camera(tester).screenOffsetToLatLng(ring(tester));
+      expect(after.latitude, greaterThan(before.latitude + 0.01));
+      expect(find.textContaining('Fire at this spot'), findsNothing);
+      await close(tester);
+    });
+  });
 
   testWidgets('what the panel warns of can be looked up; what is only near stays filtered out', (tester) async {
     await open(tester, const HomeScreen());

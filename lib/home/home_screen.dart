@@ -279,6 +279,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The place in the middle of what you can see, once the map is up.
   LatLng? _spot;
 
+  /// The map as it was when [_spot] was last worked out.
+  MapCamera? _spotSeen;
+
   /// Set by opening a map until you move it: the panel is measured after
   /// that, and the map then shifts to centre in the room that is left.
   ({LatLng at, double zoom})? _openedOn;
@@ -632,6 +635,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final camera = _map.camera;
     final bounds = camera.visibleBounds;
     final center = _spot = _mapCentre;
+    _spotSeen = _map.camera;
     _centerRegion = _trip.downloadedAt(center);
     _zoom = camera.zoom;
     _loadPacksInView(bounds, camera.zoom);
@@ -867,6 +871,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     return camera.unprojectAtZoom(camera.projectAtZoom(target, zoom) + shift, zoom);
   }
 
+  /// Whether the place under the ring has to stay there when the panel's
+  /// height moves the ring.
+  ///
+  /// Else the panel goes on about where the ring used to be, and can call a
+  /// spot clear with the ring right on a fire. Asking again about the new
+  /// place would not do: the answer changes the panel's height once more.
+  /// Not when the map itself has moved since: it is looked at anew where
+  /// that ends.
+  bool get _holdsSpot {
+    final seen = _spotSeen, camera = _map.camera;
+    return _spot != null &&
+        seen != null &&
+        seen.zoom == camera.zoom &&
+        seen.center == camera.center &&
+        _view == HomeView.answer &&
+        !_directions.isOpen &&
+        !_drive.active &&
+        !_answerPlace.here;
+  }
+
   void _onDeckSized() {
     if (!mounted) return;
     if (_drive.active && !_reportPanel) _drivePanel = math.max(_drivePanel, _deckHeight.value);
@@ -883,6 +907,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       _map.move(_cameraFor(opened.at, opened.zoom), opened.zoom);
       _updateVisiblePois();
     } else {
+      if (_holdsSpot) {
+        _map.move(_cameraFor(_spot!, _map.camera.zoom), _map.camera.zoom);
+        _spotSeen = _map.camera;
+      }
       setState(() {});
     }
   }
@@ -951,9 +979,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         _map.move(LatLng(lat, lng), z);
       })
       ..forward().whenComplete(() {
-        _updateVisiblePois();
+        if (!mounted) return;
         // The panel may have changed height on the way.
-        if (_draft case final draft? when mounted) _map.move(_cameraFor(draft.at, zoom), zoom);
+        if (_draft != null || !_drive.active) _map.move(_cameraFor(_draft?.at ?? at, zoom), zoom);
+        _updateVisiblePois();
       });
   }
 
