@@ -167,8 +167,19 @@ enum class DriveSound(val title: String) {
 }
 
 /** The places a trip still calls at, the end last. */
-data class CarTrip(val places: List<Place>, val minutes: Double, val distance: String, val arrive: String, val sound: DriveSound) {
+data class CarTrip(
+    val places: List<Place>,
+    val minutes: Double,
+    val distance: String,
+    val arrive: String,
+    val sound: DriveSound,
+    val parking: Parking? = null,
+) {
     data class Place(val title: String, val detail: String)
+
+    /** Where the drive can end, before it starts. The first choice is the door. */
+    data class Parking(val title: String, val detail: String, val choices: List<Choice>)
+    data class Choice(val title: String, val detail: String, val picked: Boolean)
 
     companion object {
         fun of(m: Map<*, *>) = CarTrip(
@@ -180,6 +191,16 @@ data class CarTrip(val places: List<Place>, val minutes: Double, val distance: S
             m["distance"] as String,
             m["arrive"] as String,
             DriveSound.entries.firstOrNull { it.name.lowercase() == m["sound"] } ?: DriveSound.VOICE,
+            (m["parking"] as Map<*, *>?)?.let { p ->
+                Parking(
+                    p["title"] as String,
+                    p["detail"] as String,
+                    (p["choices"] as List<*>).map {
+                        val choice = it as Map<*, *>
+                        Choice(choice["title"] as String, choice["detail"] as String, choice["picked"] as Boolean)
+                    },
+                )
+            },
         )
     }
 }

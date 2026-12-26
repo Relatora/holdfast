@@ -1,0 +1,74 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/map/map_palette.dart';
+import 'package:holdfast/parking/parking_choice.dart';
+import 'package:holdfast/pois/poi.dart';
+import 'package:holdfast/routing/directions.dart';
+import 'package:holdfast/routing/router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../routing/router_test.dart' show se, sw, town;
+
+Poi _lot(String id, double lon, [Map<String, String> tags = const {}, String name = '']) =>
+    Poi(id: id, category: PoiCategory.parking, name: name, latitude: 45, longitude: lon, tags: tags);
+
+void main() {
+  testWidgets('the parking around the place is on the map, and picked there', (tester) async {
+    final directions = Directions(
+      loadPack: (_) async => town().build(),
+      mapCenter: () => sw,
+      locate: () async => sw,
+      parkingNear: (_) => [_lot('a', -74.98676, {'fee': 'no'}), _lot('b', -74.9892)],
+    );
+    addTearDown(directions.dispose);
+    await tester.runAsync(
+      () => directions.open(to: se, label: 'The shop', regionId: 'town', avoid: const [], by: TravelMode.car),
+    );
+    final map = MapController();
+    var looked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FlutterMap(
+          mapController: map,
+          options: MapOptions(initialCenter: se, initialZoom: 12),
+          children: [
+            ListenableBuilder(
+              listenable: directions,
+              builder: (context, _) => ParkingLayer(
+                directions: directions,
+                map: MapPalette.day,
+                onPick: directions.park,
+                onLook: () => looked++,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    // Too far out to tell them apart: one sign that leads in.
+    expect(find.bySemanticsLabel(RegExp('^Park here')), findsNothing);
+    await tester.tap(find.textContaining('Parking', findRichText: true));
+    expect(looked, 1);
+
+    map.move(se, 17);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Park here')), findsNWidgets(2));
+    expect(find.byIcon(Icons.flag_rounded), findsNothing, reason: 'the way ends at the door');
+    await tester.tap(find.bySemanticsLabel(RegExp('^Park here: Parking lot, 60 m')));
+    await tester.pumpAndSettle();
+    expect(directions.parkedAt!.lot.id, 'a');
+    expect(find.bySemanticsLabel(RegExp('^You park here')), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.flag_rounded));
+    await tester.pumpAndSettle();
+    expect(directions.parkedAt, isNull);
+    expect(directions.destination, se);
+  });
+
+  test('a lot is told from the next by what is known about it', () {
+    expect(parkingInShort(_lot('a', 0, {'fee': 'no', 'access': 'customers'})), 'Customers only');
+    expect(parkingInShort(_lot('a', 0, {'fee': 'yes'}, 'Green P')), 'Paid');
+    expect(parkingInShort(_lot('a', 0, const {}, 'Green P')), 'Green P');
+    expect(parkingInShort(_lot('a', 0, {'capacity': '45'})), '45 spaces');
+    expect(parkingInShort(_lot('a', 0)), 'Parking lot');
+  });
+}

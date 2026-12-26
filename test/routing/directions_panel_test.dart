@@ -104,17 +104,17 @@ void main() {
       () => directions.open(to: se, label: 'The shop', regionId: 'town', avoid: const [], by: TravelMode.car),
     );
     await show(tester, const []);
-    await tester.tap(find.text('Choose parking'));
+    // In sight from the start, with the walk and the cost.
+    expect(find.textContaining('on foot to'), findsNothing);
+    await tester.tap(find.text('Free'));
     await tester.pumpAndSettle();
-    expect(find.text('Parking lot'), findsOneWidget);
-    expect(find.text('Free, 45 spaces'), findsOneWidget);
-    await tester.tap(find.text('Parking lot'));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('Parking lot, free, 45 spaces. Then'), findsOneWidget);
     expect(find.textContaining('on foot to The shop'), findsOneWidget);
+    expect(directions.parkedAt?.lot.id, 'p');
     expect(go(tester, 'Go').main, isTrue);
-    await tester.tap(find.text('Drive to the door'));
+    await tester.tap(find.text('At the door'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose parking'), findsOneWidget);
+    expect(find.textContaining('on foot to'), findsNothing);
     expect(directions.destination, se);
   });
 

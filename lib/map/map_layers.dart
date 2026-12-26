@@ -8,6 +8,7 @@ import '../settings/app_settings.dart';
 /// themselves can't: a map that hides a fire is a trap.
 enum MapLayer {
   places('Places', 'Shops, water, medical help and the rest', Icons.place_rounded),
+  parking('All parking', 'Every parking lot, once you are close. Those near where you go show by themselves', Icons.local_parking_rounded, atFirst: false),
   reach('How far hazards reach', 'Clouds, rings and waves, with the times they arrive', Icons.blur_on_rounded),
   alertAreas('Weather alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
   readings('Readings', 'Soil and radiation measurements people took', Icons.science_rounded),

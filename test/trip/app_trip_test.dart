@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_frame.dart' show carNow;
+import 'package:holdfast/car/car_link.dart';
 import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard.dart';
@@ -13,6 +15,8 @@ import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/navigation/route_track.dart' show NavState;
+import 'package:holdfast/parking/parked_car.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
 import 'package:holdfast/regions/region_files.dart';
@@ -42,10 +46,17 @@ void main() {
   late HazardRepository hazards;
   late RegionStore regions;
   late AppTrip trip;
+  late ParkedCar parked;
 
   /// The app as a car starts it: a saved area with one road, or with a way
   /// round the middle of it, and no screen.
-  Future<void> start(WidgetTester tester, {bool saved = true, bool bypass = false, DeviceLocator? locator}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    bool saved = true,
+    bool bypass = false,
+    DeviceLocator? locator,
+    List<Object?>? parking,
+  }) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
     addTearDown(() => folder.deleteSync(recursive: true));
     final pack = PackBuilder()..shared = {};
@@ -84,9 +95,17 @@ void main() {
         cancel: DownloadCancel(),
       );
     }
+    if (parking != null) files.saved['9-454-201'] = jsonEncode({'pois': <Object>[], 'parking': parking});
     regions = RegionStore(files: files, client: MockClient((_) async => http.Response('', 503)));
     await tester.runAsync(regions.load);
-    trip = AppTrip(regions: regions, hazardRepo: hazards, settings: settings, locator: locator ?? DeviceLocator());
+    parked = ParkedCar.from(await SharedPreferences.getInstance());
+    trip = AppTrip(
+      regions: regions,
+      hazardRepo: hazards,
+      settings: settings,
+      locator: locator ?? DeviceLocator(),
+      parked: parked,
+    );
     addTearDown(() {
       trip.dispose();
       hazards.dispose();
@@ -264,6 +283,107 @@ void main() {
     await tester.pump();
     expect(trip.directions.plan!.stops, isEmpty);
     expect(trip.directions.plan!.points.first.latitude, closeTo(35.70, 2e-3));
+  });
+
+  testWidgets('where the phone leaves the car is where the car is, unless it was still moving', (tester) async {
+    final road = _Road();
+    await start(tester, locator: road);
+    const lot = LatLng(35.65, 139.69), shop = LatLng(35.70, 139.69);
+    // By way of the channel the car uses: it ends the app once it is answered.
+    // The car's end of it says nothing back.
+    const channel = MethodChannel('holdfast/car');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final link = CarLink();
+    await link.attach(PhoneTrip.of(trip));
+    Future<void> plug(bool on) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall('connected', on)),
+      (_) {},
+    );
+    Future<void> unplugAt(LatLng at, double speed) async {
+      await plug(true);
+      road.go(at, speed: speed);
+      await plug(false);
+    }
+
+    await unplugAt(lot, 14);
+    expect(parked.spot, isNull, reason: 'a loose cable on the highway');
+    await unplugAt(lot, 0);
+    expect(parked.spot!.at, lot);
+    final prefs = await SharedPreferences.getInstance();
+    expect(ParkedCar.from(prefs).spot!.at, lot, reason: 'written down by the time the car is answered');
+
+    await plug(true);
+    road.go(lot, speed: 0);
+    expect(parked.spot, isNotNull, reason: 'plugged in, and not gone yet');
+    road.go(shop, speed: 14);
+    expect(parked.spot, isNull, reason: 'driven off, with no directions asked for');
+    await plug(false);
+
+    // Without a cable: only what you say yourself counts, and a bus ride
+    // doesn't move the car.
+    parked.park(lot);
+    road.go(shop, speed: 14);
+    expect(parked.spot!.at, lot);
+    // Nor does a ride in somebody else's, from somewhere else.
+    road.go(shop, speed: 0);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.66, 139.7), 'Home', by: TravelMode.car));
+    trip.start(DriveSource.device);
+    road.go(shop, speed: 14);
+    await tester.pump();
+    trip.end();
+    expect(parked.spot!.at, lot);
+    // Directions by car from there do.
+    road.go(lot, speed: 0);
+    await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+    trip.start(DriveSource.device);
+    for (var lat = 35.65; lat < 35.66; lat += 0.001) {
+      road.go(LatLng(lat, 139.69), speed: 14);
+      await tester.pump();
+    }
+    expect(parked.spot, isNull);
+    trip.end();
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('the parking that was picked is where the car is, once you are there', (tester) async {
+    final road = _Road()..here = const LatLng(35.62, 139.69);
+    const shop = LatLng(35.70, 139.69), lot = LatLng(35.698, 139.69);
+    await start(tester, locator: road, parking: [
+      [lot.latitude, lot.longitude, 2, 40],
+      [35.703, 139.69],
+      [35.65, 139.69], // Too far to walk from.
+    ]);
+    final car = PhoneTrip.of(trip);
+    await tester.runAsync(() => trip.openDirections(shop, 'The shop', by: TravelMode.car));
+    await work(tester);
+    List<Object?> choices() => (car.scene().trip!['parking']! as Map)['choices'] as List;
+    expect([for (final c in choices()) (c! as Map)['title']], ['At the door', 'Parking lot', 'Parking lot']);
+    expect(await tester.runAsync(() => car.park(1)), isNull);
+    await work(tester);
+    expect(trip.directions.parkedAt!.lot.wayIn, lot);
+    expect(choices().map((c) => (c! as Map)['picked']), [false, true, false]);
+    expect((choices()[1]! as Map)['detail'], endsWith('on foot, paid, 40 spaces'));
+    expect(await tester.runAsync(() => car.park(9)), isNull, reason: 'a list from before the trip changed');
+
+    trip.start(DriveSource.device);
+    expect(car.scene().trip!['parking'], isNull, reason: 'on the road it is settled');
+    for (var lat = 35.62; lat < 35.698; lat += 0.002) {
+      road.go(LatLng(lat, 139.69), speed: 14);
+      await tester.pump();
+    }
+    expect(parked.spot, isNull);
+    road.go(lot, speed: 0);
+    await tester.pump();
+    expect(trip.drive.progress!.state, NavState.arrived);
+    expect(parked.spot!.at.latitude, closeTo(lot.latitude, 1e-4));
+    // On foot from there, the car stays behind.
+    parked.note('Level 3');
+    road.go(shop, speed: 1);
+    await tester.pump();
+    expect(parked.spot!.note, 'Level 3');
+    trip.end();
   });
 
   testWidgets('another way is on the map while you drive, and is taken by pressing it or turning into it', (tester) async {
@@ -527,12 +647,21 @@ void main() {
 class _Road extends DeviceLocator {
   final _fixes = StreamController<Fix>.broadcast();
   LatLng here = const LatLng(0, 0);
-  Fix get _fix => Fix(at: here, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now());
+  double? _speed;
+  Fix get _fix => Fix(at: here, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now(), speedMps: _speed);
 
-  void go(LatLng to) {
+  void go(LatLng to, {double? speed}) {
     here = to;
+    _speed = speed;
     _fixes.add(_fix);
+    notifyListeners();
   }
+
+  @override
+  Fix? get last => _fix;
+
+  @override
+  Fix? recent({Duration maxAge = const Duration(minutes: 2)}) => _fix;
 
   @override
   Stream<Fix> follow({Duration interval = const Duration(seconds: 1), bool ask = true}) => _fixes.stream;

@@ -45,7 +45,11 @@ void main() {
         ),
       ),
     );
-    expect(PlaceFilters.order.toSet(), PoiCategory.values.toSet(), reason: 'no kind is left out');
+    expect(
+      PlaceFilters.order.toSet(),
+      PoiCategory.values.toSet().difference({PoiCategory.parking}),
+      reason: 'no kind is left out but parking, which shows where a trip ends',
+    );
     expect(find.text('All places'), findsNothing);
     await tester.tap(find.text('Water'));
     await tester.pump();

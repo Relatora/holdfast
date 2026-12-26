@@ -70,7 +70,9 @@ class MapTools extends StatelessWidget {
 /// Tapping more adds them, and tapping the last one again brings
 /// everything back.
 ///
-/// What people run out of first comes first.
+/// What people run out of first comes first. Parking isn't among them: a city
+/// full of P signs helps nobody. It shows where a trip ends, and all of it is
+/// a layer.
 class PlaceFilters extends StatelessWidget {
   const PlaceFilters({
     super.key,
@@ -86,7 +88,6 @@ class PlaceFilters extends StatelessWidget {
     PoiCategory.grocery,
     PoiCategory.shelter,
     PoiCategory.fuel,
-    PoiCategory.parking,
     PoiCategory.hardware,
     PoiCategory.bigbox,
     PoiCategory.outdoor,

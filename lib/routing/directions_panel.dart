@@ -12,6 +12,7 @@ import '../map/map_palette.dart';
 import '../navigation/drive_view.dart' show formatClock;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
+import '../parking/parking_choice.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
 import 'route_answer.dart';
@@ -47,6 +48,8 @@ class DirectionsPanel extends StatefulWidget {
     super.key,
     required this.directions,
     required this.onStepTap,
+    this.onPark,
+    this.parkingUnknown = false,
     this.onGo,
     this.onPreview,
     this.hazards = const [],
@@ -65,6 +68,13 @@ class DirectionsPanel extends StatefulWidget {
 
   /// Looks for somewhere to call at on the way.
   final VoidCallback? onAddStop;
+
+  /// Ends the drive at that parking, or with null at the door. Without it the
+  /// directions do, and the map stays where it is.
+  final ValueChanged<ParkingOption?>? onPark;
+
+  /// The map there is too old to know parking, which is not the same as none.
+  final bool parkingUnknown;
 
   /// Moves the map to a step.
   final ValueChanged<RouteStep> onStepTap;
@@ -96,7 +106,7 @@ class DirectionsPanel extends StatefulWidget {
 }
 
 class _DirectionsPanelState extends State<DirectionsPanel> {
-  bool _steps = false, _parking = false, _stops = false;
+  bool _steps = false, _stops = false;
 
   /// When to leave by, worked out once per route, set of hazards and
   /// minute: dragging the dial only reads it.
@@ -199,7 +209,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             action: 'Change',
             onAction: () => setState(() {
               _stops = true;
-              _steps = _parking = false;
+              _steps = false;
             }),
           )
         else if (widget.onAddStop != null && (plan != null || d.error != null))
@@ -231,35 +241,16 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           ),
         if (plan != null && (plan.mode == TravelMode.walk || plan.mode == TravelMode.bike))
           ClimbNote(plan: plan),
-        if (d.parkedAt case final parked?)
-          DeckNote(
-            icon: Icons.directions_walk_rounded,
-            text: 'From there it is ${formatDistance(parked.walkMeters)} on foot to ${d.doorLabel}.',
-            action: 'Drive to the door',
-            onAction: () => d.park(null),
-          )
-        else if (plan != null && d.parking.isNotEmpty)
-          DeckNote(
+        // Before anything else about the drive: it changes where it goes.
+        if (!_steps && (plan != null || d.parkedAt != null) && d.parking.isNotEmpty)
+          ParkingStrip(directions: d, onPick: widget.onPark ?? d.park)
+        else if (!_steps && plan != null && d.mode == TravelMode.car && widget.parkingUnknown)
+          const DeckNote(
             icon: Icons.local_parking_rounded,
-            text: _parking
-                ? 'How far you then walk'
-                : 'Parking ${formatDistance(d.parking.first.walkMeters)} from the door',
-            action: _parking ? 'Hide' : 'Choose parking',
-            onAction: () => setState(() {
-              _parking = !_parking;
-              _steps = _stops = false;
-            }),
+            text: 'This map doesn\'t know parking yet. Update it under My maps.',
           ),
         if (_steps && plan != null)
           _StepList(plan: plan, onTap: widget.onStepTap)
-        else if (_parking && d.parkedAt == null && d.parking.isNotEmpty)
-          _ParkingList(
-            options: d.parking,
-            onTap: (option) {
-              setState(() => _parking = false);
-              d.park(option);
-            },
-          )
         else ...[
           const SizedBox(height: 10),
           Row(
@@ -292,7 +283,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               tooltip: _steps ? 'Hide steps' : 'Every turn on the way',
               onPressed: () => setState(() {
                 _steps = !_steps;
-                _parking = _stops = false;
+                _stops = false;
               }),
             ),
             if (widget.onPreview != null)
@@ -355,35 +346,6 @@ class _StepList extends StatelessWidget {
                 figure: step.meters > 0 ? formatDistance(step.meters) : null,
                 onTap: () => onTap(step),
               ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// Where to leave the car, the shortest walk first.
-class _ParkingList extends StatelessWidget {
-  const _ParkingList({required this.options, required this.onTap});
-  final List<ParkingOption> options;
-  final ValueChanged<ParkingOption> onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.27),
-      child: ListView(
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        children: [
-          for (final option in options)
-            DeckRow(
-              icon: option.lot.icon,
-              title: option.lot.title,
-              subtitle: option.lot.parkingFacts,
-              figure: formatDistance(option.walkMeters),
-              onTap: () => onTap(option),
-            ),
         ],
       ),
     ),

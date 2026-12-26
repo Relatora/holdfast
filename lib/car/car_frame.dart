@@ -22,6 +22,7 @@ import '../pois/poi.dart' show formatDistance;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show distanceMeters;
+import '../routing/directions.dart';
 import '../routing/road_signs.dart';
 import '../routing/routing_graph.dart';
 import '../vehicle/vehicle.dart';
@@ -219,6 +220,7 @@ Map<String, Object?> carTrip(
   required String Function(DateTime) clock,
   required DriveSound sound,
   double along = 0,
+  Map<String, Object?>? parking,
 }) {
   final from = track.timeAt(along);
   Map<String, Object?> place(String label, double at) => {
@@ -235,6 +237,29 @@ Map<String, Object?> carTrip(
     'distance': formatDistance(track.length - along),
     'arrive': clock(now.add(track.timeAt(track.length) - from)),
     'sound': sound.name,
+    'parking': ?parking,
+  };
+}
+
+/// Where the drive can end, before it starts: the door first, then the
+/// parking around it by the length of the walk. Null when there is none.
+Map<String, Object?>? carParking(Directions directions) {
+  final options = directions.parking, parked = directions.parkedAt;
+  if (options.isEmpty) return null;
+  return {
+    'title': parked == null ? 'Choose parking' : 'Parking picked',
+    'detail': parked == null
+        ? 'The closest is ${formatDistance(options.first.walkMeters)} from the door'
+        : 'Then ${formatDistance(parked.walkMeters)} on foot to ${directions.doorLabel}',
+    'choices': [
+      {'title': 'At the door', 'detail': 'No walk', 'picked': parked == null},
+      for (final option in options)
+        {
+          'title': option.lot.title,
+          'detail': ['${formatDistance(option.walkMeters)} on foot', ?option.lot.parkingFacts?.toLowerCase()].join(', '),
+          'picked': option.lot.id == parked?.lot.id,
+        },
+    ],
   };
 }
 

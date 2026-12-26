@@ -167,6 +167,26 @@ class CarScreensTest {
     }
 
     @Test
+    fun `the app may end once it has dealt with the car going, or doesn't answer`() {
+        var ended = 0
+        var answer: ((Any?) -> Unit)? = null
+        CarLink.ask = { _, _, reply -> answer = reply }
+        CarLink.carConnected(false) { ended++ }
+        assertEquals("the parking spot isn't written down yet", 0, ended)
+        answer!!(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals("once, not again when the time is up", 1, ended)
+
+        CarLink.carConnected(false) { ended++ }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals(1, ended)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals("an app that has stopped isn't waited for", 2, ended)
+        answer!!(null)
+        assertEquals(2, ended)
+    }
+
+    @Test
     fun `nothing starts by itself a minute after it was asked for`() {
         hey("geo:0,0?q=home")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
@@ -440,10 +460,10 @@ class CarScreensTest {
     }
 
     /** Opens the trip in the recording of one with a stop, before it starts. */
-    private fun planned() {
+    private fun planned(parking: Any? = null) {
         answers("search" to listOf(place("p", "grocery", "Market")), "shortcuts" to listOf(place("s", "other", "Sam's house")))
         // The phone has it worked out by the time it answers.
-        Recording.play("planned")
+        Recording.play("planned") { method, map -> if (method == "trip") map["parking"] = parking }
         press("Places")
         show()
         tap("Sam's house")
@@ -459,6 +479,23 @@ class CarScreensTest {
         assertEquals("start", asked.last().first)
         assertTrue(template() is NavigationTemplate)
         assertFalse("it was started, not dropped", asked.any { it.first == "end" })
+    }
+
+    @Test
+    fun `where to park is picked before it starts`() {
+        fun choice(title: String, detail: String, picked: Boolean) = mapOf("title" to title, "detail" to detail, "picked" to picked)
+        val parking = mapOf(
+            "title" to "Choose parking",
+            "detail" to "The closest is 120 m from the door",
+            "choices" to listOf(choice("At the door", "No walk", true), choice("Green P", "120 m on foot, paid", false)),
+        )
+        planned(parking)
+        tap("Choose parking")
+        assertEquals(listOf("At the door", "Green P"), rows().map { it.title.toString() })
+        assertEquals("Picked. No walk", rows().first().texts.single().toString())
+        tap("Green P")
+        assertEquals("park" to 1, asked.last())
+        assertTrue("back to the trip", screens.top is TripScreen)
     }
 
     @Test

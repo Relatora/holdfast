@@ -36,6 +36,7 @@ import 'regions/update_watcher.dart';
 import 'reputation/my_reporting_screen.dart';
 import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
+import 'parking/parked_car.dart';
 import 'places/saved_places.dart';
 import 'platform/frame_log.dart';
 import 'platform/somebody_looking.dart';
@@ -163,6 +164,7 @@ Future<void> main() async {
     network: network,
     weather: weather,
     saved: places,
+    parked: ParkedCar.from(prefs),
     favorites: favorites,
   );
   if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
