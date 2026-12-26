@@ -100,10 +100,21 @@ first start with hundreds of events doesn't stutter.
 
 ### Staying signed in
 
-The usual pair: a pass to the sign-in service that lasts an hour, and one that
-renews it, is good once and has no end date. If an old one is used again, that
-session ends, because somebody has a copy. A block takes effect on the server
-at once and on phones with the next block list.
+The device's own key is what keeps it signed in. It signs each thing it asks the
+sign-in service, with the time, and the service knows which account the key
+belongs to. (The first plan had renewal codes, each good once. An answer lost on a
+bad connection would have signed people out, and a copied code would have let
+somebody else in.) There is no end date. A device can be signed out from another
+one. A block takes effect on the server at once and on phones with the next block
+list.
+
+### When the sign-in service is down
+
+The app asks whether it is there before it opens the browser, and says what is
+wrong: the service, too many people at once, no internet, or offline mode. Each
+message says that maps, directions and warnings go on, that nobody should wait
+for it in danger, and has "Try again" and "Not now, view only". Whoever is signed
+in notices nothing: a pass is renewed long before it runs out.
 
 ## Mass fakes
 
@@ -196,11 +207,17 @@ the app see a password.
 2. The Worker sends the browser on to Google or Facebook, and gets it back with
    who it is. Only the Worker talks to them, so each needs one registration for
    all platforms, and their secret keys are never in the app.
-3. The Worker sends the browser back to the app with a code that is good once,
-   for a minute: on Windows to a door the app holds open on the PC itself
+3. The Worker sends the browser back to the app with a code that is good only
+   for a few minutes: on Windows to a door the app holds open on the PC itself
    (`127.0.0.1`), on Android by a link that only Holdfast can open.
-4. The app trades code and secret for its session. Somebody who catches the code
-   has no use for it without the secret.
+4. The app trades code and secret for its pass, and proves that it has the key
+   the pass is for. Somebody who catches the code has no use for it without the
+   secret, and nobody can claim another's key.
+
+Starting to sign in writes nothing to the database, so nobody can fill it that
+way. The same address at Google and Facebook makes two accounts: Facebook doesn't
+promise that it checked the address, and joining them would let one take over the
+other.
 
 It asks Google for the least there is: an account number, name and email
 address. That needs no review by Google. Showing the name Holdfast on Google's page
@@ -212,8 +229,8 @@ does: it wants a privacy page on a domain of our own.
 |---|---|
 | Account | Number, the day it began, whether it is blocked |
 | Way in | Google or Facebook, their number for the person, email address |
-| Device | Phone key, a name such as "Windows PC", when it last renewed |
-| Session | A fingerprint of the renewal code, never the code |
+| Device | Its key's public half, a name such as "Windows PC", when it last renewed |
+| Barred | A fingerprint of the way in, if a blocked account was deleted |
 
 The name is not kept, because nothing shows it. Reports are not here either:
 they stay on the map server (step 2).
@@ -241,7 +258,7 @@ Each its own issue and pull request. The map server doesn't go public before 1 t
 5 are done.
 
 0. **Prove the sign-in service.** The Worker is built and tested on a PC with a
-   pretend Google. Then with the real one: Google sign-in from the unzipped
+   pretend Google (#372, `accounts/`). Then with the real one: Google sign-in from the unzipped
    Windows app and from the phone, still signed in after a restart, not signed
    out when a renewal fails for want of a signal, and a pass signed within the
    free plan's 10 ms.

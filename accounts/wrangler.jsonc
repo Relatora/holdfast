@@ -1,0 +1,18 @@
+// How Cloudflare runs this. The secrets are not here: see README.md.
+{
+  "name": "holdfast-accounts",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    // Filled in once the database exists: `wrangler d1 create holdfast-accounts` says the number.
+    { "binding": "DB", "database_name": "holdfast-accounts", "database_id": "", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    // From the pages where the app is registered at Google and Facebook. Neither is secret.
+    // A way to sign in without one is switched off.
+    "GOOGLE_ID": "",
+    "FACEBOOK_ID": "",
+    // The Android app's signing certificates, so that Android lets only it open /app.
+    "ANDROID_CERTS": ""
+  }
+}

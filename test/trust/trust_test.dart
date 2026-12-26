@@ -24,6 +24,14 @@ void main() {
 
   final honest = ((examples['cases']! as List).first as Map)['events'] as List;
 
+  // What the sign-in service in accounts/ makes. Its own tests hold it to this file.
+  test('a pass as the sign-in service issues it is believed', () async {
+    final issued = jsonDecode(File('test/fixtures/issued_pass.json').readAsStringSync()) as Map<String, Object?>;
+    final events = read([issued['event']]);
+    expect(await Trust(enrolment: [issued['enrolment']! as String]).admit(events), hasLength(1));
+    expect(await Trust(enrolment: enrolment).admit(events), isEmpty, reason: 'from another service');
+  });
+
   test('with no sign-in service known, nobody speaks as an account', () async {
     expect(await Trust(enrolment: const []).admit(read(honest)), isEmpty);
     expect(await Trust().admit(read(honest)), isEmpty, reason: 'the app has no key yet');

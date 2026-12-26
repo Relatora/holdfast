@@ -1,0 +1,10 @@
+{
+  "name": "holdfast-accounts",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --no-warnings --test test/*.test.mjs"
+  }
+}
