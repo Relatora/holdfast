@@ -64,6 +64,10 @@ class SavedAreas extends ChangeNotifier {
   /// Squares from before the app could use them came without.
   final Map<SidePack, Set<String>> _packs = {for (final pack in SquareStatus.packs.keys) pack: {}};
 
+  /// Those with an empty file (see [RegionFiles.isDamaged]). They stay part of
+  /// their area, and come again whole with its next update.
+  final Set<String> _damaged = {};
+
   /// Which build a half-downloaded square is of.
   final Map<String, DateTime> _partOf = {};
   bool _haveOverview = false;
@@ -121,11 +125,14 @@ class SavedAreas extends ChangeNotifier {
 
   bool _isNewer(SquareStatus s) {
     final built = s.builtAt, have = _have[s.id];
-    return s.state == SquareState.ready && built != null && have != null && built.isAfter(have);
+    return s.state == SquareState.ready &&
+        built != null &&
+        have != null &&
+        (built.isAfter(have) || _damaged.contains(s.id));
   }
 
   /// The squares the server has prepared anew since they were downloaded, and
-  /// those that are here without some of their packs.
+  /// those that are here damaged or without some of their packs.
   List<SquareStatus> _newer(SavedArea area) => _offline || !isReady(area)
       ? const []
       : [
@@ -174,7 +181,10 @@ class SavedAreas extends ChangeNotifier {
     final ids = {for (final area in _areas) if (isReady(area)) ...area.squares};
     if (ids.isEmpty) return null;
     return SquareFiles(
-      {for (final id in ids) id: await files.basemapSource(id)},
+      {
+        for (final id in ids)
+          if (!_damaged.contains(id) || await files.isDownloaded(id)) id: await files.basemapSource(id),
+      },
       overview: _haveOverview ? await files.basemapSource(_overview) : null,
     );
   }
@@ -223,10 +233,12 @@ class SavedAreas extends ChangeNotifier {
     }
     // The files decide, not the list: they may have been cleared.
     for (final id in _have.keys.toList()) {
-      if (!await files.isDownloaded(id)) {
-        _have.remove(id);
-      } else {
+      final damaged = await files.isDamaged(id);
+      if (damaged || await files.isDownloaded(id)) {
+        if (damaged) _damaged.add(id);
         await _countPacks(id);
+      } else {
+        _have.remove(id);
       }
     }
     _countStreets();
@@ -451,7 +463,7 @@ class SavedAreas extends ChangeNotifier {
           _states.remove(id);
           return;
         }
-        if (_isFull(error)) return _failed(id, updating, "There isn't enough room on this device");
+        if (isFull(error)) return _failed(id, updating, noRoom);
         if (updating) return _failed(id, updating, 'No connection to the map server');
         debugPrint('Area $id waits: $error');
         _show(
@@ -495,8 +507,6 @@ class SavedAreas extends ChangeNotifier {
 
   /// No room left, as Android, Windows and the others say it. Matched by the
   /// text: the file errors of `dart:io` don't exist on the web.
-  static bool _isFull(Object error) => RegExp(r'errno = (28|112)\b').hasMatch('$error');
-
   Future<void> _download(String id, AreaStatus status, bool updating, DownloadCancel cancel) async {
     // Looked up now, not before its turn: another area may have brought some.
     final needed = [for (final s in status.squares) if (_toGet(s) > 0) s];
@@ -557,6 +567,7 @@ class SavedAreas extends ChangeNotifier {
       final built = s.builtAt ?? DateTime.now().toUtc();
       await fetch(s.id, s.id, _toGet(s), square: s, built: built);
       _have[s.id] = built;
+      _damaged.remove(s.id);
       await _countPacks(s.id);
       _partOf.remove(s.id);
       await _persist();

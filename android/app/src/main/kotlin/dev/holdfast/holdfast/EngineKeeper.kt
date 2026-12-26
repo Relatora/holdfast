@@ -3,6 +3,7 @@ package dev.holdfast.holdfast
 import android.content.Context
 import dev.holdfast.holdfast.calendar.CalendarChannel
 import dev.holdfast.holdfast.car.CarLink
+import dev.holdfast.holdfast.net.Connection
 import dev.holdfast.holdfast.voice.Voice
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -53,6 +54,7 @@ object EngineKeeper {
         CalendarChannel.attach(context, messenger)
         voice = Voice(context, messenger)
         CellTowers(context, messenger)
+        Connection.attach(context, messenger)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         return engine
     }

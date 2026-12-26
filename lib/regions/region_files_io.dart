@@ -111,6 +111,19 @@ class PlatformRegionFiles implements RegionFiles {
       staged.add(basemapPart);
     }
 
+    // All of them on the disk itself before any gets its name: a phone that
+    // dies just after an update would otherwise keep the names, and nothing
+    // in the files.
+    for (final part in staged) {
+      // Opening it for this would make one that isn't there, with nothing in it.
+      if (!await part.exists() || await part.length() == 0) throw FileSystemException('Nothing arrived', part.path);
+      final file = await part.open(mode: FileMode.append);
+      try {
+        await file.flush();
+      } finally {
+        await file.close();
+      }
+    }
     for (final part in staged) {
       await replaceFile(part, File(part.path.substring(0, part.path.length - '.part'.length)));
     }
@@ -165,52 +178,80 @@ class PlatformRegionFiles implements RegionFiles {
   }
 
   @override
-  Future<bool> isDownloaded(String regionId) async =>
-      (await _file('$regionId.pmtiles')).exists();
+  Future<bool> isDownloaded(String regionId) async => await _whole('$regionId.pmtiles') != null;
+
+  @override
+  Future<bool> isDamaged(String regionId) async {
+    for (final name in _namesOf(regionId)) {
+      final file = await _file(name);
+      if (await file.exists() && await file.length() == 0) return true;
+    }
+    return false;
+  }
+
+  /// The file called [name], if it is here with something in it.
+  Future<File?> _whole(String name) async {
+    final file = await _file(name);
+    return await file.exists() && await file.length() > 0 ? file : null;
+  }
 
   @override
   Future<String> basemapSource(String regionId) async => (await _file('$regionId.pmtiles')).path;
 
   @override
-  Future<String?> readPois(String regionId) async {
-    final file = await _file('$regionId.pois.json');
-    return await file.exists() ? file.readAsString() : null;
-  }
+  Future<String?> readPois(String regionId) async => (await _whole('$regionId.pois.json'))?.readAsString();
 
   @override
-  Future<Uint8List?> readPack(String regionId, SidePack pack) async {
-    final file = await _file(pack.fileName(regionId));
-    return await file.exists() ? file.readAsBytes() : null;
-  }
+  Future<Uint8List?> readPack(String regionId, SidePack pack) async =>
+      (await _whole(pack.fileName(regionId)))?.readAsBytes();
 
   @override
-  Future<String?> packSource(String regionId, SidePack pack) async {
-    final file = await _file(pack.fileName(regionId));
-    return await file.exists() ? file.path : null;
-  }
+  Future<String?> packSource(String regionId, SidePack pack) async => (await _whole(pack.fileName(regionId)))?.path;
 
   @override
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {
     final file = await _file(pack.fileName(regionId));
-    final part = File('${file.path}.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await replaceFile(part, file);
+    // Under a name of its own: an update may be writing to the usual one.
+    final part = File('${file.path}.${_saves++}.part');
+    try {
+      await part.writeAsBytes(bytes, flush: true);
+      await replaceFile(part, file);
+    } finally {
+      if (await part.exists()) await part.delete();
+    }
   }
+
+  int _saves = 0;
 
   @override
   Future<void> delete(String regionId) async {
-    for (final name in [
-      '$regionId.pmtiles',
-      '$regionId.pois.json',
-      for (final pack in SidePack.values) pack.fileName(regionId),
-    ].expand((name) => [name, '$name.part'])) {
+    final names = _namesOf(regionId);
+    await _delete(names.expand((name) => [name, '$name.part']));
+    // What a save that was cut short has left.
+    await for (final file in (await _regionsDir()).list()) {
+      final name = file.uri.pathSegments.last;
+      if (name.endsWith('.part') && names.any((n) => name.startsWith('$n.'))) await file.delete();
+    }
+  }
+
+  @override
+  Future<void> discardParts(String regionId) => _delete(_namesOf(regionId).map((name) => '$name.part'));
+
+  static List<String> _namesOf(String regionId) => [
+    '$regionId.pmtiles',
+    '$regionId.pois.json',
+    for (final pack in SidePack.values) pack.fileName(regionId),
+  ];
+
+  Future<void> _delete(Iterable<String> names) async {
+    for (final name in names) {
       final file = await _file(name);
       if (await file.exists()) await file.delete();
     }
   }
 }
 
-/// Renames [part] over [target].
+/// Renames [part] over [target], which is there, old or new, at any moment.
 ///
 /// On Windows a file can't be replaced while something is reading it, and
 /// the map reads its archive a tile at a time (opening and closing the
@@ -219,7 +260,6 @@ class PlatformRegionFiles implements RegionFiles {
 Future<void> replaceFile(File part, File target) async {
   for (var attempt = 1;; attempt++) {
     try {
-      if (await target.exists()) await target.delete();
       await part.rename(target.path);
       return;
     } on FileSystemException {

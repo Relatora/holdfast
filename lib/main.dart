@@ -30,6 +30,7 @@ import 'location/locator.dart';
 import 'location/tower_locator.dart';
 import 'map/basemap_layer.dart';
 import 'notify/notifications.dart';
+import 'regions/map_updater.dart';
 import 'regions/region_files.dart';
 import 'regions/region_store.dart';
 import 'regions/regions_screen.dart';
@@ -149,8 +150,6 @@ Future<void> main() async {
   // Lives as long as the app does, by listening to the settings.
   WorldWidget(settings);
 
-  UpdateWatcher(regions: regions, settings: settings, notifications: notifications).start();
-
   final weather = WeatherAlerts(
     prefs: prefs,
     settings: settings,
@@ -172,6 +171,13 @@ Future<void> main() async {
     speeds: SharedSpeeds(gate: network),
     works: RoadWorks(gate: network),
   );
+  // Newer maps come by themselves on Wi-Fi; of the others there is word.
+  final updater = MapUpdater(
+    regions: regions,
+    settings: settings,
+    busy: () => trip.drive.active || trip.directions.destination != null,
+  )..start();
+  UpdateWatcher(regions: regions, settings: settings, notifications: notifications, updater: updater).start();
   if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
   // Before there is a screen as well: Android starts the app for a new
   // appointment, to have the way there worked out.

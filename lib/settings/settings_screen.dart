@@ -20,6 +20,7 @@ import '../navigation/sound_button.dart' show soundIcon;
 import '../vehicle/vehicle_sheet.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../borders/border_note.dart';
+import '../placement/search_order.dart';
 import '../notify/notifications.dart';
 import '../reputation/my_reporting_screen.dart';
 import '../training/training_screen.dart';
@@ -109,6 +110,18 @@ class SettingsScreen extends StatelessWidget {
               // Offline mode streams nothing, whatever this says.
               onChanged: settings.offlineMode ? null : (value) => settings.streamWorld = value,
             ),
+            FeltSwitchTile(
+              secondary: const Icon(Icons.system_update_alt_rounded),
+              title: const Text('Update maps on Wi-Fi'),
+              subtitle: Text(
+                isDesktop
+                    ? 'By themselves while Holdfast is open, also by cable. Never on a metered connection.'
+                    : 'By themselves while Holdfast is open. Never on mobile data or somebody’s hotspot, '
+                          'and not during a trip.',
+              ),
+              value: settings.updateMapsOnWifi,
+              onChanged: settings.offlineMode ? null : (value) => settings.updateMapsOnWifi = value,
+            ),
             ListTile(
               leading: Icon(
                 settings.updateNotices == UpdateNoticeFrequency.never
@@ -128,6 +141,17 @@ class SettingsScreen extends StatelessWidget {
             const _Header('Calendar'),
             CalendarSettings(calendar: calendar),
           ],
+          const _Header('Search'),
+          RadioGroup<SearchOrder>(
+            groupValue: settings.searchOrder,
+            onChanged: (order) => settings.searchOrder = order ?? SearchOrder.myCountry,
+            child: Column(
+              children: [
+                for (final order in SearchOrder.values)
+                  RadioListTile(value: order, title: Text(order.label), subtitle: Text(order.description)),
+              ],
+            ),
+          ),
           const _Header('Borders'),
           RadioGroup<BorderChoice>(
             groupValue: settings.borders,

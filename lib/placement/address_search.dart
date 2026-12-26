@@ -37,6 +37,9 @@ class AddressResult {
     this.isStreet = false,
     this.isEstimate = false,
     this.kind,
+    this.country,
+    this.areas = const [],
+    this.isAcross = false,
   });
 
   final String title;
@@ -59,6 +62,31 @@ class AddressResult {
 
   /// What sort of business this is, as the map calls it (`business_book.dart`).
   final String? kind;
+
+  /// The country it is in, as two letters, and the names of that country and
+  /// of the state or province. Only what is found online says so.
+  final String? country;
+  final List<String> areas;
+
+  /// In another country than the one to look in first. Never set while the
+  /// closest come first wherever they are.
+  final bool isAcross;
+
+  AddressResult across() => AddressResult(
+    title: title,
+    subtitle: subtitle,
+    point: point,
+    source: source,
+    houseNumber: houseNumber,
+    street: street,
+    town: town,
+    isStreet: isStreet,
+    isEstimate: isEstimate,
+    kind: kind,
+    country: country,
+    areas: areas,
+    isAcross: true,
+  );
 
   /// Whether this is house [number], or its half of a pair: 12A for 12, or
   /// 10-14 for 14. A place can have it in its name ("100 Mile House").
@@ -121,8 +149,9 @@ bool sameDoor(AddressResult a, AddressResult b) {
 /// Around your town. A house further off is mentioned after those here.
 const _nearby = 30000.0;
 
-/// The doors among [found] that [address] can mean: those around here first,
-/// of them the one that fits the words best, then the closest.
+/// The doors among [found] that [address] can mean: those in your country
+/// first, then those around here, of them the one that fits the words best,
+/// then the closest.
 List<AddressResult> rankDoors(Iterable<AddressResult> found, TypedAddress address, LatLng near) {
   final fitting = [
     for (final door in found)
@@ -134,6 +163,7 @@ List<AddressResult> rankDoors(Iterable<AddressResult> found, TypedAddress addres
         ),
   ];
   fitting.sort((a, b) {
+    if (a.door.isAcross != b.door.isAcross) return a.door.isAcross ? 1 : -1;
     final far = (a.meters > _nearby ? 1 : 0) - (b.meters > _nearby ? 1 : 0);
     if (far != 0) return far;
     return a.fit != b.fit ? b.fit - a.fit : a.meters.compareTo(b.meters);
@@ -274,6 +304,12 @@ class StreetIndex {
 
   static bool _isCalled(List<String> name, ({List<String> words, bool exact}) wanted) =>
       wordsMatch(wanted.words, name) && (!wanted.exact || name.join(' ') == wanted.words.join(' '));
+
+  /// Crossings, then streets. [most] of each instead of the usual few.
+  List<AddressResult> search(String query, {required LatLng near, HouseNumber house = HouseNumber.unknown, int? most}) => [
+    ...crossings(query, near: near, limit: most ?? 4),
+    ...streets(query, near: near, house: house, limit: most ?? 6),
+  ];
 
   final _edgesByName = <int, List<int>>{};
   late final List<List<String>> _words;
@@ -449,7 +485,16 @@ class PhotonClient {
   /// a house that isn't found is asked for with less, then in the town around
   /// you, and then its street. Throws when nobody answers, which is not the
   /// same as an address that doesn't exist.
-  Future<List<AddressResult>> search(String query, {required LatLng near, int limit = 6}) async {
+  ///
+  /// With [across], which says whether a place is over a border from [near],
+  /// those in the country around [near] come first, unless the words say where
+  /// to look.
+  Future<List<AddressResult>> search(
+    String query, {
+    required LatLng near,
+    int limit = 6,
+    bool Function(LatLng)? across,
+  }) async {
     final address = TypedAddress(query);
     final number = address.number;
     final spent = Stopwatch()..start();
@@ -473,22 +518,41 @@ class PhotonClient {
 
     List<AddressResult> say(Iterable<AddressResult> known) {
       if (unanswered case final why? when known.isEmpty) throw why;
-      return [...known.take(limit)];
+      final shown = [...known.take(limit)];
+      // Your own country can fill the list. That there is one across the
+      // border is still worth a line or two.
+      return shown.any((r) => r.isAcross) ? shown : [...shown, ...known.skip(limit).where((r) => r.isAcross).take(2)];
     }
 
+    // Asked while the first question is on its way, as both take a moment.
+    final here = across == null || address.saysWhere ? Future<String?>.value() : _countryAround(near, across);
+
     Future<List<AddressResult>> ask(String question) async {
-      final found = await more(() => _ask(question, near, _asked)) ?? const <AddressResult>[];
+      var found = await more(() => _ask(question, near, _asked, asName: number == null)) ?? const <AddressResult>[];
+      if (await here case final country? when found.any((r) => r.country != country)) {
+        // Close to a border the few that come are mostly from the other side.
+        final own = await more(() => _ask(question, near, _asked, asName: number == null, country: country));
+        bool isNew(AddressResult r) => !found.any((f) => f.point == r.point && f.title == r.title);
+        found = [
+          for (final r in [...found, ...?own?.where(isNew)])
+            r.country == null || r.country == country ? r : r.across(),
+        ];
+      }
       all.addAll(found);
       return found;
     }
 
     final typed = ' ${normalizeWords(address.apart?.text ?? address.text).join(' ')} ';
-    bool inTypedTown(AddressResult r) => r.town != null && typed.contains(' ${normalizeWords(r.town!).join(' ')} ');
+    bool isTyped(String name) => typed.contains(' ${normalizeWords(name).join(' ')} ');
+    bool inTypedTown(AddressResult r) => r.town != null && isTyped(r.town!);
+    // "Washington Street" doesn't ask for the state.
+    bool inTypedArea(AddressResult r) =>
+        r.areas.any((area) => isTyped(area) && !' ${normalizeWords(r.title).join(' ')} '.contains(' ${normalizeWords(area).join(' ')} '));
 
     var doors = const <AddressResult>[];
     for (final question in address.questions) {
       final found = await ask(question);
-      if (number == null && found.isNotEmpty) return say(_named(found, address, inTypedTown, near));
+      if (number == null && found.isNotEmpty) return say(_named(found, address, inTypedTown, inTypedArea, near));
       doors = _doors(found, address, near);
       if (doors.isNotEmpty) break;
     }
@@ -496,6 +560,7 @@ class PhotonClient {
     // Not a door but a name with that number in it, like 100 Mile House.
     if (doors.isNotEmpty && doors.first.houseNumber == null) return say(doors);
     if (doors.where(inTypedTown) case final there when there.isNotEmpty) return say(there);
+    if (doors.where(inTypedArea) case final there when there.isNotEmpty) return say(there);
 
     // Another house on the street, or of that number elsewhere, would only
     // mislead: without the house, the street itself is what is known.
@@ -537,8 +602,9 @@ class PhotonClient {
 
   static bool _same(String? a, String? b) => a != null && b != null && normalizeWords(a).join() == normalizeWords(b).join();
 
-  static List<AddressResult> _closest(Iterable<AddressResult> found, LatLng near) =>
-      [...found]..sort((a, b) => _away(a, near).compareTo(_away(b, near)));
+  /// The closest first, but those across a border after all others.
+  static List<AddressResult> _closest(Iterable<AddressResult> found, LatLng near) => [...found]
+    ..sort((a, b) => a.isAcross != b.isAcross ? (a.isAcross ? 1 : -1) : _away(a, near).compareTo(_away(b, near)));
 
   /// [rankDoors] of [found]. One door comes as a building and as an address.
   static List<AddressResult> _doors(List<AddressResult> found, TypedAddress address, LatLng near) {
@@ -552,17 +618,66 @@ class PhotonClient {
 
   /// Streets and places called what was typed: in the town that was typed, or
   /// the closest first. What only resembles it keeps Photon's order, after.
+  ///
+  /// What Photon puts first is among the first [enough]: of all that is called
+  /// Eiffel Tower it is the one that is meant, however far. Across a border
+  /// only if it is far: a shop of a chain just over it is no landmark.
   static List<AddressResult> _named(
     List<AddressResult> found,
     TypedAddress address,
     bool Function(AddressResult) inTypedTown,
+    bool Function(AddressResult) inTypedArea,
     LatLng near,
   ) {
     if (found.any(inTypedTown)) return [...found.where(inTypedTown), ...found.where((r) => !inTypedTown(r))];
     final words = normalizeWords(address.text);
     bool called(AddressResult r) => wordsMatch(words, normalizeWords(r.title));
-    return [..._closest(found.where(called), near), ...found.where((r) => !called(r))];
+    // "church chicken michigan": nothing has all of that for a name.
+    if (!found.any(called) && found.any(inTypedArea)) {
+      return [..._closest(found.where(inTypedArea), near), ...found.where((r) => !inTypedArea(r))];
+    }
+    final others = found.where((r) => !called(r));
+    final ranked = [
+      ..._closest(found.where(called), near),
+      ...others.where((r) => !r.isAcross),
+      ...others.where((r) => r.isAcross),
+    ];
+    final first = found.first;
+    if (ranked.indexOf(first) case final at when at >= enough && (!first.isAcross || _away(first, near) > _landmark)) {
+      ranked.insert(enough - 1, ranked.removeAt(at));
+    }
+    return ranked;
   }
+
+  static const _landmark = 500000.0;
+
+  /// The country [at] is in, as two letters; null when nobody can say.
+  ///
+  /// What goes out is where you are to a kilometre, and across a river that
+  /// may be another country. So of the rounded places around you it is the
+  /// closest on this side of the border, and the first answer on this side.
+  Future<String?> _countryAround(LatLng at, bool Function(LatLng) across) async {
+    double round(double degrees) => (degrees * 100).round() / 100;
+    final spots = [
+      for (final up in const [0, -1, 1])
+        for (final right in const [0, -1, 1])
+          LatLng((round(at.latitude) + up / 100).clamp(-90, 90), (round(at.longitude) + right / 100).clamp(-180, 180)),
+    ]..sort((a, b) => const Distance().distance(at, a).compareTo(const Distance().distance(at, b)));
+    final spot = spots.where((s) => !across(s)).firstOrNull ?? spots.first;
+    if (_country case (final known, final country) when known == spot) return country;
+    try {
+      // By itself it looks no further than a kilometre, and out in the
+      // country there may be nothing that close.
+      final answer = await _get('/reverse', {'limit': '10', 'radius': '50'}, spot).timeout(const Duration(seconds: 3));
+      final country = parsePhoton(answer).where((r) => r.country != null && !across(r.point)).firstOrNull?.country;
+      _country = (spot, country);
+      return country;
+    } on Exception {
+      return null; // Then the closest come first.
+    }
+  }
+
+  (LatLng, String?)? _country;
 
   /// The town around [at], which Photon knows too.
   Future<String?> _townAt(LatLng at) async {
@@ -577,8 +692,21 @@ class PhotonClient {
   /// The town around the last place it was asked for.
   (String, String?)? _town;
 
-  Future<List<AddressResult>> _ask(String query, LatLng near, int limit) async =>
-      parsePhoton(await _get('/api/', {'q': query, 'limit': '$limit'}, near));
+  /// What is [asName]d is asked for in English, or it is only known by what
+  /// people there call it: the Eiffel Tower was one in Pennsylvania. Not a
+  /// house, whose street has to be spelled as it is on the map, and not what
+  /// is typed in another alphabet.
+  ///
+  /// With a [country] it is only asked for what is in there.
+  Future<List<AddressResult>> _ask(String query, LatLng near, int limit, {bool asName = false, String? country}) async =>
+      parsePhoton(await _get('/api/', {
+        'q': query,
+        'limit': '$limit',
+        if (asName && !_otherAlphabet.hasMatch(query)) 'lang': 'en',
+        'countrycode': ?country,
+      }, near));
+
+  static final _otherAlphabet = RegExp(r'[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]', unicode: true);
 
   /// All that goes out of where you are, or of where home is: to about a
   /// kilometre. It is enough to know the town, and how far each result is
@@ -635,6 +763,8 @@ List<AddressResult> parsePhoton(Object? json) {
       street: text('street'),
       town: text('city'),
       isStreet: isStreet,
+      country: text('countrycode')?.toUpperCase(),
+      areas: [?text('state'), ?text('country')],
     ));
   }
   return results;

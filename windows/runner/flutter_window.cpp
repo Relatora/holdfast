@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "connection.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -44,6 +45,16 @@ bool FlutterWindow::OnCreate() {
                                       : ES_CONTINUOUS);
     result->Success();
   });
+  connection_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "holdfast/connection",
+      &flutter::StandardMethodCodec::GetInstance());
+  connection_channel_->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "isFree") {
+      result->Success(flutter::EncodableValue(IsConnectionFree()));
+    } else {
+      result->NotImplemented();
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -62,6 +73,7 @@ void FlutterWindow::OnDestroy() {
   location_channel_ = nullptr;
   voice_channel_ = nullptr;
   screen_channel_ = nullptr;
+  connection_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

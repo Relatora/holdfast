@@ -88,6 +88,8 @@ class _Files implements RegionFiles {
 
   @override
   Future<bool> isDownloaded(String regionId) async => stored.contains(regionId);
+  @override
+  Future<bool> isDamaged(String regionId) async => false;
 
   @override
   Future<String> basemapSource(String regionId) async => regionId;
@@ -103,6 +105,9 @@ class _Files implements RegionFiles {
 
   @override
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {}
+
+  @override
+  Future<void> discardParts(String regionId) async {}
 
   @override
   Future<void> delete(String regionId) async => stored.remove(regionId);

@@ -11,6 +11,7 @@ import '../car/car_theme.dart';
 import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
+import '../placement/search_order.dart';
 import '../theme/app_theme_mode.dart';
 import '../voice/cues.dart' show DriveSound;
 
@@ -52,6 +53,7 @@ class AppSettings extends ChangeNotifier {
   static const _kSpokenDirections = 'spokenDirections', _kDriveSound = 'driveSound';
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
+  static const _kSearchOrder = 'search_order';
   static const _kHiddenLayers = 'hiddenLayers';
   static const _kShownLayers = 'shownLayers';
   static const _kOnboardingDismissed = 'onboardingDismissed';
@@ -65,6 +67,7 @@ class AppSettings extends ChangeNotifier {
   static const _kOfflineMode = 'offlineMode';
   static const _kStreamWorld = 'streamWorld';
   static const _kUpdateNotices = 'updateNotices';
+  static const _kUpdateMapsOnWifi = 'updateMapsOnWifi';
   static const _kAnnouncedUpdates = 'announcedUpdates';
   static const _kLastUpdateNotice = 'lastUpdateNotice';
   static const _kNotificationPermissionAsked = 'notificationPermissionAsked';
@@ -237,6 +240,13 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether a search puts your own country or the closest places first.
+  SearchOrder get searchOrder => SearchOrder.parse(_prefs.getString(_kSearchOrder));
+  set searchOrder(SearchOrder value) {
+    _prefs.setString(_kSearchOrder, value.name);
+    notifyListeners();
+  }
+
   /// Zoom buttons on the map. On by default, for gloves, trackpads and
   /// anyone who can't pinch; a phone user who doesn't need them can have the
   /// room back.
@@ -295,6 +305,14 @@ class AppSettings extends ChangeNotifier {
   bool get streamWorld => _prefs.getBool(_kStreamWorld) ?? true;
   set streamWorld(bool value) {
     _prefs.setBool(_kStreamWorld, value);
+    notifyListeners();
+  }
+
+  /// Whether newer maps come by themselves where that costs nothing: see
+  /// `MapUpdater`.
+  bool get updateMapsOnWifi => _prefs.getBool(_kUpdateMapsOnWifi) ?? true;
+  set updateMapsOnWifi(bool value) {
+    _prefs.setBool(_kUpdateMapsOnWifi, value);
     notifyListeners();
   }
 

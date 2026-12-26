@@ -7,6 +7,7 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "connection.cpp"
   "flutter_window.cpp"
   "location_channel.cpp"
   "main.cpp"
@@ -36,7 +37,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
-# The Windows Runtime, for the location service (location_channel.cpp).
+# The Windows Runtime, for the location service (location_channel.cpp) and
+# what the connection costs (connection.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 # The voice that comes with Windows (voice_channel.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "sapi.lib")

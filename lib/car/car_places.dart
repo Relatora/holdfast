@@ -57,17 +57,17 @@ class CarPlaces {
     icon: place.kind.name,
   );
 
-  CarPlace _poi(Poi poi, LatLng near) => offer(
+  CarPlace _poi(Poi poi, LatLng near, {bool isAcross = false}) => offer(
     poi.id,
     TripStop(poi.wayIn, poi.title),
-    detail: _with(poi.shortKind, poi.wayIn, near),
+    detail: _with(poi.shortKind, poi.wayIn, near, isAcross: isAcross),
     icon: poi.category.id,
   );
 
   /// "Grocery, 2.1 km"
-  static String _with(String what, LatLng at, LatLng near) {
+  static String _with(String what, LatLng at, LatLng near, {bool isAcross = false}) {
     final meters = distanceMeters(near.latitude, near.longitude, at.latitude, at.longitude);
-    return [if (what.isNotEmpty) what, formatDistance(meters)].join(', ');
+    return [if (what.isNotEmpty) what, if (isAcross) 'across the border', formatDistance(meters)].join(', ');
   }
 
   /// Home, work, the places you gave a name, then those you starred.
@@ -90,8 +90,9 @@ class CarPlaces {
     final words = oneLine(query);
     if (words.isEmpty) return shortcuts(you);
     final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
-    final onList = pois().search(words, near: near, limit: _most);
+    final onList = pois().search(words, near: near, limit: _most * 4);
     final finder = this.finder, on = map();
+    final across = await finder?.placesAcross(onList, near) ?? const <Poi>{};
     final (onMap, businesses) = finder == null || words.length < 2
         ? (const <AddressResult>[], const <AddressResult>[])
         : await (finder.streets(words, near: near, map: on), finder.businesses(words, near: near, map: on)).wait;
@@ -109,21 +110,22 @@ class CarPlaces {
     CarPlace found(AddressResult hit) => offer(
       'at:${hit.point.latitude},${hit.point.longitude}',
       TripStop(hit.point, hit.title),
-      detail: _with(hit.subtitle, hit.point, you),
+      detail: _with(hit.subtitle, hit.point, you, isAcross: hit.isAcross && hit.source != AddressSource.online),
       icon: switch (hit.source) {
         AddressSource.online || AddressSource.place || AddressSource.door => 'address',
         AddressSource.street || AddressSource.crossing => 'street',
         AddressSource.business => 'business',
       },
     );
-    final places = [
-      for (final place in withBusinesses(words, onList, businesses, near: near))
-        switch (place) {
-          (:final poi?, business: _, meters: _) => _poi(poi, you),
-          (poi: _, :final business?, meters: _) => found(business),
-          _ => throw StateError('neither'),
-        },
-    ];
+    CarPlace shown(FoundPlace place) => switch (place) {
+      (:final poi?, business: _, meters: _) => _poi(poi, you, isAcross: across.contains(poi)),
+      (poi: _, :final business?, meters: _) => found(business),
+      _ => throw StateError('neither'),
+    };
+    final matching = withBusinesses(words, onList, businesses, near: near, across: across);
+    final places = [for (final place in matching) if (!isPlaceAcross(place, across)) place].take(_most).map(shown);
+    // Under all that is on this side, found online too.
+    final others = [for (final place in matching) if (isPlaceAcross(place, across)) place].take(_most).map(shown);
     // "12 Main Street" means that door, not a shop with "12" in its name.
     final exact = AddressFinder.looksLikeAddress(words) || addresses.any((hit) => hit.source == AddressSource.door);
     final asksStreet = soundsLikeStreet(words);
@@ -135,6 +137,7 @@ class CarPlaces {
       ...places.take(streets.isEmpty && addresses.isEmpty ? _most : 6),
       if (!exact && !asksStreet) ...streets.take(4).map(found),
       if (!exact) ...addresses.map(found),
+      ...others,
     ];
     if (all.isEmpty && failed) return null;
     final seen = <String>{};

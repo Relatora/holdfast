@@ -72,6 +72,12 @@ enum SidePack {
 /// Reads while everything waits, so not for the isolate that draws.
 Uint8List? readSource(String source) => impl.readSource(source);
 
+/// Said when a map doesn't fit.
+const noRoom = "There isn't enough room on this device";
+
+/// Whether [error] is a full disk: 28 on Android, 39 or 112 on Windows.
+bool isFull(Object error) => RegExp(r'errno = (28|39|112)\b').hasMatch('$error');
+
 abstract class RegionFiles {
   /// [newClient] makes the HTTP clients downloads use (by default plain
   /// ones); the app passes gated clients, so offline mode stops downloads
@@ -109,6 +115,11 @@ abstract class RegionFiles {
 
   Future<bool> isDownloaded(String regionId);
 
+  /// Whether a file of [regionId] is here with nothing in it, as a device
+  /// that loses power right after a download can leave it. It counts as not
+  /// being here everywhere else.
+  Future<bool> isDamaged(String regionId);
+
   /// A path or URL that `PmTilesArchive.from` can open.
   Future<String> basemapSource(String regionId);
 
@@ -127,4 +138,8 @@ abstract class RegionFiles {
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes);
 
   Future<void> delete(String regionId);
+
+  /// Deletes what has arrived of a download that isn't finished. The map
+  /// itself stays.
+  Future<void> discardParts(String regionId);
 }
