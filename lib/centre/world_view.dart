@@ -92,7 +92,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
     // The whole ring.
     WorldKind.solar => 1.1,
     // Out at sea, so that some coast is in sight.
-    WorldKind.storm => 1.7,
+    WorldKind.storm || WorldKind.tsunami => 1.7,
     WorldKind.people => 3.4,
     _ => 2.3,
   };

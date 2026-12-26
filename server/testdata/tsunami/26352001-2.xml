@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PHEB-2-26352001</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2026-12-18T13:36:03-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <source>PTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <references>ntwc@noaa.gov,PHEB-1-26352001,2026-12-18T13:05:59-00:00</references>
+  <incidents>26352001</incidents>
+</alert>

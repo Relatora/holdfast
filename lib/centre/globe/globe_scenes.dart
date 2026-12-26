@@ -56,6 +56,7 @@ class _Scene {
   void paint() => switch (event.kind) {
     WorldKind.quake => _quake(),
     WorldKind.eruption => _eruption(),
+    WorldKind.tsunami => _tsunami(),
     WorldKind.storm => _ground(_storm),
     WorldKind.flood => _ground(_flood),
     WorldKind.fire => _fire(),
@@ -121,6 +122,37 @@ class _Scene {
     canvas
       ..drawPath(arms, line(s * 0.26, 0.75))
       ..drawCircle(Offset.zero, s * 0.34, line(2.5));
+  }
+
+  /// Walls of water going out over the sea, one behind the other, each with
+  /// a bright crest; and a breaking wave where they come from.
+  void _tsunami() {
+    _ground(() {
+      for (var i = 0; i < 4; i++) {
+        final f = (t * 0.16 + i / 4 + seed) % 1, r = s * (0.7 + f * 2.6);
+        final shown = math.sin(math.pi * math.min(1, f * 1.15 + 0.08));
+        canvas
+          ..drawCircle(Offset.zero, r - s * 0.2, line(s * 0.42, shown * 0.28))
+          ..drawCircle(Offset.zero, r, line(2.6, shown));
+      }
+    });
+    // Upright, as a sign: a wave that curls over.
+    final b = s * 0.85, up = spot.up, side = Offset(-up.dy, up.dx), nod = math.sin(t * 1.8 + seed * 6) * 0.08;
+    Offset p(double x, double y) => at + side * (x * b) + up * (y * b);
+    final wave = Path()..moveTo(p(-1.15, -0.55).dx, p(-1.15, -0.55).dy);
+    void curve(double ax, double ay, double bx, double by, double x, double y) {
+      final a = p(ax, ay), c = p(bx, by), e = p(x, y);
+      wave.cubicTo(a.dx, a.dy, c.dx, c.dy, e.dx, e.dy);
+    }
+
+    curve(-0.75, -0.4, -0.55, 0.95 + nod, 0.25, 1.05 + nod);
+    curve(0.75, 1.1 + nod, 1.05, 0.7, 0.95, 0.35);
+    curve(0.75, 0.75, 0.2, 0.7, 0.12, 0.2);
+    curve(0.05, -0.2, 0.5, -0.5, 1.15, -0.55);
+    wave.close();
+    canvas
+      ..drawPath(wave, line(4, 0.9, look.halo))
+      ..drawPath(wave, fill());
   }
 
   void _flood() {

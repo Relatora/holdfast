@@ -234,7 +234,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       },
                     ),
                   ),
-                if (widget.weather != null && !repo.isSandbox) const OutagesTile(),
+                if (widget.weather != null && !repo.isSandbox) ...const [TsunamiTile(), OutagesTile()],
                 if (far.isNotEmpty)
                   FeltSwitchTile(
                     dense: true,

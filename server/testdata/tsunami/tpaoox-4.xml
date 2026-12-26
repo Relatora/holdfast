@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-4-tpaoox</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2026-11-30T05:00:48-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <source>NTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <references>ntwc@noaa.gov,PAAQ-1-tpaoox,2026-11-30T03:14:19-00:00 ntwc@noaa.gov,PAAQ-2-tpaoox,2026-11-30T03:43:51-00:00 ntwc@noaa.gov,PAAQ-3-tpaoox,2026-11-30T04:15:59-00:00</references>
+  <incidents>tpaoox</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Cancellation</event>
+    <responseType>None</responseType>
+    <urgency>Past</urgency>
+    <severity>Unknown</severity>
+    <certainty>Unlikely</certainty>
+    <onset>2026-11-30T05:00:48-00:00</onset>
+    <expires>2026-11-30T06:00:48-00:00</expires>
+    <senderName>NWS National Tsunami Warning Center Palmer AK</senderName>
+    <headline>The tsunami Advisory is canceled for the coastal areas of Alaska.</headline>
+    <description>The tsunami Advisory is canceled for the coastal areas of Alaska. - Event details: Preliminary magnitude 7.4 (Mwp) earthquake / Lat: 51.770, Lon: 177.150 at 2026-11-30T03:07:41 UTC Tsunami cancellations indicate the end of the damaging tsunami threat.  A cancellation is issued after an evaluation of sea level data confirms that a destructive tsunami will not impact the alerted region, or after tsunami levels have subsided to non-damaging levels. </description>
+    <instruction>  Do not re-occupy hazard zones until local emergency officials    indicate it is safe to do so. This will be the final U.S. National Tsunami Warning Center message issued for this event.  Refer to the internet site tsunami.gov for more information. </instruction>
+    <web>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/4/WEAK51/WEAK51.txt</web>
+    <parameter>
+      <valueName>EventLocationName</valueName>
+      <value>65 miles SE of Buldir I., Alaska</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitude</valueName>
+      <value>7.4</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitudeType</valueName>
+      <value>Mwp</value>
+    </parameter>
+    <parameter>
+      <valueName>EventOriginTime</valueName>
+      <value>2026-11-30T03:07:41-00:00</value>
+    </parameter>
+    <parameter>
+      <valueName>EventDepth</valueName>
+      <value>10 kilometers</value>
+    </parameter>
+    <parameter>
+      <valueName>EventLatLon</valueName>
+      <value>51.770,177.150 0.000</value>
+    </parameter>
+    <parameter>
+      <valueName>VTEC</valueName>
+      <value>/O.CAN.PAAQ.TS.Y.0021.000000T0000Z-000000T0000Z/</value>
+    </parameter>
+    <parameter>
+      <valueName>NWSUGC</valueName>
+      <value>AKZ787-795-791-300700-</value>
+    </parameter>
+    <parameter>
+      <valueName>ProductDefinition</valueName>
+      <value>Tsunami cancellations indicate the end of the damaging tsunami threat.  A cancellation is issued after an evaluation of sea level data confirms that a destructive tsunami will not impact the alerted region, or after tsunami levels have subsided to non-damaging levels. </value>
+    </parameter>
+    <parameter>
+      <valueName>WEAK51</valueName>
+      <value>Public Tsunami Warnings, Watches, and Advisories for AK, BC, and US West Coast</value>
+    </parameter>
+    <parameter>
+      <valueName>EAS-ORG</valueName>
+      <value>WXR</value>
+    </parameter>
+    <resource>
+      <resourceDesc>Event Data as a JSON document</resourceDesc>
+      <mimeType>application/json</mimeType>
+      <uri>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/4/WEAK51/PAAQ.json</uri>
+    </resource>
+    <area>
+      <areaDesc>65 miles SE of Buldir I., Alaska</areaDesc>
+      <circle>51.77,177.15 0.0</circle>
+    </area>
+  </info>
+</alert>

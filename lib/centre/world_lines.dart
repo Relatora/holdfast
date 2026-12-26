@@ -30,6 +30,45 @@ List<WorldEvent> eventsOf(WorldPicture? picture, WorldKind kind) =>
 bool hasLooked(WorldPicture? picture, WorldKind kind) =>
     picture?.sources.any((s) => s.kinds.contains(kind) && s.ok != null) ?? false;
 
+/// "No warnings out for the Pacific, the Caribbean or North America. Checked 2
+/// minutes ago", or the gravest there is. How old that is always goes with
+/// it: here an hour matters.
+String tsunamiStatus(WorldPicture? picture, DateTime now) {
+  final checked = picture?.sources.where((s) => s.kinds.contains(WorldKind.tsunami)).firstOrNull?.ok;
+  if (checked == null) return 'Not known yet';
+  final on = [for (final e in eventsOf(picture, WorldKind.tsunami)) if (e.till == null) e];
+  final age = now.difference(checked), fresh = age < const Duration(minutes: 20);
+  return [
+    switch (on) {
+      [] => fresh ? 'No warnings out for the Pacific, the Caribbean or North America' : 'There were no warnings out',
+      [final only] => only.title,
+      _ => '${on.first.title}, and ${on.length - 1} more',
+    },
+    '${fresh ? 'Checked' : 'Last checked'} ${ago(age).toLowerCase()}',
+  ].join('. ');
+}
+
+/// Tsunami warnings in the Hazards list.
+class TsunamiTile extends StatelessWidget {
+  const TsunamiTile({super.key});
+
+  @override
+  Widget build(BuildContext context) => WithWorld(
+    builder: (context, feed) {
+      if (feed == null) return const SizedBox.shrink();
+      final known = hasLooked(feed.picture, WorldKind.tsunami), now = DateTime.now();
+      final on = eventsOf(feed.picture, WorldKind.tsunami).any((e) => e.till == null);
+      return ListTile(
+        leading: Icon(WorldKind.tsunami.icon, color: on ? Theme.of(context).colorScheme.error : null),
+        title: const Text('Tsunamis'),
+        subtitle: Text(tsunamiStatus(feed.picture, now)),
+        trailing: known ? const Icon(Icons.chevron_right_rounded) : null,
+        onTap: known ? () => showWorldSheet(context, feed, WorldKind.tsunami) : null,
+      );
+    },
+  );
+}
+
 /// Keeps the picture of the world fresh while it is on screen, and builds
 /// from it. Builds from null where the app has no such picture.
 class WithWorld extends StatefulWidget {
@@ -127,6 +166,7 @@ class WorldSheet extends StatelessWidget {
 
   String get _none => switch (kind) {
     WorldKind.solar => 'No solar storm in the past week.',
+    WorldKind.tsunami => 'No warnings in the past week.',
     _ => 'None in the past week, as far as we know.',
   };
 
@@ -135,6 +175,11 @@ class WorldSheet extends StatelessWidget {
       'Graded by NOAA from G1, a few times a month, to G5, once in many years. Solar storms can’t hurt you. They '
           'upset power lines, GPS and long-range radio, most of all far from the equator. What one means where you '
           'are is in the Hazards list.',
+    WorldKind.tsunami =>
+      'Strong or long shaking by the sea is the warning: go to high ground at once, and don’t wait for a message.\n\n'
+          'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '
+          'Ocean, the Mediterranean and the North-East Atlantic have centres of their own, and are not here. Holdfast '
+          'only checks while it is open, so sirens and your phone’s own alerts come first.',
     _ => kind.advice,
   };
 }

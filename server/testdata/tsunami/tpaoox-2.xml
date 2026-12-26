@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-2-tpaoox</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2026-11-30T03:43:51-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <source>NTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <references>ntwc@noaa.gov,PAAQ-1-tpaoox,2026-11-30T03:14:19-00:00</references>
+  <incidents>tpaoox</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Warning</event>
+    <responseType>Prepare</responseType>
+    <urgency>Immediate</urgency>
+    <severity>Extreme</severity>
+    <certainty>Likely</certainty>
+    <eventCode>
+      <valueName>SAME</valueName>
+      <value>TSW</value>
+    </eventCode>
+    <onset>2026-11-30T03:43:51-00:00</onset>
+    <expires>2026-11-30T05:43:51-00:00</expires>
+    <senderName>NWS National Tsunami Warning Center Palmer AK</senderName>
+    <headline>The tsunami Warning remains in effect for the coastal areas of Alaska from Samalga Pass, Alaska (30 miles SW of Nikolski) to Attu, Alaska.</headline>
+    <description>The tsunami Warning remains in effect for the coastal areas of Alaska from Samalga Pass, Alaska (30 miles SW of Nikolski) to Attu, Alaska. - Event details: Preliminary magnitude 7.4 (Mwp) earthquake / Lat: 51.770, Lon: 177.150 at 2026-11-30T03:07:41 UTC Tsunami warnings mean that a tsunami with significant inundation is expected or occurring.  Warnings indicate that widespread dangerous coastal flooding accompanied by powerful currents are possible and may continue for several hours after the initial wave arrival. </description>
+    <instruction>Actions to protect human life and property willvary within tsunami warning areas.If you are in a tsunami warning area:  Evacuate inland or to higher ground above and beyond designated tsunami hazard zones or move to an upper floor of a multi-story building depending on your situation.Additional Information and Next Update:   The tsunami message will remain in effect until further notice.   Refer to the internet site tsunami.gov for more information.  This message will be updated in 30 minutes or sooner if the situation warrants. </instruction>
+    <web>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/2/WEAK51/WEAK51.txt</web>
+    <parameter>
+      <valueName>EventLocationName</valueName>
+      <value>65 miles SE of Buldir I., Alaska</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitude</valueName>
+      <value>7.4</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitudeType</valueName>
+      <value>Mwp</value>
+    </parameter>
+    <parameter>
+      <valueName>EventOriginTime</valueName>
+      <value>2026-11-30T03:07:41-00:00</value>
+    </parameter>
+    <parameter>
+      <valueName>EventDepth</valueName>
+      <value>10 kilometers</value>
+    </parameter>
+    <parameter>
+      <valueName>EventLatLon</valueName>
+      <value>51.770,177.150 0.000</value>
+    </parameter>
+    <parameter>
+      <valueName>VTEC</valueName>
+      <value>/O.CON.PAAQ.TS.W.0021.000000T0000Z-000000T0000Z/</value>
+    </parameter>
+    <parameter>
+      <valueName>NWSUGC</valueName>
+      <value>AKZ787-795-791-300443-</value>
+    </parameter>
+    <parameter>
+      <valueName>ProductDefinition</valueName>
+      <value>Tsunami warnings mean that a tsunami with significant inundation is expected or occurring.  Warnings indicate that widespread dangerous coastal flooding accompanied by powerful currents are possible and may continue for several hours after the initial wave arrival. </value>
+    </parameter>
+    <parameter>
+      <valueName>WEAK51</valueName>
+      <value>Public Tsunami Warnings, Watches, and Advisories for AK, BC, and US West Coast</value>
+    </parameter>
+    <parameter>
+      <valueName>CMAMtext</valueName>
+      <value>Tsunami danger on the coast. Go to high ground or move inland. Listen to local news. -NWS</value>
+    </parameter>
+    <parameter>
+      <valueName>EAS-ORG</valueName>
+      <value>WXR</value>
+    </parameter>
+    <resource>
+      <resourceDesc>Energy Map</resourceDesc>
+      <mimeType>image/jpeg</mimeType>
+      <uri>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/2/WEAK51/energytpaoox.jpg</uri>
+    </resource>
+    <resource>
+      <resourceDesc>Tsunami Travel Time Map</resourceDesc>
+      <mimeType>image/jpeg</mimeType>
+      <uri>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/2/WEAK51/ttvutpaoox-02.jpg</uri>
+    </resource>
+    <resource>
+      <resourceDesc>Event Data as a JSON document</resourceDesc>
+      <mimeType>application/json</mimeType>
+      <uri>http://www.tsunami.gov/events/PAAQ/2026/11/30/tpaoox/2/WEAK51/PAAQ.json</uri>
+    </resource>
+    <area>
+      <areaDesc>Coastal areas between and including Samalga Pass, Alaska (30 miles SW of Nikolski) to Attu, Alaska</areaDesc>
+      <geocode>
+        <valueName>UGC</valueName>
+        <value>AKZ787</value>
+      </geocode>
+      <geocode>
+        <valueName>UGC</valueName>
+        <value>AKZ795</value>
+      </geocode>
+      <geocode>
+        <valueName>UGC</valueName>
+        <value>AKZ791</value>
+      </geocode>
+    </area>
+  </info>
+</alert>
