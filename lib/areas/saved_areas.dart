@@ -60,8 +60,8 @@ class SavedAreas extends ChangeNotifier {
   /// The squares on this device, and which of the server's builds each is.
   final Map<String, DateTime> _have = {};
 
-  /// Those that have their streets and house numbers here too. Squares from
-  /// before the app could use them came without.
+  /// Those that have their streets, house numbers and businesses here too.
+  /// Squares from before the app could use them came without.
   final Map<SidePack, Set<String>> _packs = {for (final pack in SquareStatus.packs.keys) pack: {}};
 
   /// Which build a half-downloaded square is of.
@@ -125,7 +125,7 @@ class SavedAreas extends ChangeNotifier {
   }
 
   /// The squares the server has prepared anew since they were downloaded, and
-  /// those that are here without their streets or house numbers.
+  /// those that are here without some of their packs.
   List<SquareStatus> _newer(SavedArea area) => _offline || !isReady(area)
       ? const []
       : [
@@ -143,16 +143,19 @@ class SavedAreas extends ChangeNotifier {
   bool updateAvailable(SavedArea area) => _newer(area).isNotEmpty;
   int updateSizeOf(SavedArea area) => _allToGet(_newer(area));
 
-  /// The update brings streets to an area that has none, and nothing else.
-  bool updateIsStreets(SavedArea area) =>
-      _brings(area, SidePack.routing) && !_newer(area).any(_isNewer);
-
-  /// The update brings house numbers to an area that has none, and nothing
-  /// else.
-  bool updateIsAddresses(SavedArea area) =>
-      _brings(area, SidePack.addresses) && !_brings(area, SidePack.routing) && !_newer(area).any(_isNewer);
-
-  bool _brings(SavedArea area, SidePack pack) => _newer(area).any((s) => _lacking(s).contains(pack));
+  /// What the update brings to an area that was saved without it: "for
+  /// directions", "with house numbers and businesses". Null when it is a newer
+  /// map altogether, or there is none.
+  String? updateBrings(SavedArea area) {
+    final newer = _newer(area);
+    if (newer.isEmpty || newer.any(_isNewer)) return null;
+    final packs = {for (final s in newer) ..._lacking(s)};
+    if (packs.contains(SidePack.routing)) return 'for directions';
+    return 'with ${[
+      if (packs.contains(SidePack.addresses)) 'house numbers',
+      if (packs.contains(SidePack.businesses)) 'businesses',
+    ].join(' and ')}';
+  }
 
   /// When its newest square was prepared on the server.
   DateTime? hostedAt(SavedArea area) =>

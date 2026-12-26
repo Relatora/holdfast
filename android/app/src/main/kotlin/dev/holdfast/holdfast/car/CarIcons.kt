@@ -159,6 +159,7 @@ object CarIcons {
         "shelter" to "M12 3.5 2.5 20h19ZM12 11 8 20M12 11l4 9",
         "airport" to "M12 2.5c1 0 1.5 1.2 1.5 2.5v4.5l7.5 5v2l-7.5-2.5v4l2.5 2v1.5l-4-1-4 1V20l2.5-2v-4L3 16.5v-2l7.5-5V5c0-1.3.5-2.5 1.5-2.5Z",
         "parking" to "M7.5 20.5V4H13a4.8 4.8 0 0 1 0 9.6H7.5",
+        "business" to "M4.5 11.5V20h15v-8.5M3 8.5 5 4h14l2 4.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 20v-5h4v5",
         // What can be reported, as HazardType in lib/hazards/hazard.dart names it.
         "hazard" to "M12 3.5 2.5 20h19ZM12 10v4.5M12 17.2v.1",
         "trafficJam" to "M8.5 2.5h7v19h-7ZM12 5a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 12 5ZM12 10.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4ZM12 16.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z",

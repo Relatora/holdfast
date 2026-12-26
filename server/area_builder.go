@@ -163,6 +163,28 @@ func (b *GeofabrikBuilder) BuildAddresses(ctx context.Context, squares []osm.Squ
 	return nil
 }
 
+func (b *GeofabrikBuilder) BuildBusinesses(ctx context.Context, squares []osm.Square, sources []string) error {
+	paths, release, err := b.countries(ctx, sources)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	found, err := osm.ReadBusinesses(paths, b.Workers, func(lat, lon float64) bool { return slices.Contains(squares, osm.SquareAt(lat, lon)) })
+	if err != nil {
+		return err
+	}
+	for s, pack := range found.Divide(squares) {
+		if err := b.write(s.ID()+businessesSuffix, pack); err != nil {
+			return err
+		}
+	}
+	log.Printf("areas: businesses of %d squares from %v in %s", len(squares), sources, time.Since(started).Round(time.Second))
+	return nil
+}
+
 // cityFiles gives the country files that hold a city map.
 func (b *GeofabrikBuilder) cityFiles(ctx context.Context, area osm.Box) (sources, paths []string, release func(), err error) {
 	list, err := b.extracts(ctx)
@@ -200,6 +222,26 @@ func (b *GeofabrikBuilder) CityAddresses(ctx context.Context, dir string, region
 	}
 	log.Printf("prepare %s: addresses from %v in %s", region.ID, sources, time.Since(started).Round(time.Second))
 	return writeWhole(filepath.Join(dir, region.ID+addressesSuffix), found.Pack(area))
+}
+
+// CityBusinesses writes a city map's shops, restaurants and offices,
+// <dir>/<id>.businesses.bin.
+func (b *GeofabrikBuilder) CityBusinesses(ctx context.Context, dir string, region CatalogRegion) error {
+	area := boxOf(region)
+	sources, paths, release, err := b.cityFiles(ctx, area)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	found, err := osm.ReadBusinesses(paths, b.Workers, area.Holds)
+	if err != nil {
+		return err
+	}
+	log.Printf("prepare %s: businesses from %v in %s", region.ID, sources, time.Since(started).Round(time.Second))
+	return writeWhole(filepath.Join(dir, region.ID+businessesSuffix), found.Pack(area))
 }
 
 // BuildCity writes a city map's streets, <dir>/<id>.routing.bin.

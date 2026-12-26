@@ -64,7 +64,7 @@ class PlaceSearchBar extends StatelessWidget {
       searchController: controller,
       builder: (context, controller) => SearchBar(
         controller: controller,
-        hintText: index.isEmpty ? 'Download a map to search' : 'Search an address, pharmacy, water…',
+        hintText: index.isEmpty ? 'Download a map to search' : 'Search an address, coffee, pharmacy…',
         leading: Padding(
           padding: const EdgeInsets.only(left: 6),
           child: Icon(Icons.search_rounded, color: colors.onChrome),
@@ -116,34 +116,36 @@ class PlaceSearchBar extends StatelessWidget {
         final matches = index.search(query, near: here);
         final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
         if (!context.mounted) return const [];
+        Widget tile(Poi poi) => ListTile(
+          leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
+          title: Text(poi.title),
+          subtitle: Text(
+            [
+              if (from != null)
+                formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
+              poi.kind,
+              ?poi.address,
+              if (across.contains(poi)) 'across the border',
+            ].join(' · '),
+          ),
+          trailing: StarButton(poi: poi),
+          onTap: () => select(poi),
+        );
         return [
           _SaveSearchTile(query: query),
-          for (final poi in matches)
-            ListTile(
-              leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
-              title: Text(poi.title),
-              subtitle: Text(
-                [
-                  if (from != null)
-                    formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
-                  poi.kind,
-                  ?poi.address,
-                  if (across.contains(poi)) 'across the border',
-                ].join(' · '),
-              ),
-              trailing: StarButton(poi: poi),
-              onTap: () => select(poi),
-            ),
           if ((ground?.call(), onSaved, onAddress) case (final ground?, final onSaved?, final onAddress?))
             AddressMatches(
               query: query,
               ground: ground,
-              alone: matches.isEmpty,
+              places: matches,
+              placeTile: tile,
               onSaved: (place) => leave(() => onSaved(place)),
               onAddress: (hit) => leave(() => onAddress(hit)),
             )
           else if (matches.isEmpty)
-            const ListTile(leading: Icon(Icons.search_off_rounded), title: Text('No places match in this map')),
+            const ListTile(leading: Icon(Icons.search_off_rounded), title: Text('No places match in this map'))
+          else
+            for (final poi in matches) tile(poi),
         ];
       },
     );

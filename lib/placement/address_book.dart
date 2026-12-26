@@ -7,7 +7,6 @@
 /// it is about.
 library;
 
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -15,6 +14,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../map/distance.dart';
 import 'address_search.dart';
+import 'pack_reader.dart';
 import 'typed_address.dart';
 
 /// The doors [query] can mean in the address files that [packs] reads one by
@@ -90,9 +90,7 @@ class _Wanted {
 }
 
 void _search(Uint8List pack, _Wanted wanted, List<AddressResult> into) {
-  final r = _Reader(pack);
-  r.expect('HFAD');
-  if (r.byte() != 1) throw const FormatException('Addresses of a newer kind');
+  final r = PackReader(pack)..expect('HFAD', 1);
   final towns = [for (var i = r.uint(); i > 0; i--) r.text()];
   final streets = <({String name, String? town, List<String> numbers, int from, int bytes})>[];
   var offset = 0;
@@ -114,7 +112,7 @@ void _search(Uint8List pack, _Wanted wanted, List<AddressResult> into) {
 }
 
 void _doorsOf(
-  _Reader r,
+  PackReader r,
   String street,
   String? town,
   List<String> numbers,
@@ -136,11 +134,7 @@ void _doorsOf(
   }
 
   AddressResult door(String number, LatLng at, {bool estimate = false}) => AddressResult(
-    title: !_wide.hasMatch(street)
-        ? '$number $street'
-        : RegExp(r'\d$').hasMatch(street)
-        ? '$street-$number'
-        : '$street$number',
+    title: doorTitle(number, street),
     subtitle: [?town, if (estimate) 'about here' else if (town == null) 'on your map'].join(' · '),
     point: at,
     source: AddressSource.door,
@@ -153,7 +147,7 @@ void _doorsOf(
   var n = 0;
   for (var i = r.uint(); i > 0; i--) {
     final coded = r.uint();
-    n += _Reader.unzigzag(coded >> 1);
+    n += PackReader.unzigzag(coded >> 1);
     final text = coded.isOdd ? r.text() : null;
     move();
     // "10-14" is also the door of number 14.
@@ -199,42 +193,12 @@ LatLng _along(List<LatLng> line, double part) {
 
 int? _leading(String number) => int.tryParse(RegExp(r'^\d{1,9}').stringMatch(number) ?? '');
 
+/// A house number and its street as that country writes them.
+String doorTitle(String number, String street) => !_wide.hasMatch(street)
+    ? '$number $street'
+    : RegExp(r'\d$').hasMatch(street)
+    ? '$street-$number'
+    : '$street$number';
+
 /// Scripts that put the number behind the name, without a space.
 final _wide = RegExp(r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]', unicode: true);
-
-class _Reader {
-  _Reader(this.bytes);
-  final Uint8List bytes;
-  int at = 0;
-
-  int byte() => at < bytes.length ? bytes[at++] : throw const FormatException('Ends too early');
-
-  void expect(String mark) {
-    for (final unit in mark.codeUnits) {
-      if (byte() != unit) throw const FormatException('Not a file of addresses');
-    }
-  }
-
-  int uint() {
-    var value = 0, scale = 1;
-    // Multiplied, not shifted: on the web a shift ends at 32 bits.
-    for (var i = 0; i < 8; i++) {
-      final b = byte();
-      value += (b & 0x7f) * scale;
-      if (b < 0x80) return value;
-      scale *= 128;
-    }
-    throw const FormatException('A number too long');
-  }
-
-  static int unzigzag(int v) => v.isEven ? v ~/ 2 : -(v ~/ 2) - 1;
-  int sint() => unzigzag(uint());
-
-  String text() {
-    final length = uint();
-    if (at + length > bytes.length) throw const FormatException('Ends too early');
-    final text = utf8.decode(Uint8List.sublistView(bytes, at, at + length));
-    at += length;
-    return text;
-  }
-}

@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../hazards/hazard.dart';
 import '../map/hazard_marker.dart';
+import '../places/business_icon.dart';
 import '../theme/holdfast_colors.dart';
 import 'address_search.dart';
 
@@ -403,6 +404,7 @@ class _PlacementBannerState extends State<PlacementBanner> {
                             AddressSource.street => Icons.add_road_rounded,
                             AddressSource.crossing => Icons.alt_route_rounded,
                             AddressSource.place => Icons.place_rounded,
+                            AddressSource.business => businessIcon(r.kind ?? ''),
                             AddressSource.door => Icons.location_on_rounded,
                             AddressSource.online => Icons.public_rounded,
                           }),

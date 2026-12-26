@@ -36,6 +36,18 @@ class _Finder implements AddressFinder {
       ),
   ];
 
+  @override
+  Future<List<AddressResult>> businesses(String query, {LatLng? near, Region? map}) async => [
+    if (query == 'coffee' || query == 'main street')
+      const AddressResult(
+        title: 'Main Street Coffee',
+        subtitle: 'Cafe · 3 Main Street, Ottawa',
+        point: LatLng(45.001, -75),
+        source: AddressSource.business,
+        kind: 'cafe',
+      ),
+  ];
+
   /// The map knows number 12 too.
   bool doorHere = false;
 
@@ -129,6 +141,19 @@ void main() {
 
   test('a name finds places and streets', () async {
     expect(titles(await list.search('main', near: near)), ['Main Gas', 'Main Street']);
+  });
+
+  test('a business is found by its kind, without a connection', () async {
+    finder.fails = true;
+    final found = await list.search('coffee', near: near);
+    expect(titles(found), ['Main Street Coffee']);
+    expect(found!.single.icon, 'business');
+    expect(found.single.detail, startsWith('Cafe · 3 Main Street'));
+    expect(list.find(found.single.id)!.at, const LatLng(45.001, -75));
+  });
+
+  test('a street comes before the shops that are called after it', () async {
+    expect(titles(await list.search('main street', near: near)), ['Main Street', 'Main Street Coffee']);
   });
 
   test('no connection is only said when there is nothing to show', () async {

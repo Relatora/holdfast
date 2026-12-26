@@ -18,8 +18,8 @@ class FakeFiles implements RegionFiles {
   final streets = <String>{};
 
   /// And those whose house numbers are, and the file they are all in.
-  final addresses = <String>{};
-  String? addressesIn;
+  final addresses = <String>{}, businesses = <String>{};
+  String? addressesIn, businessesIn;
 
   /// The real file with them, for tests that read it.
   String? streetsIn;
@@ -53,6 +53,7 @@ class FakeFiles implements RegionFiles {
       onPacks?.call(packs.containsKey(SidePack.routing) ? 5700 : 700);
       addresses.add(regionId);
     }
+    if (packs.containsKey(SidePack.businesses)) businesses.add(regionId);
     if (basemap == null) return;
     final size = sizeOf(regionId);
     onProgress(size ~/ 2, size);
@@ -86,6 +87,7 @@ class FakeFiles implements RegionFiles {
   Future<String?> packSource(String regionId, SidePack pack) async => switch (pack) {
     SidePack.routing when streets.contains(regionId) => streetsIn ?? 'files/$regionId.streets',
     SidePack.addresses when addresses.contains(regionId) => addressesIn ?? 'files/$regionId.addresses',
+    SidePack.businesses when businesses.contains(regionId) => businessesIn ?? 'files/$regionId.businesses',
     _ => null,
   };
 
@@ -98,6 +100,7 @@ class FakeFiles implements RegionFiles {
     saved.remove(regionId);
     streets.remove(regionId);
     addresses.remove(regionId);
+    businesses.remove(regionId);
     deleted.add(regionId);
   }
 }
@@ -112,8 +115,8 @@ class FakeAreaServer {
   final builtAt = <String, DateTime>{};
   int world = 45;
 
-  /// It makes house numbers.
-  bool addresses = false;
+  /// It makes house numbers, and lists of businesses.
+  bool addresses = false, businesses = false;
 
   /// Squares take this many looks to be prepared once asked for.
   int looks = 2;
@@ -152,7 +155,7 @@ class FakeAreaServer {
               'id': id,
               'state': state[id] ?? 'missing',
               if (state[id] == 'ready') ...{
-                'bytes': {'map': 1000, 'places': 10, 'streets': 5000, if (addresses) 'addresses': 700},
+                'bytes': {'map': 1000, 'places': 10, 'streets': 5000, if (addresses) 'addresses': 700, if (businesses) 'businesses': 300},
                 'builtAt': (builtAt[id] ?? built).toIso8601String(),
               },
               if (state[id] == 'failed') 'error': 'no data there',

@@ -26,6 +26,8 @@ class _Finder extends AddressFinder {
 
   @override
   Future<List<AddressResult>> readDoors(DoorQuestion ask) async => AddressFinder.doorsFor(ask);
+  @override
+  Future<List<AddressResult>> readBusinesses(DoorQuestion ask) async => AddressFinder.businessesFor(ask);
 }
 
 void main() {
@@ -75,7 +77,9 @@ void main() {
       regions: RegionStore(
         files: FakeFiles()
           ..addresses.add('elmford')
-          ..addressesIn = 'test/placement/elmford.addresses.bin',
+          ..addressesIn = 'test/placement/elmford.addresses.bin'
+          ..businesses.add('elmford')
+          ..businessesIn = 'test/placement/elmford.businesses.bin',
         client: MockClient((_) async => http.Response('', 503)),
       ),
       network: network,
@@ -124,7 +128,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Elm Pharmacy'), findsOneWidget);
     expect(asked, isEmpty);
-    await tester.tap(find.text('Search addresses'));
+    await tester.tap(find.text('Search online'));
     await tester.pumpAndSettle();
     expect(asked, hasLength(1));
     await tester.tap(find.text('12 Elm Street'));
@@ -171,7 +175,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     expect(find.text('Elm Street'), findsOneWidget);
     expect(find.text('Number 999 isn’t on the open map'), findsOneWidget);
-    expect(find.text('No address found'), findsNothing);
+    expect(find.text('Nothing found online'), findsNothing);
   });
 
   testWidgets('a search that is down says so, and can be tried again', (tester) async {
@@ -179,9 +183,9 @@ void main() {
     await open(tester);
     await tester.enterText(find.byType(TextField), '12 elm street');
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    expect(find.text('No address found'), findsNothing);
+    expect(find.text('Nothing found online'), findsNothing);
     status = 200;
-    await tester.tap(find.text('Addresses could not be looked up'));
+    await tester.tap(find.text('The search online failed'));
     await tester.pumpAndSettle();
     expect(find.text('12 Elm Street'), findsOneWidget);
   });
@@ -225,6 +229,72 @@ void main() {
     });
   }
 
+  for (final (name, size, letters) in [
+    ('phone', const Size(400, 860), 1.0),
+    ('small', const Size(360, 640), 1.3),
+    ('wide', const Size(1280, 760), 1.0),
+  ]) {
+    testWidgets('offline, a business is found by its name or its kind ($name)', (tester) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await ownLetters(tester);
+      network.online = false;
+      map = elmford;
+      here = const LatLng(43, -82);
+      await open(tester);
+      await photo(tester, 'finder-$name');
+      await type(tester, 'coffee');
+      expect(find.text('Bean There'), findsOneWidget);
+      expect(find.text('Cafe · 10 Oak Street, Elmford'), findsOneWidget);
+      await photo(tester, 'business-kind-$name');
+      await type(tester, 'elm');
+      // The bank, a pharmacy from the places list, the station and the park.
+      expect(find.text('Elm Pharmacy'), findsOneWidget);
+      expect(find.text('Elm Park'), findsOneWidget);
+      await photo(tester, 'business-name-$name');
+      await type(tester, 'bean there');
+      await tester.tap(find.text('Bean There'));
+      await tester.pumpAndSettle();
+      expect(picked!.label, 'Bean There');
+      expect(picked!.at.latitude, closeTo(43.001, 1e-5));
+      expect(asked, isEmpty, reason: 'nothing of it leaves the phone');
+    });
+  }
+
+  testWidgets('a map from before there were businesses says how to get them', (tester) async {
+    map = const Region(
+      id: 'older', name: 'Older', level: RegionLevel.city,
+      west: -83, south: 42, east: -81, north: 44, approxBytes: 1000,
+    );
+    here = const LatLng(43, -82);
+    await open(tester);
+    await type(tester, 'coffee');
+    expect(find.textContaining('Update it under My maps'), findsOneWidget);
+    expect(find.text('Search online'), findsOneWidget);
+    // Not when something else was meant, and found.
+    await type(tester, 'elm');
+    expect(find.textContaining('Update it under My maps'), findsNothing);
+  });
+
+  testWidgets('a business that is on the map and online is there once', (tester) async {
+    answer =
+        '{"features": [{"geometry": {"coordinates": [-82.001, 43.0011]}, '
+        '"properties": {"type": "house", "name": "Bean There", "street": "Oak Street", "city": "Elmford"}}]}';
+    map = elmford;
+    here = const LatLng(43, -82);
+    await open(tester);
+    await type(tester, 'bean there');
+    await tester.tap(find.text('Search online'));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(asked, isNotEmpty);
+    expect(find.widgetWithText(ListTile, 'Bean There'), findsOneWidget);
+    expect(find.text('Nothing found online'), findsNothing);
+  });
+
   testWidgets('a house that is found on the map and online is there once', (tester) async {
     answer =
         '{"features": [{"geometry": {"coordinates": [-82.001, 43.0011]}, '
@@ -255,7 +325,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '12 elm street');
     await tester.pumpAndSettle(const Duration(seconds: 2));
     expect(asked, isEmpty);
-    expect(find.text('Search addresses'), findsNothing);
+    expect(find.text('Search online'), findsNothing);
     expect(find.textContaining('needs a connection'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'home');
     await tester.pumpAndSettle(const Duration(seconds: 2));

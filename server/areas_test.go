@@ -24,7 +24,7 @@ type fakeSquares struct {
 	release chan struct{} // when set, streets wait for it
 	noMap   osm.Square    // fails
 	nobody  bool          // the population server is away
-	unnamed bool          // no addresses can be read
+	unnamed bool          // no addresses or businesses can be read
 
 	mu      sync.Mutex
 	batches [][]osm.Square
@@ -92,6 +92,18 @@ func (f *fakeSquares) BuildAddresses(_ context.Context, squares []osm.Square, _ 
 	}
 	for _, s := range squares {
 		if err := f.write(s.ID() + ".addresses.bin"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *fakeSquares) BuildBusinesses(_ context.Context, squares []osm.Square, _ []string) error {
+	if f.unnamed {
+		return errors.New("temporarily unavailable")
+	}
+	for _, s := range squares {
+		if err := f.write(s.ID() + ".businesses.bin"); err != nil {
 			return err
 		}
 	}
@@ -283,7 +295,7 @@ func TestAMissingExtraHoldsNothingUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := waitForArea(t, a, where, ready)
-	for _, part := range []string{"population", "addresses"} {
+	for _, part := range []string{"population", "addresses", "businesses"} {
 		if _, ok := s.Squares[0].Bytes[part]; ok {
 			t.Errorf("%s: %+v", part, s)
 		}
@@ -308,7 +320,8 @@ func TestAMissingExtraHoldsNothingUp(t *testing.T) {
 	a.mu.Unlock()
 	a.Ask(where, "one")
 	s = waitForArea(t, a, where, func(s AreaStatus) bool {
-		return s.Ready && s.Squares[0].Bytes["population"] == 1 && s.Squares[0].Bytes["addresses"] == 1
+		has := s.Squares[0].Bytes
+		return s.Ready && has["population"] == 1 && has["addresses"] == 1 && has["businesses"] == 1
 	})
 	// Or everybody would download the whole map again for them.
 	if !s.Squares[0].BuiltAt.Equal(built) {

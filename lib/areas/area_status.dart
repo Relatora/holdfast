@@ -32,7 +32,11 @@ class SquareStatus {
   final Map<SidePack, int> packBytes;
 
   /// The packs that squares come with, by what the server calls them.
-  static const packs = {SidePack.routing: 'streets', SidePack.addresses: 'addresses'};
+  static const packs = {
+    SidePack.routing: 'streets',
+    SidePack.addresses: 'addresses',
+    SidePack.businesses: 'businesses',
+  };
 
   /// What of it the app downloads.
   int get bytes => packBytes.values.fold(mapBytes + placesBytes, (sum, b) => sum + b);
