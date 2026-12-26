@@ -9,6 +9,7 @@ library;
 
 import '../hazards/effects/danger_zone.dart';
 import '../hazards/effects/distant.dart';
+import '../hazards/effects/spread.dart' show plumeFrontMetersPerHour;
 import '../hazards/hazard.dart';
 import '../hazards/hazard_details.dart';
 import '../pois/poi.dart' show formatDistance;
@@ -37,6 +38,10 @@ String driftName(HazardType type) => switch (type) {
 
 /// Whether it comes to you, rather than lying where it was reported.
 bool travels(HazardType type) => driftName(type) != type.label;
+
+/// Whether [hazard] has a cloud and the air is too still to carry it off:
+/// where it doesn't reach you, it isn't drifting clear of you either.
+bool staysClose(Hazard hazard) => plumeFrontMetersPerHour(hazard) != null && hazard.wind!.isStill;
 
 /// The same, mid-sentence: "you are in the smoke".
 String driftInSentence(HazardType type) => switch (type) {
@@ -289,7 +294,11 @@ Statement describe(Outlook outlook, DateTime at, {required bool here, required S
     final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
     detail =
         'Nearest: ${nearest.hazard.kindLabel.toLowerCase()}, ${formatDistance(nearest.metersAway)} away'
-        '${passes ? ', drifting clear of $you' : ''}.';
+        '${!passes
+            ? ''
+            : staysClose(nearest.hazard)
+            ? '. The air there is nearly still, so ${driftInSentence(nearest.hazard.type)} stays near it'
+            : ', drifting clear of $you'}.';
   }
   // Something close by is not "all clear around you", though it is here.
   final close = nearest != null && isNearby(nearest);

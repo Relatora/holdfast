@@ -21,6 +21,11 @@ class Wind {
   final double speedKmh;
   final WindSource source;
 
+  /// Below this, in km/h, the air carries nothing anywhere: a cloud creeps
+  /// outward a little on every side, and there is no way it "drifts".
+  static const stillKmh = 3.0;
+  bool get isStill => speedKmh < stillKmh;
+
   /// Where the wind carries things, 0–360°.
   double get towardDegrees => (fromDegrees + 180) % 360;
 
@@ -564,18 +569,23 @@ String sentenceCase(String text) => text.isEmpty ? text : text[0].toUpperCase() 
 /// How far a cloud gets, in a sentence: "Could drift 10 km south within an
 /// hour", or "Could drift south: 20 km in 1 h, 60 km in 3 h, 120 km in 6 h".
 /// Many clouds thin out before the last hour and stop, and a list of the
-/// same distance three times reads like a mistake.
+/// same distance three times reads like a mistake. In still air it goes no
+/// way in particular: "Could spread all around: 0.6 km in 1 h, …".
 String spreadInWords(List<({double hours, double meters})> reach, Wind? wind) {
   String km(double meters) => '${(meters / 1000).toStringAsFixed(meters < 10000 ? 1 : 0)} km'.replaceFirst('.0 ', ' ');
   String hours(double h) => h < 1 ? '${(h * 60).round()} min' : '${h.round()} h';
-  final toward = wind == null ? 'downwind' : wind.towardWords;
+  final (verb, way) = switch (wind) {
+    null => ('drift', 'downwind'),
+    Wind(isStill: true) => ('spread', 'all around'),
+    _ => ('drift', wind.towardWords),
+  };
   final steps = <({double hours, double meters})>[];
   for (final step in reach) {
     if (steps.isEmpty || km(step.meters) != km(steps.last.meters)) steps.add(step);
   }
   if (steps.length == 1) {
     final within = steps.single.hours == 1 ? 'an hour' : hours(steps.single.hours);
-    return 'Could drift ${km(steps.single.meters)} $toward within $within';
+    return 'Could $verb ${km(steps.single.meters)} $way within $within';
   }
-  return 'Could drift $toward: ${[for (final s in steps) '${km(s.meters)} in ${hours(s.hours)}'].join(', ')}';
+  return 'Could $verb $way: ${[for (final s in steps) '${km(s.meters)} in ${hours(s.hours)}'].join(', ')}';
 }

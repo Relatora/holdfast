@@ -74,9 +74,10 @@ List<Widget> _detailRows(BuildContext context, Hazard hazard, ThemeData theme) {
           title: Text(spreadInWords([for (final p in plumes) (hours: p.hours, meters: p.lengthMeters)], wind)),
           subtitle: Text(
             hazard.type == HazardType.leadDust
-                ? 'Dust settles along this path. Soil and surfaces may stay contaminated; '
+                ? 'Dust settles ${wind?.isStill ?? false ? 'around here' : 'along this path'}. Soil and surfaces may stay contaminated; '
                       'test before children play outside. An estimate: terrain and weather change it.'
-                : 'It widens as it goes. An estimate: terrain and weather change it.',
+                : '${wind?.isStill ?? false ? 'The air is nearly still, so it stays close.' : 'It widens as it goes.'} '
+                      'An estimate: terrain and weather change it.',
           ),
         ),
       ),

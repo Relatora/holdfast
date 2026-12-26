@@ -186,9 +186,14 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
     return Statement('All clear around you', 'Nothing within ${formatDistance(nearbyNewsMeters)}.', state);
   }
   final passes = frontMetersPerHour(nearest.hazard) != null && nearest.hazard.type != HazardType.tsunami;
+  final goes = !passes
+      ? ''
+      : staysClose(nearest.hazard)
+      ? ', hardly drifting'
+      : ', drifting clear';
   return Statement(
     'All clear around you',
-    '${nearest.hazard.kindLabel} ${formatDistance(nearest.metersAway)} away${passes ? ', drifting clear' : ''}.',
+    '${nearest.hazard.kindLabel} ${formatDistance(nearest.metersAway)} away$goes.',
     state,
   );
 }

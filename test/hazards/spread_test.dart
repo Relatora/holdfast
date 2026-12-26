@@ -46,6 +46,23 @@ void main() {
     expect(spread, lessThan(20), reason: 'every point the same distance away');
   });
 
+  test('calm air is said to spread it, and never to drift it', () {
+    String says(double kmh) {
+      final wind = Wind(fromDegrees: 180, speedKmh: kmh);
+      final plumes = spreadPlumes(_hazard(HazardType.fire, wind: wind));
+      return spreadInWords([for (final p in plumes) (hours: p.hours, meters: p.lengthMeters)], wind);
+    }
+
+    expect(says(2), 'Could spread all around: 0.6 km in 1 h, 1.2 km in 3 h, 2.1 km in 6 h');
+    // The words change at the very speed at which the drawing does.
+    expect(says(2.9), startsWith('Could spread all around'));
+    expect(says(3), 'Could drift north: 3 km in 1 h, 9 km in 3 h, 18 km in 6 h');
+    expect(
+      spreadInWords([(hours: 1, meters: 2000)], const Wind(fromDegrees: 0, speedKmh: 1)),
+      'Could spread 2 km all around within an hour',
+    );
+  });
+
   test('no plume without wind, for hazards that do not drift, or for an air burst', () {
     expect(spreadPlumes(_hazard(HazardType.radiation)), isEmpty);
     expect(spreadPlumes(_hazard(HazardType.flood, wind: westWind)), isEmpty);

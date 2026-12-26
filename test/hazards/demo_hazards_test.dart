@@ -226,6 +226,33 @@ void main() {
       repo.dispose();
     });
 
+    test('those placed before demos had a wind are given one, for good', () async {
+      final reported = _hazard('real', 'someone'), flood = _hazard('water', 'demo-reporter-1', HazardType.flood);
+      const west = Wind(fromDegrees: 270, speedKmh: 9);
+      final blown = _hazard('blown', 'demo-reporter-4').copyWith(details: {'wind': west.toJson()});
+      final log = [_hazard('fire', 'demo-reporter-2'), _hazard('gas', 'demo-reporter-3', HazardType.gasLeak)];
+      SharedPreferences.setMockInitialValues({
+        'hazardLog': jsonEncode([
+          for (final h in [...log, reported, flood, blown]) HazardEvent.report('r-${h.id}', h).toJson(),
+        ]),
+      });
+      final repo = HazardRepository(deviceId: 'me');
+      await repo.load();
+      final fire = repo.byId('fire')!;
+      expect(plumeAxis(fire), isNotNull, reason: 'its smoke goes somewhere');
+      expect(repo.byId('gas')!.wind!.toJson(), fire.wind!.toJson(), reason: 'one wind for all of them');
+      expect(repo.byId('blown')!.wind!.fromDegrees, 270, reason: 'one that had a wind keeps it');
+      expect(repo.byId('water')!.wind, isNull);
+      expect(repo.byId('real')!.wind, isNull, reason: 'never made up for a real one');
+
+      // The same way after a restart.
+      final again = HazardRepository(deviceId: 'me');
+      await again.load();
+      expect(again.byId('fire')!.wind!.toJson(), fire.wind!.toJson());
+      repo.dispose();
+      again.dispose();
+    });
+
     test('they are named as demos', () {
       expect(_hazard('d', 'demo-reporter-0').label, 'Demo fire');
       expect(_hazard('d', 'someone').label, 'Fire');
