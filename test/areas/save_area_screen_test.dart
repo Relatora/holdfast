@@ -146,7 +146,7 @@ void main() {
   testWidgets('another size is another question', (tester) async {
     await show(tester, screen);
     await settle(tester);
-    await tester.tap(find.text('100 km'));
+    await tester.tap(find.text('100\u00a0km'));
     await settle(tester);
     expect(server.asked.last, 'GET 35.0000 100');
   });

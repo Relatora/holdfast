@@ -15,6 +15,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,8 +56,18 @@ class FoldProgress extends ChangeNotifier {
     _set(panel, 0, folded: false);
   }
 
+  /// A panel lets go after the frame it went in. When the whole page went,
+  /// this has gone by then too.
+  bool _gone = false;
+
+  @override
+  void dispose() {
+    _gone = true;
+    super.dispose();
+  }
+
   void _release(Object panel) {
-    if (!identical(panel, _panel)) return;
+    if (_gone || !identical(panel, _panel)) return;
     _set(panel, 0, folded: false);
     _panel = null;
   }
@@ -64,17 +75,21 @@ class FoldProgress extends ChangeNotifier {
 
 /// Lets the panels below it fold. Without one they stay open.
 class DeckFold extends InheritedWidget {
-  const DeckFold({super.key, required this.progress, this.icon, required super.child});
+  const DeckFold({super.key, required this.progress, this.icon, this.stays = false, required super.child});
 
   final FoldProgress progress;
 
   /// On the button while all is clear. A warning has its own.
   final IconData? icon;
 
+  /// A folded panel stays folded when its answer gets worse. For one that
+  /// only works something out, where nothing real has happened.
+  final bool stays;
+
   static DeckFold? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DeckFold>();
 
   @override
-  bool updateShouldNotify(DeckFold old) => old.progress != progress || old.icon != icon;
+  bool updateShouldNotify(DeckFold old) => old.progress != progress || old.icon != icon || old.stays != stays;
 }
 
 /// Keeps [child] above the panel while it folds. It is laid out for the open
@@ -95,44 +110,63 @@ class FoldRide extends StatelessWidget {
   );
 }
 
-/// The outline between the panel and the button: a panel with the dial's
-/// round top at 0, a circle at 1.
+/// The outline between the panel and the button: at 0 a panel, with the
+/// dial's round top or without a dial with round corners, and a circle at 1.
 @visibleForTesting
 class FoldShape {
-  factory FoldShape(Size panel, Rect button, double t, {double corner = 0}) {
+  factory FoldShape(Size panel, Rect button, double t, {double corner = 0, bool dial = true}) {
     // The sides run ahead of the top on the way in, and lag it on the way
     // out: it narrows into the corner rather than shrinking like a photo.
     final across = t + 0.4 * t * (1 - t), up = upAt(t);
-    final headroom = TimeDial.headroomFor(panel.width);
+    final headroom = dial ? TimeDial.headroomFor(panel.width) : 0.0;
     final rect = Rect.fromLTRB(
       ui.lerpDouble(0, button.left, across)!,
       ui.lerpDouble(headroom, button.top, up)!,
       ui.lerpDouble(panel.width, button.right, across)!,
       ui.lerpDouble(panel.height, button.bottom, across)!,
     );
-    final round = ui.lerpDouble(corner, foldedSize / 2, t)! + 80 * math.sin(math.pi * t.clamp(0, 1));
-    return FoldShape._(rect, math.min(round, rect.shortestSide / 2));
+    double round(double from) => math.min(
+      ui.lerpDouble(from, foldedSize / 2, t)! + 80 * math.sin(math.pi * t.clamp(0, 1)),
+      rect.shortestSide / 2,
+    );
+    return FoldShape._(rect, round(corner), dial ? round(corner) : round(deckCorner), dial);
   }
 
-  const FoldShape._(this.rect, this.radius);
+  const FoldShape._(this.rect, this.radius, this._topRadius, this._dial);
 
   /// How far up the top edge has come, which the map's buttons ride on.
   static double upAt(double t) => t - 0.25 * t * (1 - t);
 
   final Rect rect;
-  final double radius;
+  final double radius, _topRadius;
+  final bool _dial;
 
-  RRect get outline => RRect.fromRectAndRadius(rect, Radius.circular(radius));
+  RRect get outline => RRect.fromRectAndCorners(
+    rect,
+    topLeft: Radius.circular(_topRadius),
+    topRight: Radius.circular(_topRadius),
+    bottomLeft: Radius.circular(radius),
+    bottomRight: Radius.circular(radius),
+  );
 
   /// The circle the dial's rim is part of. The button lies inside it, so
   /// clipping to both gives the round top at 0 and a clean circle at 1.
-  Rect get dome {
+  /// Null without a dial: the outline is all there is.
+  Rect? get dome {
+    if (!_dial) return null;
     final r = rect.width * TimeDial.roundness;
     return Rect.fromCircle(center: Offset(rect.center.dx, rect.top + r), radius: r);
   }
 }
 
-/// A panel that folds. [child] is all of it, with the dial on top.
+/// The round corners of a panel without a dial.
+const deckCorner = 22.0;
+
+/// How much of the top of a panel without a dial its handle takes.
+const deckHandleRoom = 34.0;
+
+/// A panel that folds. [child] is all of it, with the dial on top if there
+/// is one.
 class FoldingDeck extends StatefulWidget {
   const FoldingDeck({
     super.key,
@@ -144,9 +178,17 @@ class FoldingDeck extends StatefulWidget {
     required this.child,
     this.icon,
     this.asks,
+    this.dial = true,
+    this.stays = false,
   });
 
   final FoldProgress progress;
+
+  /// Whether the panel has the dial on top.
+  final bool dial;
+
+  /// See [DeckFold.stays].
+  final bool stays;
   final OutlookState state;
   final Color field;
 
@@ -188,7 +230,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
   @override
   void didUpdateWidget(FoldingDeck old) {
     super.didUpdateWidget(old);
-    final worse = widget.state.index > old.state.index;
+    final worse = !widget.stays && widget.state.index > old.state.index;
     final asked = widget.asks != null && widget.asks != old.asks;
     if (_folded && (worse || asked)) _afterFrame(() => _go(false));
   }
@@ -256,12 +298,16 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
   void _onDragDown(DragDownDetails d) {
     // The dial is for looking ahead: a finger on it isn't folding.
     _dragging = false;
-    _allowed = _folded || d.localPosition.dy > TimeDial.heightFor(_panel.width) - _handle.height;
+    _allowed = _folded || !widget.dial || d.localPosition.dy > TimeDial.heightFor(_panel.width) - _handle.height;
   }
 
   bool _allowed = false;
 
+  /// How far down the finger has gone, for when the panel doesn't follow it.
+  double _pulled = 0;
+
   void _onDragStart(DragStartDetails d) {
+    _pulled = 0;
     if (!_allowed || !Motion.enabledNow(context)) return;
     _dragging = true;
     _fold.stop();
@@ -271,14 +317,17 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
   double get _travel => math.max(1, _panel.height - foldedSize);
 
   void _onDragUpdate(DragUpdateDetails d) {
+    _pulled += d.delta.dy;
     if (_dragging) _fold.value = (_fold.value + d.delta.dy / _travel).clamp(0.0, 1.0);
   }
 
   void _onDragEnd(DragEndDetails d) {
     final speed = d.primaryVelocity ?? 0;
     if (!_dragging) {
-      // With motion off there is nothing to pull, but a flick still counts.
-      if (_allowed && speed.abs() > 300) _go(speed > 0);
+      // With motion off nothing follows the finger, but it still counts.
+      final way = speed.abs() > 300 ? speed : (_pulled.abs() > 48 ? _pulled : 0.0);
+      _pulled = 0;
+      if (_allowed && way != 0) _go(way > 0);
       return;
     }
     _dragging = false;
@@ -292,12 +341,28 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
 
   static const _handle = Size(72, 44);
 
+  /// Something on the panel has been scrolled down.
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollMetrics metrics, int depth) {
+    if (depth == 0 && metrics.axis == Axis.vertical) _scrolled = metrics.extentBefore > 0.5;
+    return false;
+  }
+
+
   @override
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
     final night = colors.onField == HoldfastColors.night.onField;
     final safe = widget.atRight ? MediaQuery.paddingOf(context).bottom + 16 : 0.0;
-    _painter.look(field: widget.field, ink: colors.onField, night: night, atRight: widget.atRight, bottom: safe);
+    _painter.look(
+      field: widget.field,
+      ink: colors.onField,
+      night: night,
+      atRight: widget.atRight,
+      bottom: safe,
+      dial: widget.dial,
+    );
     final warns = widget.state != OutlookState.clear;
     return GestureDetector(
       onVerticalDragDown: _onDragDown,
@@ -325,7 +390,19 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
                     autoresize: true,
                     child: _Measure(
                       onSize: (size) => _panel = size,
-                      child: Stack(fit: StackFit.passthrough, children: [widget.child, _handleOn(colors)]),
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          NotificationListener<ScrollMetricsNotification>(
+                            onNotification: (n) => _onScroll(n.metrics, n.depth),
+                            child: NotificationListener<ScrollUpdateNotification>(
+                              onNotification: (n) => _onScroll(n.metrics, n.depth),
+                              child: widget.child,
+                            ),
+                          ),
+                          _handleOn(colors),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -358,14 +435,16 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
   }
 
   /// The way to fold: in the hollow under the middle of the dial, which is
-  /// empty and where a thumb is.
+  /// empty and where a thumb is, or at the very top without one.
   Widget _handleOn(HoldfastColors colors) => Positioned(
     top: 0,
     left: 0,
     right: 0,
     child: LayoutBuilder(
       builder: (context, box) => Padding(
-        padding: EdgeInsets.only(top: math.max(0, TimeDial.heightFor(box.maxWidth) - _handle.height)),
+        padding: EdgeInsets.only(
+          top: widget.dial ? math.max(0, TimeDial.heightFor(box.maxWidth) - _handle.height) : 0,
+        ),
         child: Center(
           heightFactor: 1,
           child: Tooltip(
@@ -383,7 +462,10 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
                   onTap: () => _go(true),
                   child: SizedBox.fromSize(
                     size: _handle,
-                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 34, color: colors.onField),
+                    child: Align(
+                      alignment: widget.dial ? Alignment.center : Alignment.topCenter,
+                      child: Icon(Icons.keyboard_arrow_down_rounded, size: 34, color: colors.onField),
+                    ),
                   ),
                 ),
               ),
@@ -419,7 +501,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
               final shown = _FoldPainter.ramp(t, 0.55, 0.95);
               if (shown == 0 || _panel.isEmpty) return const SizedBox.expand();
               final button = _painter.buttonIn(_panel);
-              final shape = FoldShape(_panel, button, math.min(t, _FoldPainter.furthest));
+              final shape = FoldShape(_panel, button, math.min(t, _FoldPainter.furthest), dial: widget.dial);
               return Transform.translate(
                 offset: shape.rect.center - button.center,
                 child: Transform.scale(
@@ -453,7 +535,7 @@ class _FoldPainter extends SnapshotPainter {
   static const furthest = 1.05;
 
   Color _field = Colors.black, _ink = Colors.white;
-  bool _night = false, _atRight = true;
+  bool _night = false, _atRight = true, _dial = true;
   double _bottom = 0;
   bool folded = false;
 
@@ -463,8 +545,17 @@ class _FoldPainter extends SnapshotPainter {
     required bool night,
     required bool atRight,
     required double bottom,
+    required bool dial,
   }) {
-    if (field == _field && ink == _ink && night == _night && atRight == _atRight && bottom == _bottom) return;
+    if (field == _field &&
+        ink == _ink &&
+        night == _night &&
+        atRight == _atRight &&
+        bottom == _bottom &&
+        dial == _dial) {
+      return;
+    }
+    _dial = dial;
     _field = field;
     _ink = ink;
     _night = night;
@@ -508,7 +599,7 @@ class _FoldPainter extends SnapshotPainter {
 
   void _draw(Canvas canvas, Offset offset, Size size, ui.Image? picture, Size source) {
     final t = fold.value.clamp(0.0, furthest);
-    final shape = FoldShape(size, buttonIn(size), t, corner: _atRight ? 0 : 22);
+    final shape = FoldShape(size, buttonIn(size), t, corner: _atRight ? 0 : deckCorner, dial: _dial);
     final rect = shape.rect, outline = shape.outline, dome = shape.dome;
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
@@ -538,20 +629,27 @@ class _FoldPainter extends SnapshotPainter {
 
     canvas.save();
     canvas.clipRRect(outline);
-    canvas.drawOval(dome, Paint()..color = _field);
+    final paint = Paint()..color = _field;
+    dome == null ? canvas.drawRect(rect, paint) : canvas.drawOval(dome, paint);
     canvas.restore();
 
     final shown = 1 - ramp(t, 0.04, 0.52);
     if (picture != null && shown > 0) {
       // Covering the outline, its top on the outline's top, as if the panel
       // were being drawn in through it.
-      final headroom = TimeDial.headroomFor(size.width);
+      final headroom = _dial ? TimeDial.headroomFor(size.width) : 0.0;
       final scale = math.max(rect.width / size.width, rect.height / (size.height - headroom));
       final above = headroom * scale;
       canvas.save();
-      // The sun stands out above the rim, so the picture gets that much more.
-      canvas.clipRRect(RRect.fromRectAndRadius(rect.expandToInclude(rect.shift(Offset(0, -above))), outline.blRadius));
-      canvas.clipRRect(RRect.fromRectAndRadius(dome.inflate(above), Radius.circular(dome.width / 2 + above)));
+      if (dome == null) {
+        canvas.clipRRect(outline);
+      } else {
+        // The sun stands out above the rim, so the picture gets that much more.
+        canvas.clipRRect(
+          RRect.fromRectAndRadius(rect.expandToInclude(rect.shift(Offset(0, -above))), outline.blRadius),
+        );
+        canvas.clipRRect(RRect.fromRectAndRadius(dome.inflate(above), Radius.circular(dome.width / 2 + above)));
+      }
       canvas.drawImageRect(
         picture,
         Offset.zero & source,
@@ -595,6 +693,52 @@ class _FoldPainter extends SnapshotPainter {
     landing.removeListener(notifyListeners);
     super.dispose();
   }
+}
+
+/// Around what scrolls on a panel that folds, inside the list. Pulling down
+/// at the top of the list, where there is nothing left to scroll to, folds
+/// the panel. The list and the panel want the same finger, and the innermost
+/// is asked first: that is why this can't be left to the panel.
+class FoldPull extends StatelessWidget {
+  const FoldPull({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final deck = context.findAncestorStateOfType<_FoldingDeckState>();
+    if (deck == null) return child;
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      gestures: {
+        _PullDown: GestureRecognizerFactoryWithHandlers<_PullDown>(
+          () => _PullDown(debugOwner: this),
+          (pull) => pull
+            ..mayPull = (() => !deck._scrolled)
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+            ..onDown = deck._onDragDown
+            ..onStart = deck._onDragStart
+            ..onUpdate = deck._onDragUpdate
+            ..onEnd = deck._onDragEnd
+            ..onCancel = deck._onDragCancel,
+        ),
+      },
+      excludeFromSemantics: true,
+      child: child,
+    );
+  }
+}
+
+/// A vertical drag that only begins downwards, and only when it [mayPull].
+class _PullDown extends VerticalDragGestureRecognizer {
+  _PullDown({super.debugOwner});
+
+  bool Function() mayPull = () => true;
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
+      globalDistanceMoved > 0 &&
+      mayPull() &&
+      super.hasSufficientGlobalDistanceToAccept(pointerDeviceKind, deviceTouchSlop);
 }
 
 /// Tells its child's size after each layout.

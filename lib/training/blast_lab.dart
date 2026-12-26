@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../deck/answer_deck.dart';
+import '../deck/deck_fold.dart';
 import '../placement/place_deck.dart';
 import '../hazards/effects/nuclear_effects.dart';
 import '../hazards/effects/survival_odds.dart';
@@ -20,6 +21,7 @@ import '../platform/pointer.dart';
 import '../regions/region_store.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../theme/choice_row.dart';
 import '../theme/switch_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
@@ -66,6 +68,14 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   VoidCallback? _flying;
 
+  /// The card folding into its button, and how tall it is when open.
+  final _fold = FoldProgress();
+  final _deckHeight = ValueNotifier<double>(0);
+  bool _wasFolded = false;
+
+  /// The map still shows what [_frame] made it show: nobody has moved it.
+  bool _framed = false;
+
   /// The slider's ends: 10 tons to 100 megatons, by powers of ten.
   static const _least = -2.0, _most = 5.0;
 
@@ -86,6 +96,15 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     }
     _blast = blast ?? const Distance().offset(_you, 3000, 315);
     _loadMaps(regions);
+    _fold.addListener(_onFold);
+  }
+
+  /// The map has more room, or less: both of you go to the middle of it. Not
+  /// once you have moved the map yourself.
+  void _onFold() {
+    if (_fold.folded == _wasFolded) return;
+    setState(() => _wasFolded = _fold.folded);
+    if (_ready && _framed) _frame();
   }
 
   Future<void> _loadMaps(RegionStore regions) async {
@@ -97,6 +116,8 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   void dispose() {
     _flight.dispose();
     _busy.dispose();
+    _fold.dispose();
+    _deckHeight.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -119,14 +140,56 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     ]);
   }
 
-  /// With room at the top for the bar, and for the cloud on the bomb.
+  /// What the bar at the top takes.
+  static const _bar = 76.0;
+
+  /// The part of a map of this size with neither the bar nor the card on it.
+  /// A folded card is only a button in the corner.
+  Rect _roomOn(Size map, {required bool folded}) {
+    final wide = isWideLayout(context);
+    final left = wide && !folded ? deckWideWidth + 32 : 0.0;
+    final card = folded ? 0.0 : (wide ? 0.0 : _deckHeight.value);
+    // A very low window is all card. There it is as if the card weren't
+    // there: pulling it down shows the map.
+    final bottom = map.height - card - _bar < 60 ? map.height : map.height - card;
+    return Rect.fromLTRB(math.min(left, map.width - 100), math.min(_bar, map.height / 2), map.width, bottom);
+  }
+
+  /// The same whether the card is open or not, or the cloud would jump.
+  double _markerOn(Size map) => BlastLayer.markerHeight(_roomOn(map, folded: false).bottom);
+
+  /// With room for the cloud on the bomb.
   CameraFit get _fit {
-    final tall = _map.camera.nonRotatedSize.height;
-    final top = math.min(tall * 0.64, 84 + BlastLayer.markerHeight(tall) * 0.8);
-    return CameraFit.bounds(bounds: _view, padding: EdgeInsets.fromLTRB(30, top, 30, 24), maxZoom: 15);
+    final map = _map.camera.nonRotatedSize, room = _roomOn(map, folded: _fold.folded);
+    final top = math.min(room.bottom * 0.64, room.top + 8 + _markerOn(map) * 0.8);
+    return CameraFit.bounds(
+      bounds: _view,
+      padding: EdgeInsets.fromLTRB(
+        room.left + 30,
+        top,
+        // Folded, a phone has the two round buttons in the lower right.
+        _fold.folded && !isWideLayout(context) ? foldedRight + foldedSize + 30 : 30,
+        map.height - room.bottom + 24,
+      ),
+      maxZoom: 15,
+    );
+  }
+
+  /// Once the map and the card have both been laid out.
+  void _start() {
+    if (!mounted) return;
+    if (_deckHeight.value == 0) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _start())
+        ..scheduleFrame();
+      return;
+    }
+    _frame(fly: false);
+    setState(() => _ready = true);
   }
 
   void _frame({bool fly = true}) {
+    _framed = true;
     final to = _fit.fit(_map.camera);
     if (_flying case final old?) _flight.removeListener(old);
     if (!fly || !Motion.enabledNow(context)) {
@@ -163,22 +226,36 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     final deck = _deck(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Would you survive?')),
-      body: wide
-          ? Row(
-              children: [
-                SizedBox(
-                  width: deckWideWidth + 60,
-                  child: Align(alignment: Alignment.bottomCenter, child: deck),
+      body: LayoutBuilder(
+        builder: (context, box) => Stack(
+          children: [
+            Positioned.fill(child: map),
+            Positioned(
+              left: 0,
+              right: wide ? null : 0,
+              bottom: 0,
+              child: HeightReporter(
+                height: _deckHeight,
+                child: Padding(
+                  padding: wide
+                      ? EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.paddingOf(context).bottom)
+                      : EdgeInsets.zero,
+                  child: ConstrainedBox(
+                    // On a phone on its side too, some map shows above it.
+                    constraints: BoxConstraints(
+                      maxWidth: wide ? deckWideWidth : double.infinity,
+                      maxHeight: math.max(120, box.maxHeight - (wide ? 40 : 24)),
+                    ),
+                    // It only works something out: folded, it stays folded
+                    // wherever the bomb goes, and its colour tells.
+                    child: DeckFold(progress: _fold, icon: Icons.monitor_heart_rounded, stays: true, child: deck),
+                  ),
                 ),
-                Expanded(child: map),
-              ],
-            )
-          : Column(
-              children: [
-                Expanded(child: map),
-                deck,
-              ],
+              ),
             ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -197,11 +274,10 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             // Fitted once the map knows its size; until then, the right place.
             initialCenter: _you,
             initialZoom: 11,
-            onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) return;
-              _frame(fly: false);
-              setState(() => _ready = true);
-            }),
+            onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) => _start()),
+            onPositionChanged: (_, byHand) {
+              if (byHand) _framed = false;
+            },
             minZoom: 2,
             maxZoom: BasemapLayer.maxMapZoom,
             backgroundColor: colors.map.land,
@@ -210,21 +286,25 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
           ),
           children: [
             if (!_maps.isEmpty || planet != null) BasemapLayer(local: _maps, remote: planet, mode: mode),
-            BlastLayer(
-              at: _blast,
-              bomb: _bomb,
-              ready: _ready,
-              moves: Motion.enabled(context),
-              busy: _busy,
-              child: PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: [_blast, _you],
-                    color: colors.map.ink,
-                    strokeWidth: 3,
-                    pattern: const StrokePattern.dotted(spacingFactor: 2.4),
-                  ),
-                ],
+            LayoutBuilder(
+              builder: (context, box) => BlastLayer(
+                at: _blast,
+                bomb: _bomb,
+                ready: _ready,
+                moves: Motion.enabled(context),
+                busy: _busy,
+                room: _roomOn(box.biggest, folded: _wasFolded),
+                marker: _markerOn(box.biggest),
+                child: PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: [_blast, _you],
+                      color: colors.map.ink,
+                      strokeWidth: 3,
+                      pattern: const StrokePattern.dotted(spacingFactor: 2.4),
+                    ),
+                  ],
+                ),
               ),
             ),
             MarkerLayer(
@@ -244,9 +324,9 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
         ),
         Positioned(
           top: 12,
-          left: 12,
+          left: isWideLayout(context) ? deckWideWidth + 44 : 12,
           right: 12,
-          // Out of the way while the cloud climbs, and back when it has.
+          // Out of the way while the first cloud climbs, and back when it has.
           child: ValueListenableBuilder(
             valueListenable: _busy,
             builder: (context, busy, child) => IgnorePointer(
@@ -264,21 +344,17 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 10,
                     children: [
-                      Text('${isDesktop ? 'Click' : 'Tap'} the map to move', style: TextStyle(color: colors.onChrome)),
-                      SegmentedButton<bool>(
-                        showSelectedIcon: false,
+                      Text(isDesktop ? 'Click to move' : 'Tap to move', style: TextStyle(color: colors.onChrome)),
+                      ChoiceRow(
                         style: SegmentedButton.styleFrom(
                           foregroundColor: colors.onChrome,
                           selectedForegroundColor: colors.chrome,
                           selectedBackgroundColor: colors.onChrome,
                           side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
                         ),
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('the bomb')),
-                          ButtonSegment(value: true, label: Text('you')),
-                        ],
-                        selected: {_movesYou},
-                        onSelectionChanged: (s) => setState(() => _movesYou = s.first),
+                        options: const {false: ('the bomb', null), true: ('you', null)},
+                        selected: _movesYou,
+                        onSelected: (you) => setState(() => _movesYou = you),
                       ),
                     ],
                   ),
@@ -287,15 +363,24 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             ),
           ),
         ),
-        Positioned(
-          right: 12,
-          bottom: 12,
+        // Rides on top of the card, down to its button and up again.
+        ValueListenableBuilder(
+          valueListenable: _deckHeight,
+          builder: (context, tall, child) {
+            final wide = isWideLayout(context), safe = MediaQuery.paddingOf(context).bottom;
+            final folded = safe + 16 + foldedSize;
+            return Positioned(
+              right: 16,
+              bottom: wide ? safe + 16 : tall + 12,
+              child: FoldRide(progress: _fold, drop: wide ? 0 : math.max(0, tall - folded), child: child!),
+            );
+          },
           child: FloatingActionButton.small(
             heroTag: null,
             tooltip: 'Show both on the map',
             backgroundColor: colors.chrome,
             foregroundColor: colors.onChrome,
-            onPressed: () => _frame(),
+            onPressed: _frame,
             child: const Icon(Icons.fit_screen_rounded),
           ),
         ),
@@ -332,6 +417,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
           ? OutlookState.soon
           : OutlookState.clear,
       share: 0.6,
+      folds: true,
       children: [
         DeckSentence('You are ${formatDistance(meters)} from it', detail: _whatHappens(meters), small: true),
         const SizedBox(height: 12),

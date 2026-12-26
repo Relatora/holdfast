@@ -22,6 +22,7 @@ import '../reputation/my_reporting_screen.dart';
 import '../training/training_screen.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_mode.dart';
+import '../theme/choice_row.dart';
 import '../theme/switch_theme.dart';
 import 'app_settings.dart';
 
@@ -156,29 +157,30 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: Icon(soundIcon(settings.driveSound)),
             title: const Text('Directions out loud'),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(switch (settings.driveSound) {
-                  DriveSound.voice => 'Turns, stop signs and hazards ahead, in the voice of this device. Works offline.',
-                  DriveSound.tones => 'A few notes instead of words: down for left, up for right, two knocks for a stop sign.',
-                  DriveSound.off => 'Nothing is heard. The screen still shows it all.',
-                }),
-                const SizedBox(height: 10),
-                SegmentedButton<DriveSound>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final (sound, label) in const [
-                      (DriveSound.voice, 'Voice'),
-                      (DriveSound.tones, 'Sounds'),
-                      (DriveSound.off, 'Silent'),
-                    ])
-                      ButtonSegment(value: sound, icon: Icon(soundIcon(sound)), label: Text(label)),
-                  ],
-                  selected: {settings.driveSound},
-                  onSelectionChanged: (chosen) => settings.driveSound = chosen.single,
-                ),
-              ],
+            subtitle: Text(switch (settings.driveSound) {
+              DriveSound.voice => 'Turns, stop signs and hazards ahead, in the voice of this device. Works offline.',
+              DriveSound.tones => 'A few notes instead of words: down for left, up for right, two knocks for a stop sign.',
+              DriveSound.off => 'Nothing is heard. The screen still shows it all.',
+            }),
+          ),
+          Padding(
+            // Under the words where there is room, and from the edge on a
+            // phone, where three answers need all of its width.
+            padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 500 ? 16 : 56, 2, 16, 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ChoiceRow(
+                options: {
+                  for (final (sound, label) in const [
+                    (DriveSound.voice, 'Voice'),
+                    (DriveSound.tones, 'Sounds'),
+                    (DriveSound.off, 'Silent'),
+                  ])
+                    sound: (label, soundIcon(sound)),
+                },
+                selected: settings.driveSound,
+                onSelected: (sound) => settings.driveSound = sound,
+              ),
             ),
           ),
           FeltSwitchTile(

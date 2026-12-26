@@ -11,6 +11,7 @@ import '../../regions/region_files.dart' show SidePack;
 import '../../coach/coach_target.dart';
 import '../../regions/region_store.dart';
 import '../../settings/app_settings.dart';
+import '../../theme/choice_row.dart';
 import '../../training/blast_lab.dart';
 import '../../training/training_hooks.dart';
 import '../hazard.dart';
@@ -117,10 +118,10 @@ class NuclearEffectsPanel extends StatelessWidget {
         const SizedBox(height: 8),
         CoachTarget(
           'rings.view',
-          child: SegmentedButton<NuclearView>(
-            segments: [for (final v in NuclearView.values) ButtonSegment(value: v, label: Text(v.label))],
-            selected: {view},
-            onSelectionChanged: (s) => settings.nuclearView = s.first,
+          child: ChoiceRow(
+            options: {for (final v in NuclearView.values) v: (v.label, null)},
+            selected: view,
+            onSelected: (v) => settings.nuclearView = v,
           ),
         ),
         FutureBuilder<PopulationGrid?>(

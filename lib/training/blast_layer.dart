@@ -14,11 +14,11 @@ import 'mushroom_cloud.dart';
 /// The bomb on the map of "Would you survive?": how far each effect reaches,
 /// and a mushroom cloud on the place itself.
 ///
-/// It goes off once, when the page opens: the shock wave runs out to the real
-/// distances, and leaves each ring behind as it passes. Not again when the
-/// bomb is moved, as a flash over the whole map with every tap is hard on the
-/// eyes. With reduced motion or the battery saver the rings and a still cloud
-/// are just there.
+/// It goes off when the page opens and wherever it is moved to: the shock wave
+/// runs out to the real distances, and leaves each ring behind as it passes.
+/// Moved again right away it goes off without the flash, as a screen that
+/// keeps flashing is hard on the eyes, and dangerous to some. With reduced
+/// motion or the battery saver the rings and a still cloud are just there.
 class BlastLayer extends StatefulWidget {
   const BlastLayer({
     super.key,
@@ -27,6 +27,8 @@ class BlastLayer extends StatefulWidget {
     required this.ready,
     required this.moves,
     required this.busy,
+    required this.room,
+    required this.marker,
     required this.child,
   });
 
@@ -39,8 +41,15 @@ class BlastLayer extends StatefulWidget {
   /// Whether anything may move. If not, the cloud is just there.
   final bool moves;
 
-  /// Told whether the cloud is climbing and needs the map to itself.
+  /// Told whether the first cloud is climbing and has the map to itself. A
+  /// later one stays below what is on top of the map, which is in use by then.
   final ValueNotifier<bool> busy;
+
+  /// The part of the map that can be seen, with nothing on top of it.
+  final Rect room;
+
+  /// How tall the cloud is that marks the place.
+  final double marker;
 
   /// A layer between the rings and the cloud.
   final Widget child;
@@ -65,7 +74,19 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
 
   /// From when it may go off until it is over.
   bool get goingOff => _due || _boom.isAnimating;
+
+  /// Seconds into it.
+  double get seconds => _boom.value * BlastTimes.end;
   bool _due = false;
+
+  /// How often it has gone off.
+  int _times = 0;
+
+  /// Moved again within so many seconds, it goes off without the flash.
+  static const _calm = 2.0;
+
+  /// Seconds into an explosion by which the flash is over.
+  static const _flashed = 0.55;
 
   @override
   void initState() {
@@ -91,7 +112,7 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
           if (mounted) widget.busy.value = false;
         });
       }
-    } else if (widget.ready && !oldWidget.ready) {
+    } else if (widget.ready && (!oldWidget.ready || widget.at != oldWidget.at)) {
       _due = true;
       // It tells [BlastLayer.busy], which nothing may do in a build.
       WidgetsBinding.instance.addPostFrameCallback((_) => _go());
@@ -100,12 +121,16 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
 
   void _go() {
     if (!mounted || !_due || _sheet == null) return;
-    setState(() => _due = false);
-    _boom.forward(from: 0);
+    final again = _boom.isAnimating && _boom.value * BlastTimes.end < _calm;
+    setState(() {
+      _due = false;
+      _times++;
+    });
+    _boom.forward(from: again ? _flashed / BlastTimes.end : 0);
   }
 
   void _onBoom() {
-    widget.busy.value = _boom.isAnimating && _boom.value * BlastTimes.end < BlastTimes.grown;
+    widget.busy.value = _times == 1 && _boom.isAnimating && _boom.value * BlastTimes.end < BlastTimes.grown;
     if (_boom.isCompleted) setState(() => _since = SceneClock.instance.elapsed);
   }
 
@@ -149,8 +174,8 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
                               .distance,
                         ),
                     ],
-                    grown: _grown(camera, ground),
-                    marker: BlastLayer.markerHeight(camera.nonRotatedSize.height),
+                    grown: _grown(ground),
+                    marker: widget.marker,
                     night: night,
                     repaint: !widget.moves
                         ? null
@@ -168,10 +193,11 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
 
   /// How tall the cloud gets: a bigger bomb's is taller, though not by as
   /// much as it really is, and all of it is to be seen.
-  double _grown(MapCamera camera, Offset ground) {
-    final size = camera.nonRotatedSize, power = math.log(widget.bomb.yieldKt.clamp(0.01, 1e5)) / math.ln10;
-    final room = math.min(size.shortestSide * 0.86, ground.dy - 8) * 1.06; // The cap ends a little lower.
-    return math.max(BlastLayer.markerHeight(size.height) * 1.3, room) * (0.82 + 0.18 * (power + 2) / 7);
+  double _grown(Offset ground) {
+    final power = math.log(widget.bomb.yieldKt.clamp(0.01, 1e5)) / math.ln10;
+    final top = _times > 1 ? widget.room.top : 0.0;
+    final room = math.min(widget.room.size.shortestSide * 0.86, ground.dy - top - 8) * 1.06; // The cap ends a little lower.
+    return math.max(widget.marker * 1.3, room) * (0.82 + 0.18 * (power + 2) / 7);
   }
 }
 

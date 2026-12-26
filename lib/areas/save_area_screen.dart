@@ -19,6 +19,7 @@ import '../platform/feel.dart';
 import '../regions/region.dart' show formatBytes;
 import '../regions/region_store.dart';
 import '../settings/app_settings.dart';
+import '../theme/choice_row.dart';
 import '../theme/switch_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
@@ -443,11 +444,11 @@ class _SaveAreaScreenState extends State<SaveAreaScreen> with SingleTickerProvid
               decoration: const InputDecoration(labelText: 'Name', counterText: '', isDense: true),
             ),
             const SizedBox(height: 12),
-            SegmentedButton<int>(
-              segments: [for (final km in SavedArea.sizes) ButtonSegment(value: km, label: Text('$km km'))],
-              selected: {_km},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => _pickSize(s.first),
+            ChoiceRow(
+              // The number and its unit stay together.
+              options: {for (final km in SavedArea.sizes) km: ('$km\u00a0km', null)},
+              selected: _km,
+              onSelected: _pickSize,
             ),
             const SizedBox(height: 12),
             // Room for three lines whatever it says, so that the panel, and
