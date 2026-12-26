@@ -440,6 +440,8 @@ class _RegionTile extends StatelessWidget {
       RegionPhase.preparing => switch (state.step) {
           'queued' => 'Waiting for the server to finish another map…',
           'supplies' => 'Server is building the supply list…',
+          'addresses' => 'Server is collecting the house numbers…',
+          'businesses' => 'Server is collecting shops and restaurants…',
           _ => 'Server is preparing it: ${formatBytes(state.received)} of ${formatBytes(state.total)}',
         },
       RegionPhase.failed => '${state.error ?? 'Download failed'}. Tap to retry.',
@@ -454,10 +456,8 @@ class _RegionTile extends StatelessWidget {
           isActive ? 'Showing on the map' : '$size · ready',
           if (store.updateError(region) case final error?)
             'Update failed: $error'
-          else if (store.updateIsStreets(region))
-            'Update for directions (${formatBytes(store.updateSizeOf(region))})'
-          else if (store.updateIsAddresses(region))
-            'Update with house numbers (${formatBytes(store.updateSizeOf(region))})'
+          else if (store.updateBrings(region) case final what?)
+            'Update $what (${formatBytes(store.updateSizeOf(region))})'
           else if (store.isSmallUpdate(region))
             'Small update available (${formatBytes(store.updateSizeOf(region))})'
           else if (update)

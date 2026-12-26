@@ -51,7 +51,11 @@ enum SidePack {
   cells('cells.bin', 'cellsBytes'),
 
   /// House numbers, for finding an address offline (`address_book.dart`).
-  addresses('addresses.bin', 'addressesBytes');
+  addresses('addresses.bin', 'addressesBytes'),
+
+  /// Shops, restaurants and offices, for finding one offline
+  /// (`business_book.dart`).
+  businesses('businesses.bin', 'businessesBytes');
 
   const SidePack(this.extension, this.indexKey);
 

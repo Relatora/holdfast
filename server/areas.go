@@ -5,13 +5,14 @@ package main
 // An area is a circle of 25, 50 or 100 km around a point. The world is divided
 // into squares (see osm.Square), and an area is the squares its circle touches.
 // A square is prepared the first time somebody asks for an area it is in, and
-// is then the same four files for everybody:
+// is then the same few files for everybody:
 //
 //	<id>.pmtiles         the map, zoom 7 to 14
 //	<id>.pois.json       places
 //	<id>.routing.bin     streets and passenger lines
 //	<id>.population.bin  how many people live where
 //	<id>.addresses.bin   house numbers
+//	<id>.businesses.bin  shops, restaurants, offices and the like
 //
 // Zoom 0 to 6 of the map are one file for the whole world, world.pmtiles.
 //
@@ -53,26 +54,34 @@ type SquareBuilder interface {
 	// BuildAddresses writes the house numbers of squares, from the same sources
 	// as their streets. A square without any gets a file too.
 	BuildAddresses(ctx context.Context, squares []osm.Square, sources []string) error
+	// BuildBusinesses does the same for the shops, restaurants and offices.
+	BuildBusinesses(ctx context.Context, squares []osm.Square, sources []string) error
 }
 
 // squareParts are the files of a square: what the app calls each, and the end
 // of its name.
-var squareParts = []struct{ part, suffix string }{
+var squareParts = []squarePart{
 	{"map", ".pmtiles"},
 	{"places", ".pois.json"},
 	{"streets", ".routing.bin"},
 	{"population", populationSuffix},
 	{"addresses", addressesSuffix},
+	{"businesses", businessesSuffix},
 }
 
 const (
 	populationSuffix = ".population.bin"
 	addressesSuffix  = ".addresses.bin"
+	businessesSuffix = ".businesses.bin"
 )
+
+type squarePart struct{ part, suffix string }
 
 // extra is a part that a square can do without: its absence mustn't cost
 // anybody their map, or make them download all of it again when it comes.
-func extra(suffix string) bool { return suffix == populationSuffix || suffix == addressesSuffix }
+func extra(suffix string) bool {
+	return suffix == populationSuffix || suffix == addressesSuffix || suffix == businessesSuffix
+}
 
 // areaSizes are the distances on offer, in kilometres. A free choice would let
 // one request ask for a continent.
@@ -247,7 +256,9 @@ func (a *Areas) Ask(where area, from string) (AreaStatus, error) {
 			continue
 		}
 		_, built, _ := a.files(s)
-		retry := (!a.fresh(s, populationSuffix) || !a.fresh(s, addressesSuffix)) && time.Since(a.lacking[s]) >= extraPause
+		retry := time.Since(a.lacking[s]) >= extraPause && slices.ContainsFunc(squareParts, func(p squarePart) bool {
+			return extra(p.suffix) && !a.fresh(s, p.suffix)
+		})
 		if time.Since(built) >= squareAge || retry {
 			needed = append(needed, s)
 		}
@@ -379,26 +390,39 @@ func (a *Areas) prepare(ctx context.Context, batch []osm.Square, sources []strin
 	failures := map[osm.Square]error{}
 	lacking := map[osm.Square]bool{}
 	// Only what is missing or old: a square may be here for an extra part.
-	var forStreets, forAddresses []osm.Square
+	var forStreets []osm.Square
+	fromCountries := []struct {
+		what, suffix string
+		build        func(context.Context, []osm.Square, []string) error
+		squares      []osm.Square
+		err          error
+	}{
+		{what: "addresses", suffix: addressesSuffix, build: a.builder.BuildAddresses},
+		{what: "businesses", suffix: businessesSuffix, build: a.builder.BuildBusinesses},
+	}
 	for _, s := range batch {
 		if !a.fresh(s, ".routing.bin") || !a.fresh(s, ".pois.json") {
 			forStreets = append(forStreets, s)
 		}
-		if !a.fresh(s, addressesSuffix) {
-			forAddresses = append(forAddresses, s)
+		for i := range fromCountries {
+			if x := &fromCountries[i]; !a.fresh(s, x.suffix) {
+				x.squares = append(x.squares, s)
+			}
 		}
 	}
 
 	// Streets keep the processor busy and maps the connection, so they don't
 	// get in each other's way.
-	var streets, addresses error
+	var streets error
 	var both sync.WaitGroup
 	both.Go(func() {
 		if len(forStreets) > 0 {
 			streets = a.builder.BuildStreets(ctx, forStreets, sources)
 		}
-		if len(forAddresses) > 0 {
-			addresses = a.builder.BuildAddresses(ctx, forAddresses, sources)
+		for i := range fromCountries {
+			if x := &fromCountries[i]; len(x.squares) > 0 {
+				x.err = x.build(ctx, x.squares, sources)
+			}
 		}
 	})
 	both.Go(func() {
@@ -427,9 +451,12 @@ func (a *Areas) prepare(ctx context.Context, batch []osm.Square, sources []strin
 			failures[s] = streets
 		}
 	}
-	if addresses != nil {
-		log.Printf("areas: %d squares go without their addresses: %v", len(forAddresses), addresses)
-		for _, s := range forAddresses {
+	for _, x := range fromCountries {
+		if x.err == nil {
+			continue
+		}
+		log.Printf("areas: %d squares go without their %s: %v", len(x.squares), x.what, x.err)
+		for _, s := range x.squares {
 			lacking[s] = true
 		}
 	}

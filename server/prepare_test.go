@@ -25,7 +25,7 @@ type fakeBuilder struct {
 	failPois   bool
 	failRoutes bool
 	cells      bool // a tower source is configured
-	addresses  bool // there are country files
+	countries  bool // there are country files
 	maps       atomic.Int32
 }
 
@@ -55,10 +55,14 @@ func (b *fakeBuilder) BuildPopulation(_ context.Context, r CatalogRegion) error 
 	return os.WriteFile(filepath.Join(b.dir, r.ID+".population.bin"), []byte("HFPP"), 0o644)
 }
 
-func (b *fakeBuilder) BuildsAddresses() bool { return b.addresses }
+func (b *fakeBuilder) ReadsCountries() bool { return b.countries }
 
 func (b *fakeBuilder) BuildAddresses(_ context.Context, r CatalogRegion) error {
 	return os.WriteFile(filepath.Join(b.dir, r.ID+".addresses.bin"), []byte("HFAD"), 0o644)
+}
+
+func (b *fakeBuilder) BuildBusinesses(_ context.Context, r CatalogRegion) error {
+	return os.WriteFile(filepath.Join(b.dir, r.ID+".businesses.bin"), []byte("HFBU"), 0o644)
 }
 
 func (b *fakeBuilder) BuildsCells() bool { return b.cells }
@@ -418,10 +422,11 @@ func TestAnOlderPlacesFormatRebuildsOnlyTheList(t *testing.T) {
 	}
 }
 
-func TestAMapFromBeforeHouseNumbersGetsOnlyThose(t *testing.T) {
-	b := &fakeBuilder{dir: t.TempDir(), addresses: true}
+func TestAMapFromBeforeHouseNumbersAndBusinessesGetsOnlyThose(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir(), countries: true}
 	hostSarnia(t, b.dir, 5*24*time.Hour)
 	os.Remove(filepath.Join(b.dir, "sarnia.addresses.bin"))
+	os.Remove(filepath.Join(b.dir, "sarnia.businesses.bin"))
 	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(`{"format":2,"pois":[]}`), 0o644)
 	map1 := mapBuiltAt(b.dir, "sarnia")
 	p := newPreparer(t, b)
@@ -441,6 +446,9 @@ func TestAMapFromBeforeHouseNumbersGetsOnlyThose(t *testing.T) {
 	if !p.exists("sarnia.addresses.bin") {
 		t.Fatal("no house numbers")
 	}
+	if !p.exists("sarnia.businesses.bin") {
+		t.Fatal("no businesses")
+	}
 	if due := p.refreshDue(now.Add(48*time.Hour), month); len(due) != 0 {
 		t.Errorf("due again: %v", due)
 	}
@@ -450,10 +458,10 @@ func TestAMapFromBeforeHouseNumbersGetsOnlyThose(t *testing.T) {
 		routes.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		return w.Body.String()
 	}
-	if index := get("/regions/index.json"); !strings.Contains(index, `"addressesBytes":4`) {
+	if index := get("/regions/index.json"); !strings.Contains(index, `"addressesBytes":4`) || !strings.Contains(index, `"businessesBytes":4`) {
 		t.Errorf("apps aren't told: %s", index)
 	}
-	if got := get("/regions/sarnia.addresses.bin"); got != "HFAD" {
+	if got := get("/regions/sarnia.addresses.bin") + get("/regions/sarnia.businesses.bin"); got != "HFADHFBU" {
 		t.Errorf("apps get %q", got)
 	}
 }

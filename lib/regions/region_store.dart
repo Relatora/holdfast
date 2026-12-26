@@ -371,11 +371,9 @@ class RegionStore extends ChangeNotifier {
       ? areas.updateSizeOf(region)
       : isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
 
-  /// The update is the streets that an area was saved without.
-  bool updateIsStreets(Region region) => region is SavedArea && areas.updateIsStreets(region);
-
-  /// The update is the house numbers that an area was saved without.
-  bool updateIsAddresses(Region region) => region is SavedArea && areas.updateIsAddresses(region);
+  /// What the update brings that an area was saved without, in words; null
+  /// when it is a newer map. See [SavedAreas.updateBrings].
+  String? updateBrings(Region region) => region is SavedArea ? areas.updateBrings(region) : null;
 
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [

@@ -288,7 +288,7 @@ void main() {
     gate.online = true;
     await store.refreshHosted();
     expect(store.updatable.map((r) => r.id), [area.id]);
-    expect(store.updateIsStreets(store.byId(area.id)!), isTrue);
+    expect(store.updateBrings(store.byId(area.id)!), 'for directions');
     expect(store.updateKey(store.byId(area.id)!), startsWith('${area.id}@'), reason: 'it can be announced');
     expect(store.updateSizeOf(store.byId(area.id)!), 10000);
     files.fetched.clear();
@@ -319,8 +319,7 @@ void main() {
     server.addresses = true;
     await store.refreshHosted();
     final now = store.byId(area.id)!;
-    expect(store.updateIsAddresses(now), isTrue);
-    expect(store.updateIsStreets(now), isFalse);
+    expect(store.updateBrings(now), 'with house numbers');
     expect(store.updateSizeOf(now), 1400);
     files.fetched.clear();
     await store.update(now);
@@ -330,11 +329,36 @@ void main() {
     expect(store.updateAvailable(store.byId(area.id)!), isFalse);
 
     // Complete, it only looks. And that is still so after a restart.
+    server.businesses = true;
+    files.businesses.addAll(['9-1-1', '9-1-2']);
     server.asked.clear();
     final again = await open();
     await again.refreshHosted();
     expect(server.asked, everyElement(startsWith('GET')));
     expect(again.updatable, isEmpty);
+  });
+
+  test('an area without businesses is offered those, by name', () async {
+    server.addresses = true;
+    final store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    server.businesses = true;
+    await store.refreshHosted();
+    final now = store.byId(area.id)!;
+    expect(store.updateBrings(now), 'with businesses');
+    expect(store.updateSizeOf(now), 600);
+    files.fetched.clear();
+    await store.update(now);
+    expect(files.fetched.map((f) => (f.id, f.map)), [('9-1-1', null), ('9-1-2', null)]);
+    expect(await store.packSources(store.byId(area.id)!, SidePack.businesses), hasLength(2));
+    expect(store.updateBrings(store.byId(area.id)!), isNull);
+    // One that lacks both gets both in one go.
+    files.addresses.clear();
+    files.businesses.clear();
+    final again = await open();
+    await again.refreshHosted();
+    expect(again.updateBrings(again.byId(area.id)!), 'with house numbers and businesses');
   });
 
   test('a new area comes with its house numbers', () async {

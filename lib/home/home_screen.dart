@@ -1289,12 +1289,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     }
   }
 
-  /// Address search for the pin: streets and crossings, then named places.
+  /// Address search for the pin: streets and crossings, then named places and
+  /// businesses.
   Future<List<AddressResult>> _searchOffline(String query) async {
     final near = _mapCentre;
     return [
       ...await _trip.finder.streets(query, near: near, map: _regions.activeRegion),
       ...placeResults(_pois.pois, query, near: near),
+      ...(await _trip.finder.businesses(query, near: near, map: _regions.activeRegion)).take(5),
     ];
   }
 

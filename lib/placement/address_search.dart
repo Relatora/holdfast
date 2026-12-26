@@ -23,7 +23,7 @@ import '../routing/routing_graph.dart';
 import 'typed_address.dart';
 
 /// Where a result came from, which the list shows.
-enum AddressSource { street, crossing, place, online, door }
+enum AddressSource { street, crossing, place, online, door, business }
 
 class AddressResult {
   const AddressResult({
@@ -36,6 +36,7 @@ class AddressResult {
     this.town,
     this.isStreet = false,
     this.isEstimate = false,
+    this.kind,
   });
 
   final String title;
@@ -55,6 +56,9 @@ class AddressResult {
   /// Worked out from the houses at both ends of its row: near this place, not
   /// at it.
   final bool isEstimate;
+
+  /// What sort of business this is, as the map calls it (`business_book.dart`).
+  final String? kind;
 
   /// Whether this is house [number], or its half of a pair: 12A for 12, or
   /// 10-14 for 14. A place can have it in its name ("100 Mile House").
@@ -171,7 +175,14 @@ List<AddressResult> withKnownDoors(
 final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
 
 /// [word] as somebody without the accents on their keyboard types it.
-String plainLetters(String word) {
+String plainLetters(String word) => withoutAccents(word)
+    .replaceAll('ß', 'ss')
+    .replaceAll('ae', 'a')
+    .replaceAll('oe', 'o')
+    .replaceAll('ue', 'u');
+
+/// [word], in lower case, with plain letters for those with an accent.
+String withoutAccents(String word) {
   const from = 'àáâãäåāăąçćčďèéêëēėęěğìíîïīįıłñńňòóôõöøōőŕřśšşșťțùúûüūůűųýÿźžż';
   const to = 'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrssssttuuuuuuuuyyzzz';
   final plain = StringBuffer();
@@ -179,7 +190,7 @@ String plainLetters(String word) {
     final at = from.indexOf(letter);
     plain.write(at >= 0 ? to[at] : letter);
   }
-  return '$plain'.replaceAll('ß', 'ss').replaceAll('ae', 'a').replaceAll('oe', 'o').replaceAll('ue', 'u');
+  return '$plain';
 }
 
 /// Street-name words people abbreviate, both ways round: "st" and
@@ -208,6 +219,12 @@ const _abbreviations = {
   'mt': 'mount',
   'ste': 'sainte',
 };
+
+/// "street" for "st", and any other word as it is.
+String spelledOut(String word) => _abbreviations[word] ?? word;
+
+/// Whether [word] only says what sort of street it is, or which end of it.
+bool isStreetWord(String word) => _abbreviations.containsKey(word) || _abbreviations.containsValue(word);
 
 /// Lower case, no punctuation, abbreviations spelled out, so "Main St."
 /// and "main street" are the same words.

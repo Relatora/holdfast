@@ -9,13 +9,14 @@ import '../regions/region_store.dart';
 import '../routing/routing_graph.dart';
 import 'address_book.dart';
 import 'address_search.dart';
+import 'business_book.dart';
 import 'typed_address.dart';
 
-/// Which doors are asked for, and the files they may be in.
+/// Which doors or businesses are asked for, and the files they may be in.
 typedef DoorQuestion = ({List<String> files, String query, LatLng near});
 
-/// Finds streets, crossings and addresses for whoever asks: the search on the
-/// map, the search for a stop, and the car's.
+/// Finds streets, crossings, addresses and businesses for whoever asks: the
+/// search on the map, the search for a stop, and the car's.
 class AddressFinder {
   AddressFinder({required this.regions, this.network, this.client});
 
@@ -56,6 +57,29 @@ class AddressFinder {
 
   static List<AddressResult> doorsFor(DoorQuestion ask) =>
       doorsIn(ask.files.map(readSource), ask.query, near: ask.near);
+
+  /// The shops, restaurants, offices and the like of [map] that go by [query]
+  /// or are that kind of business. None when the map came without them.
+  Future<List<AddressResult>> businesses(String query, {required LatLng near, required Region? map}) async {
+    if (map == null || query.trim().length < 2) return const [];
+    try {
+      final files = await regions.packSources(map, SidePack.businesses);
+      return files.isEmpty ? const [] : await readBusinesses((files: files, query: query, near: near));
+    } on Exception {
+      return const [];
+    }
+  }
+
+  /// Whether [map] is one from before there were businesses, which an update
+  /// of it would bring.
+  Future<bool> lacksBusinesses(Region? map) async =>
+      map != null && regions.files.storesOffline && (await regions.packSources(map, SidePack.businesses)).isEmpty;
+
+  @protected
+  Future<List<AddressResult>> readBusinesses(DoorQuestion ask) => compute(businessesFor, ask);
+
+  static List<AddressResult> businessesFor(DoorQuestion ask) =>
+      businessesIn(ask.files.map(readSource), ask.query, near: ask.near);
 
   Future<List<AddressResult>> _streetsCalled(String query, LatLng near, Region map, HouseNumber house) async {
     try {

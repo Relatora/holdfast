@@ -10,6 +10,7 @@ import '../favorites/favorites_store.dart';
 import '../placement/address_finder.dart';
 import '../placement/typed_address.dart';
 import '../placement/address_search.dart';
+import '../placement/business_book.dart';
 import '../places/saved_places.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
@@ -75,7 +76,8 @@ class CarPlaces {
     for (final poi in favorites?.places ?? const <Poi>[]) _poi(poi, near),
   ].take(_most).toList();
 
-  /// What [query] could mean: your own places, places on the map, streets.
+  /// What [query] could mean: your own places, places on the map, businesses,
+  /// streets.
   /// Every letter typed asks again, and none of them leaves the phone.
   ///
   /// [finished] says the words are all there: then full addresses are looked
@@ -88,8 +90,11 @@ class CarPlaces {
     final words = oneLine(query);
     if (words.isEmpty) return shortcuts(you);
     final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
-    final places = [for (final poi in pois().search(words, near: near, limit: _most)) _poi(poi, you)];
-    final onMap = words.length < 2 ? const <AddressResult>[] : await finder?.streets(words, near: near, map: map()) ?? const [];
+    final onList = pois().search(words, near: near, limit: _most);
+    final finder = this.finder, on = map();
+    final (onMap, businesses) = finder == null || words.length < 2
+        ? (const <AddressResult>[], const <AddressResult>[])
+        : await (finder.streets(words, near: near, map: on), finder.businesses(words, near: near, map: on)).wait;
     var failed = false;
     var addresses = const <AddressResult>[];
     if (finished) {
@@ -108,17 +113,27 @@ class CarPlaces {
       icon: switch (hit.source) {
         AddressSource.online || AddressSource.place || AddressSource.door => 'address',
         AddressSource.street || AddressSource.crossing => 'street',
+        AddressSource.business => 'business',
       },
     );
+    final places = [
+      for (final place in withBusinesses(words, onList, businesses, near: near))
+        switch (place) {
+          (:final poi?, business: _, meters: _) => _poi(poi, you),
+          (poi: _, :final business?, meters: _) => found(business),
+          _ => throw StateError('neither'),
+        },
+    ];
     // "12 Main Street" means that door, not a shop with "12" in its name.
     final exact = AddressFinder.looksLikeAddress(words) || addresses.any((hit) => hit.source == AddressSource.door);
+    final asksStreet = soundsLikeStreet(words);
     final all = [
       ...mine,
       if (exact) ...addresses.map(found),
       // Two or three streets of a name are enough; there is a shop to find too.
-      if (exact) ...streets.take(3).map(found),
-      ...places.take(streets.isEmpty && addresses.isEmpty ? _most : 4),
-      if (!exact) ...streets.take(4).map(found),
+      if (exact || asksStreet) ...streets.take(3).map(found),
+      ...places.take(streets.isEmpty && addresses.isEmpty ? _most : 6),
+      if (!exact && !asksStreet) ...streets.take(4).map(found),
       if (!exact) ...addresses.map(found),
     ];
     if (all.isEmpty && failed) return null;

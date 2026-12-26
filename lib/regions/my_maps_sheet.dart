@@ -76,10 +76,8 @@ class _MyMapsSheet extends StatelessWidget {
                         formatBytes(store.sizeOf(region)),
                         if (store.stateOf(region).phase == RegionPhase.updating)
                           'updating'
-                        else if (store.updateIsStreets(region))
-                          'update for directions (${formatBytes(store.updateSizeOf(region))})'
-                        else if (store.updateIsAddresses(region))
-                          'update with house numbers (${formatBytes(store.updateSizeOf(region))})'
+                        else if (store.updateBrings(region) case final what?)
+                          'update $what (${formatBytes(store.updateSizeOf(region))})'
                         else if (store.isSmallUpdate(region))
                           'small update available (${formatBytes(store.updateSizeOf(region))})'
                         else if (store.updateAvailable(region))
