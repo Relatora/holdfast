@@ -43,6 +43,7 @@ import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
+import '../pois/poi.dart' show Poi;
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
 import '../regions/region_files.dart' show SidePack;
@@ -184,22 +185,7 @@ class AppTrip {
   /// Says the directions out loud, on the phone or through the car.
   late final Announcer announcer;
 
-  late final Directions directions = Directions(
-    loadPack: (key) async {
-      final region = _byKey(key);
-      return region == null ? null : regions.sidePack(region, SidePack.routing);
-    },
-    areaStreets: (key) async {
-      final region = _byKey(key);
-      return region == null ? null : regions.streetsOf(region);
-    },
-    mapCenter: () => _somewhere,
-    // Far enough to the sides for a road that goes around.
-    bordersBetween: (from, to) {
-      final away = const Distance().distance(from, to);
-      return borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
-    },
-    mayCross: () => mayCross,
+  late final Directions directions = _newDirections(
     parkingNear: (at) {
       final lots = {
         for (final pack in _placesAround(at))
@@ -223,6 +209,27 @@ class AppTrip {
       };
     },
   );
+
+  Directions _newDirections({required Future<LatLng?> Function() locate, Iterable<Poi> Function(LatLng at)? parkingNear}) =>
+      Directions(
+        loadPack: (key) async {
+          final region = _byKey(key);
+          return region == null ? null : regions.sidePack(region, SidePack.routing);
+        },
+        areaStreets: (key) async {
+          final region = _byKey(key);
+          return region == null ? null : regions.streetsOf(region);
+        },
+        mapCenter: () => _somewhere,
+        // Far enough to the sides for a road that goes around.
+        bordersBetween: (from, to) {
+          final away = const Distance().distance(from, to);
+          return borders.around(LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2), away);
+        },
+        mayCross: () => mayCross,
+        locate: locate,
+        parkingNear: parkingNear,
+      );
 
   void dispose() {
     locator.removeListener(_onInCar);
@@ -480,6 +487,11 @@ class AppTrip {
     return {if (way != null) roadDirectionKey: (way / 10).round() * 10 % 360};
   }
 
+  // ---- Ways nobody takes yet -----------------------------------------------------
+
+  /// Works out ways beside the trip that is open, and leaves that alone.
+  WayFinder wayFinder() => WayFinder._(this);
+
   // ---- The trip ------------------------------------------------------------------
 
   /// Plans the way to [to]. False when no map on this device reaches there.
@@ -637,4 +649,51 @@ class AppTrip {
     TimeOfDay.fromDateTime(time.toLocal()),
     alwaysUse24HourFormat: PlatformDispatcher.instance.alwaysUse24HourFormat,
   );
+}
+
+/// Works out ways that nobody has asked to take: how long it is to an
+/// appointment, say. It keeps the streets it has read until it is closed.
+class WayFinder {
+  WayFinder._(this._trip);
+
+  final AppTrip _trip;
+  LatLng? _from;
+  late final Directions _directions = _trip._newDirections(locate: () async => _from);
+  bool _used = false;
+
+  /// The way from [from] to [to] around the hazards there are now, or null
+  /// when there is none, or no map here has both ends.
+  Future<RoutePlan?> way(LatLng from, LatLng to, TravelMode by) async {
+    bool has(Region map, LatLng at) => map.contains(at.latitude, at.longitude);
+    final maps = [
+      for (final map in _trip.downloaded)
+        if (map.hasStreets && has(map, from) && has(map, to)) map,
+    ]..sort((a, b) => a.approxBytes.compareTo(b.approxBytes));
+    if (maps.isEmpty) return null;
+    _from = from;
+    _used = true;
+    await _directions.open(
+      to: to,
+      label: '',
+      regionId: _trip.regions.dataKey(maps.first),
+      avoid: _trip.avoidNow(),
+      by: by,
+    );
+    // Around a hazard it may have to read more streets first.
+    if (_directions.busy) {
+      final done = Completer<void>();
+      void check() {
+        if (!_directions.busy && !done.isCompleted) done.complete();
+      }
+
+      _directions.addListener(check);
+      await done.future;
+      _directions.removeListener(check);
+    }
+    return _directions.fromMyLocation ? _directions.plan : null;
+  }
+
+  void close() {
+    if (_used) _directions.dispose();
+  }
 }

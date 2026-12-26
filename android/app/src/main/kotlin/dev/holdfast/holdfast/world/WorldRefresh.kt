@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import dev.holdfast.holdfast.harmless
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL

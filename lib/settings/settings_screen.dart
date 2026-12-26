@@ -12,6 +12,8 @@ import '../links/world_widget.dart';
 import '../net/network_gate.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
+import '../calendar/calendar_trips.dart';
+import '../calendar/calendar_view.dart';
 import '../car/car_link.dart' show CarLink;
 import '../car/car_theme.dart';
 import '../navigation/sound_button.dart' show soundIcon;
@@ -99,6 +101,10 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _chooseUpdateNotices(context, settings),
             ),
+          ],
+          if (context.read<CalendarTrips?>() case final calendar? when CalendarTrips.supported) ...[
+            const _Header('Calendar'),
+            CalendarSettings(calendar: calendar),
           ],
           const _Header('Borders'),
           RadioGroup<BorderChoice>(

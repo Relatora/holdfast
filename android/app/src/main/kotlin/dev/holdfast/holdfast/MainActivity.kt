@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import dev.holdfast.holdfast.calendar.CalendarChannel
 import dev.holdfast.holdfast.world.WorldChannel
 import dev.holdfast.holdfast.world.WorldWatch
 import io.flutter.embedding.android.FlutterActivity
@@ -25,6 +26,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CalendarChannel.window = this
         // Android 12+ fades its splash out over Flutter's first frame, which
         // flickers. The intro's first frame matches the splash (slate, the
         // mark), so just remove it.
@@ -98,8 +100,14 @@ class MainActivity : FlutterActivity() {
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, answers: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, answers)
+        CalendarChannel.answered(applicationContext, code)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        if (CalendarChannel.window === this) CalendarChannel.window = null
         EngineKeeper.release(this)
     }
 }

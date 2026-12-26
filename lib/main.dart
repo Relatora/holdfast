@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'air/air_service.dart';
 import 'app.dart';
 import 'car/car_link.dart';
+import 'calendar/calendar_trips.dart';
 import 'car/phone_trip.dart';
 import 'centre/world_feed.dart';
 import 'config.dart';
@@ -168,6 +169,9 @@ Future<void> main() async {
     favorites: favorites,
   );
   if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
+  // Before there is a screen as well: Android starts the app for a new
+  // appointment, to have the way there worked out.
+  final calendar = CalendarTrips(prefs: prefs, trip: trip, saved: places, locator: locator, network: network);
   await somebodyLooking();
 
   runApp(
@@ -194,6 +198,7 @@ Future<void> main() async {
         Provider<Notifications>.value(value: notifications),
         Provider<AppTrip?>.value(value: trip),
         ChangeNotifierProvider<SavedPlaces?>.value(value: places),
+        ChangeNotifierProvider<CalendarTrips?>.value(value: calendar),
       ],
       child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro && !trip.drive.active),
     ),

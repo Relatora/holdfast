@@ -37,6 +37,11 @@ class AddressFinder {
     return [...doors, ...await _streetsCalled(query, near, map, house)];
   }
 
+  /// The doors only, for those who have no use for a street without one. The
+  /// streets of a map take long to read, and the search keeps one map's.
+  Future<List<AddressResult>> doors(String query, {required LatLng near, required Region map}) async =>
+      (await _doors(query, near, map)).$1;
+
   /// The doors of [map] that [query] can mean.
   Future<(List<AddressResult>, HouseNumber)> _doors(String query, LatLng near, Region map) async {
     final address = TypedAddress(query);

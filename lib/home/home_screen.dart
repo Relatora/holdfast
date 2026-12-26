@@ -28,6 +28,7 @@ import '../air/air_service.dart';
 import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
 import '../brand/intro_overlay.dart';
+import '../calendar/calendar_trips.dart';
 import '../centre/home_link.dart';
 import '../centre/world_event_sheet.dart';
 import '../centre/world_feed.dart';
@@ -2105,7 +2106,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted || _onTrip()) return;
     if (link.at case final at?) {
       if (_draft != null) _stopPlacing();
-      await _openDirections(at, link.words.isEmpty ? 'The place you opened' : link.words);
+      await _openDirections(at, link.words.isEmpty ? 'The place you opened' : link.words, by: link.by);
     } else {
       if (link.near case final near?) _flyTo(near, 14);
       _openSearch(link.words);
@@ -3284,6 +3285,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               onSetPlace: widget.training ? null : _setPlace,
                               parked: widget.training ? null : _parked,
                               onParked: (open) => open ? _openParkedCar() : _saveParkedHere(),
+                              calendar: widget.training ? null : context.read<CalendarTrips?>(),
+                              onAppointment: (trip) => _openDirections(trip.to!.at, trip.appointment.name, by: trip.by),
                               near: () => _searchPlacesNear,
                               acrossBorder: (places) => _borders.acrossFrom(_searchPlacesNear, places),
                               menu: MapMenuButton(
