@@ -388,10 +388,10 @@ class GlobeArtist {
       if (taken.length >= most) break;
       // Over the edge a name is far from what it names.
       if (d.spot.tilt < 0.25 && d.event.id != f.selected) continue;
-      final (halo, text) = _names.putIfAbsent((d.event.title, f.look), () {
+      final (halo, text) = _names.putIfAbsent((d.event.short, f.look), () {
         TextPainter make(TextStyle style) => TextPainter(
           text: TextSpan(
-            text: d.event.title,
+            text: d.event.short,
             style: style.copyWith(fontFamily: 'Barlow', fontWeight: FontWeight.w600, fontSize: 15),
           ),
           textDirection: TextDirection.ltr,

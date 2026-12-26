@@ -62,6 +62,7 @@ class _Scene {
     WorldKind.fire => _fire(),
     WorldKind.drought => _ground(_drought),
     WorldKind.outage => _ground(_outage),
+    WorldKind.weather => _weather(),
     WorldKind.solar => null, // not on one spot: see paintAurora
     WorldKind.people => _report(),
   };
@@ -165,6 +166,35 @@ class _Scene {
         i == 0 ? wave.moveTo(x, y) : wave.lineTo(x, y);
       }
       canvas.drawPath(wave, line(2));
+    }
+  }
+
+  /// A thundercloud with rain under it, and now and then a flash.
+  void _weather() {
+    // There are twenty of them over one continent on a winter's day.
+    final up = spot.up, side = Offset(-up.dy, up.dx), b = s * 0.72;
+    Offset p(double x, double y) => at + side * (x * b) + up * (y * b);
+    // Under the graver ones the ground is wet.
+    _ground(() => canvas.drawCircle(Offset.zero, s * (event.level > 1 ? 1.15 : 0.8), fill(0.16)));
+    for (var i = 0; i < 5; i++) {
+      final f = (t * 0.9 + i * 0.37 + seed) % 1, x = -0.8 + i * 0.4;
+      canvas.drawLine(p(x - f * 0.12, 0.55 - f * 0.75), p(x - f * 0.12 - 0.05, 0.28 - f * 0.75), line(1.8, 0.85 * (1 - f)));
+    }
+    final flash = math.sin(t * 1.1 + seed * 40) > 0.86;
+    final cloud = Path()
+      ..addOval(Rect.fromCircle(center: p(-0.55, 0.95), radius: b * 0.5))
+      ..addOval(Rect.fromCircle(center: p(0.08, 1.25), radius: b * 0.62))
+      ..addOval(Rect.fromCircle(center: p(0.68, 0.95), radius: b * 0.46))
+      ..addPolygon([p(-0.6, 0.45), p(-0.6, 1), p(0.7, 1), p(0.7, 0.49)], true);
+    canvas
+      ..drawPath(cloud, line(3, 0.8, look.halo))
+      ..drawPath(cloud, fill());
+    if (event.level > 1 || flash) {
+      final bolt = Path()..addPolygon([p(0.18, 0.72), p(-0.22, 0.02), p(0.06, 0.06), p(-0.1, -0.6), p(0.42, 0.24), p(0.12, 0.2)], true);
+      final lit = look == GlobeLook.night ? color : const Color(0xFFFFC52E);
+      canvas
+        ..drawPath(bolt, line(2.4, 0.8, look.halo))
+        ..drawPath(bolt, fill(flash ? 1 : 0.8, lit));
     }
   }
 

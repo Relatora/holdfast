@@ -48,6 +48,49 @@ String tsunamiStatus(WorldPicture? picture, DateTime now) {
   ].join('. ');
 }
 
+/// "26 areas in the United States and Canada, 3 of them severe. Checked 4
+/// minutes ago".
+String elsewhereStatus(WorldPicture? picture, DateTime now) {
+  final checked = picture?.sources.where((s) => s.kinds.contains(WorldKind.weather)).firstOrNull?.ok;
+  if (checked == null) return 'Not known yet';
+  final areas = weatherElsewhere(picture), grave = areas.where((e) => e.level == 3).length, age = now.difference(checked);
+  return [
+    switch (areas.length) {
+      0 => 'No alerts in the United States or Canada',
+      1 => 'One area in the United States or Canada',
+      final n => '$n areas in the United States and Canada',
+    },
+    if (grave > 0) ', $grave at the highest level',
+    '. ${age < const Duration(minutes: 40) ? 'Checked' : 'Last checked'} ${ago(age).toLowerCase()}',
+  ].join();
+}
+
+/// Every mark made of official weather alerts, the floods as well.
+List<WorldEvent> weatherElsewhere(WorldPicture? picture) => [
+  ...eventsOf(picture, WorldKind.weather),
+  ...eventsOf(picture, WorldKind.flood).where((e) => e.alerts > 0),
+]..sort((a, b) => b.level != a.level ? b.level - a.level : b.alerts - a.alerts);
+
+/// Severe weather away from here, in the Hazards list.
+class WeatherElsewhereTile extends StatelessWidget {
+  const WeatherElsewhereTile({super.key});
+
+  @override
+  Widget build(BuildContext context) => WithWorld(
+    builder: (context, feed) {
+      if (feed == null) return const SizedBox.shrink();
+      final known = hasLooked(feed.picture, WorldKind.weather);
+      return ListTile(
+        leading: Icon(WorldKind.weather.icon),
+        title: const Text('Severe weather elsewhere'),
+        subtitle: Text(elsewhereStatus(feed.picture, DateTime.now())),
+        trailing: known ? const Icon(Icons.chevron_right_rounded) : null,
+        onTap: known ? () => showWorldSheet(context, feed, WorldKind.weather) : null,
+      );
+    },
+  );
+}
+
 /// Tsunami warnings in the Hazards list.
 class TsunamiTile extends StatelessWidget {
   const TsunamiTile({super.key});
@@ -128,7 +171,8 @@ class WorldSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), quiet = theme.colorScheme.onSurfaceVariant;
-    final events = eventsOf(picture, kind), old = now.difference(picture.now);
+    final events = kind == WorldKind.weather ? weatherElsewhere(picture) : eventsOf(picture, kind);
+    final old = now.difference(picture.now);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -144,7 +188,7 @@ class WorldSheet extends StatelessWidget {
         for (final e in events)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(kind.icon, color: e.till == null ? theme.colorScheme.primary : quiet),
+            leading: Icon(e.kind.icon, color: e.till == null ? theme.colorScheme.primary : quiet),
             title: Text(e.title),
             subtitle: Text('${e.detail}.\n${e.when(now)}${_over(e)}'),
           ),
@@ -167,6 +211,7 @@ class WorldSheet extends StatelessWidget {
   String get _none => switch (kind) {
     WorldKind.solar => 'No solar storm in the past week.',
     WorldKind.tsunami => 'No warnings in the past week.',
+    WorldKind.weather => 'No alerts for severe weather right now.',
     _ => 'None in the past week, as far as we know.',
   };
 
@@ -175,6 +220,10 @@ class WorldSheet extends StatelessWidget {
       'Graded by NOAA from G1, a few times a month, to G5, once in many years. Solar storms can’t hurt you. They '
           'upset power lines, GPS and long-range radio, most of all far from the equator. What one means where you '
           'are is in the Hazards list.',
+    WorldKind.weather =>
+      'Every official alert for severe weather in the United States and Canada, with those close together counted as '
+          'one. Other countries have no free worldwide list yet. The alerts for where you are, in full, are under '
+          'Weather alerts.',
     WorldKind.tsunami =>
       'Strong or long shaking by the sea is the warning: go to high ground at once, and don’t wait for a message.\n\n'
           'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '
