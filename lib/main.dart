@@ -24,6 +24,7 @@ import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
 import 'hazards/hazard_winds.dart';
 import 'net/network_gate.dart';
+import 'legal/legal_text.dart';
 import 'links/world_widget.dart';
 import 'location/cell_pack.dart';
 import 'location/locator.dart';
@@ -178,7 +179,9 @@ Future<void> main() async {
     busy: () => trip.drive.active || trip.directions.destination != null,
   )..start();
   UpdateWatcher(regions: regions, settings: settings, notifications: notifications, updater: updater).start();
-  if (CarLink.supported) unawaited(CarLink().attach(PhoneTrip.of(trip)));
+  // The car's screens have no room for the terms of use. Until they are agreed
+  // to on the phone, the car says to open Holdfast there.
+  if (CarLink.supported) settings.onceAgreed(termsVersion, () => unawaited(CarLink().attach(PhoneTrip.of(trip))));
   // Before there is a screen as well: Android starts the app for a new
   // appointment, to have the way there worked out.
   final calendar = CalendarTrips(prefs: prefs, trip: trip, saved: places, locator: locator, network: network);

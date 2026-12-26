@@ -14,6 +14,9 @@
 /// brings it back. Until the tour has been seen it offers that too, so there
 /// is one screen to get past on the way in, never two. With reduced motion (or battery saver) the finished
 /// frame shows at once. Night vision turns it red, like the rest of the app.
+///
+/// Behind it, until they have been agreed to, are the terms of use
+/// ([TermsPage]), with the intro or without it: nobody gets to the map past them.
 library;
 
 import 'dart:math' as math;
@@ -23,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../centre/globe/world_outline.dart';
 import '../hazards/hazard.dart';
+import '../legal/terms_page.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../platform/feel.dart';
 import 'holdfast_mark.dart';
@@ -49,6 +53,9 @@ class IntroOverlay extends StatefulWidget {
     this.nightVision = false,
     this.onDontShowAgain,
     this.offerTour = false,
+    this.askTerms = false,
+    this.termsAgain = false,
+    this.onAgreed,
   });
 
   /// The app, which builds and loads underneath while the intro plays.
@@ -68,13 +75,18 @@ class IntroOverlay extends StatefulWidget {
   /// Whether there is a tour to offer: until it has been seen.
   final bool offerTour;
 
+  /// Whether the terms of use have yet to be agreed to, read once like
+  /// [enabled], and whether earlier ones were.
+  final bool askTerms, termsAgain;
+  final VoidCallback? onAgreed;
+
   /// Whether the tour was asked for as the intro closed. Who asks is rebuilt
   /// when it is.
   static bool wantsTour(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_IntroScope>()?.tour ?? false;
 
-  /// Whether the intro is over the app at the moment. Who asks is rebuilt
-  /// when it leaves.
+  /// Whether the intro, or the terms behind it, is over the app at the moment.
+  /// Who asks is rebuilt when it leaves.
   static bool covers(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_IntroScope>()?.showing ?? false;
 
@@ -108,12 +120,16 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
   late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
   bool _dontShowAgain = false;
   bool _tour = false;
-  late bool _showing = widget.enabled;
+  late bool _intro = widget.enabled, _terms = widget.askTerms;
+
+  /// As it was at the start: agreeing changes it, while the page still fades.
+  late final _again = widget.termsAgain;
+  bool get _showing => _intro || _terms;
 
   @override
   void initState() {
     super.initState();
-    if (!_showing) return;
+    if (!_intro) return;
     HardwareKeyboard.instance.addHandler(_onKey);
     if (!widget.animate) {
       _play.value = 1;
@@ -125,13 +141,13 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
     _play.addListener(() {
       if (_landed || _play.value * _seconds < IntroTimes.landing) return;
       _landed = true;
-      if (_showing && !_exit.isAnimating) Feel.firm();
+      if (_intro && !_exit.isAnimating) Feel.firm();
     });
     // Start once the first frame is on screen: the app is busy building
     // the map underneath until then, and the opening of the story would
     // be lost to that first, slow frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _showing) _play.forward();
+      if (mounted && _intro) _play.forward();
     });
   }
 
@@ -155,7 +171,7 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
   /// else (Shift, Alt on the way to Alt+Tab) leaves the intro up. No key
   /// gets past it to the map underneath.
   bool _onKey(KeyEvent event) {
-    if (!_showing || _volume.contains(event.logicalKey)) return false;
+    if (!_intro || _volume.contains(event.logicalKey)) return false;
     if (event is! KeyDownEvent) return true;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space) {
@@ -175,21 +191,70 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
   }
 
   Future<void> _dismiss({bool tour = false}) async {
-    if (!_showing || _exit.isAnimating) return;
+    if (!_intro || _exit.isAnimating) return;
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (widget.animate) await _exit.forward();
     if (!mounted) return;
+    _play.stop();
+    _exit.value = 0;
     setState(() {
-      _showing = false;
+      _intro = false;
       _tour = tour;
     });
   }
 
+  Future<void> _agree() async {
+    if (_exit.isAnimating) return;
+    widget.onAgreed?.call();
+    if (widget.animate) await _exit.forward();
+    if (mounted) setState(() => _terms = false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final app = _IntroScope(showing: _showing, tour: _tour, child: widget.child);
+    // The tour is of the map: it waits for the terms.
+    final app = _IntroScope(
+      showing: _showing,
+      tour: _tour && !_showing,
+      // No key reaches the map until it can be seen. It then has the keyboard,
+      // without a click on it first.
+      child: ExcludeFocus(excluding: _showing, child: widget.child),
+    );
     if (!_showing) return app;
-    Widget intro = AnimatedBuilder(
+    return Stack(
+      textDirection: TextDirection.ltr,
+      children: [
+        app,
+        // What is underneath is out of reach until this is gone, for a
+        // screen reader too. The terms are there from the start, so that the
+        // intro leaves onto them and not onto the map.
+        if (_terms) _over(_fading(!_intro, TermsPage(onAgree: _agree, again: _again))),
+        if (_intro) _over(_story()),
+      ],
+    );
+  }
+
+  Widget _fading(bool leaves, Widget page) =>
+      AnimatedBuilder(animation: _exit, builder: (_, child) => Opacity(opacity: leaves ? 1 - _exit.value : 1, child: child), child: page);
+
+  Widget _over(Widget page) => Positioned.fill(
+    child: BlockSemantics(
+      child: widget.nightVision
+          ? ColorFiltered(
+              // Red only: keep everything's brightness, drop green and blue.
+              colorFilter: const ColorFilter.matrix([
+                0.5, 0.4, 0.1, 0, 0, //
+                0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0,
+                0, 0, 0, 1, 0,
+              ]),
+              child: page,
+            )
+          : page,
+    ),
+  );
+
+  Widget _story() => AnimatedBuilder(
       animation: Listenable.merge([_play, _exit]),
       builder: (context, _) => Opacity(
         opacity: 1 - _exit.value,
@@ -209,28 +274,6 @@ class _IntroOverlayState extends State<IntroOverlay> with TickerProviderStateMix
         ),
       ),
     );
-    if (widget.nightVision) {
-      // Red only: keep everything's brightness, drop green and blue.
-      intro = ColorFiltered(
-        colorFilter: const ColorFilter.matrix([
-          0.5, 0.4, 0.1, 0, 0, //
-          0, 0, 0, 0, 0,
-          0, 0, 0, 0, 0,
-          0, 0, 0, 1, 0,
-        ]),
-        child: intro,
-      );
-    }
-    return Stack(
-      textDirection: TextDirection.ltr,
-      children: [
-        app,
-        // The map underneath is out of reach until this is gone, for a
-        // screen reader too.
-        Positioned.fill(child: BlockSemantics(child: intro)),
-      ],
-    );
-  }
 }
 
 /// One frame of the intro at [t] seconds.

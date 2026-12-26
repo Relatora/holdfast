@@ -21,6 +21,8 @@ import '../vehicle/vehicle_sheet.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../borders/border_note.dart';
 import '../placement/search_order.dart';
+import '../legal/legal_text.dart';
+import '../legal/legal_view.dart';
 import '../notify/notifications.dart';
 import '../reputation/my_reporting_screen.dart';
 import '../training/training_screen.dart';
@@ -357,6 +359,24 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           const _Header('About'),
+          ListTile(
+            leading: const Icon(Icons.handshake_rounded),
+            title: const Text('Terms of use'),
+            subtitle: switch (context.read<AppSettings>().termsAgreedAt) {
+              final at? => Text('You agreed on ${MaterialLocalizations.of(context).formatMediumDate(at.toLocal())}.'),
+              null => null,
+            },
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openScreen(context, const LegalScreen(LegalDocument.terms)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.lock_rounded),
+            title: const Text('Privacy'),
+            subtitle: const Text('What stays on your device, and what is sent.'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openScreen(context, const LegalScreen(LegalDocument.privacy)),
+          ),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(

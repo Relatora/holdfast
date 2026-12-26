@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'brand/intro_overlay.dart';
 import 'centre/command_centre.dart';
+import 'legal/legal_text.dart';
 import 'settings/app_settings.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_mode.dart';
@@ -49,6 +50,9 @@ class HoldfastApp extends StatelessWidget {
           nightVision: mode == AppThemeMode.nightVision,
           offerTour: !context.select<AppSettings, bool>((s) => s.onboardingDismissed),
           onDontShowAgain: (dontShow) => context.read<AppSettings>().showIntro = !dontShow,
+          askTerms: context.read<AppSettings>().termsAgreed < termsVersion,
+          termsAgain: context.read<AppSettings>().termsAgreed > 0,
+          onAgreed: () => context.read<AppSettings>().agreeToTerms(termsVersion),
           child: child!,
         ),
       ),

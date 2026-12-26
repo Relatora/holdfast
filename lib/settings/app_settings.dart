@@ -42,6 +42,8 @@ class AppSettings extends ChangeNotifier {
   static const _kBatterySaver = 'batterySaver';
   static const _kWarningsGiven = 'warningsGiven';
   static const _kShowIntro = 'showIntro';
+  static const _kTermsAgreed = 'termsAgreed';
+  static const _kTermsAgreedAt = 'termsAgreedAt';
   static const _kTiltedDriving = 'tiltedDriving';
   static const _kNudgeAtLights = 'nudgeAtLights';
   static const _kShareSpeed = 'shareSpeed';
@@ -263,6 +265,28 @@ class AppSettings extends ChangeNotifier {
   set showIntro(bool value) {
     _prefs.setBool(_kShowIntro, value);
     notifyListeners();
+  }
+
+  /// Which terms of use were agreed to on this device (0: none), and when. See
+  /// `lib/legal/legal_text.dart`.
+  int get termsAgreed => _prefs.getInt(_kTermsAgreed) ?? 0;
+  DateTime? get termsAgreedAt => DateTime.tryParse(_prefs.getString(_kTermsAgreedAt) ?? '');
+  void agreeToTerms(int version) {
+    _prefs.setInt(_kTermsAgreed, version);
+    _prefs.setString(_kTermsAgreedAt, DateTime.now().toUtc().toIso8601String());
+    notifyListeners();
+  }
+
+  /// Does [then] now, or as soon as those terms are agreed to.
+  void onceAgreed(int version, VoidCallback then) {
+    if (termsAgreed >= version) return then();
+    late final VoidCallback look;
+    look = () {
+      if (termsAgreed < version) return;
+      removeListener(look);
+      then();
+    };
+    addListener(look);
   }
 
   /// The tour has been seen, so nothing offers it any more. It stays in Settings.

@@ -124,6 +124,8 @@ Design decisions worth reading:
 
 ## Run it locally
 
+For the author, and for whoever has permission: the [licence](LICENSE) lets everybody else read the code, not run it.
+
 Requirements: Flutter 3.50.3+, Go 1.26+, Python 3.10+.
 
 ```sh
@@ -193,7 +195,7 @@ Next up (see [issues](https://github.com/Relatora/holdfast/issues)): more offici
 
 ## The website
 
-[`site/`](site) is the public website: what Holdfast is, the world right now on a globe, privacy and credits. It isn't online yet.
+[`site/`](site) is the public website: what Holdfast is, the world right now on a globe, terms, privacy and credits. The terms and the privacy page are the app's own files ([`assets/legal/`](assets/legal)). It isn't online yet.
 
 ```sh
 cd site && npm ci

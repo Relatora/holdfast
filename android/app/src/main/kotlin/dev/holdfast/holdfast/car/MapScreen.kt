@@ -115,7 +115,7 @@ class MapScreen(
         if (!locationAllowed()) return askForLocation()
         if (!CarLink.phoneOpen || now == null) {
             val words = if (stuck) {
-                "Holdfast did not start. When you have stopped, open it on your phone. It appears here by itself."
+                "Holdfast is waiting for your phone. When you have stopped, open it there. It appears here by itself."
             } else {
                 "Getting your map ready"
             }

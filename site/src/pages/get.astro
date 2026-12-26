@@ -1,59 +1,48 @@
 ---
 import Words from '../layouts/Words.astro';
 
-const source = 'https://github.com/Relatora/holdfast#run-it-locally';
-const releases = 'https://github.com/Relatora/holdfast/releases/latest';
+const releases = 'https://github.com/Relatora/holdfast/releases';
 ---
 
 <Words
   title="Get Holdfast"
-  heading="Get Holdfast"
-  description="Where Holdfast stands: what you can run on a Windows PC today, and what there is not yet for phones."
+  heading="Not yet"
+  description="Where Holdfast stands on Android, Windows, iPhone and the web, and what is still missing before you can use it."
 >
   <p class="lead">
-    It isn’t in any store yet. The app is there, but the public server that everybody would get their maps from is not. If
-    you are handy with a computer, you can run both yourself today.
+    The app is there and works. What is missing is the public server that everybody gets their maps and reports from. Until
+    it is, Holdfast isn’t in any store, and a copy of the app would find no maps.
   </p>
 
-  <h2>On a Windows PC, with your own server</h2>
-  <p>You need the source code, two tools it uses to get maps ready, and two files from the latest release.</p>
-  <ol>
-    <li>Get a copy of the source code, and install Python 3.10 and Go 1.26, or later ones.</li>
-    <li>
-      Download the file that starts with <b>holdfast-server</b> and ends in <b>.exe</b>, and start it from the
-      <b>server</b> folder of the source code. It gets the maps ready for the app.
-    </li>
-    <li>
-      Download the one that ends in <b>windows-x64.zip</b>, unpack it, and start Holdfast. Pick your city or any other
-      place, and save it. From then on it works offline, without the server too.
-    </li>
-  </ol>
-  <div class="both">
-    <a class="button" href={releases}>Latest release</a>
-    <a class="button quiet" href={source}>How to run it</a>
-  </div>
+  <h2>Where it stands</h2>
+  <dl>
+    <dt>Android</dt>
+    <dd>Comes first, with Android Auto and widgets for the home screen.</dd>
+    <dt>Windows</dt>
+    <dd>The same app on a large screen, with the world on a globe.</dd>
+    <dt>In the browser</dt>
+    <dd>Being worked on. The <a href="/world/">world</a> on this site is the first piece of it.</dd>
+    <dt>iPhone, Mac and Linux</dt>
+    <dd>Not yet.</dd>
+  </dl>
+
+  <h2>Until then</h2>
   <p>
-    The files aren’t signed by a known publisher, so Windows warns about them. SHA256SUMS.txt in the release has the
-    fingerprint of each, to check that yours is the one that was published. Reports on a server of your own are seen only
-    by those who use it.
+    What is new in each version is written down as it comes out. The source code can be read there too, though not used
+    without permission.
   </p>
-
-  <h2>On Android</h2>
-  <p>
-    The app is there, with Android Auto and home screen widgets, but not in the Play Store yet. The file in the release is
-    for the Android Emulator on a computer. On a phone it would find no server.
-  </p>
-
-  <h2>On an iPhone, a Mac or Linux</h2>
-  <p>Not yet. Android comes first.</p>
+  <a class="button" href={releases}>What is new</a>
 
   <h2>When you have it</h2>
   <p>
     Save the map of where you live, and of where you would go. Then switch off the internet and look for the nearest
     hospital. If that works at your kitchen table, it works in a blackout, for as long as the battery lasts.
   </p>
+  <p>It helps you decide, and it can be wrong. The <a href="/terms/">terms of use</a> say what that means.</p>
 </Words>
 
 <style>
-  .both { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 1.4em; }
+  dl { display: grid; gap: 0.2em; }
+  dt { font-weight: 600; margin-top: 0.8em; }
+  dd { margin: 0; max-width: 62ch; }
 </style>
