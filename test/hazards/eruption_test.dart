@@ -71,6 +71,8 @@ void main() {
       final outlook = _at(5, 180, _eruption());
       expect(outlook.stateAt(_now), OutlookState.now);
       expect(_say(outlook), startsWith('Fuego eruption, 5.0 km away. Ash up to 4,600 m, moving north. Leave the area now'));
+      // The map right on it, for whoever only looks at it.
+      expect(_say(_at(0, 0, _eruption())), startsWith('Fuego eruption. Ash up to 4,600 m'));
       expect(describeForCar(outlook, clock: (_) => '3:00').headline.length, lessThanOrEqualTo(carLineLength));
     });
 

@@ -1,0 +1,458 @@
+[
+ {
+  "id": "t:1",
+  "kind": "tsunami",
+  "title": "Tsunami warning, South Pacific",
+  "detail": "After a magnitude 7.9 earthquake. Waves of 1 to 3 metres are possible",
+  "lat": -20.1,
+  "lon": -175.2
+ },
+ {
+  "id": "t:2",
+  "kind": "tsunami",
+  "title": "Possible tsunami, Alaska",
+  "detail": "The warning centre is still working out whether there is one",
+  "lat": 55.0,
+  "lon": -160.0
+ },
+ {
+  "id": "s:1",
+  "kind": "storm",
+  "title": "Cyclone Odette",
+  "detail": "Winds up to 205 km/h, near Philippines",
+  "lat": 14.2,
+  "lon": 128.9
+ },
+ {
+  "id": "gdacs:TC:1001357",
+  "kind": "storm",
+  "title": "Cyclone Zita",
+  "detail": "Winds up to 120 km/h, near French Polynesia",
+  "lat": -15.3,
+  "lon": -148.9
+ },
+ {
+  "id": "ash:sheveluch:1797704820",
+  "kind": "eruption",
+  "title": "Sheveluch",
+  "detail": "Ash up to 10.1 km",
+  "lat": 56.633333,
+  "lon": 161.316667
+ },
+ {
+  "id": "s:2",
+  "kind": "storm",
+  "title": "Cyclone",
+  "detail": "Tropical cyclone",
+  "lat": -14.2,
+  "lon": 60.0
+ },
+ {
+  "id": "ash:fuego:1797640200",
+  "kind": "eruption",
+  "title": "Fuego",
+  "detail": "Ash up to 4.3 km, drifting north-west",
+  "lat": 14.466667,
+  "lon": -90.866667
+ },
+ {
+  "id": "ash:purace:1797632700",
+  "kind": "eruption",
+  "title": "Purace",
+  "detail": "Ash up to 5.5 km, drifting south-west",
+  "lat": 2.316667,
+  "lon": -76.4
+ },
+ {
+  "id": "ash:reventador:1797647280",
+  "kind": "eruption",
+  "title": "Reventador",
+  "detail": "Ash up to 4.6 km, drifting west",
+  "lat": -0.066667,
+  "lon": -77.65
+ },
+ {
+  "id": "ash:sangay:1797643320",
+  "kind": "eruption",
+  "title": "Sangay",
+  "detail": "Ash up to 6.7 km, drifting north-west",
+  "lat": -2.0,
+  "lon": -78.333333
+ },
+ {
+  "id": "ash:semeru:1797671400",
+  "kind": "eruption",
+  "title": "Semeru",
+  "detail": "Ash up to 4.6 km, drifting north-east",
+  "lat": -8.1,
+  "lon": 112.916667
+ },
+ {
+  "id": "usgs-volcano:311120",
+  "kind": "eruption",
+  "title": "Great Sitkin",
+  "detail": "USGS alert level orange",
+  "lat": 52.0765,
+  "lon": -176.1109
+ },
+ {
+  "id": "ash:dukono:1797631800",
+  "kind": "eruption",
+  "title": "Dukono",
+  "detail": "Ash up to 2.1 km, drifting west",
+  "lat": 1.7,
+  "lon": 127.9
+ },
+ {
+  "id": "ash:ibu:1797651600",
+  "kind": "eruption",
+  "title": "Ibu",
+  "detail": "Ash up to 2.1 km, drifting south-west",
+  "lat": 1.483333,
+  "lon": 127.633333
+ },
+ {
+  "id": "ash:marapi:1798247400",
+  "kind": "eruption",
+  "title": "Marapi",
+  "detail": "Ash up to 3.4 km, drifting south-east",
+  "lat": -0.383333,
+  "lon": 100.466667
+ },
+ {
+  "id": "ash:santa-maria:1797631800",
+  "kind": "eruption",
+  "title": "Santa Maria",
+  "detail": "Ash up to 4.0 km, drifting south",
+  "lat": 14.75,
+  "lon": -91.55
+ },
+ {
+  "id": "o:9",
+  "kind": "outage",
+  "title": "Internet outage",
+  "detail": "Much of it can’t be reached",
+  "lat": 12.0,
+  "lon": 43.0
+ },
+ {
+  "id": "g:4",
+  "kind": "solar",
+  "title": "Severe solar storm (G4)",
+  "detail": "Power cuts are possible, and GPS and radio can fail",
+  "lat": 65.0,
+  "lon": -90.0
+ },
+ {
+  "id": "ris:VG:1798249500",
+  "kind": "outage",
+  "title": "Internet outage in British Virgin Islands",
+  "detail": "Only 69% of its usual networks can be reached",
+  "lat": 18.4,
+  "lon": -64.6
+ },
+ {
+  "id": "alerts:flood:canada:CFW:fea1-3035",
+  "kind": "flood",
+  "title": "Coastal flooding warnings, British Columbia and Washington",
+  "detail": "36 official alerts, the last until 29 Dec 22:20 UTC",
+  "lat": 49.490629,
+  "lon": -124.919486
+ },
+ {
+  "id": "fires:gdacs:WF:1034309",
+  "kind": "fire",
+  "title": "11 large fires",
+  "detail": "South Sudan, Central African Republic, Chad, 216,176 hectares burnt",
+  "lat": 6.973645,
+  "lon": 26.022018
+ },
+ {
+  "id": "gdacs:DR:1018545",
+  "kind": "drought",
+  "title": "Drought across 8 countries",
+  "detail": "860,054 km² affected, including Brunei, Indonesia, Cambodia",
+  "lat": 13.746,
+  "lon": 107.999
+ },
+ {
+  "id": "gdacs:DR:1023877",
+  "kind": "drought",
+  "title": "Drought across 11 countries",
+  "detail": "3,207,231 km² affected, including Aruba, Bolivia, Brazil",
+  "lat": 9.161,
+  "lon": -79.547
+ },
+ {
+  "id": "gdacs:DR:1027449",
+  "kind": "drought",
+  "title": "Drought across 9 countries",
+  "detail": "303,811 km² affected, including Belize, Costa Rica, Dominican Republic",
+  "lat": 14.402,
+  "lon": -88.561
+ },
+ {
+  "id": "gdacs:DR:1027450",
+  "kind": "drought",
+  "title": "Drought across 11 countries",
+  "detail": "765,904 km² affected, including Democratic Republic of Congo, Cameroon, Ethiopia",
+  "lat": 8.351,
+  "lon": 31.169
+ },
+ {
+  "id": "gdacs:FL:1104253",
+  "kind": "flood",
+  "title": "Flood in Indonesia",
+  "detail": "Flooding reported",
+  "lat": -7.3032,
+  "lon": 110.0044
+ },
+ {
+  "id": "alerts:wind:canada:WDW:fea1-2304",
+  "kind": "weather",
+  "title": "High wind warnings, British Columbia and 4 more",
+  "detail": "20 official alerts, the last until 27 Dec 07:00 UTC, for British Columbia, Oregon, Washington, Pacific coast and California",
+  "lat": 47.285595,
+  "lon": -123.558665
+ },
+ {
+  "id": "alerts:rain:canada:RFW:fea1-1051",
+  "kind": "weather",
+  "title": "Rainfall warnings, Newfoundland and Labrador and Quebec",
+  "detail": "10 official alerts, the last until 26 Dec 13:03 UTC",
+  "lat": 49.498508,
+  "lon": -57.584996
+ },
+ {
+  "id": "alerts:snow:nws:KEKA.WS.W.0007:CAZ117",
+  "kind": "weather",
+  "title": "Winter storm warnings, California and 2 more",
+  "detail": "7 official alerts, the last until 27 Dec 06:00 UTC, for California, Nevada and Oregon",
+  "lat": 40.503784,
+  "lon": -121.568033
+ },
+ {
+  "id": "alerts:snow:canada:BZW:fea1-1091",
+  "kind": "weather",
+  "title": "Blizzard warnings, Quebec",
+  "detail": "5 official alerts, the last until 26 Dec 19:00 UTC",
+  "lat": 61.261327,
+  "lon": -72.839485
+ },
+ {
+  "id": "alerts:snow:canada:BZW:fea1-1510",
+  "kind": "weather",
+  "title": "Blizzard warnings, Nunavut and Manitoba",
+  "detail": "5 official alerts, the last until 27 Dec 00:00 UTC",
+  "lat": 60.457452,
+  "lon": -92.30111
+ },
+ {
+  "id": "alerts:wind:nws:PAFC.SR.W.8419:PKZ786",
+  "kind": "weather",
+  "title": "Storm warnings, Alaskan waters",
+  "detail": "2 official alerts, the last until 27 Dec 14:00 UTC",
+  "lat": 52.530132,
+  "lon": 174.526209
+ },
+ {
+  "id": "alerts:snow:canada:BZW:fea1-2511",
+  "kind": "weather",
+  "title": "Blizzard warning, Nunavut",
+  "detail": "One official alert, until 26 Dec 18:00 UTC",
+  "lat": 64.193109,
+  "lon": -83.480941
+ },
+ {
+  "id": "alerts:wind:nws:KEKA.SR.W.0010:PZZ470",
+  "kind": "weather",
+  "title": "Storm warning, Pacific coast",
+  "detail": "One official alert, until 26 Dec 15:00 UTC",
+  "lat": 39.692873,
+  "lon": -124.594863
+ },
+ {
+  "id": "gdacs:DR:1018431",
+  "kind": "drought",
+  "title": "Drought in Madagascar",
+  "detail": "89,575 km² affected",
+  "lat": -16.985,
+  "lon": 48.402
+ },
+ {
+  "id": "fires:f:line1",
+  "kind": "fire",
+  "title": "2 large fires",
+  "detail": "Fiji, 1,200 hectares burnt",
+  "lat": -17.25,
+  "lon": -179.9
+ },
+ {
+  "id": "fires:gdacs:WF:1034324",
+  "kind": "fire",
+  "title": "2 large fires",
+  "detail": "Nigeria, Côte d'Ivoire, 41,033 hectares burnt",
+  "lat": 8.8685,
+  "lon": 0.88495
+ },
+ {
+  "id": "g:0",
+  "kind": "solar",
+  "title": "Solar storm",
+  "detail": "Northern and southern lights, further from the poles than usual",
+  "lat": 65.0,
+  "lon": -90.0
+ },
+ {
+  "id": "alerts:flood:canada:CFW:fea1-3224",
+  "kind": "flood",
+  "title": "Storm surge warnings, Quebec",
+  "detail": "5 official alerts, the last until 26 Dec 22:00 UTC",
+  "lat": 50.669366,
+  "lon": -60.645238
+ },
+ {
+  "id": "alerts:flood:nws:KAKQ.FL.W.0008:VAC041",
+  "kind": "flood",
+  "title": "Flood warnings, New Jersey and 12 more",
+  "detail": "65 official alerts, the last until 28 Dec 15:00 UTC, for New Jersey, Connecticut, Maine, North Carolina, Massachusetts, Rhode Island, Pennsylvania, New Hampshire, New York, Vermont, Virginia, Maryland and West Virginia",
+  "lat": 41.182143,
+  "lon": -73.436672
+ },
+ {
+  "id": "alerts:flood:nws:KCAE.FL.W.0007:SCC017",
+  "kind": "flood",
+  "title": "Flood warnings, Florida and 4 more",
+  "detail": "42 official alerts, the last until 31 Dec 06:00 UTC, for Florida, Georgia, Alabama, South Carolina and North Carolina",
+  "lat": 30.815438,
+  "lon": -83.283473
+ },
+ {
+  "id": "alerts:flood:nws:KEKA.CF.W.0011:CAZ103",
+  "kind": "flood",
+  "title": "Coastal flood warnings, California",
+  "detail": "4 official alerts, the last until 26 Dec 23:00 UTC",
+  "lat": 38.17426,
+  "lon": -122.677548
+ },
+ {
+  "id": "alerts:flood:nws:KILX.FL.W.0043:ILC025",
+  "kind": "flood",
+  "title": "Flood warnings, Indiana and 2 more",
+  "detail": "4 official alerts, the last until 29 Dec 12:00 UTC, for Indiana, Illinois and Ohio",
+  "lat": 39.92994,
+  "lon": -85.952357
+ },
+ {
+  "id": "usgs:us7000u7ci",
+  "kind": "quake",
+  "title": "Magnitude 5.8",
+  "detail": "South Sandwich Islands region, 10 km deep",
+  "lat": -60.9289,
+  "lon": -23.2279
+ },
+ {
+  "id": "usgs:us7000u7bn",
+  "kind": "quake",
+  "title": "Magnitude 5.8",
+  "detail": "34 km ESE of Erciş, Turkey, 10 km deep",
+  "lat": 38.91,
+  "lon": 43.7259
+ },
+ {
+  "id": "usgs:us7000u78j",
+  "kind": "quake",
+  "title": "Magnitude 5.7",
+  "detail": "252 km SE of Masohi, Indonesia, 10 km deep",
+  "lat": -5.059,
+  "lon": 130.4188
+ },
+ {
+  "id": "usgs:us7000u78e",
+  "kind": "quake",
+  "title": "Magnitude 5.5",
+  "detail": "56 km S of Champerico, Guatemala, 35 km deep",
+  "lat": 13.7809,
+  "lon": -91.9133
+ },
+ {
+  "id": "usgs:us7000u7cg",
+  "kind": "quake",
+  "title": "Magnitude 4.8",
+  "detail": "43 km S of Guisa, Cuba, 10 km deep",
+  "lat": 19.8674,
+  "lon": -76.6138
+ },
+ {
+  "id": "usgs:us7000u7af",
+  "kind": "quake",
+  "title": "Magnitude 4.9",
+  "detail": "294 km E of Levuka, Fiji, 525 km deep",
+  "lat": -18.1089,
+  "lon": -177.9005
+ },
+ {
+  "id": "usgs:us7000u7bx",
+  "kind": "quake",
+  "title": "Magnitude 4.7",
+  "detail": "57 km SW of Port-Vila, Vanuatu, 35 km deep",
+  "lat": -18.1242,
+  "lon": 167.9554
+ },
+ {
+  "id": "usgs:us7000u7bi",
+  "kind": "quake",
+  "title": "Magnitude 4.7",
+  "detail": "181 km SSW of Severo-Kuril’sk, Russia, 62 km deep",
+  "lat": 49.1678,
+  "lon": 155.1675
+ },
+ {
+  "id": "usgs:us7000u7bu",
+  "kind": "quake",
+  "title": "Magnitude 4.5",
+  "detail": "105 km SSE of Lata, Solomon Islands, 75 km deep",
+  "lat": -11.6288,
+  "lon": 166.0975
+ },
+ {
+  "id": "usgs:us7000u7b4",
+  "kind": "quake",
+  "title": "Magnitude 4.5",
+  "detail": "Kermadec Islands, New Zealand, 214 km deep",
+  "lat": -29.0162,
+  "lon": -178.6966
+ },
+ {
+  "id": "usgs:us7000u7ac",
+  "kind": "quake",
+  "title": "Magnitude 4.5",
+  "detail": "45 km S of Jurm, Afghanistan, 211 km deep",
+  "lat": 36.46,
+  "lon": 70.8944
+ },
+ {
+  "id": "usgs:us7000u79f",
+  "kind": "quake",
+  "title": "Magnitude 4.6",
+  "detail": "43 km SE of Astypálaia, Greece, 128 km deep",
+  "lat": 36.2756,
+  "lon": 26.6955
+ },
+ {
+  "id": "usgs:us7000u79d",
+  "kind": "quake",
+  "title": "Magnitude 4.5",
+  "detail": "170 km ESE of Kimbe, Papua New Guinea, 10 km deep",
+  "lat": -6.181,
+  "lon": 151.5398
+ },
+ {
+  "id": "usgs:us7000u78h",
+  "kind": "quake",
+  "title": "Magnitude 4.5",
+  "detail": "44 km SSE of Champerico, Guatemala, 35 km deep",
+  "lat": 13.9482,
+  "lon": -91.7017
+ }
+]

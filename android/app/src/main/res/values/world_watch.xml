@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="world_watch">World watch</string>
+    <string name="world_watch_about">The biggest events in the world right now, on a globe.</string>
+    <dimen name="world_corner">22dp</dimen>
+</resources>

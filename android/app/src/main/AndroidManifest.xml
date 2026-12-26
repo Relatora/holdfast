@@ -2,6 +2,8 @@
     <!-- Map, supply and routing downloads, and hazard sync. Debug builds
          get this permission automatically; release builds need it here. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The home screen widget's first check waits for a network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Routes start from where you are. GPS works with no network at all. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -19,7 +21,8 @@
     <application
         android:label="Holdfast"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -76,6 +79,22 @@
                 <category android:name="androidx.car.app.category.NAVIGATION"/>
             </intent-filter>
         </service>
+        <!-- World watch, a widget for the home screen, and what keeps it fresh. -->
+        <receiver
+            android:name=".world.WorldWatch"
+            android:exported="false"
+            android:label="@string/world_watch">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/world_watch"/>
+        </receiver>
+        <service
+            android:name=".world.WorldRefresh"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
             android:value="1"/>

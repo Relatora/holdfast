@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -9,6 +11,29 @@ plugins {
 // is for testing only: one build can't serve both a phone connected to a car
 // and a car that runs Android itself.
 val carEmulator = providers.gradleProperty("carEmulator").isPresent
+
+// The server this app is built for: lib/config.dart has the same default. The
+// world widget asks it for news while the app itself isn't running, so it has
+// to know it too. Flutter hands its --dart-define values on in base64.
+val holdfastServer = providers.gradleProperty("dart-defines").orNull.orEmpty().split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .firstOrNull { it.startsWith("HOLDFAST_SERVER=") }?.substringAfter("=")
+    ?: "http://localhost:8787"
+
+// Android refuses connections without encryption. A server on somebody's own
+// network has none, so that one address is let through, and nothing else is.
+val networkRules = layout.buildDirectory.dir("generated/networkRules").get().asFile
+networkRules.resolve("xml/network_rules.xml").apply {
+    val host = uri(holdfastServer)
+    parentFile.mkdirs()
+    val rule = if (host.scheme != "http") "" else
+        """<domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">${host.host}</domain></domain-config>"""
+    writeText(
+        """<?xml version="1.0" encoding="utf-8"?>
+<network-security-config><base-config cleartextTrafficPermitted="false"/>$rule</network-security-config>
+""",
+    )
+}
 
 android {
     namespace = "dev.holdfast.holdfast"
@@ -41,6 +66,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+
+    buildFeatures.resValues = true
+    defaultConfig.resValue("string", "holdfast_server", holdfastServer)
+    sourceSets.getByName("main").res.srcDir(networkRules)
 
     if (carEmulator) {
         sourceSets.getByName("debug").manifest.srcFile("src/carEmulator/AndroidManifest.xml")

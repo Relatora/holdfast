@@ -8,6 +8,7 @@ import '../hazards/hazard_repository.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../hazards/demo_hazards.dart';
 import '../hazards/wind_service.dart';
+import '../links/world_widget.dart';
 import '../net/network_gate.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
@@ -55,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (WorldWidget.supported) const _WorldWatchTile(),
           // The web preview streams every map from the server, so it has
           // nothing to offer offline.
           if (!kIsWeb) ...[
@@ -497,4 +499,35 @@ class _ThemeSwatch extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Puts World watch on the phone's home screen, or says how to.
+class _WorldWatchTile extends StatelessWidget {
+  const _WorldWatchTile();
+
+  Future<void> _add(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (await WorldWidget.canAdd() && await WorldWidget.add()) return; // Android asks where from here.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          persist: false,
+          duration: Duration(seconds: 10),
+          content: Text('Touch and hold an empty spot on your home screen, choose Widgets, and look for Holdfast.'),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.public_rounded),
+    title: const Text('World watch on your home screen'),
+    subtitle: const Text(
+      'A globe that turns to the biggest events in the world. It checks about every half hour, so it can\'t '
+      'replace a warning.',
+    ),
+    trailing: const Icon(Icons.add_rounded),
+    onTap: () => _add(context),
+  );
 }
