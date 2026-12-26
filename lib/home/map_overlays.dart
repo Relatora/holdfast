@@ -11,6 +11,7 @@ import '../calendar/calendar_trips.dart';
 import '../calendar/calendar_view.dart';
 import '../credits/ripe_credit.dart';
 import '../favorites/favorites_store.dart';
+import '../navigation/drive_view.dart' show formatClock;
 import '../places/place_finder.dart';
 import '../placement/typed_address.dart';
 import '../places/saved_places.dart';
@@ -22,6 +23,7 @@ import '../favorites/star_button.dart';
 import '../hazards/hazard_repository.dart';
 import '../parking/parked_car.dart';
 import '../parking/parked_car_view.dart';
+import '../pois/opening_hours.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -147,6 +149,12 @@ class PlaceSearchBar extends StatelessWidget {
                 formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
               poi.kind,
               ?poi.address,
+              ?openNow(
+                poi.hours,
+                longitude: poi.longitude,
+                now: DateTime.now(),
+                clock: (t) => formatClock(context, t),
+              ),
               if (isAcross || across.contains(poi)) 'across the border',
             ].join(' · '),
           ),

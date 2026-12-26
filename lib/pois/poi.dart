@@ -156,6 +156,11 @@ class Poi {
 
   IconData get icon => forAnimals ? Icons.pets_rounded : category.icon;
 
+  /// When it is open, as the map says it. Not for a hospital or a shelter:
+  /// those may be the hours of its office or for visitors, and nobody who
+  /// needs one should be told that it is closed.
+  String? get hours => isHospital || category == PoiCategory.shelter ? null : tags['opening_hours'];
+
   /// One-line street address when the data has one.
   String? get address {
     final street = tags['addr:street'];

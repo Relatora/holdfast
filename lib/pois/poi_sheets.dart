@@ -4,7 +4,9 @@ import '../favorites/star_button.dart';
 import '../coach/coach_target.dart';
 import '../hazards/aviation_impact.dart';
 import '../map/hazard_marker.dart';
+import '../navigation/drive_view.dart' show formatClock;
 import '../theme/night_filter.dart';
+import 'opening_hours.dart';
 import 'poi.dart';
 
 /// Details for one supply location. [onDirections], when given, adds a
@@ -30,7 +32,8 @@ Future<void> showPlaceSheet(
       final rows = <(IconData, String)>[
         if (poi.parkingFacts case final facts?) (Icons.info_outline_rounded, facts),
         if (poi.address != null) (Icons.place_outlined, poi.address!),
-        if (poi.tags['opening_hours'] != null) (Icons.schedule_rounded, poi.tags['opening_hours']!),
+        if (poi.tags['opening_hours'] case final hours?)
+          (Icons.schedule_rounded, [?openNow(poi.hours, longitude: poi.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t)), hoursByLine(hours)].join('\n')),
         if (poi.tags['phone'] != null) (Icons.call_outlined, poi.tags['phone']!),
         if (poi.tags['generator:source'] != null) (Icons.bolt_rounded, 'Generator: ${poi.tags['generator:source']}'),
       ];

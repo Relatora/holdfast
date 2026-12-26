@@ -315,6 +315,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         locator: _locator,
         network: context.read<NetworkGate?>(),
         weather: _weather,
+        isDrill: widget.training,
       );
 
   /// Directions: the panel's state and the route on the map.
@@ -1375,7 +1376,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// An address was found: shows it, and what can be done with it.
   void _openAddress(AddressResult hit) {
     _flyTo(hit.point, math.max(_map.camera.zoom, 16));
-    _openPointMenu(hit.point, title: hit.title, address: hit.subtitle);
+    _openPointMenu(hit.point, title: hit.title, address: hit.subtitle, hours: hit.hours);
   }
 
   /// Asks where home or work is, and remembers it.
@@ -2375,11 +2376,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   // ---- Driving ---------------------------------------------------------------
 
   /// Go (live, from the device) or Preview (played back along the route).
-  void _startDrive(DriveSource source) {
+  void _startDrive(DriveSource source, {bool toDoor = false}) {
     if (_directions.plan == null) return;
     _finishReport();
     Feel.firm();
-    _trip.start(source);
+    _trip.start(source, toDoor: toDoor);
   }
 
   /// A trip has begun, here or in the car: the map takes to the road.
@@ -2432,7 +2433,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final panel = _deckHeight.value;
     _endDrive();
     if (_directions.walkFromParking(from) == null) return;
-    _startDrive(source);
+    _startDrive(source, toDoor: true);
     _drivePanel = panel;
   }
 
@@ -2683,7 +2684,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// Long-press (phone) or right-click (desktop) on the map: plan a route
   /// to the spot, report a hazard or add a reading there.
-  Future<void> _openPointMenu(LatLng point, {String? title, String? address}) async {
+  Future<void> _openPointMenu(LatLng point, {String? title, String? address, String? hours}) async {
     Feel.firm();
     final places = context.read<SavedPlaces?>();
     final choice = await showSpotSheet(
@@ -2696,6 +2697,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       onTrip: _directions.isOpen,
       title: title ?? 'This spot',
       address: address,
+      hours: hours,
     );
     if (!mounted) return;
     switch (choice) {
@@ -3634,6 +3636,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         (_) => DriveDeck(
                           drive: _drive,
                           detours: _trip.detours,
+                          closings: _trip.closings,
                           destination: _directions.destinationLabel,
                           hazards: all,
                           // Without a fix, these are about the middle of the map.
@@ -3654,9 +3657,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       null when _directions.isOpen => _deck(
                         // What is known of the traffic arrives a moment after the route.
                         (dial) => ListenableBuilder(
-                          listenable: _trip.traffic,
+                          listenable: Listenable.merge([_trip.traffic, _trip.closings]),
                           builder: (context, _) => DirectionsPanel(
                             directions: _directions,
+                            closings: _trip.closings,
                             track: switch (_directions.plan) {
                               final plan? => _trip.traffic.planned(plan),
                               null => null,

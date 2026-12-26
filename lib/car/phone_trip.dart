@@ -12,6 +12,7 @@ import '../borders/border_side.dart';
 import '../location/locator.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../home/home_deck.dart' show compassTo, reachableFirst, wayOutFrom;
+import '../navigation/closing.dart';
 import '../navigation/detour.dart';
 import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
@@ -80,8 +81,9 @@ class PhoneTrip implements CarHost {
     this.reports,
     this.ways,
     this.detours,
+    this.closings,
     this.traffic,
-  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours, traffic]),
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours, closings, traffic]),
        list = list ?? CarPlaces(pois: pois),
        _say = say ?? _silent;
 
@@ -132,6 +134,7 @@ class PhoneTrip implements CarHost {
     endDrive: trip.end,
     ways: trip.ways,
     detours: trip.detours,
+    closings: trip.closings,
     traffic: trip.traffic,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
@@ -157,6 +160,7 @@ class PhoneTrip implements CarHost {
   final Directions directions;
   final OtherWays? ways;
   final DetourWatch? detours;
+  final ClosingWatch? closings;
   final List<Hazard> Function() hazards;
 
   /// Whether there is a map on the device to work with.
@@ -352,6 +356,8 @@ class PhoneTrip implements CarHost {
       // A preview passes hazards nobody is near: no votes from it.
       alert: drive.preview ? null : drive.alert,
       detour: detours?.offer,
+      closing: closings?.question,
+      clock: clock,
       // One thing at a time.
       ways: detours?.offer == null ? ways?.ways ?? const [] : [detours!.offer!.way],
       destination: directions.destinationLabel,
@@ -636,6 +642,18 @@ class PhoneTrip implements CarHost {
   @override
   Future<String?> detour({required bool go}) async {
     go ? await detours?.accept() : detours?.decline();
+    return null;
+  }
+
+  @override
+  Future<String?> closing({required bool go}) async {
+    if (go) {
+      closings?.accept();
+      return null;
+    }
+    closings?.decline();
+    // The car's page about the trip was left when Go was pressed.
+    if (!drive.active) directions.close();
     return null;
   }
 

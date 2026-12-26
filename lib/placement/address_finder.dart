@@ -147,6 +147,24 @@ class AddressFinder {
     }
   }
 
+  /// When the business called [name] at [at] is open, as [map] says it. Null
+  /// when it doesn't, or came without businesses.
+  Future<String?> hoursOf(LatLng at, String name, {required Region? map}) async {
+    if (map == null) return null;
+    try {
+      final files = await regions.packSources(map, SidePack.businesses);
+      return files.isEmpty ? null : await readHours((files: files, query: name, near: at));
+    } on Exception {
+      return null;
+    }
+  }
+
+  @protected
+  Future<String?> readHours(DoorQuestion ask) => compute(hoursFor, ask);
+
+  static String? hoursFor(DoorQuestion ask) =>
+      ask.files.map(readSource).nonNulls.map((pack) => hoursIn(pack, ask.near, ask.query)).nonNulls.firstOrNull;
+
   /// Whether [map] is one from before there were businesses, which an update
   /// of it would bring.
   Future<bool> lacksBusinesses(Region? map) async =>

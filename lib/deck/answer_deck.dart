@@ -474,12 +474,7 @@ class _FillingUp extends StatelessWidget {
                 builder: (_, full, _) => FractionallySizedBox(
                   alignment: AlignmentDirectional.centerStart,
                   widthFactor: full.clamp(0.0, 1.0),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.16),
-                      border: Border(bottom: BorderSide(color: color, width: 5)),
-                    ),
-                  ),
+                  child: ColoredBox(color: color.withValues(alpha: 0.28)),
                 ),
               ),
             ),

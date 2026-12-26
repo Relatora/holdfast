@@ -30,6 +30,8 @@ data class CarNow(
     val sign: SignAhead?,
     /** Something is on the road, and there is a way round it. */
     val detour: Detour? = null,
+    /** Where the trip goes will be closed: whether to go at all. */
+    val closing: Closing? = null,
 ) {
     enum class Mode { LOOKING, GUIDING, OFF_ROUTE, ARRIVED }
 
@@ -47,6 +49,9 @@ data class CarNow(
 
     /** Taken by itself in [left] milliseconds, unless that is null. */
     data class Detour(val id: String, val title: String, val meters: Double, val cost: String, val left: Long?)
+
+    /** The phone goes on by itself in [left] milliseconds. */
+    data class Closing(val id: Long, val title: String, val detail: String, val underWay: Boolean, val left: Long)
 
     data class SignAhead(val kind: RoadSign, val meters: Double)
 
@@ -107,6 +112,15 @@ data class CarNow(
                         (it["meters"] as Number).toDouble(),
                         it["cost"] as String,
                         (it["left"] as Number?)?.toLong(),
+                    )
+                },
+                closing = (m["closing"] as Map<*, *>?)?.let {
+                    Closing(
+                        (it["id"] as Number).toLong(),
+                        it["title"] as String,
+                        it["detail"] as String,
+                        it["underWay"] == true,
+                        (it["left"] as Number).toLong(),
                     )
                 },
             )
