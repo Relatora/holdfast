@@ -69,6 +69,29 @@ func TestWhoMaySayWhat(t *testing.T) {
 	}
 }
 
+// What the sign-in service in accounts/ makes. Its own tests hold it to this file.
+func TestPassFromTheSignInService(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/issued_pass.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issued struct {
+		Enrolment string `json:"enrolment"`
+		Event     Event  `json:"event"`
+	}
+	if err := json.Unmarshal(raw, &issued); err != nil {
+		t.Fatal(err)
+	}
+	key, err := base64.RawURLEncoding.DecodeString(issued.Enrolment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := Trust{Enrolment: []ed25519.PublicKey{key}}
+	if got := trust.admit([]Event{issued.Event}); len(got) != 1 {
+		t.Error("its pass isn't let in")
+	}
+}
+
 // What a phone signed has to come back to the letter, through the whole
 // server, or no other phone will believe it.
 func TestSignedTextSurvivesTheServer(t *testing.T) {

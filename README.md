@@ -193,6 +193,10 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 
 Next up (see [issues](https://github.com/Relatora/holdfast/issues)): more official alert feeds (#16), signed events (#14), Meshtastic LoRa sync (#9) and phone-to-phone mesh (#10). Android comes first; iPhone, Mac and Linux builds (#18) are on hold. The product thinking behind all of it is in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 
+## The sign-in service
+
+[`accounts/`](accounts) says which device belongs to which account, for reports and votes with somebody behind them. Everybody can look without an account. It is a Cloudflare Worker without a single package, isn't online yet, and is tested with `npm test` in its folder.
+
 ## The website
 
 [`site/`](site) is the public website: what Holdfast is, the world right now on a globe, terms, privacy and credits. The terms and the privacy page are the app's own files ([`assets/legal/`](assets/legal)). It isn't online yet.

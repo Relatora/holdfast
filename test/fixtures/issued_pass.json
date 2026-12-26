@@ -1,0 +1,15 @@
+{
+ "enrolment": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+ "event": {
+  "id": "pass",
+  "kind": "credential",
+  "hazardId": "credential:acct:BwcHBwcHBwcHBwcHBwcHBw",
+  "deviceId": "acct:BwcHBwcHBwcHBwcHBwcHBw",
+  "at": "2026-12-26T12:00:00.000Z",
+  "payload": {
+   "type": "pass",
+   "pass": "{\"key\":\"E5j2LG0aRXxRumpLXz29L2n8qTIWIY3ImX5Ba9F9k8o\",\"account\":\"acct:BwcHBwcHBwcHBwcHBwcHBw\",\"since\":\"2026-12-26T12:00:00.000Z\",\"until\":\"2027-12-26T12:00:00.000Z\"}",
+   "sig": "lcXzYah6GZ94iZ6ZVI5mT2AZkNKZxNvm4UoK2-I4OUQQkdIrZtG8FK-fU9jaGUl34UsssyaZlR0GYsId_4SzBg"
+  }
+ }
+}
