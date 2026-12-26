@@ -28,6 +28,11 @@ data class CarColors(
     /** The card when something is coming, and when it is here. The same in every theme. */
     val soonCard: Int = 0xFF7A4300.toInt(),
     val nowCard: Int = 0xFFB3261E.toInt(),
+    /** Your road where the traffic is slow and where it stands, each with the cars drawn on it. */
+    val slow: Int = warning,
+    val slowCars: Int = 0xFF1D2226.toInt(),
+    val standing: Int = danger,
+    val standingCars: Int = 0xFFFFFFFF.toInt(),
     /** Over the road ahead; and what it turns into as the light goes, where it does. */
     val sky: Sky = Sky.DAY,
     val night: Sky? = null,
@@ -267,6 +272,10 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             danger = 0xFFFF2200.toInt(),
             soonCard = 0xFF1C0400.toInt(),
             nowCard = 0xFF3D0900.toInt(),
+            slow = 0xFF6B1000.toInt(),
+            slowCars = 0xFFFF2200.toInt(),
+            standing = 0xFF3D0900.toInt(),
+            standingCars = 0xFFFF2200.toInt(),
             sky = Sky.RED,
         )
 

@@ -75,7 +75,8 @@ class RoadCheck {
 HazardType? clearAtTheEnd(RoadCheck road) =>
     road.points.last.arrives == null ? road.points.where((p) => p.by != null).firstOrNull?.by?.type : null;
 
-/// What the panel says [along] the road at [now].
+/// What the panel says [along] the road at [now]. [traffic] is a sentence about
+/// what is slow on it.
 Statement describeDrive(
   RoadCheck road, {
   required double along,
@@ -84,6 +85,7 @@ Statement describeDrive(
   required bool arrived,
   required String Function(DateTime) clock,
   required String Function(double) distance,
+  String? traffic,
 }) {
   final track = road.track;
   final gone = track.secondsAt(along);
@@ -102,7 +104,8 @@ Statement describeDrive(
 
   final togo = '${formatAhead(left)} and ${distance(metersLeft)} to go';
   final arrival = clock(now.add(left));
-  final facts = 'Arrive $arrival, $togo.';
+  final slow = traffic == null ? '' : ' $traffic';
+  final facts = 'Arrive $arrival, $togo.$slow';
   final ahead = [
     for (final p in road.points)
       if (p.along > along) p,
@@ -149,5 +152,5 @@ Statement describeDrive(
   }
   return threat != null
       ? Statement('You\'re out of its path', facts, OutlookState.clear)
-      : Statement('Arrive $arrival', '$togo.', OutlookState.clear);
+      : Statement('Arrive $arrival', '$togo.$slow', OutlookState.clear);
 }

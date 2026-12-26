@@ -261,6 +261,47 @@ class CarMapTest {
     }
 
     @Test
+    fun `slow and standing traffic lie on the road, each with its own cars`() {
+        for (theme in CarTheme.entries) for ((look, palette) in listOf("day" to theme.day, "dusk" to theme.dusk)) {
+            val seen = colors(traffic("traffic-${theme.name.lowercase()}-$look", palette))
+            for (color in listOf(palette.slow, palette.slowCars, palette.standing, palette.standingCars)) {
+                assertTrue("$theme by $look lacks ${Integer.toHexString(color)}", color in seen)
+            }
+        }
+        for (color in colors(traffic("traffic-night", CarTheme.nightVision))) {
+            assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
+        }
+        traffic("traffic-planned", CarTheme.GRAPHITE.dusk, "planned")
+    }
+
+    @Test
+    fun `traffic is forgotten with the road it was on`() {
+        Recording.play("guiding")
+        CarLink.receive("traffic", doubleArrayOf(0.0, 100.0, 1.0))
+        assertTrue(CarLink.traffic.single().standing)
+        CarLink.receive("route", null)
+        assertTrue(CarLink.traffic.isEmpty())
+    }
+
+    /** The picture with slow traffic from just ahead of you, and a jam after that. */
+    private fun traffic(name: String, palette: CarColors, scene: String = "guiding"): Bitmap {
+        val map = CarMap(RuntimeEnvironment.getApplication())
+        map.colors = palette
+        map.clock = { SUNSET }
+        map.overview = scene == "planned"
+        val listener = CarLink.Listener(map::update)
+        CarLink.listen(listener)
+        Recording.play(scene)
+        val here = if (scene == "planned") 0.0 else CarLink.now!!.along
+        CarLink.receive("traffic", doubleArrayOf(here + 60, here + 330, 0.0, here + 330, here + 900, 1.0))
+        CarLink.unlisten(listener)
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        map.draw(Canvas(bitmap), AREA, 1.33f)
+        save(name, bitmap)
+        return bitmap
+    }
+
+    @Test
     fun `other ways are fainter than yours, and a press on their tag takes one`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
         val asked = mutableListOf<Pair<String, Any?>>()

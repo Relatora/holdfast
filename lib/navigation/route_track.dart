@@ -12,6 +12,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show onlyItsFeedDecides;
+import '../hazards/same_event.dart' show isYourSide;
 import '../routing/directions.dart' show avoidAreas;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
@@ -248,6 +249,43 @@ class RouteTrack {
       }
     }
     return null;
+  }
+
+  /// How far along the route it comes past [at], within [radius] metres of it:
+  /// once for each time that it does, where it is closest.
+  List<double> passes(LatLng at, double radius) {
+    final found = <double>[];
+    var closest = double.infinity, best = 0.0;
+    for (var i = 0; i + 1 < points.length; i++) {
+      final (t, off) = _project(at, points[i], points[i + 1]);
+      if (off <= radius) {
+        if (off < closest) {
+          closest = off;
+          best = _along[i] + (_along[i + 1] - _along[i]) * t;
+        }
+      } else if (closest <= radius) {
+        found.add(best);
+        closest = double.infinity;
+      }
+    }
+    if (closest <= radius) found.add(best);
+    return found;
+  }
+
+  /// The road that [along] is on: from the turn onto it to the turn off it.
+  (double from, double to) roadAround(double along) {
+    var from = 0.0, to = length;
+    for (final s in steps) {
+      // To go straight on is to stay on it, whatever it is called from there.
+      if (s.step.turn == Turn.straight || s.step.turn == Turn.start) continue;
+      if (s.alongMeters <= along) {
+        from = s.alongMeters;
+      } else {
+        to = s.alongMeters;
+        break;
+      }
+    }
+    return (from, to);
   }
 
   /// The planned time from the start to [meters] along the route.
@@ -666,6 +704,8 @@ List<HazardAhead> hazardsAhead(
     }
     // A jam on the road next to yours is somebody else's.
     if (traffic && entered == null) continue;
+    // And so is one on the other side of it.
+    if (hazard.type == HazardType.trafficJam && !isYourSide(hazard, track.bearingAt(entered!))) continue;
     if (clearance > NavTracker.hazardMarginMeters) {
       // Not close at its closest; but you may be inside an area whose
       // centre is behind you.

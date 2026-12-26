@@ -148,6 +148,15 @@ class CarRoute(
     }
 }
 
+/** A slow stretch of your road, from and to so many metres down it; [standing] when nothing moves. */
+class CarTraffic(val from: Float, val to: Float, val standing: Boolean) {
+    companion object {
+        fun of(all: DoubleArray) = List(all.size / 3) {
+            CarTraffic(all[it * 3].toFloat(), all[it * 3 + 1].toFloat(), all[it * 3 + 2] >= 1)
+        }
+    }
+}
+
 /** Another way there: it turns off [fork] metres along the road, and [label] is what it takes. */
 class CarWay(val line: DoubleArray, val fork: Double, val label: String) {
     companion object {
