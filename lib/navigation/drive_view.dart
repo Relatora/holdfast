@@ -546,6 +546,7 @@ class OtherWaySign extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Another way, ${extraWords(way.extra)}. Go that way.',
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

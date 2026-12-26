@@ -27,6 +27,8 @@ class RipeCredit extends StatelessWidget {
       '- RISwhois, that searches the latest RIS data for details of an IP address using a plaintext “whois”-style '
       'interface. It is useful when querying RIS data using scripts.';
 
+  static void _open() => launchUrl(link, mode: LaunchMode.externalApplication).ignore();
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,6 +36,7 @@ class RipeCredit extends StatelessWidget {
       Semantics(
         link: true,
         label: 'RIPE NCC, opens ripe.net/ris',
+        onTap: _open,
         excludeSemantics: true,
         child: Tooltip(
           message: 'ripe.net/ris',
@@ -46,7 +49,7 @@ class RipeCredit extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => launchUrl(link, mode: LaunchMode.externalApplication).ignore(),
+                onTap: _open,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Image.asset('assets/credits/ripe-ncc.png', height: 36, filterQuality: FilterQuality.medium),

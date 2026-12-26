@@ -192,6 +192,7 @@ class _ThemeCard extends StatelessWidget {
       button: true,
       selected: selected,
       label: '${theme.label}. ${theme.about}.',
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: scheme.surfaceContainerHigh,
