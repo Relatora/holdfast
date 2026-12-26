@@ -58,6 +58,19 @@ double geomagneticLatitude(LatLng place) {
   return (math.asin(sine.clamp(-1.0, 1.0)) * 180 / math.pi).abs();
 }
 
+/// The place that is [latitude] degrees from the magnetic equator, negative in
+/// the south, and [round] degrees around the pole: the other way about.
+LatLng placeAtGeomagnetic(double latitude, double round) {
+  double rad(double degrees) => degrees * math.pi / 180;
+  final a = rad(_pole.latitude), far = rad(90 - latitude), b = rad(round);
+  final sine = math.sin(a) * math.cos(far) + math.cos(a) * math.sin(far) * math.cos(b);
+  final east = math.atan2(math.sin(b) * math.sin(far) * math.cos(a), math.cos(far) - math.sin(a) * sine);
+  return LatLng(
+    math.asin(sine.clamp(-1.0, 1.0)) * 180 / math.pi,
+    (_pole.longitude + east * 180 / math.pi + 540) % 360 - 180,
+  );
+}
+
 /// What NOAA says of the storm now, and of the worst of each of the coming
 /// days.
 class SolarForecast {

@@ -47,7 +47,7 @@ void main() {
     final views = [
       GlobeView(size: size, lon: 125, lat: 5),
       GlobeView(size: size, lon: -75, lat: 20, zoom: 1.6),
-      GlobeView(size: size, lon: 20, lat: -88),
+      GlobeView(size: size, lon: -72, lat: 80),
       GlobeView(size: size, lon: 125, lat: 5, flat: 0.2),
       GlobeView(size: size, lon: 125, lat: 5, flat: 0.55),
       GlobeView(size: size, lon: 125, lat: 5, flat: 1),
@@ -91,6 +91,7 @@ List<WorldEvent> _madeUp(DateTime now) => [
     (WorldKind.flood, 'Indonesia', 3.0, 98.0, 2),
     (WorldKind.drought, 'Brazil', -10.0, -50.0, 2),
     (WorldKind.fire, 'Australia', -31.0, 146.0, 1),
+    (WorldKind.solar, '', 80.8, -72.8, 2),
   ].indexed)
     WorldEvent(
       id: '$i',
@@ -101,6 +102,10 @@ List<WorldEvent> _madeUp(DateTime now) => [
       level: level,
       from: now.subtract(const Duration(hours: 5)),
       at: now,
-      facts: kind == WorldKind.quake ? const {'magnitude': 7.1, 'depthKm': 33} : const {},
+      facts: switch (kind) {
+        WorldKind.quake => const {'magnitude': 7.1, 'depthKm': 33},
+        WorldKind.solar => const {'g': 3},
+        _ => const {},
+      },
     ),
 ];

@@ -6,36 +6,18 @@
 library;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../credits/ripe_credit.dart';
 import 'world_event.dart';
 import 'world_feed.dart';
-
-/// The outages in [picture], those going on first and then the latest.
-List<WorldEvent> outagesIn(WorldPicture picture) =>
-    [
-      for (final e in picture.events)
-        if (e.kind == WorldKind.outage) e,
-    ]..sort(
-      (a, b) => (a.till == null) != (b.till == null)
-          ? (a.till == null ? -1 : 1)
-          : b.level != a.level && a.till == null
-          ? b.level - a.level
-          : b.from.compareTo(a.from),
-    );
-
-/// Whether anybody has looked at outages for [picture]: the server may leave
-/// them out, or only just have started.
-bool _looked(WorldPicture? picture) =>
-    picture?.sources.any((s) => s.kinds.contains(WorldKind.outage) && s.ok != null) ?? false;
+import 'world_lines.dart';
 
 /// "None as far as we know", "Syria and Iraq", "Syria, Iraq and 3 more", and
 /// how old that is when it isn't fresh.
 String outageStatus(WorldPicture? picture, DateTime now) {
-  if (!_looked(picture)) return 'Not known yet';
+  if (picture == null || !hasLooked(picture, WorldKind.outage)) return 'Not known yet';
   final names = [
-    for (final e in outagesIn(picture!))
+    for (final e in eventsOf(picture, WorldKind.outage))
       if (e.till == null) e.name,
   ];
   final says = switch (names) {
@@ -48,51 +30,24 @@ String outageStatus(WorldPicture? picture, DateTime now) {
   return age > const Duration(minutes: 20) ? '$says. As it was ${ago(age).toLowerCase()}' : says;
 }
 
-/// The line in the Hazards list. While it is on screen the picture of the
-/// world is kept fresh.
-class OutagesTile extends StatefulWidget {
+/// The line in the Hazards list.
+class OutagesTile extends StatelessWidget {
   const OutagesTile({super.key});
 
   @override
-  State<OutagesTile> createState() => _OutagesTileState();
-}
-
-class _OutagesTileState extends State<OutagesTile> {
-  late final WorldFeed? _feed = context.read<WorldFeed?>();
-
-  /// The command centre may be looking already, and goes on doing so.
-  late final bool _wasWatched = _feed?.watched ?? true;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_wasWatched) _feed!.watched = true;
-  }
-
-  @override
-  void dispose() {
-    if (!_wasWatched) _feed!.watched = false;
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final feed = _feed;
-    if (feed == null) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: feed,
-      builder: (context, _) {
-        final known = _looked(feed.picture);
-        return ListTile(
-          leading: const Icon(Icons.wifi_off_rounded),
-          title: const Text('Internet outages'),
-          subtitle: Text(outageStatus(feed.picture, DateTime.now())),
-          trailing: known ? const Icon(Icons.chevron_right_rounded) : null,
-          onTap: known ? () => showOutagesSheet(context, feed) : null,
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => WithWorld(
+    builder: (context, feed) {
+      if (feed == null) return const SizedBox.shrink();
+      final known = hasLooked(feed.picture, WorldKind.outage);
+      return ListTile(
+        leading: const Icon(Icons.wifi_off_rounded),
+        title: const Text('Internet outages'),
+        subtitle: Text(outageStatus(feed.picture, DateTime.now())),
+        trailing: known ? const Icon(Icons.chevron_right_rounded) : null,
+        onTap: known ? () => showOutagesSheet(context, feed) : null,
+      );
+    },
+  );
 }
 
 Future<void> showOutagesSheet(BuildContext context, WorldFeed feed) => showModalBottomSheet<void>(
@@ -119,7 +74,7 @@ class OutagesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final outages = outagesIn(picture);
+    final outages = eventsOf(picture, WorldKind.outage);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),

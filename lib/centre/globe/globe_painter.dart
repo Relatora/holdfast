@@ -11,6 +11,7 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show Matrix4;
 
+import '../../weather/solar_storm.dart' show StormLevel;
 import '../world_event.dart';
 import 'globe_look.dart';
 import 'globe_paths.dart';
@@ -37,12 +38,18 @@ class GlobeLayers {
 
 /// An event as it was last drawn, to find what is under the pointer.
 class DrawnEvent {
-  const DrawnEvent(this.event, this.spot, this.size, this.reach);
+  const DrawnEvent(this.event, this.spot, this.size, this.reach, {this.along = const []});
   final WorldEvent event;
   final Spot spot;
 
   /// Of its picture, and how far around it a click still means it.
   final double size, reach;
+
+  /// More places on screen where it is, for one that is a line.
+  final List<Offset> along;
+
+  double distanceTo(Offset point) =>
+      along.fold((spot.at - point).distance, (least, at) => math.min(least, (at - point).distance));
 }
 
 /// Everything one frame is made of.
@@ -111,7 +118,7 @@ class GlobeArtist {
     DrawnEvent? best;
     var least = double.infinity;
     for (final d in drawn) {
-      final off = (d.spot.at - point).distance;
+      final off = d.distanceTo(point);
       if (off < d.reach + slack && off < least) {
         least = off;
         best = d;
@@ -288,6 +295,10 @@ class GlobeArtist {
     // The weakest first, so that the strongest end up on top.
     for (final event in f.events.reversed) {
       if (event.isMinor && !f.layers.minor && event.id != f.selected) continue;
+      if (event.kind == WorldKind.solar) {
+        if (_paintAurora(canvas, f, event) case final lights?) now.add(lights);
+        continue;
+      }
       final spot = v.spot(event.lon, event.lat);
       if (spot.facing <= 0 || !(Offset.zero & v.size).inflate(80).contains(spot.at)) continue;
       // They come up one after the other as the globe arrives.
@@ -309,6 +320,26 @@ class GlobeArtist {
       if (event.id == f.selected) _mark(canvas, spot, size, f);
     }
     drawn = now;
+  }
+
+  /// A solar storm: lights in a ring around each magnetic pole, as far out as
+  /// it reaches. Null when none of it is in sight.
+  DrawnEvent? _paintAurora(Canvas canvas, GlobeFrame f, WorldEvent event) {
+    final v = f.view, level = event.solarLevel ?? StormLevel.g1;
+    final shown = Curves.easeOut.transform((v.grown * 2.4 - 1.2).clamp(0.0, 1.0));
+    if (shown == 0) return null;
+    final seen = paintAurora(
+      canvas,
+      v,
+      f.look,
+      reaches: level.reaches,
+      strength: shown * (event.id == f.selected ? 1 : 0.8),
+      t: f.moving ? f.seconds : stillGlobe,
+    );
+    if (seen.isEmpty) return null;
+    // Its name goes by the part that is the most towards you.
+    final near = seen.reduce((a, b) => (a.at - v.middle).distance < (b.at - v.middle).distance ? a : b);
+    return DrawnEvent(event, near, 10, 10, along: [for (final s in seen) s.at]);
   }
 
   /// Around the chosen one: a wave going out as it is chosen, then a ring
