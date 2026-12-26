@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/areas/saved_area.dart';
 import 'package:holdfast/areas/saved_areas.dart';
 import 'package:holdfast/net/network_gate.dart';
+import 'package:holdfast/regions/map_updater.dart';
 import 'package:holdfast/regions/region_files.dart' show SidePack;
 import 'package:holdfast/regions/region_store.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -398,6 +400,49 @@ void main() {
     await store.update(store.byId(area.id)!);
     expect(phase(store, area), RegionPhase.ready);
     expect(store.updateError(area), 'No connection to the map server');
+  });
+
+  test('an area you saved is updated by itself on Wi-Fi, and only there', () async {
+    final store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    var free = false;
+    const tick = Duration(milliseconds: 5);
+    final updater = MapUpdater(
+      regions: store,
+      settings: await AppSettings.load(),
+      busy: () => false,
+      isFree: () async => free,
+      look: tick,
+      watch: tick,
+    )..start();
+    addTearDown(updater.dispose);
+    server.builtAt['9-1-2'] = DateTime.utc(2027, 1, 30);
+    files.fetched.clear();
+    await store.refreshHosted();
+    await Future<void>.delayed(tick * 10);
+    expect(files.fetched, isEmpty);
+    expect(store.updateAvailable(store.byId(area.id)!), isTrue);
+    free = true;
+    await until(() => !store.updateAvailable(store.byId(area.id)!));
+    expect(files.fetched, hasLength(1));
+  });
+
+  test('a square lost in a power cut is still part of the area, and comes with an update', () async {
+    var store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    files.damaged.add('9-1-2');
+    files.fetched.clear();
+    store = await open();
+    expect(phase(store, area), RegionPhase.ready);
+    expect((await store.mapFiles()).squares!.maps.keys, ['9-1-1'], reason: 'the other one still draws');
+    await until(() => store.updateAvailable(store.byId(area.id)!));
+    expect(files.fetched, isEmpty, reason: 'not on whatever connection there is');
+    await store.updateAll();
+    expect(files.fetched.single.map, endsWith('/9-1-2.pmtiles'));
+    expect((await store.mapFiles()).squares!.maps.keys, ['9-1-1', '9-1-2']);
+    expect(store.updateAvailable(store.byId(area.id)!), isFalse);
   });
 
   test('no room left is said in words', () async {

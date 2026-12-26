@@ -55,11 +55,14 @@ typedef FoundPlace = ({Poi? poi, AddressResult? business, double meters});
 /// [pois] and [businesses] that [query] found, in one list. What is that kind
 /// of place on the list of what people live on stays on top, whoever has it in
 /// a name: "hospital" is for somebody in a hurry. The others go by distance.
+/// What is across a border goes after all of these: the businesses that say so,
+/// and the pois in [across].
 List<FoundPlace> withBusinesses(
   String query,
   List<Poi> pois,
   List<AddressResult> businesses, {
   required LatLng near,
+  Set<Poi> across = const {},
 }) {
   final words = query.trim().toLowerCase();
   double away(double lat, double lon) => distanceMeters(near.latitude, near.longitude, lat, lon);
@@ -78,8 +81,14 @@ List<FoundPlace> withBusinesses(
     others.add((place: place, score: _score(place.meters, wanted.fit(hit.title, kind: hit.kind ?? ''))));
   }
   others.sort((a, b) => a.score.compareTo(b.score));
-  return [...first, for (final other in others) other.place];
+  final all = [...first, for (final other in others) other.place];
+  return [
+    for (final place in all) if (!isPlaceAcross(place, across)) place,
+    for (final place in all) if (isPlaceAcross(place, across)) place,
+  ];
 }
+
+bool isPlaceAcross(FoundPlace place, Set<Poi> across) => place.business?.isAcross ?? across.contains(place.poi);
 
 /// "Restaurant, pizza" for `restaurant/pizza;italian`.
 String businessLabel(String kind) {

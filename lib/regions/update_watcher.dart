@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../notify/notifications.dart';
 import '../settings/app_settings.dart';
+import 'map_updater.dart';
 import 'region.dart';
 import 'region_store.dart';
 
@@ -20,7 +21,8 @@ class UpdateNotice {
 }
 
 /// Watches for newer builds of the maps on this device and tells the user,
-/// as often as they chose in Settings.
+/// as often as they chose in Settings. Not of those that come by themselves
+/// anyway ([MapUpdater]).
 ///
 /// It asks the server at start-up and every [interval] while the app runs
 /// (the region store skips that in offline mode), and decides after every
@@ -31,6 +33,7 @@ class UpdateWatcher {
     required this.regions,
     required this.settings,
     required this.notifications,
+    this.updater,
     this.interval = const Duration(hours: 6),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
@@ -38,6 +41,7 @@ class UpdateWatcher {
   final RegionStore regions;
   final AppSettings settings;
   final Notifications notifications;
+  final MapUpdater? updater;
   final Duration interval;
   final DateTime Function() _clock;
 
@@ -79,14 +83,30 @@ class UpdateWatcher {
     _permission = notifications.requestPermission().whenComplete(() => _permission = null);
   }
 
-  bool _sending = false;
+  bool _sending = false, _looking = false, _again = false;
 
   Future<void> _notifyIfDue() async {
-    if (_sending) return;
-    final waiting = [
-      for (final region in regions.updatable)
-        if (regions.updateKey(region) case final key?) (key: key, region: region),
-    ];
+    _again = true;
+    if (_looking || _sending) return;
+    _looking = true;
+    try {
+      while (_again) {
+        _again = false;
+        await _look();
+      }
+    } finally {
+      _looking = false;
+    }
+  }
+
+  Future<void> _look() async {
+    final keys = {for (final region in regions.updatable) ?regions.updateKey(region)};
+    final waiting = <({String key, Region region})>[];
+    for (final region in regions.updatable) {
+      if (await updater?.takesCareOf(region) ?? false) continue;
+      // Looked up now: it may have arrived meanwhile.
+      if (regions.updateKey(region) case final key?) waiting.add((key: key, region: region));
+    }
     final now = _clock();
     final notice = decide(
       waiting: waiting,
@@ -94,13 +114,14 @@ class UpdateWatcher {
       lastNotice: settings.lastUpdateNotice,
       frequency: settings.updateNotices,
       now: now,
+      byThemselves: updater != null && settings.updateMapsOnWifi,
     );
     if (notice == null) return;
     _sending = true;
     try {
       // Recorded first: a notification that fails to show is not retried
       // every time the store changes.
-      settings.recordUpdateNotice(notice.keys, now, keep: {for (final w in waiting) w.key});
+      settings.recordUpdateNotice(notice.keys, now, keep: keys);
       // Someone who had maps before this version never saw the first map
       // arrive; a newer map is the next moment that explains the request.
       _askPermissionOnce();
@@ -121,12 +142,15 @@ class UpdateWatcher {
   ///   announced in one notification.
   /// * [UpdateNoticeFrequency.never] never notifies; the in-app badges
   ///   still show.
+  ///
+  /// [byThemselves]: they come on Wi-Fi without anybody doing anything.
   static UpdateNotice? decide({
     required List<({String key, Region region})> waiting,
     required Set<String> announced,
     required DateTime? lastNotice,
     required UpdateNoticeFrequency frequency,
     required DateTime now,
+    bool byThemselves = false,
   }) {
     if (frequency == UpdateNoticeFrequency.never) return null;
     final fresh = [for (final w in waiting) if (!announced.contains(w.key)) w];
@@ -142,8 +166,10 @@ class UpdateWatcher {
     };
     return UpdateNotice(
       title: title,
-      body: 'Update in Holdfast to have the latest roads and places before you need them. '
-          'Your current maps keep working until then.',
+      body: byThemselves
+          ? 'With Holdfast open it comes by itself on Wi-Fi. To have it now, update under My maps.'
+          : 'Update in Holdfast to have the latest roads and places before you need them. '
+                'Your current maps keep working until then.',
       keys: [for (final w in fresh) w.key],
     );
   }

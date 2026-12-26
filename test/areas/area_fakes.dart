@@ -10,6 +10,9 @@ class FakeFiles implements RegionFiles {
   /// The files there are, by region or square id, with their places.
   final saved = <String, String?>{};
 
+  /// Those that lost what was in their file, until the next download.
+  final damaged = <String>{};
+
   /// Every download, in order, and whether it had to start afresh.
   final fetched = <({String id, String? map, bool restart})>[];
   final deleted = <String>[];
@@ -55,6 +58,7 @@ class FakeFiles implements RegionFiles {
     }
     if (packs.containsKey(SidePack.businesses)) businesses.add(regionId);
     if (basemap == null) return;
+    damaged.remove(regionId);
     final size = sizeOf(regionId);
     onProgress(size ~/ 2, size);
     onProgress(size, size);
@@ -78,7 +82,9 @@ class FakeFiles implements RegionFiles {
   }
 
   @override
-  Future<bool> isDownloaded(String regionId) async => saved.containsKey(regionId);
+  Future<bool> isDownloaded(String regionId) async => saved.containsKey(regionId) && !damaged.contains(regionId);
+  @override
+  Future<bool> isDamaged(String regionId) async => damaged.contains(regionId);
   @override
   Future<String> basemapSource(String regionId) async => 'files/$regionId';
   @override
@@ -95,6 +101,9 @@ class FakeFiles implements RegionFiles {
   Future<Uint8List?> readPack(String regionId, SidePack pack) async => null;
   @override
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async {}
+  @override
+  Future<void> discardParts(String regionId) async {}
+
   @override
   Future<void> delete(String regionId) async {
     saved.remove(regionId);

@@ -31,13 +31,16 @@ class AreaStreets {
 
   /// Streets and crossings called [query], those closest to [near] first.
   /// [house] is what became of the number in it.
-  Future<List<AddressResult>> search(String query, {required LatLng near, HouseNumber house = HouseNumber.unknown}) =>
-      compute(_search, (sources, query, near, house));
+  Future<List<AddressResult>> search(
+    String query, {
+    required LatLng near,
+    HouseNumber house = HouseNumber.unknown,
+    int? most,
+  }) => compute(_search, (sources, query, near, house, most));
 
-  static List<AddressResult> _search((Map<String, String>, String, LatLng, HouseNumber) asked) {
-    final (sources, query, near, house) = asked;
+  static List<AddressResult> _search((Map<String, String>, String, LatLng, HouseNumber, int?) asked) {
+    final (sources, query, near, house, most) = asked;
     final graph = streetsNamed([...sources.keys], (id) => readSource(sources[id]!), StreetIndex.asksFor(query));
-    final index = StreetIndex(graph);
-    return [...index.crossings(query, near: near), ...index.streets(query, near: near, house: house)];
+    return StreetIndex(graph).search(query, near: near, house: house, most: most);
   }
 }

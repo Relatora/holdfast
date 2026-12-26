@@ -27,6 +27,12 @@ class _Bundle extends CachingAssetBundle {
 class _FakeFiles implements RegionFiles {
   final downloaded = <String>[];
 
+  /// Those with an empty file, which a download makes good.
+  final damaged = <String>{};
+
+  /// The places of every map, as they are on the disk.
+  String? pois;
+
   /// The `restart` flag of every download, in order.
   final restarts = <bool>[];
 
@@ -59,16 +65,19 @@ class _FakeFiles implements RegionFiles {
     }
     onProgress(2, 2);
     if (!downloaded.contains(regionId)) downloaded.add(regionId);
+    damaged.remove(regionId);
   }
 
   @override
   Future<bool> isDownloaded(String regionId) async => downloaded.contains(regionId);
+  @override
+  Future<bool> isDamaged(String regionId) async => damaged.contains(regionId);
 
   @override
   Future<String> basemapSource(String regionId) async => regionId;
 
   @override
-  Future<String?> readPois(String regionId) async => null;
+  Future<String?> readPois(String regionId) async => pois;
 
   /// The side files that are here, by file name, and how long they are.
   final packs = <String, int>{};
@@ -83,6 +92,9 @@ class _FakeFiles implements RegionFiles {
   @override
   Future<void> savePack(String regionId, SidePack pack, Uint8List bytes) async =>
       packs[pack.fileName(regionId)] = bytes.length;
+
+  @override
+  Future<void> discardParts(String regionId) async {}
 
   @override
   Future<void> delete(String regionId) async => downloaded.remove(regionId);
@@ -369,6 +381,36 @@ void main() {
       expect(store.updateSizeOf(ottawa), 21294091);
       await store.update(ottawa);
       expect(files.basemaps, [true, false, true]);
+    });
+
+    for (final basemap in [false, true]) {
+      test('a map that lost ${basemap ? 'itself' : 'its places'} in a power cut is still yours, and is brought back', () async {
+        server.mapBuiltAt['ottawa'] = october;
+        await store.refreshHosted();
+        await store.download(store.byId('ottawa')!);
+
+        files.damaged.add('ottawa');
+        if (basemap) files.downloaded.remove('ottawa');
+        final next = RegionStore(files: files, client: MockClient((r) async => server.handle(r)));
+        await next.load(bundle: _Bundle());
+        final ottawa = next.byId('ottawa')!;
+        expect(next.deviceRegions, [ottawa]);
+        expect((await next.mapFiles()).regions, basemap ? isEmpty : ['ottawa'], reason: 'an empty file opens no map');
+        expect(next.updatable, [ottawa], reason: 'though the server has nothing newer');
+        expect(next.isSmallUpdate(ottawa), !basemap);
+
+        await next.updateAll();
+        expect(files.basemaps, [true, basemap]);
+        expect(next.updatable, isEmpty);
+        expect((await next.mapFiles()).regions, ['ottawa']);
+      });
+    }
+
+    test('places that make no sense leave the map without places, and no more', () async {
+      final ottawa = store.byId('ottawa')!;
+      await store.download(ottawa);
+      files.pois = '{"features": [';
+      expect(await store.placesOf(ottawa), isNull);
     });
 
     test('a failed update keeps the old map and says why', () async {

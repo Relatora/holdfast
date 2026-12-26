@@ -48,6 +48,13 @@ class _Finder implements AddressFinder {
       ),
   ];
 
+  /// What is over the border.
+  Set<String> across = {};
+
+  @override
+  Future<Set<Poi>> placesAcross(Iterable<Poi> places, LatLng near) async =>
+      {for (final poi in places) if (across.contains(poi.name)) poi};
+
   /// The map knows number 12 too.
   bool doorHere = false;
 
@@ -141,6 +148,13 @@ void main() {
 
   test('a name finds places and streets', () async {
     expect(titles(await list.search('main', near: near)), ['Main Gas', 'Main Street']);
+  });
+
+  test('what is across a border goes last, and says so', () async {
+    finder.across = {'Main Gas'};
+    final found = await list.search('main', near: near);
+    expect(titles(found), ['Main Street', 'Main Gas']);
+    expect(found!.last.detail, contains('across the border'));
   });
 
   test('a business is found by its kind, without a connection', () async {

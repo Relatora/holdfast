@@ -181,7 +181,12 @@ class RegionStore extends ChangeNotifier {
     if (files.storesOffline) {
       // Trust the disk over the preference: files may have been cleared.
       for (final id in _ready.toList()) {
-        if (!await files.isDownloaded(id)) _ready.remove(id);
+        final hasBasemap = await files.isDownloaded(id);
+        if (await files.isDamaged(id)) {
+          _damaged[id] = (basemap: !hasBasemap);
+        } else if (!hasBasemap) {
+          _ready.remove(id);
+        }
       }
     }
     _builtAt = _readTimes(prefs, _kBuiltAt);
@@ -395,14 +400,19 @@ class RegionStore extends ChangeNotifier {
   /// True when [sizeOf] is an estimate rather than the server's number.
   bool isEstimate(Region region) => region is! SavedArea && !_hostedBytes.containsKey(region.id);
 
-  /// True when the server has a newer build of a map stored on this device.
+  /// The maps here with an empty file, and whether it is the basemap. An
+  /// update brings it back, also when the server has nothing newer.
+  final Map<String, ({bool basemap})> _damaged = {};
+
+  /// True when the server has a newer build of a map stored on this device,
+  /// or what is missing from it.
   /// Never on the web, which streams the server's current files anyway.
   bool updateAvailable(Region region) {
     if (region is SavedArea) return areas.updateAvailable(region);
     if (offlineMode || !files.storesOffline || !_ready.contains(region.id)) return false;
     final hosted = _hostedBuiltAt[region.id];
     final local = _builtAt[region.id];
-    return hosted != null && local != null && hosted.isAfter(local);
+    return hosted != null && (_damaged.containsKey(region.id) || local != null && hosted.isAfter(local));
   }
 
   /// Whether the update waiting for [region] leaves its basemap as it is:
@@ -410,6 +420,7 @@ class RegionStore extends ChangeNotifier {
   /// gigabytes. Servers before 0.19 don't say, so there it never does.
   bool isSmallUpdate(Region region) {
     final map = _hostedMapBuiltAt[region.id], local = _builtAt[region.id];
+    if (_damaged[region.id]?.basemap ?? false) return false;
     return updateAvailable(region) && map != null && local != null && !map.isAfter(local);
   }
 
@@ -502,7 +513,9 @@ class RegionStore extends ChangeNotifier {
         [
           for (final region in deviceRegions)
             if (region is! SavedArea)
-              if (stateOf(region).phase case RegionPhase.ready || RegionPhase.updating) await basemapSource(region),
+              if (stateOf(region).phase case RegionPhase.ready || RegionPhase.updating)
+                // One that can't be opened would keep all the others shut.
+                if (!files.storesOffline || await files.isDownloaded(region.id)) await basemapSource(region),
         ],
         squares: await areas.mapFiles(),
       );
@@ -537,7 +550,12 @@ class RegionStore extends ChangeNotifier {
   Future<PoiIndex?> _readPlaces(Region region) async {
     if (region is SavedArea) return areas.placesOf(region);
     final raw = await poisJson(region);
-    return raw == null ? null : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
+    try {
+      return raw == null ? null : PoiIndex.fromPack(jsonDecode(raw) as Map<String, Object?>);
+    } on FormatException catch (error) {
+      debugPrint('The places of ${region.id} are unreadable: $error');
+      return null; // The map itself still works.
+    }
   }
 
   /// The streets of a region that has them in squares, as a saved area does.
@@ -643,19 +661,27 @@ class RegionStore extends ChangeNotifier {
       _ready.add(region.id);
       _activeId ??= region.id; // the first map becomes the active one
       _partOf.remove(region.id);
+      _damaged.remove(region.id);
       if (build != null) _builtAt[region.id] = build;
       if (updating) _revisions[region.id] = (_revisions[region.id] ?? 0) + 1;
       await _persist();
     } on DownloadCancelledException {
       _states.remove(region.id);
     } catch (error) {
+      final full = isFull(error);
+      if (full) {
+        // Half a map would hold on to the last room there is.
+        _partOf.remove(region.id);
+        await files.discardParts(region.id).catchError((_) {});
+      }
+      final why = full ? noRoom : '$error';
       if (updating) {
         // The old map is untouched: keep it usable and say why the update
         // didn't happen.
         _states.remove(region.id);
-        _updateErrors[region.id] = '$error';
+        _updateErrors[region.id] = why;
       } else {
-        _states[region.id] = RegionState(RegionPhase.failed, error: '$error');
+        _states[region.id] = RegionState(RegionPhase.failed, error: why);
       }
     } finally {
       _cancels.remove(region.id);

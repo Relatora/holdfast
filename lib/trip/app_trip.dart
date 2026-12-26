@@ -41,6 +41,7 @@ import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
 import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
+import '../placement/search_order.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
 import '../pois/poi.dart' show Poi;
@@ -551,7 +552,12 @@ class AppTrip {
   }
 
   /// Finds streets and addresses, for the phone and the car.
-  late final AddressFinder finder = AddressFinder(regions: regions, network: network);
+  late final AddressFinder finder = AddressFinder(
+    regions: regions,
+    network: network,
+    borders: borders,
+    ownCountryFirst: () => settings.searchOrder == SearchOrder.myCountry,
+  );
 
   /// Where you are on a trip that is under way, for real.
   LatLng? get _onTheRoad => drive.active && !drive.preview ? drive.progress?.at ?? me : null;

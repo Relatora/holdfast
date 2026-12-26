@@ -135,10 +135,10 @@ class PlaceSearchBar extends StatelessWidget {
           ];
         }
         final here = near?.call(), from = ground?.call().near ?? here;
-        final matches = index.search(query, near: here);
+        final matches = index.search(query, near: here, limit: 90);
         final across = matches.isEmpty ? const <Poi>{} : await acrossBorder?.call(matches) ?? const <Poi>{};
         if (!context.mounted) return const [];
-        Widget tile(Poi poi) => ListTile(
+        Widget tile(Poi poi, {bool isAcross = false}) => ListTile(
           leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
           title: Text(poi.title),
           subtitle: Text(
@@ -147,7 +147,7 @@ class PlaceSearchBar extends StatelessWidget {
                 formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
               poi.kind,
               ?poi.address,
-              if (across.contains(poi)) 'across the border',
+              if (isAcross || across.contains(poi)) 'across the border',
             ].join(' · '),
           ),
           trailing: StarButton(poi: poi),

@@ -257,6 +257,33 @@ void main() {
       expect([for (final r in found) r.town], ['Near', 'Far']);
     });
 
+    test('the one that is meant is near the top, however far it is', () async {
+      String tower(double lat, String town) => at(lat, -75.70, '"name": "Iron Tower", "city": "$town"');
+      final found = await search('iron tower', {
+        'iron tower': [tower(10, 'Famous'), tower(46, 'B'), tower(48, 'D'), tower(45.5, 'A'), tower(47, 'C')].join(','),
+      });
+      expect([for (final r in found) r.town], ['A', 'B', 'Famous', 'C', 'D']);
+    });
+
+    test('names are asked for in English, houses and other alphabets as they are', () async {
+      final sent = <String, String?>{};
+      final photon = PhotonClient(
+        client: MockClient((request) async {
+          final asked = request.url.queryParameters;
+          if (asked['q'] case final q?) sent.putIfAbsent(q, () => asked['lang']);
+          return http.Response('{"features": []}', 200);
+        }),
+      );
+      for (final q in ['Eiffel Tower', 'Café Zoë', 'スターバックス', '12 rue Principale']) {
+        await photon.search(q, near: const LatLng(45.42, -75.70));
+      }
+      expect(sent['Eiffel Tower'], 'en');
+      expect(sent['Café Zoë'], 'en');
+      expect(sent.containsKey('スターバックス'), isTrue);
+      expect(sent['スターバックス'], isNull);
+      expect(sent['12 rue Principale'], isNull);
+    });
+
     test('what was found stays when a later question fails', () async {
       var calls = 0;
       final flaky = PhotonClient(

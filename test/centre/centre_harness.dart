@@ -61,6 +61,8 @@ class _Files implements RegionFiles {
   @override
   Future<bool> isDownloaded(String regionId) async => regionId == 'ottawa';
   @override
+  Future<bool> isDamaged(String regionId) async => false;
+  @override
   Future<String> basemapSource(String regionId) async => 'no such file';
   @override
   dynamic noSuchMethod(Invocation call) => Future<Null>.value();

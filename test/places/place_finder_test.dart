@@ -30,6 +30,12 @@ class _Finder extends AddressFinder {
   @override
   Future<List<AddressResult>> streets(String query, {required LatLng near, required Region? map}) async =>
       known ?? await super.streets(query, near: near, map: map);
+  /// The places over a border.
+  static Set<String> over = {};
+
+  @override
+  Future<Set<Poi>> placesAcross(Iterable<Poi> places, LatLng near) async =>
+      {for (final poi in places) if (over.contains(poi.name)) poi};
   @override
   Future<List<AddressResult>> readDoors(DoorQuestion ask) async => AddressFinder.doorsFor(ask);
   @override
@@ -277,6 +283,7 @@ void main() {
       west: -83, south: 42, east: -81, north: 44, approxBytes: 1000,
     );
     here = const LatLng(43, -82);
+    only = 'nothing';
     await open(tester);
     await type(tester, 'coffee');
     expect(find.textContaining('Update it under My maps'), findsOneWidget);
@@ -307,6 +314,87 @@ void main() {
     }
     await type(tester, 'oak mall road');
     expect(find.textContaining('Update it under My maps'), findsNothing);
+  });
+
+  for (final (name, size, letters) in [
+    ('phone', const Size(400, 860), 1.0),
+    ('small', const Size(360, 640), 1.3),
+    ('wide', const Size(1280, 760), 1.0),
+  ]) {
+    testWidgets('one across the border goes under those found online on this side ($name)', (tester) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await ownLetters(tester);
+      _Finder.over = {'Elm Pharmacy'};
+      addTearDown(() => _Finder.over = {});
+      answer =
+          '{"features": [{"geometry": {"coordinates": [-79.2, 43.9]}, '
+          '"properties": {"type": "house", "name": "Elm Pharmacy North", "city": "Farville", "country": "Canada"}}]}';
+      await open(tester);
+      await type(tester, 'elm pharm');
+      expect(asked, isEmpty);
+      // The map has one, but not one to go to.
+      await tester.pump(const Duration(milliseconds: 400));
+      await photo(tester, 'across-asking-$name');
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      expect(asked, hasLength(1));
+      final here = tester.getTopLeft(find.text('Elm Pharmacy North')).dy, across = tester.getTopLeft(find.text('Elm Pharmacy')).dy;
+      expect(here, lessThan(across));
+      expect(find.textContaining('across the border'), findsOneWidget);
+      await photo(tester, 'across-found-$name');
+      status = 503;
+      await type(tester, 'elm pharma');
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      expect(find.text('The search online failed'), findsOneWidget);
+      await photo(tester, 'across-failed-$name');
+      status = 200;
+      answer = '{"features": []}';
+      await type(tester, 'zzzz');
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      expect(find.text('Nothing found online'), findsOneWidget);
+      await photo(tester, 'across-nothing-$name');
+    });
+  }
+
+  testWidgets('what the map does not have is looked for online by itself, once', (tester) async {
+    answer =
+        '{"features": [{"geometry": {"coordinates": [-81.2, 42.9]}, '
+        '"properties": {"type": "house", "name": "Burger Barn", "city": "Farville", "country": "Canada"}}]}';
+    map = elmford;
+    here = const LatLng(43, -82);
+    await open(tester);
+    for (final typed in ['burg', 'burger', 'burger  barn']) {
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(asked, isEmpty, reason: 'not at every letter');
+    await type(tester, 'burger  barn');
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(asked, hasLength(1));
+    expect(asked.single.queryParameters['lang'], 'en');
+    expect(find.text('Farville, Canada'), findsOneWidget);
+    await tester.tap(find.text('Burger Barn'));
+    await tester.pumpAndSettle();
+    expect(picked!.at, const LatLng(42.9, -81.2));
+  });
+
+  testWidgets('and not without a connection, for two letters, or when it is here', (tester) async {
+    map = elmford;
+    here = const LatLng(43, -82);
+    await open(tester);
+    for (final typed in ['bean there', 'zq', "sam's house"]) {
+      await type(tester, typed);
+      await tester.pump(const Duration(seconds: 2));
+    }
+    network.online = false;
+    await type(tester, 'burger barn');
+    await tester.pump(const Duration(seconds: 2));
+    expect(asked, isEmpty);
+    expect(find.textContaining('needs a connection'), findsOneWidget);
   });
 
   testWidgets('a business that is on the map and online is there once', (tester) async {

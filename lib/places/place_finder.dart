@@ -81,7 +81,7 @@ class AddressMatches extends StatefulWidget {
 
   /// What the map's own list of places has, and how to show one of them.
   final List<Poi> places;
-  final Widget Function(Poi)? placeTile;
+  final Widget Function(Poi, {required bool isAcross})? placeTile;
 
   @override
   State<AddressMatches> createState() => _AddressMatchesState();
@@ -89,6 +89,10 @@ class AddressMatches extends StatefulWidget {
 
 class _AddressMatchesState extends State<AddressMatches> {
   List<AddressResult> _streets = const [], _addresses = const [], _businesses = const [];
+
+  /// Which of the places are across a border, and go last. What was found out
+  /// for the last few letters stays, or the list would jump at every one.
+  final _across = <Poi>{};
 
   /// The words [_businesses] are for. Those of a letter ago stay until the new
   /// ones are there, or the list would jump twice at every letter.
@@ -121,19 +125,30 @@ class _AddressMatchesState extends State<AddressMatches> {
     super.dispose();
   }
 
+  /// Whether the map or the saved places have what was typed. A street with
+  /// the name of a shop isn't the shop, and one across a border isn't the one
+  /// to go to.
+  bool _isKnownHere(List<AddressResult> streets, List<AddressResult> businesses) =>
+      widget.places.any((poi) => !_across.contains(poi)) ||
+      businesses.any((hit) => !hit.isAcross) ||
+      streets.any((hit) => !hit.isAcross && hit.source != AddressSource.street || soundsLikeStreet(widget.query)) ||
+      (context.read<SavedPlaces?>()?.matching(widget.query).isNotEmpty ?? false);
+
   void _look() {
     _soon?.cancel();
     _later?.cancel();
+    _later = null;
     _looking = widget.query.length >= 2;
     if (!_looking) return;
     // Between two letters there is no use in starting.
     _soon = Timer(const Duration(milliseconds: 180), () async {
       final query = widget.query;
       final SearchGround(:finder, :near, :map) = widget.ground;
-      final (streets, businesses, none) = await (
+      final (streets, businesses, none, across) = await (
         finder.streets(query, near: near, map: map),
         finder.businesses(query, near: near, map: map),
         finder.lacksBusinesses(map),
+        finder.placesAcross(widget.places, near),
       ).wait;
       if (!mounted || query != widget.query) return;
       setState(() {
@@ -141,14 +156,22 @@ class _AddressMatchesState extends State<AddressMatches> {
         _businesses = businesses;
         _businessesFor = query;
         _noBusinesses = none;
+        _across.addAll(across);
         _looking = false;
       });
+      if (_isKnownHere(streets, businesses) || !widget.ground.canGoOnline || query.trim().length < 3) return;
+      // Nothing by that name on this device: then it is somewhere else, and
+      // nobody should have to say so. After a pause, as every letter counts.
+      _later ??= Timer(const Duration(milliseconds: 700), _goOnline);
     });
     // A whole address can only be meant one way: no need to ask for it.
     if (widget.ground.canGoOnline && AddressFinder.looksLikeAddress(widget.query)) {
       _later = Timer(const Duration(milliseconds: 900), _goOnline);
     }
   }
+
+  /// Nobody reads further than this.
+  static const _most = 50;
 
   Future<void> _goOnline() async {
     _later?.cancel();
@@ -197,12 +220,15 @@ class _AddressMatchesState extends State<AddressMatches> {
         hit.isStreet && called(hit) == called(street) && const Distance().distance(hit.point, street.point) < 20000);
     // Still the words of a moment ago, but only if they are the start of these.
     final businesses = widget.query.startsWith(_businessesFor) ? _businesses : const <AddressResult>[];
-    final places = withBusinesses(widget.query, widget.places, businesses, near: widget.ground.near);
+    final places = withBusinesses(widget.query, widget.places, businesses, near: widget.ground.near, across: _across);
+    // What is across a border goes under all that isn't, found online too.
+    final own = [for (final place in places) if (!isPlaceAcross(place, _across)) place].take(_most);
+    final others = [for (final place in places) if (isPlaceAcross(place, _across)) place].take(_most - own.length);
     // The first few, and the rest under what else there is: of a chain there
     // can be more than anybody wants to scroll past.
     final above = soundsLikeStreet(widget.query) && streets.isNotEmpty ? 0 : 8;
     Widget row(FoundPlace place) => switch (place) {
-      (:final poi?, business: _, meters: _) => widget.placeTile?.call(poi) ?? const SizedBox.shrink(),
+      (:final poi?, business: _, meters: _) => widget.placeTile?.call(poi, isAcross: _across.contains(poi)) ?? const SizedBox.shrink(),
       (poi: _, :final business?, meters: _) => _tile(business),
       _ => const SizedBox.shrink(),
     };
@@ -210,7 +236,7 @@ class _AddressMatchesState extends State<AddressMatches> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ...places.take(above).map(row),
+        ...own.take(above).map(row),
         for (final place in saved)
           ListTile(
             leading: Icon(place.kind.icon),
@@ -221,7 +247,8 @@ class _AddressMatchesState extends State<AddressMatches> {
         for (final hit in addresses) _tile(hit),
         for (final hit in streets)
           if (!isOnline(hit)) _tile(hit),
-        ...places.skip(above).map(row),
+        ...own.skip(above).map(row),
+        ...others.map(row),
         // A street may be called after the shopping centre that isn't found.
         if (_noBusinesses && places.isEmpty && addresses.isEmpty && number == null && !soundsLikeStreet(widget.query))
           const ListTile(
@@ -253,7 +280,7 @@ class _AddressMatchesState extends State<AddressMatches> {
           ListTile(
             leading: const Icon(Icons.travel_explore_rounded),
             title: const Text('Search online'),
-            subtitle: Text('“${widget.query}”: addresses and businesses anywhere, the closest first'),
+            subtitle: Text('“${widget.query}”: addresses and businesses anywhere'),
             onTap: _goOnline,
           )
         else if (nothing)
@@ -290,7 +317,14 @@ class _AddressMatchesState extends State<AddressMatches> {
       AddressSource.online => hit.isStreet ? Icons.add_road_rounded : Icons.location_on_rounded,
     }),
     title: Text(hit.title),
-    subtitle: hit.subtitle.isEmpty ? null : Text(hit.subtitle),
+    // Online the country is in it already.
+    subtitle: switch ([
+      if (hit.subtitle.isNotEmpty) hit.subtitle,
+      if (hit.isAcross && hit.source != AddressSource.online) 'across the border',
+    ]) {
+      [] => null,
+      final about => Text(about.join(' · ')),
+    },
     trailing: Text(widget.ground.distanceTo(hit.point)),
     onTap: () => widget.onAddress(hit),
   );
@@ -456,12 +490,12 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
   @override
   Widget build(BuildContext context) {
     final query = oneLine(_words.text), near = widget.ground.near;
-    final matches = query.isEmpty ? const <Poi>[] : widget.index.search(query, near: near);
+    final matches = query.isEmpty ? const <Poi>[] : widget.index.search(query, near: near, limit: 90);
     final starred = context.read<FavoritesStore?>()?.places ?? const <Poi>[];
-    Widget poiTile(Poi poi) => ListTile(
+    Widget poiTile(Poi poi, {bool isAcross = false}) => ListTile(
       leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
-      subtitle: Text([poi.kind, ?poi.address].join(' · ')),
+      subtitle: Text([poi.kind, ?poi.address, if (isAcross) 'across the border'].join(' · ')),
       trailing: Text(formatDistance(distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude))),
       onTap: () => _pick(poi.wayIn, poi.title),
     );
