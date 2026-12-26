@@ -10,7 +10,6 @@ import '../deck/time_dial.dart';
 import '../hazards/hazard.dart';
 import '../map/map_palette.dart';
 import '../navigation/drive_view.dart' show formatClock, trafficLayer;
-import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart' show RouteTrack;
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart';
@@ -61,11 +60,15 @@ class DirectionsPanel extends StatefulWidget {
     this.onDial,
     this.note,
     this.onAddStop,
-    this.traffic = const [],
+    this.track,
+    this.onShareSpeed,
   });
 
-  /// Where the route is slow.
-  final List<TrafficStretch> traffic;
+  /// The route's road with the traffic on it, where that is known.
+  final RouteTrack? track;
+
+  /// Asks whether to share how fast the road is; null once that is answered.
+  final VoidCallback? onShareSpeed;
 
   /// More about where it goes, under the answer.
   final Widget? note;
@@ -120,10 +123,10 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
   Object? _leaveKey;
 
   LeaveBy _leaveBy(RoutePlan plan, DateTime now) {
-    final key = (plan, Object.hashAll(widget.hazards), now.millisecondsSinceEpoch ~/ 60000);
+    final key = (plan, Object.hashAll([...widget.hazards, ...?widget.track?.traffic]), now.millisecondsSinceEpoch ~/ 60000);
     if (key != _leaveKey) {
       _leaveKey = key;
-      _leave = leaveByFor(plan, widget.hazards, now: now);
+      _leave = leaveByFor(plan, widget.hazards, now: now, track: widget.track);
     }
     return _leave;
   }
@@ -154,7 +157,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               (final end?, final to?) => distanceMeters(end.latitude, end.longitude, to.latitude, to.longitude),
               _ => 0,
             },
-            traffic: trafficOnTheWay(widget.traffic),
+            traffic: widget.track?.traffic ?? const [],
           );
     final outlook = widget.outlook, place = widget.place;
     final tooLate = leave.tooLate(start);
@@ -281,6 +284,14 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             action: d.fromMyLocation ? 'Use map centre' : 'Use my location',
             onAction: () => d.useMyLocation(!d.fromMyLocation),
           ),
+          // Last, as it is not about this trip.
+          if (plan?.mode == TravelMode.car && widget.onShareSpeed != null)
+            DeckNote(
+              icon: Icons.speed_rounded,
+              text: 'Warn others of slow roads as you drive?',
+              action: 'See how',
+              onAction: widget.onShareSpeed,
+            ),
         ],
         DeckActions([
           DeckButton(icon: Icons.close_rounded, tooltip: 'Close directions', onPressed: d.close),
@@ -365,7 +376,6 @@ List<Widget> routeLayers(
   RoutePlan plan,
   MapPalette map, {
   RouteTrack? track,
-  List<TrafficStretch> traffic = const [],
 }) {
   return [
     PolylineLayer(
@@ -383,7 +393,7 @@ List<Widget> routeLayers(
           ),
       ],
     ),
-    if (track != null && traffic.isNotEmpty) trafficLayer(track, traffic, map, width: 6),
+    if (track != null && track.traffic.isNotEmpty) trafficLayer(track, map, width: 6),
     MarkerLayer(
       markers: [
         _endpoint(plan.legs.first.points.first, Icons.trip_origin_rounded, map.route, map.routeCasing),

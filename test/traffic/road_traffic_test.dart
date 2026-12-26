@@ -4,16 +4,16 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/same_event.dart';
 import 'package:holdfast/map/map_palette.dart';
 import 'package:holdfast/navigation/drive_view.dart';
-import 'package:holdfast/navigation/road_traffic.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/directions_panel.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/traffic/road_traffic.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../photo.dart';
 import '../routing/router_test.dart' show routerFor;
-import 'bypass.dart' as bypass;
+import '../navigation/bypass.dart' as bypass;
 
 Hazard _jam(
   LatLng at, {
@@ -127,8 +127,24 @@ void main() {
     expect(trafficAhead(all, 1400), 'Slow traffic for another 400 m.');
     expect(trafficAhead(all, 1790), 'A traffic jam in 3.2 km, for 1.2 km.');
     expect(trafficAhead(all, 6200), isNull);
-    expect(trafficOnTheWay(all), 'A traffic jam on 2.0 km of the way.');
+    expect(trafficOnTheWay(all), 'A traffic jam on 1.2 km and slow traffic on 800 m of the way.');
     expect(trafficOnTheWay(const []), isNull);
+    const wait = [TrafficStretch(1000, 2000, Traffic.standing, extra: 240)];
+    expect(trafficAhead(wait, 0), 'A traffic jam in 1.0 km, for 1.0 km, 4 min longer than usual.');
+    expect(trafficAhead(wait, 1500), 'A traffic jam for another 500 m, 2 min longer than usual.');
+    expect(trafficOnTheWay(wait), 'A traffic jam on 1.0 km of the way, 4 min longer than usual.');
+  });
+
+  test('the wait is part of every time along the road from there on', () {
+    final road = RouteTrack(track.plan), usual = road.totalSeconds;
+    final tracker = NavTracker(road);
+    final before = tracker.update(road.pointAt(1000)).remaining;
+    road.traffic = const [TrafficStretch(2000, 3000, Traffic.standing, extra: 300)];
+    expect(road.secondsAt(2000), road.usualSecondsAt(2000));
+    expect(road.secondsAt(2500), closeTo(road.usualSecondsAt(2500) + 150, 0.01));
+    expect(road.totalSeconds, closeTo(usual + 300, 0.01));
+    expect(tracker.update(road.pointAt(1000)).remaining - before, const Duration(minutes: 5));
+    expect(tracker.update(road.pointAt(3200)).remaining.inSeconds, closeTo(road.usualSecondsAt(road.length) - road.usualSecondsAt(3200), 2));
   });
 
   test('it is worked out once, again when something changes, and a report runs out', () {
@@ -160,7 +176,8 @@ void main() {
       ..physicalSize = const Size(400, 420)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final stretches = [_slow(middle - 900, middle - 100), _standing(middle - 100, middle + 700)];
+    track.traffic = [_slow(middle - 900, middle - 100), _standing(middle - 100, middle + 700)];
+    addTearDown(() => track.traffic = const []);
     for (final (name, map) in [('day', MapPalette.day), ('dusk', MapPalette.dusk), ('night', MapPalette.night)]) {
       for (final driving in [true, false]) {
         await tester.pumpWidget(
@@ -169,8 +186,8 @@ void main() {
               key: ValueKey('$name $driving'),
               options: MapOptions(initialCenter: track.pointAt(middle - 100), initialZoom: 14, backgroundColor: map.land),
               children: driving
-                  ? driveRouteLayers(track, middle - 1100, map, traffic: stretches)
-                  : routeLayers(track.plan, map, track: track, traffic: stretches),
+                  ? driveRouteLayers(track, middle - 1100, map)
+                  : routeLayers(track.plan, map, track: track),
             ),
           ),
         );

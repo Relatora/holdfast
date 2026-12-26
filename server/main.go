@@ -37,6 +37,12 @@
 // OUTAGES_DIR is where the tables are kept (default build/outages beside
 // REGIONS_DIR).
 //
+// Drivers who agree to it share how fast each stretch of road was, and get
+// where it is slow (see speeds.go). It stays in memory, for 15 minutes.
+// SPEED_DRIVERS is how many different people it takes (default 2). Behind a
+// proxy CALLER_HEADER has to name the header it writes the caller's address
+// in, such as CF-Connecting-IP. SPEEDS=off leaves it out.
+//
 // Offline maps for any area are prepared on demand from Geofabrik's country
 // files (see areas.go), which are kept in COUNTRY_FILES_DIR (default .osm in
 // REGIONS_DIR, at most 10 GB). AREA_WORKERS is how many processor cores that
@@ -79,7 +85,15 @@ func main() {
 		log.Print("using in-memory store (set DATABASE_URL for PostgreSQL)")
 	}
 
-	server := &Server{store: store, regionsDir: regionsDir}
+	server := &Server{store: store, regionsDir: regionsDir, callerHeader: os.Getenv("CALLER_HEADER")}
+	if os.Getenv("SPEEDS") != "off" {
+		drivers, err := strconv.Atoi(envOr("SPEED_DRIVERS", strconv.Itoa(speedDrivers)))
+		if err != nil || drivers < 1 {
+			log.Fatalf("SPEED_DRIVERS must be 1 or more")
+		}
+		server.speeds = NewSpeeds(drivers)
+		go server.speeds.Run(ctx.Done())
+	}
 	if os.Getenv("PLANET_BUILDS") != "off" {
 		server.planet = NewPlanetSource(ctx, planetBuildsURL, 12*time.Hour)
 	}

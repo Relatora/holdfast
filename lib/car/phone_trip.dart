@@ -16,7 +16,6 @@ import '../navigation/detour.dart';
 import '../navigation/drive_answer.dart';
 import '../navigation/drive_controller.dart';
 import '../navigation/other_ways.dart';
-import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../outlook/outlook.dart';
 import '../outlook/outlook_text.dart' show Statement;
@@ -28,6 +27,7 @@ import '../routing/router.dart';
 import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../theme/app_theme_mode.dart';
+import '../traffic/road_traffic.dart';
 import '../vehicle/vehicle.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../trip/app_trip.dart';
@@ -297,7 +297,7 @@ class PhoneTrip implements CarHost {
     final (:at, :here) = place();
     final track = drive.track, progress = drive.progress, now = drive.now;
     final planned = track == null ? _planned() : null;
-    final slow = traffic?.on(track ?? planned) ?? const <TrafficStretch>[];
+    if (!drive.preview) traffic?.on(track);
     final Statement says;
     if (_lost(now)) {
       says = lostForCar;
@@ -312,7 +312,7 @@ class PhoneTrip implements CarHost {
         arrived: arrived,
         clock: clock,
         distance: formatDistance,
-        traffic: preview ? null : trafficAhead(slow, progress.alongMeters),
+        traffic: preview ? null : trafficAhead(track.traffic, progress.alongMeters),
       );
       says = arrived
           ? arrivedForCar(directions.destinationLabel, clearOf: clearAtTheEnd(road), state: drive.state)
@@ -345,7 +345,6 @@ class PhoneTrip implements CarHost {
       stopped: (track == null || progress?.state == NavState.arrived) && _standing.still(now),
       track: track,
       planned: planned,
-      traffic: slow,
       progress: progress,
       speedMps: drive.speedMps,
       over: drive.overLimit,
@@ -371,6 +370,7 @@ class PhoneTrip implements CarHost {
   RouteTrack? _planned() {
     final plan = directions.plan;
     if (plan == null) return _plan = null;
+    if (traffic case final traffic?) return traffic.planned(plan);
     return identical(_plan?.plan, plan) ? _plan : _plan = RouteTrack(plan);
   }
 

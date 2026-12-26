@@ -12,10 +12,12 @@ import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/hazards/hazard_repository.dart';
+import 'package:holdfast/hazards/same_event.dart' show isYourSide;
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
-import 'package:holdfast/navigation/route_track.dart' show NavState;
+import 'package:holdfast/navigation/route_track.dart' show NavState, RouteTrack;
+import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/parking/parked_car.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
@@ -27,6 +29,8 @@ import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/navigation/drive_view.dart' show DrivePuck, OtherWaySign;
 import 'package:holdfast/navigation/report_cheer.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/traffic/road_cells.dart';
+import 'package:holdfast/traffic/shared_speeds.dart';
 import 'package:holdfast/trip/app_trip.dart';
 import 'package:holdfast/voice/cues.dart' show DriveSound;
 import 'package:http/http.dart' as http;
@@ -56,6 +60,7 @@ void main() {
     bool bypass = false,
     DeviceLocator? locator,
     List<Object?>? parking,
+    SharedSpeeds? speeds,
   }) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -105,9 +110,11 @@ void main() {
       settings: settings,
       locator: locator ?? DeviceLocator(),
       parked: parked,
+      speeds: speeds,
     );
     addTearDown(() {
       trip.dispose();
+      speeds?.dispose();
       hazards.dispose();
       regions.dispose();
     });
@@ -427,6 +434,85 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
     FlutterError.onError = report;
+  });
+
+  testWidgets('slow roads are on the way before you set off, and count; your own drive is told after a yes', (tester) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final road = _Road()..here = const LatLng(35.605, 139.69);
+    var slow = <String, Map<String, double>>{};
+    final told = <Object?>[];
+    final speeds = SharedSpeeds(
+      gate: NetworkGate(),
+      server: 'http://test',
+      client: MockClient((r) async {
+        if (r.method == 'POST') told.add(jsonDecode(r.body));
+        return http.Response(r.method == 'POST' ? '' : jsonEncode({'slow': slow}), 200);
+      }),
+    );
+    await start(tester, locator: road, speeds: speeds);
+    await screen(tester);
+    trip.directions.mode = TravelMode.car;
+    const to = LatLng(35.655, 139.69);
+    await tester.runAsync(() => trip.openDirections(to, 'The end of the road'));
+    final cells = roadCells(RouteTrack(trip.directions.plan!));
+    slow = {
+      cells.first.square: {
+        for (final (i, cell) in cells.indexed)
+          if (i > 3 && i < 9) cell.road: i < 6 ? 0.5 : 0.2,
+      },
+    };
+    await work(tester);
+    await work(tester);
+    expect(find.textContaining('min longer than usual'), findsOneWidget);
+    expect(find.text('Warn others of slow roads as you drive?'), findsOneWidget);
+    await photo(tester, 'slow-plan');
+
+    // Looking away is no answer, and leaves the question.
+    Future<void> ask() async {
+      await tester.ensureVisible(find.text('See how'));
+      await tester.tap(find.text('See how'));
+      await work(tester);
+    }
+
+    await ask();
+    await photo(tester, 'slow-ask');
+    await tester.tapAt(const Offset(5, 5));
+    await work(tester);
+    expect(settings.shareSpeed, isNull);
+    await ask();
+    await tester.tap(find.text('Share'));
+    await work(tester);
+    expect(settings.shareSpeed, isTrue);
+    expect(find.text('Warn others of slow roads as you drive?'), findsNothing);
+
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.615, 139.69));
+    await work(tester);
+    await work(tester);
+    expect(find.textContaining('Slow traffic in'), findsOneWidget);
+    await photo(tester, 'slow-drive');
+    expect(trip.drive.track!.totalSeconds, greaterThan(trip.drive.track!.usualSecondsAt(trip.drive.track!.length) + 120));
+    trip.end();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('a jam reported on the way is on your side of the road, whatever road it is', (tester) async {
+    final road = _Road()..here = const LatLng(35.61, 139.69);
+    await start(tester, locator: road);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'The end of the road'));
+    trip.start(DriveSource.device);
+    road.go(const LatLng(35.62, 139.69));
+    await tester.pump();
+    final jam = (await trip.reportHere(HazardType.trafficJam, const LatLng(35.62, 139.69)))!;
+    final crash = (await trip.reportHere(HazardType.crash, const LatLng(35.62, 139.69)))!;
+    expect(isYourSide(jam, 0), isTrue);
+    expect(isYourSide(jam, 180), isFalse);
+    expect(isYourSide(crash, 180), isTrue, reason: 'one blocks both, unless the road is divided');
+    expect(trip.traffic.on(trip.drive.track), isNotEmpty);
+    trip.end();
   });
 
   testWidgets('a road that is reported blocked on the way is gone round, unless you say no', (tester) async {

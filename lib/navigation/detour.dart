@@ -204,6 +204,7 @@ class DetourWatch extends ChangeNotifier {
     }
     if (!identical(track, drive.track)) return;
     final way = plan == null || !_leadsRound(hazard, plan, track) ? null : OtherWay.beside(track, plan, along: along);
+    if (way != null) drive.readTraffic?.call(way.track);
     if (way == null) {
       _settled.addAll(hazard.reportIds);
       return;
@@ -248,7 +249,7 @@ class DetourWatch extends ChangeNotifier {
   /// Shorter when the turning comes sooner. Nobody is sent on a long journey
   /// without having asked for it.
   Duration? _thinking(RouteTrack track, double along, OtherWay way, double meters) {
-    final rest = track.totalSeconds - track.secondsAt(along);
+    final rest = track.usualSecondsAt(track.length) - track.usualSecondsAt(along);
     if (way.extra.inSeconds > math.max(20 * 60, rest)) return null;
     final seconds = math.min(meters, way.forkMeters - along) / math.max(1, drive.pace) - 5;
     return Duration(seconds: seconds.clamp(4, thinkingTime.inSeconds).round());

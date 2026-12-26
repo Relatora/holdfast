@@ -16,6 +16,7 @@ import '../map/place_dots.dart';
 import '../terrain/relief_layer.dart';
 import '../terrain/heights.dart';
 import '../platform/feel.dart';
+import '../traffic/share_speed_dialog.dart';
 import 'map_tools.dart';
 import '../map/map_files.dart';
 import '../map/map_layers.dart';
@@ -1187,6 +1188,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       }
     }
     _schedulePlaceWind();
+  }
+
+  /// Whether your drives tell others how fast the road is. Asked once.
+  Future<void> _askToShareSpeed() async {
+    final answer = await askToShareSpeed(context);
+    if (answer != null) _trip.settings.shareSpeed = answer;
   }
 
   void _onPlaceStep(PlaceStep step) {
@@ -3011,17 +3018,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         // guiding, the road ahead bold and the road behind faded.
                         if (driving)
                           ListenableBuilder(
-                            listenable: Listenable.merge([_drive, _trip.ways, _trip.detours, _trip.traffic]),
+                            listenable: Listenable.merge([_drive, _trip.ways, _trip.detours]),
                             builder: (context, _) => switch (_drive.track) {
                               final track? => Stack(
                                 children: [
                                   otherWaysLayer([..._trip.ways.ways, ?_trip.detours.offer?.way], colors.map),
-                                  ...driveRouteLayers(
-                                    track,
-                                    _drive.progress?.alongMeters ?? 0,
-                                    colors.map,
-                                    traffic: _drive.preview ? const [] : _trip.traffic.on(track),
-                                  ),
+                                  ...driveRouteLayers(track, _drive.progress?.alongMeters ?? 0, colors.map),
                                 ],
                               ),
                               null => const SizedBox.shrink(),
@@ -3030,12 +3032,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         else if (_directions.plan case final plan?)
                           ListenableBuilder(
                             listenable: _trip.traffic,
-                            builder: (context, _) {
-                              final track = _trip.traffic.trackOf(plan);
-                              return Stack(
-                                children: routeLayers(plan, colors.map, track: track, traffic: _trip.traffic.on(track)),
-                              );
-                            },
+                            builder: (context, _) =>
+                                Stack(children: routeLayers(plan, colors.map, track: _trip.traffic.planned(plan))),
                           ),
                         WorldMarkerLayer(
                           markers: [
@@ -3636,7 +3634,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                         (_) => DriveDeck(
                           drive: _drive,
                           detours: _trip.detours,
-                          traffic: _trip.traffic,
                           destination: _directions.destinationLabel,
                           hazards: all,
                           // Without a fix, these are about the middle of the map.
@@ -3655,24 +3652,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       ),
                       // A route: when to leave, how, and Go.
                       null when _directions.isOpen => _deck(
-                        (dial) => DirectionsPanel(
-                          directions: _directions,
-                          traffic: switch (_directions.plan) {
-                            final plan? => _trip.traffic.on(_trip.traffic.trackOf(plan)),
-                            null => const [],
-                          },
-                          onPark: _park,
-                          parkingUnknown: _parkingUnknown,
-                          onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
-                          onAddStop: widget.training ? null : _findStop,
-                          onGo: () => _startDrive(DriveSource.device),
-                          onPreview: () => _startDrive(DriveSource.preview),
-                          hazards: all,
-                          outlook: outlook,
-                          place: place.at,
-                          dial: dial,
-                          onDial: _onDial,
-                          note: _streetsNote() ?? _routeBorderNote(),
+                        // What is known of the traffic arrives a moment after the route.
+                        (dial) => ListenableBuilder(
+                          listenable: _trip.traffic,
+                          builder: (context, _) => DirectionsPanel(
+                            directions: _directions,
+                            track: switch (_directions.plan) {
+                              final plan? => _trip.traffic.planned(plan),
+                              null => null,
+                            },
+                            onShareSpeed: _trip.asksToShareSpeed ? _askToShareSpeed : null,
+                            onPark: _park,
+                            parkingUnknown: _parkingUnknown,
+                            onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
+                            onAddStop: widget.training ? null : _findStop,
+                            onGo: () => _startDrive(DriveSource.device),
+                            onPreview: () => _startDrive(DriveSource.preview),
+                            hazards: all,
+                            outlook: outlook,
+                            place: place.at,
+                            dial: dial,
+                            onDial: _onDial,
+                            note: _streetsNote() ?? _routeBorderNote(),
+                          ),
                         ),
                         icon: Icons.directions_rounded,
                       ),

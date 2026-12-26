@@ -88,6 +88,10 @@ class DriveController extends ChangeNotifier {
   SpeedLimit? get speedLimit =>
       _progress?.state == NavState.guiding ? _track?.limitAt(_progress!.alongMeters) : null;
 
+  /// Brings the traffic on a road up to date, before the times along it are
+  /// read. Not for a preview, which is of the road and not of today.
+  void Function(RouteTrack track)? readTraffic;
+
   /// Whether you want a nudge before traffic lights.
   bool Function() nudgeAtLights = () => true;
 
@@ -264,6 +268,7 @@ class DriveController extends ChangeNotifier {
     final tracker = _tracker;
     if (tracker == null) return;
     _lastAt = at;
+    if (!preview) readTraffic?.call(_track!);
     var progress = tracker.update(at, accuracyMeters: _accuracy, hazards: hazards(), now: now);
     if (progress.stopsDone > _stopsDone) {
       final more = progress.stopsDone - _stopsDone;

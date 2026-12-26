@@ -221,6 +221,15 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (value) => settings.nudgeAtLights = value,
           ),
           FeltSwitchTile(
+            secondary: const Icon(Icons.speed_rounded),
+            title: const Text('Share how fast the road is'),
+            subtitle: const Text(
+              'On a trip by car, so that others see where it is slow. Without your name or your trip.',
+            ),
+            value: settings.shareSpeed ?? false,
+            onChanged: (value) => settings.shareSpeed = value,
+          ),
+          FeltSwitchTile(
             secondary: const Icon(Icons.zoom_in_rounded),
             title: const Text('Zoom buttons on the map'),
             subtitle: const Text('Handy with gloves. Without them, pinch or double-tap to zoom.'),

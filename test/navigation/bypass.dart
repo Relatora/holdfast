@@ -40,10 +40,13 @@ PackBuilder town({bool bypass = true}) {
 class TestRoad extends DeviceLocator {
   final _fixes = StreamController<Fix>.broadcast();
   LatLng here = start;
-  Fix get _fix => Fix(at: here, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now());
+  Fix get _fix => Fix(at: here, accuracyMeters: 5, source: FixSource.gps, time: DateTime.now(), speedMps: _speed);
 
-  void go(LatLng to) {
+  double? _speed;
+
+  void go(LatLng to, {double? speed}) {
     here = to;
+    _speed = speed;
     _fixes.add(_fix);
   }
 

@@ -22,6 +22,7 @@ import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/traffic/road_traffic.dart';
 import 'package:holdfast/vehicle/vehicle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart';
@@ -98,6 +99,7 @@ void main() {
   late List<Hazard> mine;
   late SavedPlaces saved;
   late PhoneTrip trip;
+  late RoadTraffic traffic;
   late _Road road;
   late CarLink link;
   late (Vehicle, VehicleColor) vehicle;
@@ -120,7 +122,9 @@ void main() {
     hazardChanges = ValueNotifier(0);
     drive = DriveController(locator: road = _Road())..hazards = (() => hazards);
     directions = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => here);
+    traffic = RoadTraffic(hazards: () => hazards);
     trip = PhoneTrip(
+      traffic: traffic,
       drive: drive,
       directions: directions,
       hazardChanges: hazardChanges,
@@ -171,6 +175,7 @@ void main() {
 
   tearDown(() {
     link.detach(trip);
+    traffic.dispose();
     drive.dispose();
     directions.dispose();
   });
@@ -279,6 +284,36 @@ void main() {
     expect(car.sent('route').last, isNull);
     expect(car.now['mode'], 'looking');
     await car.press('connected', false);
+  });
+
+  test('slow stretches go to the car with the road, and again when they change', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    await directions.open(to: ne, label: 'Clinic', regionId: 'town', avoid: const [], by: TravelMode.car);
+    await _tick();
+    expect(car.sent('traffic').last, isEmpty);
+    final jam = traffic.planned(directions.plan!).pointAt(400);
+    hazards.add(
+      Hazard(
+        id: 'jam',
+        type: HazardType.trafficJam,
+        severity: HazardSeverity.high,
+        latitude: jam.latitude,
+        longitude: jam.longitude,
+        reportedBy: 'a',
+        reportedAt: DateTime.now().toUtc(),
+      ),
+    );
+    traffic.changed();
+    await _tick();
+    final sent = car.got.where((c) => c.method == 'traffic').length;
+    final [from, to, kind, ...] = car.sent('traffic').last! as Float64List;
+    expect(from, lessThan(400));
+    expect(to, greaterThan(from));
+    expect(kind, Traffic.standing.index);
+    await _tick();
+    expect(car.got.where((c) => c.method == 'traffic').length, sent, reason: 'nothing new');
   });
 
   test('the other ways and a way round are the phone\'s, and so is the answer', () async {

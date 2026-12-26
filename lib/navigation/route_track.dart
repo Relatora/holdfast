@@ -16,6 +16,7 @@ import '../hazards/same_event.dart' show isYourSide;
 import '../routing/directions.dart' show avoidAreas;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import '../traffic/traffic_stretch.dart';
 
 /// A step of the route with how far along the route it starts.
 class TrackStep {
@@ -159,6 +160,11 @@ class RouteTrack {
   static const sameSignMeters = 45.0;
 
   final RoutePlan plan;
+
+  /// Where the road is slow now, in order (see lib/traffic). The times along
+  /// it count with that, except the usual ones.
+  List<TrafficStretch> traffic = const [];
+
   final List<LatLng> points;
   final List<double> _along;
   final List<double> _seconds;
@@ -314,7 +320,13 @@ class RouteTrack {
     final span = _along[i + 1] - _along[i];
     final t = span <= 0 ? 0.0 : (m - _along[i]) / span;
     final a = points[i], b = points[i + 1];
-    return LatLng(a.latitude + (b.latitude - a.latitude) * t, a.longitude + (b.longitude - a.longitude) * t);
+    // The short way round, where the road crosses the date line.
+    final east = (b.longitude - a.longitude + 540) % 360 - 180;
+    final longitude = a.longitude + east * t;
+    return LatLng(
+      a.latitude + (b.latitude - a.latitude) * t,
+      longitude > 180 ? longitude - 360 : longitude < -180 ? longitude + 360 : longitude,
+    );
   }
 
   /// The direction of travel [meters] along the route, in degrees from north.
@@ -328,8 +340,12 @@ class RouteTrack {
     return bearingDegrees(points[i], points[i + 1]);
   }
 
-  /// Planned seconds from the start to [meters] along the route.
-  double secondsAt(double meters) {
+  /// Seconds from the start to [meters] along the route, in the traffic there
+  /// is.
+  double secondsAt(double meters) => usualSecondsAt(meters) + extraUntil(traffic, meters);
+
+  /// The same on a road without traffic.
+  double usualSecondsAt(double meters) {
     if (points.length < 2) return 0;
     final m = meters.clamp(0.0, length);
     final i = _segmentAt(m);
@@ -338,14 +354,14 @@ class RouteTrack {
     return _seconds[i] + (_seconds[i + 1] - _seconds[i]) * t;
   }
 
-  double get totalSeconds => _seconds.isEmpty ? 0 : _seconds.last;
+  double get totalSeconds => secondsAt(length);
 
   /// How far along the route the planned clock reads [seconds] (the
-  /// inverse of [secondsAt]), for playing the route back.
+  /// inverse of [usualSecondsAt]), for playing the route back.
   double alongAtSeconds(double seconds) {
     if (points.length < 2) return 0;
     if (seconds <= 0) return 0;
-    if (seconds >= totalSeconds) return length;
+    if (seconds >= _seconds.last) return length;
     var lo = 0, hi = points.length - 2;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;

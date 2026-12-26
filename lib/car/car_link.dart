@@ -17,10 +17,10 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/effects/distant.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
 import '../navigation/other_ways.dart';
-import '../navigation/road_traffic.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
+import '../traffic/road_traffic.dart';
 import '../vehicle/vehicle.dart';
 import '../voice/cues.dart' show DriveSound;
 import 'car_frame.dart';
@@ -203,9 +203,10 @@ class CarLink {
       _send('route', carRoute(scene.road));
     }
     // The car forgets it with the road that it was on.
-    if (newRoad || !listEquals(scene.traffic, _traffic)) {
-      _traffic = scene.traffic;
-      _send('traffic', carTraffic(scene.traffic));
+    final traffic = scene.road?.traffic ?? const [];
+    if (newRoad || !listEquals(traffic, _traffic)) {
+      _traffic = traffic;
+      _send('traffic', carTraffic(traffic));
     }
     if (first || !listEquals(scene.ways, _ways)) {
       _ways = scene.ways;
