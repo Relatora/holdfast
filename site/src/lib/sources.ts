@@ -1,0 +1,11 @@
+/** Whom the Holdfast server asks about the world, and for what. */
+export const sources = [
+  { name: 'U.S. Geological Survey', url: 'https://earthquake.usgs.gov/', gives: 'earthquakes, and alert levels of volcanoes in the United States' },
+  { name: 'Aviation Weather Center', url: 'https://aviationweather.gov/', gives: 'volcanic ash, from the warnings sent to aircraft' },
+  { name: 'GDACS, of the United Nations and the European Commission', url: 'https://www.gdacs.org/', gives: 'storms, floods, droughts and large fires' },
+  { name: 'U.S. Tsunami Warning Centers', url: 'https://www.tsunami.gov/', gives: 'tsunamis in the Pacific, the Caribbean and North America' },
+  { name: 'U.S. National Weather Service', url: 'https://www.weather.gov/alerts', gives: 'severe weather in the United States' },
+  { name: 'Environment and Climate Change Canada', url: 'https://weather.gc.ca/', gives: 'severe weather in Canada' },
+  { name: 'NOAA Space Weather Prediction Center', url: 'https://www.swpc.noaa.gov/', gives: 'solar storms' },
+  { name: 'RIPE NCC Routing Information Service', url: 'https://www.ripe.net/ris', gives: 'the routing data that internet outages are worked out from' },
+];

@@ -1,0 +1,131 @@
+---
+/**
+ * What goes on in the world, on the home page: a globe that turns to whatever
+ * is looked at in the list beside it. It is fetched when somebody gets here,
+ * and where it can't be, the globe stays and says so.
+ */
+---
+
+<section class="now night" aria-labelledby="now">
+  <div class="globe"><canvas aria-hidden="true"></canvas></div>
+  <div class="what">
+    <h2 id="now">The world right now</h2>
+    <p class="about">
+      Earthquakes, eruptions, storms, floods, fires and internet outages, from the agencies that watch for them.
+    </p>
+    <ul></ul>
+    <p class="none" hidden>The latest can’t be fetched at the moment.</p>
+    <a class="button quiet" href="/world/">Open the globe</a>
+    <p class="outlines">Outlines © OpenStreetMap contributors and Natural Earth.</p>
+  </div>
+</section>
+
+<template id="now-row">
+  <li>
+    <a>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path /></svg>
+      <span class="title"></span><span class="when"></span><span class="detail"></span>
+    </a>
+  </li>
+</template>
+
+<style is:global>
+  .now {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+    align-items: center;
+    gap: clamp(32px, 6vw, 96px);
+    padding: clamp(56px, 7vw, 96px) var(--side);
+    background: #0d1b1f;
+    color: #eaf1ea;
+  }
+  .now .globe { max-width: 600px; width: 100%; justify-self: center; aspect-ratio: 1; }
+  .now canvas { width: 100%; height: 100%; }
+  .now .what { display: grid; gap: 18px; justify-items: start; }
+  .now .about { color: #a9bbb8; }
+  .now ul { list-style: none; margin: 0; padding: 0; width: 100%; min-height: 381px; }
+  .now[data-state='none'] ul { display: none; }
+  .now li { border-bottom: 1px solid #29413f; }
+  .now li a {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: baseline;
+    padding: 12px 0;
+    color: inherit;
+    text-decoration: none;
+  }
+  .now li svg { grid-row: 1 / 3; align-self: start; width: 30px; height: 30px; fill: var(--color); margin-top: 1px; }
+  .now .title { font: 600 1.4rem/1.1 var(--sign); overflow-wrap: anywhere; }
+  .now li a:hover .title { text-decoration: underline; text-underline-offset: 0.15em; }
+  .now :is(.when, .detail) { color: #a9bbb8; font-size: 1rem; line-height: 1.4; }
+  .now .outlines { color: #a9bbb8; font-size: 0.9375rem; }
+  .now .detail { grid-column: 2 / 4; }
+
+  @media (max-width: 899px) {
+    .now { grid-template-columns: minmax(0, 1fr); }
+    .now .globe { max-width: 420px; }
+  }
+</style>
+
+<script>
+  import { Globe, type Mark } from '../lib/globe';
+  import { fetchOutline, fetchWorld } from '../lib/server';
+  import { signs } from '../lib/signs';
+  import { detail, goingOn, kinds, title, when, type Kind, type WorldEvent } from '../lib/world';
+
+  const section = document.querySelector<HTMLElement>('.now')!;
+  const row = document.querySelector<HTMLTemplateElement>('#now-row')!;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** The weightiest first, and of one kind no more than two: five eruptions say little about the world. */
+  function some(events: WorldEvent[]): WorldEvent[] {
+    const had = new Map<Kind, number>();
+    return events.filter(({ kind }) => {
+      had.set(kind, (had.get(kind) ?? 0) + 1);
+      return had.get(kind)! <= 2;
+    }).slice(0, 5);
+  }
+
+  async function show() {
+    const drawn = fetchOutline().then((outline) => {
+      const globe = new Globe(section.querySelector('canvas')!, outline);
+      globe.draw();
+      return globe;
+    }).catch(() => undefined);
+    try {
+      const world = await fetchWorld();
+      const events = goingOn(world);
+      if (!events.length) throw new Error('Nothing to show');
+      const globe = await drawn;
+      const marks = new Map<string, Mark>(events.map((e) => [e.id, {
+        lon: e.lon, lat: e.lat, color: kinds[e.kind].color, size: e.kind === 'quake' && e.level === 1 ? 2.5 : 3.5 + e.level,
+      }]));
+      if (globe) globe.marks = [...marks.values()];
+      section.querySelector('ul')!.replaceChildren(...some(events).map((event) => {
+        const li = row.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+        const link = li.querySelector('a')!;
+        link.href = `/world/#${encodeURIComponent(event.id)}`;
+        li.style.setProperty('--color', kinds[event.kind].color);
+        li.querySelector('path')!.setAttribute('d', signs[event.kind]);
+        li.querySelector('.title')!.textContent = title(event);
+        li.querySelector('.when')!.textContent = when(event, world.now);
+        li.querySelector('.detail')!.textContent = detail(event);
+        const look = () => globe?.turnTo(marks.get(event.id)!, still.matches);
+        link.addEventListener('pointerenter', look);
+        link.addEventListener('focus', look);
+        return li;
+      }));
+      globe?.turnTo(marks.get(some(events)[0].id)!, still.matches);
+    } catch {
+      section.dataset.state = 'none';
+      section.querySelector<HTMLElement>('.none')!.hidden = false;
+    }
+  }
+
+  new IntersectionObserver((seen, watch) => {
+    if (!seen.some((s) => s.isIntersecting)) return;
+    watch.disconnect();
+    void show();
+  }, { rootMargin: '300px' }).observe(section);
+</script>

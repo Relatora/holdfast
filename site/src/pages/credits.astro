@@ -1,0 +1,111 @@
+---
+import { Image } from 'astro:assets';
+import Words from '../layouts/Words.astro';
+import ripe from '../assets/ripe-ncc.png';
+import { sources } from '../lib/sources';
+---
+
+<Words
+  title="Credits: where Holdfast’s data comes from"
+  heading="Where it all comes from"
+  description="The maps, warnings and measurements in Holdfast, who makes them, and under which licences."
+>
+  <p class="lead">
+    Holdfast stands on public data, and on people who give away their work. Reports of hazards come from its users, and can
+    be wrong: always follow your local authorities.
+  </p>
+
+  <h2>The map</h2>
+  <ul>
+    <li>
+      Streets, places, house numbers and opening hours: ©
+      <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, under the Open Database License
+      (ODbL 1.0). The lists of places that Holdfast makes from it are under the same licence.
+    </li>
+    <li>Map tiles and styles: <a href="https://protomaps.com">Protomaps</a>.</li>
+    <li>
+      The outline of the world on this site: © OpenStreetMap contributors and
+      <a href="https://www.naturalearthdata.com">Natural Earth</a>.
+    </li>
+    <li>
+      Hills and heights: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> by Mapzen, with data from
+      the U.S. Geological Survey (3DEP, SRTM, GMTED2010), NOAA (ETOPO1) and the Open Government Licence – Canada; ArcticDEM
+      (DigitalGlobe, Inc., funded under National Science Foundation awards 1043681, 1559691 and 1542736); EU-DEM, produced
+      using Copernicus data and information funded by the European Union; offene Daten Österreichs; Kartverket; INEGI,
+      Continental relief, 2016; © Commonwealth of Australia (Geoscience Australia) 2017; Crown copyright © Land Information
+      New Zealand 2011; and © Environment Agency 2015.
+    </li>
+    <li>Cell towers, to find you without satellites: <a href="https://opencellid.org">OpenCelliD</a>, CC BY-SA 4.0.</li>
+    <li>
+      Online address search: <a href="https://photon.komoot.io">Photon</a> by Komoot, built on OpenStreetMap data.
+    </li>
+    <li>
+      How many people live where: GHSL GHS-POP 2025, European Commission, Joint Research Centre, CC BY 4.0.
+    </li>
+  </ul>
+
+  <h2>Weather, air and fires near you</h2>
+  <ul>
+    <li>
+      Weather and air quality: <a href="https://open-meteo.com">Open-Meteo</a>, CC BY 4.0. The air quality is from
+      Copernicus Atmosphere Monitoring Service data.
+    </li>
+    <li>
+      Weather warnings: the U.S. <a href="https://www.weather.gov">National Weather Service</a> and Environment and Climate
+      Change Canada (<a href="https://api.weather.gc.ca">MSC GeoMet</a>).
+    </li>
+    <li>
+      Wildfires in the United States: the <a href="https://www.nifc.gov">National Interagency Fire Center</a> (WFIGS).
+    </li>
+    <li>
+      Wildfires in Canada: Canadian Forest Service, Canadian Wildland Fire Information System (CWFIS), Natural Resources
+      Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton, Alberta,
+      <a href="https://cwfis.cfs.nrcan.gc.ca">https://cwfis.cfs.nrcan.gc.ca</a>. Contains information licensed under the
+      <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.
+    </li>
+    <li>
+      Roadworks and closed roads: DriveBC (contains information licensed under the Open Government Licence – British
+      Columbia) and the transportation departments of Indiana, Kansas, Minnesota, Missouri, South Dakota and Wisconsin.
+    </li>
+    <li>How far an earthquake shook is estimated after Allen, Wald and Worden (2012).</li>
+  </ul>
+
+  <h2>The world on the globe</h2>
+  <ul>{sources.map((s) => <li><a href={s.url}>{s.name}</a>: {s.gives}.</li>)}</ul>
+
+  <h3>Internet outages</h3>
+  <a class="ripe" href="https://www.ripe.net/ris"><Image src={ripe} alt="RIPE NCC" width={180} loading="eager" /></a>
+  <p>
+    The RIPE Routing Information Service (RIS) is a RIPE NCC service. With the help of network operators all over the world,
+    RIS employs a globally distributed set of Remote Route Collectors (RRCs), typically located at Internet Exchange Points,
+    to collect and store Internet routing data. Volunteers peer with the RRCs using the BGP protocol and RIS stores the
+    update and withdraw messages. RIS data can be accessed via:
+  </p>
+  <ul>
+    <li>
+      RIPEstat, the “one-stop shop” for all available information about Internet number resources. RIPEstat uses individual
+      widgets to display routing and other information;
+    </li>
+    <li>
+      RIS Live, a real time BGP streaming API allowing server-side filtering of BGP messages by prefix or autonomous system;
+    </li>
+    <li>
+      RIS Raw Data, available for each route collector, with state dumps and batches of updates made available periodically;
+    </li>
+    <li>
+      RISwhois, that searches the latest RIS data for details of an IP address using a plaintext “whois”-style interface. It
+      is useful when querying RIS data using scripts.
+    </li>
+  </ul>
+
+  <h2>This website</h2>
+  <p>
+    The globe is drawn with <a href="https://maplibre.org">MapLibre GL JS</a> (BSD 3-Clause). The letters are
+    <a href="https://github.com/jpt/barlow">Barlow</a> by Jeremy Tribby (SIL Open Font License).
+  </p>
+</Words>
+
+<style>
+  .ripe { display: inline-block; margin-top: 1em; padding: 14px 18px; border-radius: 10px; background: #fff; }
+  .ripe :global(img) { margin: 0; }
+</style>

@@ -1,0 +1,26 @@
+---
+const repo = 'https://github.com/Relatora/holdfast';
+---
+
+<footer>
+  <p>
+    Holdfast helps you decide. It doesn't replace official warnings: follow local orders, and call your emergency
+    number when somebody is in danger.
+  </p>
+  <nav aria-label="More">
+    <a href="/world/">World</a>
+    <a href="/get/">Get it</a>
+    <a href="/privacy/">Privacy</a>
+    <a href="/credits/">Credits</a>
+    <a href={repo}>Source on GitHub</a>
+    <a href={`${repo}/issues`}>Report a problem</a>
+  </nav>
+  <p class="small">© 2026 Amr Abdallah. All rights reserved.</p>
+</footer>
+
+<style>
+  footer { background: var(--night); color: #eaf1ea; padding: 48px var(--side); display: grid; gap: 24px; }
+  nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
+  a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+  .small { color: #a9bbb8; font-size: 0.9375rem; }
+</style>

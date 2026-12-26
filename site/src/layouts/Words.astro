@@ -1,0 +1,30 @@
+---
+/** A page to read: a title, what it comes down to, and text. */
+import Page from './Page.astro';
+
+interface Props {
+  title: string;
+  heading: string;
+  description: string;
+}
+const { title, heading, description } = Astro.props;
+---
+
+<Page {title} {description}>
+  <article>
+    <h1>{heading}</h1>
+    <slot />
+  </article>
+</Page>
+
+<style is:global>
+  article { padding: clamp(24px, 4vw, 56px) var(--side) clamp(64px, 8vw, 112px); max-width: calc(46rem + 2 * var(--side)); }
+  article h1 { font-size: clamp(2.6rem, 5.4vw, 4.4rem); }
+  article h2 { font-size: clamp(1.8rem, 3vw, 2.3rem); margin-top: 2.2em; }
+  article h3 { margin-top: 1.4em; }
+  article > :is(p, ul, ol, dl, .button) { margin: 1em 0 0; }
+  article .lead { font-size: 1.25rem; line-height: 1.5; }
+  article :is(ul, ol) { padding-left: 1.3em; }
+  article li { padding-left: 0.2em; margin-top: 0.5em; max-width: 62ch; }
+  article img { margin-top: 1.2em; }
+</style>

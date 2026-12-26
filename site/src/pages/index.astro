@@ -1,0 +1,160 @@
+---
+import Page from '../layouts/Page.astro';
+import Afternoon from '../components/Afternoon.astro';
+import RightNow from '../components/RightNow.astro';
+import Screen from '../components/Screen.astro';
+import warn from '../assets/screens/warn.png';
+import way from '../assets/screens/way.png';
+import clear from '../assets/screens/clear.png';
+import practise from '../assets/screens/practise.png';
+
+const way_out = [
+  {
+    src: warn,
+    alt: 'The app in Ottawa: a fire west of the city, its smoke on the map, and “Smoke reaches you in 21 min”.',
+    title: 'It tells you how long you have',
+    text: 'Somebody reports a fire. With the wind of the day, Holdfast works out where the smoke goes and when it gets to you.',
+  },
+  {
+    src: way,
+    alt: 'Directions by car, 16 minutes, with “Leave by 12:39 PM and you stay ahead of the smoke all the way”.',
+    title: 'It finds a way around it',
+    text: 'On foot, by bike or by car, past what is on the map, with the latest time to leave.',
+  },
+  {
+    src: clear,
+    alt: 'Driving, with the next turn, a railway crossing in 250 metres, the speed limit, and “You’re out of its path”.',
+    title: 'And it gets you there',
+    text: 'Turn by turn, with speed limits, stop signs and railway crossings, until you are out of its path.',
+  },
+];
+---
+
+<Page
+  over
+  title="Holdfast: an offline map for emergencies"
+  description="Holdfast says in one sentence whether you are safe where you are, and shows the way out when you aren't. It works without a signal."
+>
+  <Afternoon />
+
+  <section class="band out" aria-labelledby="out">
+    <h2 id="out">From “smoke reaches you in 21&nbsp;minutes” to out of its path</h2>
+    <p class="lead">Three moments of one practice fire, in Ottawa.</p>
+    <ol>
+      {way_out.map(({ title, text, ...picture }) => (
+        <li>
+          <Screen {...picture} />
+          <div>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="band signal" aria-labelledby="signal">
+    <h2 id="signal">It works when the signal doesn’t</h2>
+    <p class="lead">
+      You download the map of your city, or of any place on Earth, while everything is fine. After that it is on your
+      phone.
+    </p>
+    <div class="halves">
+      <div>
+        <h3>Without a signal</h3>
+        <ul>
+          <li>The map, with street names and house numbers</li>
+          <li>Hospitals, pharmacies, water, food, fuel and shelters</li>
+          <li>Directions on foot, by bike and by car</li>
+          <li>Every report you already have, and where its smoke or water goes</li>
+          <li>Your position, from the satellites</li>
+        </ul>
+      </div>
+      <div class="with">
+        <h3>With a signal, also</h3>
+        <ul>
+          <li>New reports from people around you, and yours to them</li>
+          <li>Official warnings, wind, air quality and earthquakes</li>
+          <li>The world on a globe</li>
+          <li>Search beyond your own maps</li>
+        </ul>
+      </div>
+    </div>
+    <p class="fine">
+      House numbers and places come from OpenStreetMap, where volunteers draw them. In some towns every door is there, in
+      others only the streets.
+    </p>
+  </section>
+
+  <RightNow />
+
+  <section class="band practise" aria-labelledby="practise">
+    <div>
+      <h2 id="practise">Practise on a quiet Sunday</h2>
+      <p class="lead">
+        Twelve drills play out on the map of your own town: an ice storm, a spring flood, wildfire smoke. The neighbours in
+        them are pretend, and so are their reports.
+      </p>
+      <p>Afterwards you know where the nearest water is, and which way you would go.</p>
+    </div>
+    <Screen
+      src={practise}
+      alt="The Training page: “Practise before you need it”, with drills for an ice storm, a spring flood and wildfire smoke."
+    />
+  </section>
+
+  <section class="band get" aria-labelledby="get">
+    <h2 id="get">Where it is today</h2>
+    <p class="lead">
+      Holdfast is being built in the open. It isn’t in any store yet. Until then you can look at the world on the globe, or
+      run the app on your own PC if you are handy with one.
+    </p>
+    <a class="button" href="/get/">What you can run today</a>
+  </section>
+</Page>
+
+<style>
+  h2 { max-width: 21ch; }
+  .lead { font-size: 1.25rem; line-height: 1.5; margin-top: 18px; }
+
+  .out ol {
+    list-style: none;
+    padding: 0;
+    margin-top: clamp(36px, 5vw, 64px);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(24px, 5vw, 80px);
+  }
+  .out li { display: grid; gap: 22px; align-content: start; }
+  .out li div { display: grid; gap: 8px; max-width: 34ch; }
+
+  .signal { background: var(--go); color: #fff; }
+  .halves { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px clamp(32px, 7vw, 112px); margin-block: clamp(32px, 4vw, 56px) 32px; }
+  .halves ul { list-style: none; padding: 0; margin: 12px 0 0; font-weight: 600; font-size: 1.1875rem; line-height: 1.4; }
+  .halves li { padding: 13px 0; border-top: 2px solid rgb(255 255 255 / 0.4); }
+  .halves .with li { font-weight: 400; }
+
+  .practise {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(32px, 7vw, 120px);
+  }
+  .practise .lead + p { margin-top: 14px; }
+
+  .get { background: var(--watch); color: #0f2227; }
+  .get .button { margin-top: 28px; background: var(--night); color: #fff; }
+
+  @media (max-width: 899px) {
+    .out ol { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+    .out li { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); align-items: center; }
+    .halves { grid-template-columns: minmax(0, 1fr); }
+    .practise { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 559px) {
+    .out li { grid-template-columns: minmax(0, 1fr); }
+    .out li div { order: -1; }
+    .out li :global(.screen), .practise :global(.screen) { justify-self: center; }
+  }
+</style>

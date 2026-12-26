@@ -1,0 +1,31 @@
+---
+interface Props { over: boolean }
+const { over } = Astro.props;
+const here = Astro.url.pathname;
+const links = [['/world/', 'World'], ['/get/', 'Get it'], ['/privacy/', 'Privacy']] as const;
+---
+
+<header class:list={{ over }}>
+  <a class="name" href="/"><img src="/icon.png" width="36" height="36" alt="" />Holdfast</a>
+  <nav aria-label="Pages">
+    {links.map(([to, label]) => <a href={to} aria-current={here === to ? 'page' : undefined}>{label}</a>)}
+  </nav>
+</header>
+
+<style>
+  header {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 14px var(--side);
+  }
+  .over { position: absolute; inset: 0 0 auto; color: #0f2227; }
+  a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+  .name { font: 600 1.7rem/1 var(--sign); gap: 10px; }
+  .name img { border-radius: 9px; }
+  nav { display: flex; gap: clamp(14px, 3vw, 32px); font-weight: 600; }
+  nav a:hover, nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; }
+</style>

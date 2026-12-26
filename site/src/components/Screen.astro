@@ -1,0 +1,23 @@
+---
+/** A picture of the app, as a phone shows it. */
+import { Image } from 'astro:assets';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+}
+const { src, alt } = Astro.props;
+---
+
+<Image class="screen" {src} {alt} widths={[300, 480, 600]} sizes="300px" quality={78} loading="lazy" decoding="async" />
+
+<style>
+  .screen {
+    width: 100%;
+    max-width: 300px;
+    height: auto;
+    border: 7px solid #0f2227;
+    border-radius: 34px;
+    outline: 1px solid light-dark(transparent, #4a6562);
+  }
+</style>
