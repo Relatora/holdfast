@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import dev.holdfast.holdfast.calendar.CalendarChannel
+import dev.holdfast.holdfast.home.ShortcutWidget
 import dev.holdfast.holdfast.world.WorldChannel
 import dev.holdfast.holdfast.world.WorldWatch
 import io.flutter.embedding.android.FlutterActivity
@@ -24,6 +25,9 @@ class MainActivity : FlutterActivity() {
     /** An event tapped in the World watch widget, until the app has taken it. */
     private var event: Map<String, String>? = null
 
+    /** And a button pressed in one of the others. */
+    private var button: Map<String, String>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CalendarChannel.window = this
@@ -39,6 +43,7 @@ class MainActivity : FlutterActivity() {
         if (!old) {
             link = placeIn(intent)
             event = eventIn(intent)
+            button = ShortcutWidget.pressed(intent)
         }
     }
 
@@ -46,6 +51,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         link = placeIn(intent) ?: link
         event = eventIn(intent) ?: event
+        button = ShortcutWidget.pressed(intent) ?: button
     }
 
     private fun placeIn(intent: Intent) = intent.data?.takeIf { it.scheme == "geo" }?.toString()
@@ -87,7 +93,12 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "take") result.success(link.also { link = null }) else result.notImplemented()
             }
         }
-        world = WorldChannel.open(this, flutterEngine.dartExecutor.binaryMessenger) { event.also { event = null } }
+        world = WorldChannel.open(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+            take = { event.also { event = null } },
+            pressed = { button.also { button = null } },
+        )
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

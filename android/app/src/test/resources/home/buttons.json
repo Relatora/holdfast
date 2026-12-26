@@ -1,0 +1,30 @@
+{
+  "report": [
+    "roadBlocked=Road blocked",
+    "fire=Fire",
+    "flood=Flood",
+    "powerLines=Power lines",
+    "gasLeak=Gas leak",
+    "peopleHurt=People hurt",
+    "police=Police",
+    "chemicalSpill=Chemical",
+    "noInternet=No internet",
+    "structuralCollapse=Collapse",
+    "contaminatedWater=Bad water",
+    "unrest=Unrest",
+    "earthquake=Earthquake",
+    "radiation=Radiation",
+    "nuclearDetonation=Nuclear",
+    "leadDust=Lead dust"
+  ],
+  "nearest": [
+    "medical=Medical",
+    "water=Water",
+    "shelter=Shelter",
+    "grocery=Food",
+    "fuel=Fuel",
+    "hardware=Tools",
+    "bigbox=Big-box",
+    "airport=Airports"
+  ]
+}

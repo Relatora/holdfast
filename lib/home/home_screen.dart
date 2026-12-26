@@ -1042,20 +1042,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// A report from the map: at the spot that was pressed, or where you are,
   /// or wherever the pin is put.
-  void _startPlacing({LatLng? at}) {
+  /// [anywhere]: where you are counts even if the map shows somewhere else.
+  void _startPlacing({LatLng? at, bool anywhere = false}) {
     // Asked for again before a position is too old to be where it happened.
     if (!widget.training) unawaited(_locator.keepFresh(maxAge: const Duration(minutes: 1)));
+    _placeAnywhere = anywhere;
     _beginReport(_whereToStart(at));
     // An hour on: a cloud that has only just started has no shape to see.
     _dial.value = dialTurn(const Duration(hours: 1));
     _showStart();
   }
 
+  /// Asked for on the home screen, where nobody chose a place on the map.
+  bool _placeAnywhere = false;
+
   ReportStart _whereToStart([LatLng? pressed]) => ReportStart.onMap(
     centre: _mapCentre,
     zoom: _map.camera.zoom,
     now: DateTime.now(),
-    inView: _inView,
+    inView: _placeAnywhere ? (_) => true : _inView,
     pressed: pressed,
     fix: _locator.last,
   );
@@ -1082,6 +1087,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// On the road the spot is where you were when you pressed Report: by the
   /// time you have picked what it was, it is behind you.
   void _reportFromTheRoad() {
+    _placeAnywhere = false;
     final puck = _puck.value;
     _beginReport(
       puck == null ? _whereToStart() : ReportStart(puck.at, _drive.preview ? ReportSpot.preview : ReportSpot.road),
@@ -1114,12 +1120,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _startWhereYouAre() {
     final draft = _draft;
     final from = _placeStart;
-    if (draft == null || from == null || _placeStep != PlaceStep.kind || _drive.active) return;
+    if (draft == null || from == null || _drive.active) return;
+    final placing = _placeStep == PlaceStep.pin || _placeStep == PlaceStep.details;
+    if (_placeStep != PlaceStep.kind && !(_placeAnywhere && placing)) return;
     if (from.chosen || from.spot != ReportSpot.pin) return;
     final start = _whereToStart();
-    if (!start.quick) return;
+    // Better than the middle of a map that nobody was looking at.
+    if (!start.quick && !(_placeAnywhere && start.accuracy != null)) return;
     _placeStart = start;
-    _placeQuick = true;
+    _placeQuick = start.quick && _placeStep == PlaceStep.kind;
     draft.update(() => draft.at = start.at);
     _showStart();
   }
@@ -1131,6 +1140,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (draft == null) return;
     _placeStart = null;
     _placeQuick = false;
+    // It covers Report, and the pin is where they want it.
+    _findingYou?.close();
     if (_placeStep == PlaceStep.sending) _placeStep = PlaceStep.pin;
     draft.update(() => draft.at = to);
   }
@@ -1138,6 +1149,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _stopPlacing() {
     final draft = _draft;
     _placeDone?.cancel();
+    _placeAnywhere = false;
     if (draft == null) return;
     _placeWindTimer?.cancel();
     setState(() {
@@ -1477,13 +1489,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     setState(() => _radarRunning = true);
   }
 
-  void _showNearest() {
+  void _showNearest({LatLng? from}) {
     setState(() {
       _radarRunning = false;
       _view = HomeView.nearest;
       _nearestCrosses = null;
       _hitsAcross = 0;
-      _findNearest();
+      _findNearest(from: from);
     });
   }
 
@@ -2098,6 +2110,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     // It keeps until the intro has gone: that would lie over the search.
     if (widget.training || IntroOverlay.covers(context)) return;
     unawaited(_openWorldEvent());
+    unawaited(_openButton());
     final link = await takeGeoLink();
     if (link == null) return;
     while (!_regions.loaded) {
@@ -2111,6 +2124,82 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       if (link.near case final near?) _flyTo(near, 14);
       _openSearch(link.words);
     }
+  }
+
+  /// A button pressed on the home screen.
+  Future<void> _openButton() async {
+    final pressed = await WorldWidget.pressed();
+    if (pressed == null) return;
+    while (!_regions.loaded) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (pressed.report case final type?) {
+      // On the road a report goes the moment it is picked, so it is picked
+      // there, by somebody who sees what they do.
+      _drive.active ? _reportFromTheRoad() : await _reportKind(type);
+    } else if (pressed.nearest case final kind?) {
+      if (!_onTrip()) await _nearestOf(kind);
+    }
+  }
+
+  /// A report of [type] with the pin where you are. It waits for Report,
+  /// however sure the spot is: a finger slips on a home screen.
+  Future<void> _reportKind(HazardType type) async {
+    if (_directions.isOpen) _directions.close();
+    _startPlacing(anywhere: true);
+    _placeQuick = false;
+    if (type == HazardType.tsunami) _draft!.tsunamiOrigin = true;
+    _draft!.chooseType(type);
+    _onPlaceStep(type == HazardType.other ? PlaceStep.details : PlaceStep.pin);
+    final draft = _draft;
+    // The pin goes there by itself, unless it was moved in the meantime.
+    if (await _findYou() != null || !mounted || !identical(draft, _draft) || _placeStart == null) return;
+    // The panel says so itself, unless it is about the wind or the details.
+    if (!type.spreadsWithWind && _placeStep == PlaceStep.pin) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Holdfast can\'t tell where you are. Put the pin in place before you report.'), persist: false),
+    );
+  }
+
+  /// Where you are, for a button on the home screen. It says that it is
+  /// looking, and asks for whatever is in the way.
+  Future<Fix?> _findYou() async {
+    if (_locator.recent() case final fix?) return fix;
+    final messenger = ScaffoldMessenger.of(context);
+    // One button after another: the first may still be looking.
+    if (_findingYou != null) messenger.removeCurrentSnackBar();
+    final waiting = _findingYou = messenger.showSnackBar(
+      const SnackBar(content: Text('Finding where you are…'), duration: Duration(seconds: 15)),
+    );
+    unawaited(waiting.closed.then((_) => identical(waiting, _findingYou) ? _findingYou = null : null));
+    try {
+      return await locateMe(context, _locator);
+    } finally {
+      if (identical(waiting, _findingYou)) waiting.close();
+    }
+  }
+
+  /// The message about it, while it shows.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _findingYou;
+
+  /// The nearest of [kind] to where you are, asking for a position first if
+  /// the last one is old: the map may show somewhere else altogether.
+  Future<void> _nearestOf(PoiCategory kind) async {
+    if (_draft != null) _stopPlacing();
+    if (_directions.isOpen) _directions.close();
+    // Without a map there is nothing to look on, and the panel says so.
+    if (_regions.activeRegion == null && !_streaming(context.read<AppSettings>(), context.read<NetworkGate?>())) return;
+    final fix = _locator.recent(maxAge: const Duration(minutes: 10)) ?? await _findYou();
+    // They may have gone on to something else while it looked.
+    if (!mounted || _draft != null || _onTrip()) return;
+    if (fix != null) _flyTo(fix.at, math.max(_map.camera.zoom, 13));
+    _categories
+      ..clear()
+      ..add(kind);
+    _showNearest(from: fix?.at);
+    _updateVisiblePois(drop: true);
   }
 
   /// An event tapped on the home screen.
@@ -3156,7 +3245,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                     right: 0,
                     top: 0,
                     height: _eye.dy * 2,
-                    child: RadarSweep(color: scheme.primary, onDone: _showNearest),
+                    child: RadarSweep(color: scheme.primary, onDone: () => _showNearest()),
                   ),
 
                 // Not knowing where you are, the panel speaks of "this spot":

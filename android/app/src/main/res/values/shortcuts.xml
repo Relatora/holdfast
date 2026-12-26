@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_report">Quick report</string>
+    <string name="quick_report_title">Report</string>
+    <string name="quick_report_about">Report a fire, a flood or a blocked road from your home screen.</string>
+    <string name="nearest_help">Nearest help</string>
+    <string name="nearest_help_about">The nearest medical help, water, shelter and more, with no signal.</string>
+    <string name="shortcut_first">Tap to open Holdfast once. Then the buttons are here.</string>
+    <string name="shortcut_loading">Holdfast</string>
+</resources>

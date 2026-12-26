@@ -58,7 +58,29 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (WorldWidget.supported) const _WorldWatchTile(),
+          if (WorldWidget.supported) ...const [
+            _Header('Home screen widgets'),
+            _WidgetTile(
+              HomeWidget.world,
+              icon: Icons.public_rounded,
+              title: 'World watch',
+              about:
+                  'A globe that turns to the biggest events in the world. It checks about every half hour, so it can\'t '
+                  'replace a warning.',
+            ),
+            _WidgetTile(
+              HomeWidget.report,
+              icon: Icons.add_alert_rounded,
+              title: 'Quick report',
+              about: 'What you report most, one tap away. It is sent when you press Report.',
+            ),
+            _WidgetTile(
+              HomeWidget.nearest,
+              icon: Icons.radar_rounded,
+              title: 'Nearest help',
+              about: 'The nearest medical help, water, shelter and more on your maps, with no signal.',
+            ),
+          ],
           // The web preview streams every map from the server, so it has
           // nothing to offer offline.
           if (!kIsWeb) ...[
@@ -507,13 +529,17 @@ class _ThemeSwatch extends StatelessWidget {
   }
 }
 
-/// Puts World watch on the phone's home screen, or says how to.
-class _WorldWatchTile extends StatelessWidget {
-  const _WorldWatchTile();
+/// Puts a widget on the phone's home screen, or says how to.
+class _WidgetTile extends StatelessWidget {
+  const _WidgetTile(this.widget, {required this.icon, required this.title, required this.about});
+
+  final HomeWidget widget;
+  final IconData icon;
+  final String title, about;
 
   Future<void> _add(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    if (await WorldWidget.canAdd() && await WorldWidget.add()) return; // Android asks where from here.
+    if (await WorldWidget.canAdd() && await WorldWidget.add(widget)) return; // Android asks where from here.
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -527,12 +553,9 @@ class _WorldWatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.public_rounded),
-    title: const Text('World watch on your home screen'),
-    subtitle: const Text(
-      'A globe that turns to the biggest events in the world. It checks about every half hour, so it can\'t '
-      'replace a warning.',
-    ),
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: Text(about),
     trailing: const Icon(Icons.add_rounded),
     onTap: () => _add(context),
   );
