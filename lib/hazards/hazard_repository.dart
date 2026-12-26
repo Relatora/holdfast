@@ -244,10 +244,12 @@ class HazardRepository extends ChangeNotifier {
     }
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kLog);
+    Wind? air;
     if (raw != null) {
       for (final item in jsonDecode(raw) as List<Object?>) {
         final event = HazardEvent.tryFromJson((item! as Map).cast<String, Object?>());
-        if (event != null) _append(event);
+        if (event == null) continue;
+        _append(_lacksDemoWind(event) ? event.withDetails({'wind': (air ??= _demoWind()).toJson()}) : event);
       }
       // Checked when they came in; this is to know the passes again.
       await _trust.admit(_log.where(Pass.isIn).toList());
@@ -255,6 +257,8 @@ class HazardRepository extends ChangeNotifier {
     _outbox.addAll(prefs.getStringList(_kOutbox) ?? const []);
     _cursor = prefs.getInt(_kCursor) ?? 0;
     _refold();
+    // Kept, or the smoke would blow another way after every restart.
+    if (air != null) await _save();
 
     // Re-assess once a minute so hazards expire and fade without a restart.
     // Hazards expire and settle with time, which also moves reputations.
@@ -464,13 +468,7 @@ class HazardRepository extends ChangeNotifier {
   Future<void> addDemoHazards(List<(DemoHazard, LatLng)> placed, {Wind? wind}) async {
     _forgetDemos();
     final random = math.Random();
-    final weather = wind != null && wind.speedKmh >= 6
-        ? wind
-        : Wind(
-            fromDegrees: wind?.fromDegrees ?? random.nextInt(36) * 10.0,
-            // Enough to carry a cloud somewhere, and not a gale.
-            speedKmh: 11 + random.nextInt(14).toDouble(),
-          );
+    final weather = _demoWind(wind);
     for (final (i, (demo, at)) in placed.indexed) {
       final reportedAt = now.toUtc().subtract(Duration(minutes: 20 + random.nextInt(90)));
       final hazard = Hazard(
@@ -499,6 +497,27 @@ class HazardRepository extends ChangeNotifier {
     notifyListeners();
     await _save();
   }
+
+  /// The wind for demo hazards: [real], what blows where they stand, or one
+  /// made up when that is unknown or too weak to show anything drifting.
+  static Wind _demoWind([Wind? real]) {
+    if (real != null && real.speedKmh >= 6) return real;
+    final random = math.Random();
+    return Wind(
+      fromDegrees: real?.fromDegrees ?? random.nextInt(36) * 10.0,
+      // Enough to carry a cloud somewhere, and not a gale.
+      speedKmh: 11 + random.nextInt(14).toDouble(),
+    );
+  }
+
+  /// Whether [event] put a demo on the map that should drift and can't:
+  /// before 0.35.1 they were placed without a wind. They are only on this
+  /// device, so they can be mended where they are kept.
+  static bool _lacksDemoWind(HazardEvent event) =>
+      event.kind == HazardEventKind.report &&
+      event.deviceId.startsWith(Hazard.demoReporter) &&
+      HazardType.parse('${event.payload['type']}').spreadsWithWind &&
+      Wind.fromJson((event.payload['details'] as Map?)?['wind']) == null;
 
   /// Takes every demo hazard off the map, and out of the log.
   Future<void> removeDemoHazards() async {

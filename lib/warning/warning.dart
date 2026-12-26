@@ -117,7 +117,11 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
   final String headline, detail;
   if (state == OutlookState.clear) {
     headline = '${hazard.kindLabel} ${formatDistance(threat.metersAway)} ${direction(threat)} of you';
-    detail = travels(hazard.type) ? 'Drifting clear of you for now.' : 'Keep clear of it.';
+    detail = !travels(hazard.type)
+        ? 'Keep clear of it.'
+        : staysClose(hazard)
+        ? '${sentenceCase(driftInSentence(hazard.type))} is staying near it for now.'
+        : 'Drifting clear of you for now.';
   } else {
     final says = describe(alone, now, here: true, clock: clock);
     headline = says.headline;

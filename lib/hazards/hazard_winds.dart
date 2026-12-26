@@ -27,13 +27,6 @@ import 'hazard.dart';
 import 'hazard_details.dart';
 import 'wind_service.dart';
 
-/// Whether the app should look the wind up for this kind of hazard.
-///
-/// Everything that drifts along the ground, and nothing else. Volcanic ash
-/// is left out on purpose: it rides the wind kilometres up, which bears no
-/// relation to the wind at the ground, and the map server leaves the wind
-/// off official eruptions for the same reason. A detonation's fallout is
-/// left out too: whoever places one sets its wind themselves.
 /// The kinds that drift along the ground, whose wind is worth looking up.
 ///
 /// Volcanic ash is left out on purpose: it rides the wind kilometres up,

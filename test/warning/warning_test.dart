@@ -77,6 +77,19 @@ void main() {
     expect(_warnings([_hazard('road', HazardType.roadBlocked, km: 4)]), isEmpty);
   });
 
+  test('in still air it stays near where it is, and is not said to drift clear', () {
+    const still = Wind(fromDegrees: 90, speedKmh: 2);
+    String panel(Hazard hazard) =>
+        describe(outlookFor(_here, [hazard], now: _now), _now, here: true, clock: _clock).detail;
+
+    final fire = _hazard('fire', HazardType.fire, km: 6, wind: still);
+    expect(_warnings([fire]).single.detail, 'The smoke is staying near it for now.');
+    expect(panel(fire), 'Nearest: fire, 6.0 km away. The air there is nearly still, so the smoke stays near it.');
+    expect(panel(_hazard('fire', HazardType.fire, km: 6, wind: east)), contains('drifting clear of you'));
+    // What lies where it is goes nowhere in any wind.
+    expect(panel(_hazard('road', HazardType.roadBlocked, km: 2, wind: still)), 'Nearest: road blocked, 2.0 km away.');
+  });
+
   test('the panel does not call it all clear around you then', () {
     String says(double km) => describe(
       outlookFor(_here, [_hazard('road', HazardType.roadBlocked, km: km)], now: _now),

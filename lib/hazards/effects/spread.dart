@@ -23,10 +23,7 @@ const plumeHours = [1, 3, 6];
 /// Half-angle of the plume's widening, in degrees.
 const _spreadDegrees = 12.0;
 
-/// Below this the air is calm and things spread evenly in every direction.
-const _calmKmh = 3.0;
-
-/// How fast it creeps outward then.
+/// How fast it creeps outward, evenly on every side, when [Wind.isStill].
 const _calmMetersPerHour = 300.0;
 
 class Plume {
@@ -107,7 +104,7 @@ Plume? plumeAfter(Hazard hazard, double hours) {
 double? plumeFrontMetersPerHour(Hazard hazard) {
   final wind = hazard.wind;
   if (wind == null || _plumeShape(hazard) == null) return null;
-  return wind.speedKmh < _calmKmh ? _calmMetersPerHour : wind.speedKmh * 1000;
+  return wind.isStill ? _calmMetersPerHour : wind.speedKmh * 1000;
 }
 
 /// Hours after it starts that [hazard]'s cloud first reaches [point], or
@@ -125,7 +122,7 @@ double? plumeReachesAfter(Hazard hazard, LatLng point) {
   final source = shape.sourceMeters;
   if (meters <= source) return 0;
   final lastHour = plumeHours.last.toDouble();
-  if (wind.speedKmh < _calmKmh) {
+  if (wind.isStill) {
     final hours = (meters - source) / _calmMetersPerHour;
     return hours <= lastHour ? hours : null;
   }
@@ -150,7 +147,7 @@ double? plumeReachesAfter(Hazard hazard, LatLng point) {
 
 Plume _plume(LatLng origin, Wind wind, double hours, double source, double max) {
   const distance = Distance();
-  if (wind.speedKmh < _calmKmh) {
+  if (wind.isStill) {
     // Calm: it creeps outward a little in every direction.
     final r = source + _calmMetersPerHour * hours;
     return Plume(
@@ -180,7 +177,7 @@ Plume _plume(LatLng origin, Wind wind, double hours, double source, double max) 
 List<({LatLng center, double radius})> plumeCircles(Hazard hazard, {double hours = 3}) {
   final wind = hazard.wind;
   final shape = _plumeShape(hazard);
-  if (wind == null || shape == null || wind.speedKmh < _calmKmh) return const [];
+  if (wind == null || shape == null || wind.isStill) return const [];
   const distance = Distance();
   final origin = LatLng(hazard.latitude, hazard.longitude);
   final length = math.min(wind.speedKmh * 1000 * math.min(hours, plumeHours.last), shape.maxMeters);
@@ -205,7 +202,7 @@ List<({LatLng center, double radius})> plumeCircles(Hazard hazard, {double hours
 }) {
   final wind = hazard.wind;
   final shape = _plumeShape(hazard);
-  if (wind == null || shape == null || wind.speedKmh < _calmKmh) return null;
+  if (wind == null || shape == null || wind.isStill) return null;
   return (
     origin: LatLng(hazard.latitude, hazard.longitude),
     towardDegrees: wind.towardDegrees,

@@ -78,6 +78,11 @@ void main() {
     expect(_says([]).headline, 'All clear around you');
     expect(_says([_hazard(HazardType.flood, west: 900000)]).detail, 'Nothing within 200 km.');
     expect(_says([_hazard(HazardType.flood, west: 90000)]).detail, 'Flood 90 km away.');
+    const still = Wind(fromDegrees: 90, speedKmh: 2), away = Wind(fromDegrees: 90, speedKmh: 12);
+    final near = _hazard(HazardType.fire, west: 6000, wind: still);
+    expect(_says([near]).detail, 'Fire 6.0 km away, hardly drifting.');
+    _fits(_says([_hazard(HazardType.radiation, west: 6000, wind: still)]));
+    expect(_says([_hazard(HazardType.fire, west: 6000, wind: away)]).detail, 'Fire 6.0 km away, drifting clear.');
 
     final fire = _hazard(HazardType.fire);
     expect(dangerZoneMeters(fire), greaterThan(0));
