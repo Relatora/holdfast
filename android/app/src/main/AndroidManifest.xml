@@ -101,6 +101,29 @@
             android:name=".world.WorldRefresh"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <!-- Buttons for the home screen: report, and the nearest help. -->
+        <receiver
+            android:name=".home.QuickReport"
+            android:exported="false"
+            android:label="@string/quick_report">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_report"/>
+        </receiver>
+        <receiver
+            android:name=".home.NearestHelp"
+            android:exported="false"
+            android:label="@string/nearest_help">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nearest_help"/>
+        </receiver>
         <!-- When to leave for what is in the calendar. -->
         <receiver
             android:name=".calendar.LeaveReminder"

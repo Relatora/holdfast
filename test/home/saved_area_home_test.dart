@@ -154,7 +154,8 @@ void main() {
     pack
       ..edge(v[0], v[1], name: 'Long Road', maxSpeed: 60, flags: EdgeFlags.lightAtEnd)
       ..edge(v[1], v[2], name: 'Long Road', maxSpeed: 60, flags: EdgeFlags.stopAtEnd)
-      ..edge(v[2], v[3], name: 'Long Road');
+      // On a busy computer the drive is past the stop sign by the end.
+      ..edge(v[2], v[3], name: 'Long Road', maxSpeed: 60);
     final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
     final files = FakeFiles()..streetsIn = streets.path;
     await files.download(

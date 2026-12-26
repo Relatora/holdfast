@@ -7,7 +7,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * What the widget has to know while the app isn't running: the last picture
+ * What the widgets have to know while the app isn't running: the last picture
  * of the world, and the settings that count for it. The app hands both over
  * (lib/links/world_widget.dart).
  */
@@ -34,6 +34,10 @@ class WorldStore(private val context: Context) {
             else -> WorldLook.DAY to WorldLook.DUSK
         }
 
+    /** The buttons of the widget called [key]: each one's name, and the word on it. */
+    fun buttons(key: String): List<Pair<String, String>> =
+        names(key).mapNotNull { text -> text.split('=').takeIf { it.size == 2 }?.let { (name, word) -> name to word } }
+
     private fun names(key: String) = prefs.getString(key, null).orEmpty().split(',').filter { it.isNotEmpty() }
 
     /** Whether anything of it is new. */
@@ -46,6 +50,8 @@ class WorldStore(private val context: Context) {
             .putString("look", settings["look"] as? String ?: "system")
             .putString("without", joined("without"))
             .putString("order", joined("order"))
+            .putString("report", joined("report"))
+            .putString("nearest", joined("nearest"))
             .apply()
         return prefs.all != before
     }

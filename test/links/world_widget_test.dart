@@ -60,7 +60,10 @@ void main() {
   testWidgets('hears of the settings that count for it, and of no others', (tester) async {
     final settings = await AppSettings.load();
     WorldWidget(settings);
-    expect(calls.single.arguments, {
+    // Besides the buttons of the others: test/links/home_widgets_test.dart.
+    Map<Object?, Object?> told() => {...calls.last.arguments as Map}..remove('report')..remove('nearest');
+    expect(calls, hasLength(1));
+    expect(told(), {
       'online': true, 'calm': false, 'look': 'system', 'without': <String>[], 'order': <String>[],
     });
     settings
@@ -70,7 +73,7 @@ void main() {
       ..batterySaver = true
       ..watchHidden = {'quake'};
     expect(calls, hasLength(5));
-    expect(calls.last.arguments, {
+    expect(told(), {
       'online': false, 'calm': true, 'look': 'nightVision', 'without': ['quake'], 'order': <String>[],
     });
   });
@@ -226,12 +229,12 @@ void main() {
     );
     await tester.pump();
     await photo(tester, 'world-settings');
-    await tester.tap(find.text('World watch on your home screen'));
+    await tester.tap(find.text('World watch'));
     await tester.pump();
     expect(calls.map((c) => c.method), containsAll(['canAdd', 'add']));
     expect(find.byType(SnackBar), findsNothing);
     canAdd = false;
-    await tester.tap(find.text('World watch on your home screen'));
+    await tester.tap(find.text('World watch'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('choose Widgets'), findsOneWidget);

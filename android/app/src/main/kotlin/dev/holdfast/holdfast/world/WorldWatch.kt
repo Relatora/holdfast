@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
@@ -15,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.util.SizeF
 import android.widget.RemoteViews
 import dev.holdfast.holdfast.MainActivity
 import dev.holdfast.holdfast.R
@@ -75,7 +73,7 @@ class WorldWatch : AppWidgetProvider() {
             val ids = ids(context)
             if (ids.isEmpty()) return@harmless
             val face = WorldFace.of(context)
-            for (id in ids) manager.updateAppWidget(id, face.forSizes(manager.getAppWidgetOptions(id)))
+            for (id in ids) manager.updateAppWidget(id, forSizes(manager.getAppWidgetOptions(id), face::forSize))
         }
     }
 }
@@ -97,16 +95,10 @@ internal class WorldFace(
     /** The rest of the list, below them when there is room. */
     private val rows = WorldPicture.biggest(all, PAGES)
 
-    private val looks = store.looks
-    private val both = looks.first != looks.second && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    /** Where the launcher can't choose between two, the one that suits now. */
-    private val look =
-        if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) {
-            looks.second
-        } else {
-            looks.first
-        }
+    private val tint = Tint(context, store.looks)
+    private val looks = tint.looks
+    private val both = tint.both
+    private val look = tint.look
 
     private val globe = WorldGlobe(WorldOutline.read(context), ::icon)
 
@@ -125,20 +117,6 @@ internal class WorldFace(
         val screen = context.resources.displayMetrics
         val room = 1.5 * screen.widthPixels * screen.heightPixels / 2 / globes
         return min(190 * screen.density, sqrt(room).toFloat()).toInt().coerceAtLeast(64)
-    }
-
-    fun forSizes(options: Bundle): RemoteViews {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-            if (!sizes.isNullOrEmpty()) return RemoteViews(sizes.associateWith { forSize(it.width, it.height) })
-        }
-        fun size(key: String, other: Int) = options.getInt(key).let { if (it > 0) it else other }.toFloat()
-        val narrow = size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-        val wide = size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
-        val low = size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-        val high = size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
-        return RemoteViews(forSize(wide, low), forSize(narrow, high))
     }
 
     /** For a widget of [width] by [height], in dp. */
@@ -204,14 +182,7 @@ internal class WorldFace(
         setOnClickPendingIntent(R.id.world_page, open(event))
     }
 
-    /** Two colours, and the launcher takes the one for light or dark. */
-    private fun color(views: RemoteViews, id: Int, method: String, of: (WorldLook) -> Int) {
-        if (both && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorInt(id, method, of(looks.first), of(looks.second))
-        } else {
-            views.setInt(id, method, of(look))
-        }
-    }
+    private fun color(views: RemoteViews, id: Int, method: String, of: (WorldLook) -> Int) = tint.color(views, id, method, of)
 
     private fun open(event: WorldEvent?): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).setAction(WorldWatch.EVENT)
