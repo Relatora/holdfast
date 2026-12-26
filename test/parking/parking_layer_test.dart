@@ -1,18 +1,58 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdfast/deck/answer_deck.dart';
 import 'package:holdfast/map/map_palette.dart';
 import 'package:holdfast/parking/parking_choice.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/theme/holdfast_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../photo.dart';
 import '../routing/router_test.dart' show se, sw, town;
 
 Poi _lot(String id, double lon, [Map<String, String> tags = const {}, String name = '']) =>
     Poi(id: id, category: PoiCategory.parking, name: name, latitude: 45, longitude: lon, tags: tags);
 
 void main() {
+  testWidgets('a bar under the parking cards is for a mouse', (tester) async {
+    final directions = Directions(
+      loadPack: (_) async => town().build(),
+      mapCenter: () => sw,
+      locate: () async => sw,
+      parkingNear: (_) => [_lot('a', -74.98676), _lot('b', -74.9892)],
+    );
+    addTearDown(directions.dispose);
+    await tester.runAsync(
+      () => directions.open(to: se, label: 'The shop', regionId: 'town', avoid: const [], by: TravelMode.car),
+    );
+    await ownLetters(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Material(
+          child: DeckScope(
+            field: HoldfastColors.dusk.clear,
+            onAction: HoldfastColors.dusk.clear,
+            child: Center(
+              child: SizedBox(width: 200, child: ParkingStrip(directions: directions, onPick: (_) {})),
+            ),
+          ),
+        ),
+      ),
+    );
+    final before = tester.getTopLeft(find.text('At the door')).dx;
+    await tester.drag(find.text('At the door'), const Offset(-60, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(find.text('At the door')).dx, lessThan(before), reason: 'there is more to see');
+    await photo(tester, 'parking-cards-${debugDefaultTargetPlatformOverride!.name}');
+    final phone = debugDefaultTargetPlatformOverride == TargetPlatform.android;
+    expect(find.byType(Scrollbar), phone ? findsNothing : findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}));
+
   testWidgets('the parking around the place is on the map, and picked there', (tester) async {
     final directions = Directions(
       loadPack: (_) async => town().build(),

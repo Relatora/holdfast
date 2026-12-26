@@ -70,12 +70,12 @@ List<FoundPlace> withBusinesses(
     if (businesses.isEmpty || poi.isKind(words)) {
       first.add(place); // As the places list has put them.
     } else {
-      others.add((place: place, score: _score(place.meters, wanted.quality(poi.title))));
+      others.add((place: place, score: _score(place.meters, wanted.fit(poi.title))));
     }
   }
   for (final hit in businesses) {
     final FoundPlace place = (poi: null, business: hit, meters: away(hit.point.latitude, hit.point.longitude));
-    others.add((place: place, score: _score(place.meters, wanted.quality('${hit.title} ${_wordsOf(hit.kind ?? '')}'))));
+    others.add((place: place, score: _score(place.meters, wanted.fit(hit.title, kind: hit.kind ?? ''))));
   }
   others.sort((a, b) => a.score.compareTo(b.score));
   return [...first, for (final other in others) other.place];
@@ -195,7 +195,24 @@ String _wordsOf(String kind) {
   return '$kind ${businessLabel(kind)} ${_alsoCalled[what] ?? ''}'.replaceAll('_', ' ');
 }
 
-double _score(double meters, int quality) => (meters + 300) * (quality == 0 ? 1 : 3);
+/// What gives its name to all that is in it: the food court, the post office
+/// and the washrooms of a shopping centre have its name in theirs.
+const _namesOthers = {'mall', 'marketplace'};
+
+/// The lower the better. [fit] is how far off a place counts for how well it
+/// fits what was typed.
+double _score(double meters, double fit) => (meters + 300) * fit;
+
+/// The typed words are in it [clear]ly, or only begin some of its words; they
+/// are in its name, or just that and no more ([exact]).
+double _fitOf(String kind, {required bool clear, required bool inName, required bool exact}) {
+  if (!clear) return 3;
+  if (!inName) return 1;
+  // Not so little that a far one goes above the same chain round the corner.
+  final fit = exact ? 0.6 : 1.0;
+  final slash = kind.indexOf('/');
+  return _namesOthers.contains(slash < 0 ? kind : kind.substring(0, slash)) ? fit / 2 : fit;
+}
 
 class _Hit {
   _Hit(this.result, this.score);
@@ -272,8 +289,21 @@ class _Wanted {
   }();
   late final _hasLatin = terms.any((term) => term.word.codeUnitAt(0) < 0x80);
 
-  /// 0 when every term is a word of [text], 1 when not.
-  int quality(String text) => terms.isNotEmpty && inText(text).whole == all ? 0 : 1;
+  /// See [_fitOf].
+  double fit(String name, {String kind = ''}) {
+    final inName = inText(name).whole == all;
+    return _fitOf(
+      kind,
+      clear: terms.isNotEmpty && (inName || inText('$name ${_wordsOf(kind)}').whole == all),
+      inName: inName,
+      exact: inName && isAllOf(_fold(name)),
+    );
+  }
+
+  /// Whether [folded], which has all the terms, has no other words that say
+  /// anything.
+  bool isAllOf(String folded) =>
+      folded.split(_between).where((w) => w.isNotEmpty && !_filler.contains(w)).length <= terms.length;
 }
 
 final _beyondAscii = RegExp(r'[^\x00-\x7f]');
@@ -338,10 +368,11 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
   final r = PackReader(pack)..expect('HFBU', 1);
   // Where each text is, and which terms it has. Kept as numbers: a big city
   // has a hundred thousand names, and shows twenty.
-  ({List<int> at, Uint8List whole, Uint8List begun}) texts() {
+  ({List<int> at, Uint8List whole, Uint8List begun, Set<int> exact}) texts() {
     final count = r.uint();
     if (count > pack.length) throw const FormatException('More texts than bytes');
     final at = List.filled(count + 1, 0), whole = Uint8List(count + 1), begun = Uint8List(count + 1);
+    final exact = <int>{};
     for (var i = 1; i <= count; i++) {
       at[i] = r.at;
       final length = r.uint(), start = r.at;
@@ -350,11 +381,12 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
         r.at += length;
         continue;
       }
-      final has = wanted.inText(r.textOf(length));
+      final text = r.textOf(length), has = wanted.inText(text);
       whole[i] = has.whole;
       begun[i] = has.begun;
+      if (has.whole == wanted.all && wanted.isAllOf(_fold(text))) exact.add(i);
     }
-    return (at: at, whole: whole, begun: begun);
+    return (at: at, whole: whole, begun: begun, exact: exact);
   }
 
   final names = texts(), wheres = texts();
@@ -404,7 +436,13 @@ void _search(Uint8List pack, _Wanted wanted, LatLng near, int limit, List<_Hit> 
       // Flat is near enough for putting them in order, and there are many.
       final dy = (lat / 1e5 - near.latitude) * 111200;
       final dx = ((lon / 1e5 - near.longitude + 540) % 360 - 180) * 111200 * cosLat;
-      final score = _score(math.sqrt(dx * dx + dy * dy), clear == all ? 0 : 1);
+      final fit = _fitOf(
+        group.kind,
+        clear: clear == all,
+        inName: names.whole[name] == all || names.whole[other] == all,
+        exact: names.exact.contains(name) || names.exact.contains(other),
+      );
+      final score = _score(math.sqrt(dx * dx + dy * dy), fit);
       if (best.length >= limit && score >= best.last.score) continue;
       final hit = (
         score: score, kind: group.kind, name: name, street: street, town: town, numberAt: numberAt, lat: lat, lon: lon, //

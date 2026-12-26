@@ -24,6 +24,12 @@ import '../photo.dart';
 class _Finder extends AddressFinder {
   _Finder({required super.regions, super.network, super.client});
 
+  /// The streets of the map, whatever is asked; null for the real ones.
+  static List<AddressResult>? known;
+
+  @override
+  Future<List<AddressResult>> streets(String query, {required LatLng near, required Region? map}) async =>
+      known ?? await super.streets(query, near: near, map: map);
   @override
   Future<List<AddressResult>> readDoors(DoorQuestion ask) async => AddressFinder.doorsFor(ask);
   @override
@@ -277,6 +283,29 @@ void main() {
     expect(find.text('Search online'), findsOneWidget);
     // Not when something else was meant, and found.
     await type(tester, 'elm');
+    expect(find.textContaining('Update it under My maps'), findsNothing);
+    // A street with the name of a shopping centre isn't the shopping centre.
+    _Finder.known = const [
+      AddressResult(title: 'Oak Mall Road', subtitle: 'Street on your map', point: LatLng(43, -82), source: AddressSource.street),
+    ];
+    addTearDown(() => _Finder.known = null);
+    await ownLetters(tester);
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.devicePixelRatio = 1;
+    for (final (name, size, letters) in [
+      ('phone', const Size(400, 860), 1.0),
+      ('small', const Size(360, 640), 1.3),
+      ('wide', const Size(1280, 760), 1.0),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      await type(tester, 'oak mall');
+      expect(find.text('Oak Mall Road'), findsOneWidget);
+      expect(find.textContaining('Update it under My maps'), findsOneWidget);
+      await photo(tester, 'no-businesses-$name');
+    }
+    await type(tester, 'oak mall road');
     expect(find.textContaining('Update it under My maps'), findsNothing);
   });
 
