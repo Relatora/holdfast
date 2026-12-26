@@ -39,6 +39,7 @@ import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
+import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
@@ -74,6 +75,7 @@ class AppTrip {
     this.weather,
     this.saved,
     this.favorites,
+    this.parked,
   }) {
     drive
       ..hazards = shownHazards
@@ -107,8 +109,60 @@ class AppTrip {
   final SavedPlaces? saved;
   final FavoritesStore? favorites;
 
+  /// Where the car was left.
+  final ParkedCar? parked;
+
   /// A car is showing the trip.
-  bool inCar = false;
+  bool get inCar => _inCar;
+  bool _inCar = false;
+
+  /// The phone was plugged into a car, or taken out of one: where it then
+  /// stood is where it is parked. Not when it was moving, as after a loose
+  /// cable, nor when that isn't known.
+  ///
+  /// Done once that is written down: with the phone locked in a pocket, the
+  /// app ends together with the car.
+  Future<void> carConnected(bool on) async {
+    if (on == _inCar) return;
+    _inCar = on;
+    if (parked == null) return;
+    on ? locator.addListener(_onInCar) : locator.removeListener(_onInCar);
+    if (on || drive.preview) return;
+    final fix = locator.recent(maxAge: const Duration(seconds: 20));
+    if (fix == null || fix.approximate || fix.accuracyMeters > 40) return;
+    if (fix.speedMps case final speed? when speed < 1.5) await parked?.leftAt(fix.at);
+  }
+
+  /// Driven off, also without directions: it isn't where it was left.
+  void _onInCar() {
+    if (locator.last case final fix? when !fix.approximate && (fix.speedMps ?? 0) > 4) parked?.droveTo(fix.at);
+  }
+
+  /// The trip whose parking has been saved.
+  int? _parkedTrip;
+
+  /// The last trip followed, and whether it set off from the parked car. One
+  /// from anywhere else is in somebody else's.
+  int? _followed;
+  bool _fromCar = false;
+
+  /// On the road from where it was left, the car isn't there any more. At the
+  /// parking that was picked, that is where it is.
+  void _followCar({LatLng? at}) {
+    if (drive.track?.plan.mode != TravelMode.car) return;
+    if (at != null && _followed != drive.trips) {
+      _followed = drive.trips;
+      _fromCar = parked?.isAt(at) ?? false;
+    }
+    if (drive.progress?.state != NavState.arrived) {
+      if (at != null && _fromCar && (drive.speedMps ?? 0) > 4) parked?.droveTo(at);
+      return;
+    }
+    final spot = directions.parkedAt;
+    if (spot == null || _parkedTrip == drive.trips) return;
+    _parkedTrip = drive.trips;
+    parked?.leftAt(directions.plan?.points.last ?? spot.lot.wayIn);
+  }
 
   /// The map screen, while it is up.
   TripScreen? screen;
@@ -171,6 +225,7 @@ class AppTrip {
   );
 
   void dispose() {
+    locator.removeListener(_onInCar);
     hazardRepo.removeListener(_onHazards);
     ways.dispose();
     detours.dispose();
@@ -573,6 +628,7 @@ class AppTrip {
     // A preview goes along the route, and never off it.
     if (!drive.active || drive.preview) return;
     if (drive.progress?.at case final at?) directions.follow(at);
+    _followCar(at: drive.progress?.at);
   }
 
   /// "3:45 PM", or "15:45" on a device set to that. For the car, which can

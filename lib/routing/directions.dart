@@ -122,6 +122,7 @@ class Directions extends ChangeNotifier {
   LatLng? _door;
   String _doorLabel = '';
   String get doorLabel => _door == null ? destinationLabel : _doorLabel;
+  LatLng? get door => _door ?? destination;
 
   Router? _router;
   String? _routerRegion;

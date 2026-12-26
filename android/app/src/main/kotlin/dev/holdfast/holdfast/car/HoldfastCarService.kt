@@ -52,7 +52,7 @@ class HoldfastCarService : CarAppService() {
         session.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
                 ServiceCompat.stopForeground(this@HoldfastCarService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                EngineKeeper.release(session)
+                CarLink.carConnected(false) { EngineKeeper.release(session) }
             }
         })
         return session
@@ -125,7 +125,6 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
 
             override fun onDestroy(owner: LifecycleOwner) {
                 CarLink.unlisten(listener)
-                CarLink.carConnected(false)
                 map.stop()
             }
         })

@@ -81,6 +81,13 @@ class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(c
                 ),
             )
         }
+        trip.parking?.takeIf { !driving }?.let {
+            panel.add(
+                CarPanel.Item(it.title, it.detail, signs.sign("parking"), opens = true) {
+                    screenManager.push(ParkingScreen(carContext, main))
+                },
+            )
+        }
         if (!driving) panel.button("Go", "go", first = true, press = ::go)
         panel.button("Add stop", "add", first = driving) {
             screenManager.push(SearchScreen(carContext, main, SearchScreen.For.STOPPING))
@@ -115,6 +122,30 @@ class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(c
                 main.screenManager.push(TripScreen(from.carContext, main))
             }
         }
+    }
+}
+
+/** Where to leave the car: at the door, or the parking around it, the shortest walk first. */
+class ParkingScreen(carContext: CarContext, private val main: MapScreen) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val signs = CarIcons.Signs(CarTheme.now(carContext.isDarkMode))
+        val panel = CarPanel("Where to park")
+        val choices = CarLink.trip?.parking?.choices.orEmpty()
+        panel.none = "No parking known around there."
+        choices.forEachIndexed { i, choice ->
+            panel.add(
+                CarPanel.Item(
+                    choice.title,
+                    if (choice.picked) "Picked. ${choice.detail}" else choice.detail,
+                    signs.sign(if (i == 0) "end" else "parking"),
+                    press = {
+                        tell("park", i)
+                        screenManager.pop()
+                    },
+                ),
+            )
+        }
+        return panel.build(this, main.map)
     }
 }
 

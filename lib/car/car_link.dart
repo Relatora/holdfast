@@ -68,6 +68,10 @@ abstract interface class CarHost {
   Future<String?> dropPlace(int place);
   Future<String?> quickestOrder();
 
+  /// Ends the drive at that parking in the trip's list, the first being the
+  /// door itself.
+  Future<String?> park(int choice);
+
   /// Tells the directions that way from now on; without [how], the next one
   /// round.
   Future<String?> sound([DriveSound? how]);
@@ -101,7 +105,9 @@ abstract interface class CarHost {
   Future<String?> takeWay(int way);
 
   /// A car's screen came on, or went.
-  void connected(bool on);
+  ///
+  /// Done once what has to outlive the app is written down.
+  Future<void> connected(bool on);
 }
 
 class CarLink {
@@ -144,26 +150,26 @@ class CarLink {
     _host = host;
     host.changes.addListener(_changed);
     // The car may have started the app, and be waiting for it.
-    _connect(await _send('attached') == true);
+    await _connect(await _send('attached') == true);
   }
 
   void detach(CarHost host) {
     if (!identical(_host, host)) return;
     host.changes.removeListener(_changed);
-    _connect(false);
+    unawaited(_connect(false));
     _host = null;
     _send('detached');
   }
 
-  void _connect(bool on) {
+  Future<void> _connect(bool on) async {
     final was = _connected;
     _connected = on && _host != null;
-    if (_connected != was) _host?.connected(_connected);
+    final told = _connected == was ? null : _host?.connected(_connected);
     _soon?.cancel();
     _soon = null;
     _minute?.cancel();
     _minute = null;
-    if (!_connected) return;
+    if (!_connected) return told;
     // A car that has just connected has nothing yet.
     _track = null;
     _hazards = null;
@@ -272,7 +278,8 @@ class CarLink {
 
   Future<Object?> _onCall(MethodCall call) async {
     if (call.method == 'connected') {
-      _connect(call.arguments == true);
+      // When the car goes, the app may end as soon as this is answered.
+      await _connect(call.arguments == true);
       return null;
     }
     final host = _host;
@@ -296,6 +303,7 @@ class CarLink {
       'goFirstTo' => host.goFirstTo(call.arguments as int),
       'dropPlace' => host.dropPlace(call.arguments as int),
       'quickestOrder' => host.quickestOrder(),
+      'park' => host.park(call.arguments as int),
       'sound' => host.sound(),
       'reportKinds' => _list(await host.reportKinds()),
       'report' => host.report(call.arguments as String),

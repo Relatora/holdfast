@@ -18,6 +18,8 @@ import '../theme/motion.dart';
 import '../coach/coach_target.dart';
 import '../favorites/star_button.dart';
 import '../hazards/hazard_repository.dart';
+import '../parking/parked_car.dart';
+import '../parking/parked_car_view.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
@@ -31,7 +33,7 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace, this.parked, this.onParked});
 
   /// Where to look for streets and addresses, and what to do with one, or
   /// with a saved place. Without them the search is over the map's places.
@@ -41,6 +43,11 @@ class PlaceSearchBar extends StatelessWidget {
 
   /// Says where home or work is.
   final ValueChanged<PlaceKind>? onSetPlace;
+
+  /// Where the car is. [onParked] opens that, or with false saves the spot
+  /// where you are.
+  final ParkedCar? parked;
+  final ValueChanged<bool>? onParked;
 
   /// Which of these are across a border from you, to say so.
   final Future<Set<Poi>> Function(List<Poi>)? acrossBorder;
@@ -108,6 +115,13 @@ class PlaceSearchBar extends StatelessWidget {
               SavedPlacesList(
                 onSelected: (place) => leave(() => onSaved(place)),
                 onSet: onSetPlace == null ? null : (kind) => leave(() => onSetPlace!(kind)),
+              ),
+            if ((parked, onParked) case (final car?, final onParked?))
+              ParkedCarTile(
+                car: car,
+                from: near?.call(),
+                onOpen: () => leave(() => onParked(true)),
+                onPark: () => leave(() => onParked(false)),
               ),
             _FavoritesView(index: index, controller: controller, onSelected: select),
           ];

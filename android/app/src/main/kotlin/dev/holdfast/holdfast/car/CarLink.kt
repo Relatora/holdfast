@@ -1,5 +1,7 @@
 package dev.holdfast.holdfast.car
 
+import android.os.Handler
+import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -64,11 +66,28 @@ object CarLink {
         receive("detached", null)
     }
 
-    /** A car's screen came on, or went. */
-    fun carConnected(on: Boolean) {
+    /**
+     * A car's screen came on, or went. [done] once the app has dealt with it,
+     * which on the way out includes writing down where the car stands: don't
+     * end the app before.
+     */
+    fun carConnected(on: Boolean, done: () -> Unit = {}) {
         carHere = on
-        channel?.invokeMethod("connected", on)
+        // An app that has stopped answering must not be kept for ever.
+        val main = Handler(Looper.getMainLooper())
+        var told = false
+        val once = Runnable {
+            if (!told) done()
+            told = true
+        }
+        main.postDelayed(once, PATIENCE)
+        ask("connected", on) {
+            main.removeCallbacks(once)
+            once.run()
+        }
     }
+
+    private const val PATIENCE = 3_000L
 
     fun listen(listener: Listener) = listeners.add(listener)
 

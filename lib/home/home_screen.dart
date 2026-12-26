@@ -84,6 +84,9 @@ import '../net/network_gate.dart';
 import '../notify/notifications.dart';
 import '../onboarding/onboarding_carousel.dart';
 import '../onboarding/onboarding_gate.dart';
+import '../parking/parked_car.dart';
+import '../parking/parked_car_view.dart';
+import '../parking/parking_choice.dart';
 import '../places/place_finder.dart';
 import '../places/save_place_sheet.dart';
 import '../places/saved_places.dart';
@@ -381,6 +384,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _fold.addListener(_onFold);
     _trip.screen = this;
     _directions.addListener(_onDirectionsChanged);
+    _parked?.addListener(_onParkedCar);
     _drive.addListener(_onDriveChanged);
     _warningShow.addListener(_onWarningShow);
     // What came in while the app was away is looked for on coming back.
@@ -434,6 +438,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _cameraMoved.dispose();
     _drive.removeListener(_onDriveChanged);
     _directions.removeListener(_onDirectionsChanged);
+    _parked?.removeListener(_onParkedCar);
     if (_appTrip == null) _trip.dispose();
     _puck.dispose();
     _search.dispose();
@@ -652,6 +657,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       LatLng((bounds.south - slack).clamp(-90, 90), (bounds.west - slack).clamp(-180, 180)),
       LatLng((bounds.north + slack).clamp(-90, 90), (bounds.east + slack).clamp(-180, 180)),
     );
+    final settings = context.read<AppSettings>();
+    final allParking = settings.showsLayer(MapLayer.parking) && camera.zoom >= _allPinsZoom;
     final seen = <String>{};
     final streamed = <String>{};
     final candidates = <Poi>[];
@@ -671,13 +678,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
           if (fromServer) streamed.add(poi.id);
         }
       }
-      if (_categories.contains(PoiCategory.parking)) {
+      if (allParking) {
         candidates.addAll(
           index.parking
               .within(south: edges.south, west: edges.west, north: edges.north, east: edges.east)
               .where((lot) => seen.add(lot.id)),
         );
       }
+    }
+    // Asked for the nearest parking: those few, not the city's.
+    if (_view == HomeView.nearest) {
+      candidates.addAll([
+        for (final hit in _hits)
+          if (hit.poi.category == PoiCategory.parking && seen.add(hit.poi.id)) hit.poi,
+      ]);
     }
     // Closest to the centre first, so the cap trims the edges of the screen.
     candidates.sort(
@@ -776,9 +790,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         duration: const Duration(seconds: 8),
         content: Text(
           hit == null
-              ? category == PoiCategory.parking && packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking)
-                    ? 'This map doesn\'t have parking yet. Update it under My maps.'
-                    : 'No $what on your maps near here.'
+              ? 'No $what on your maps near here.'
               : 'No $what in sight. The nearest is ${formatDistance(hit.meters)} '
                     '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}'
                     '${sides.isAcross(hit.poi) ? ', across the border' : ''}.',
@@ -805,6 +817,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         _openRegions();
       default:
     }
+    // A layer of places may have been switched.
+    if (mounted) _updateVisiblePois();
   }
 
   void _showEveryPlace() {
@@ -1612,7 +1626,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (_mapFor(to)?.hasStreets ?? false) _openDirections(to, _directions.destinationLabel, border: _wayOutBorder);
   }
 
-  void _closeNearest() => setState(() => _view = HomeView.answer);
+  void _closeNearest() => setState(_leaveNearest);
+
+  void _leaveNearest() {
+    _view = HomeView.answer;
+    // Not among the kinds above the map: nothing there would switch it off.
+    if (_categories.remove(PoiCategory.parking)) scheduleMicrotask(_updateVisiblePois);
+  }
 
   /// Where you are, asking for a position if the last one is old. Null when
   /// there is none, or it is off the active map, or off [map].
@@ -2183,7 +2203,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   }
 
   void _makeWayForRoute() {
-    _view = HomeView.answer;
+    _leaveNearest();
     _dial.value = 0;
   }
 
@@ -2217,8 +2237,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     }),
   );
 
-  void _framePlan(RoutePlan plan) {
-    final points = [for (final leg in plan.legs) ...leg.points];
+  /// The whole way there; or, just after parking was picked, the place and the
+  /// parking around it, where the next one to compare is.
+  void _framePlan(RoutePlan plan) => _pickedFor != null && _pickedFor == _tripNow
+      ? _lookAtParking()
+      : _frame([for (final leg in plan.legs) ...leg.points]);
+
+  /// The trip parking was picked for. Any other question about it (a stop
+  /// more, on foot instead) shows the whole way again.
+  Object? _pickedFor;
+  Object get _tripNow => (_directions.origin, _directions.door, _directions.parkedAt?.lot.id, _directions.mode, _directions.stops.length);
+  List<LatLng> get _parkingPoints => [?_directions.door, for (final option in _directions.parking) option.lot.wayIn];
+
+  void _park(ParkingOption? option) {
+    Feel.tick();
+    _directions.park(option);
+    _pickedFor = _tripNow;
+  }
+
+  // Close enough to tell them apart, even if that leaves some off a small screen.
+  void _lookAtParking() => _frame(_parkingPoints, minZoom: parkingSignsFrom + 0.2);
+
+  void _frame(List<LatLng> points, {double minZoom = 0}) {
     if (points.length < 2) return;
     _openedOn = null;
     final safe = MediaQuery.paddingOf(context);
@@ -2228,6 +2268,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         padding: isWideLayout(context)
             ? const EdgeInsets.fromLTRB(deckWideWidth + 56, 48, 80, 48)
             : EdgeInsets.fromLTRB(40, safe.top + 96, 84, _deckHeight.value + 40),
+        minZoom: minZoom,
         maxZoom: 17,
       ),
     );
@@ -2247,6 +2288,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// A trip has begun, here or in the car: the map takes to the road.
   void _enterDriveView() {
     _finishReport();
+    _pickedFor = null;
     _lastNavState = null;
     _shownProblem = null;
     _puck.value = null;
@@ -2289,11 +2331,85 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final source = _drive.preview ? DriveSource.preview : DriveSource.device;
     final from = _directions.plan?.points.last;
     if (from == null) return;
+    if (!_drive.preview) _parked?.leftAt(_drive.progress?.at ?? from);
     final panel = _deckHeight.value;
     _endDrive();
     if (_directions.walkFromParking(from) == null) return;
     _startDrive(source);
     _drivePanel = panel;
+  }
+
+  /// The map there was made before maps knew about parking.
+  bool get _parkingUnknown {
+    final door = _directions.door;
+    if (door == null || widget.training) return false;
+    final packs = placesAround(door);
+    return packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking);
+  }
+
+  // ---- The parked car --------------------------------------------------------
+
+  ParkedCar? get _parked => _trip.parked;
+
+  /// Saved or forgotten, here or by the car.
+  void _onParkedCar() {
+    if (mounted) setState(() {});
+  }
+
+  /// The car stands where you are.
+  Future<void> _saveParkedHere() async {
+    final onRoad = _drive.preview ? null : _drive.progress?.at;
+    final at = onRoad ?? _surely(_locator.recent()) ?? await _whereNow();
+    if (!mounted) return;
+    if (at == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('This device doesn\'t know exactly where it is. ${secondaryPress[0].toUpperCase()}${secondaryPress.substring(1)} the spot on the map instead.')),
+      );
+      return;
+    }
+    _saveParked(at);
+    // To see that it is there, and where that is.
+    if (!_drive.active) _flyTo(at, math.max(_map.camera.zoom, 16));
+  }
+
+  Future<LatLng?> _whereNow() async => switch (await _locator.gps()) {
+    Located(:final fix) => _surely(fix),
+    LocateFailed() => null,
+  };
+
+  /// Where [fix] is, when that is good enough to find a car by: a phone mast
+  /// can be kilometres off.
+  static LatLng? _surely(Fix? fix) => fix == null || fix.approximate || fix.accuracyMeters > 60 ? null : fix.at;
+
+  void _saveParked(LatLng at) {
+    Feel.firm();
+    _parked?.park(at);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          persist: false,
+          content: const Text('Your parking spot is saved on the map.'),
+          action: SnackBarAction(label: 'Add a note', onPressed: _openParkedCar),
+        ),
+      );
+  }
+
+  Future<void> _openParkedCar() async {
+    final car = _parked, spot = car?.spot;
+    if (car == null || spot == null) return;
+    final choice = await showParkedCarSheet(context, car, from: _locator.last?.at);
+    if (!mounted) return;
+    switch (choice) {
+      case ParkedCarChoice.walk:
+        _openDirections(spot.at, 'your car', by: TravelMode.walk);
+      case ParkedCarChoice.here:
+        await _saveParkedHere();
+      case ParkedCarChoice.forget:
+        car.forget();
+      case null:
+        break;
+    }
   }
 
   /// Back to the route overview, north up.
@@ -2479,6 +2595,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       from: _locator.last?.at,
       canSave: _canSaveAreas,
       canKeep: places != null && !widget.training,
+      canPark: _parked != null && !widget.training,
       onTrip: _directions.isOpen,
       title: title ?? 'This spot',
       address: address,
@@ -2489,6 +2606,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         _openDirections(point, title ?? 'the marked spot');
       case SpotAction.stop:
         _addStop(TripStop(point, title ?? 'the marked spot'));
+      case SpotAction.parked:
+        _saveParked(point);
       case SpotAction.keep:
         final kept = await showSavePlaceSheet(
           context,
@@ -2908,6 +3027,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             zoom: _zoom,
                             night: nightVision,
                           ),
+                        // Where the trip can end, over the places around there.
+                        if (!driving && _directions.isOpen)
+                          ParkingLayer(
+                            directions: _directions,
+                            map: colors.map,
+                            onPick: _park,
+                            onLook: _lookAtParking,
+                          ),
+                        if (_parked?.spot case final spot? when !widget.training)
+                          WorldMarkerLayer(markers: [parkedCarMarker(context, spot, _openParkedCar)]),
                         // Last, so your own position is never hidden under a pin.
                         // While guiding, the arrow replaces the dot.
                         if (!driving) ...locationLayers(_locator.last, colors.map),
@@ -3153,6 +3282,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               onSaved: widget.training ? null : (place) => _openDirections(place.at, place.name),
                               onAddress: _openAddress,
                               onSetPlace: widget.training ? null : _setPlace,
+                              parked: widget.training ? null : _parked,
+                              onParked: (open) => open ? _openParkedCar() : _saveParkedHere(),
                               near: () => _searchPlacesNear,
                               acrossBorder: (places) => _borders.acrossFrom(_searchPlacesNear, places),
                               menu: MapMenuButton(
@@ -3408,6 +3539,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           onAnswer: _answerAlert,
                           onReport: _report,
                           onWalkOn: _directions.parkedAt == null ? null : _walkFromParking,
+                          onParked: _drive.preview || widget.training || _drive.track?.plan.mode != TravelMode.car
+                              ? null
+                              : _saveParkedHere,
                           onAddStop: widget.training ? null : _findStop,
                           onSkipStop: _trip.skipStop,
                         ),
@@ -3417,6 +3551,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       null when _directions.isOpen => _deck(
                         (dial) => DirectionsPanel(
                           directions: _directions,
+                          onPark: _park,
+                          parkingUnknown: _parkingUnknown,
                           onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
                           onAddStop: widget.training ? null : _findStop,
                           onGo: () => _startDrive(DriveSource.device),

@@ -34,6 +34,7 @@ class DriveDeck extends StatefulWidget {
     required this.onReport,
     this.weather = const [],
     this.onWalkOn,
+    this.onParked,
     this.onAddStop,
     this.onSkipStop,
     this.detours,
@@ -60,6 +61,9 @@ class DriveDeck extends StatefulWidget {
   /// Goes on foot from the parking to the place itself, when that is what
   /// the drive was for.
   final VoidCallback? onWalkOn;
+
+  /// Remembers where the car is, at the end of a drive.
+  final VoidCallback? onParked;
 
   /// Looks for somewhere to call at, and leaves out the next stop.
   final VoidCallback? onAddStop, onSkipStop;
@@ -185,6 +189,13 @@ class _DriveDeckState extends State<DriveDeck> {
                   icon: Icons.directions_walk_rounded,
                   main: true,
                   onPressed: onWalkOn,
+                )
+              else if (widget.onParked case final onParked?)
+                DeckButton(
+                  label: 'Save spot',
+                  tooltip: 'Remember where the car is parked',
+                  icon: Icons.local_parking_rounded,
+                  onPressed: onParked,
                 ),
               _report(),
             ])

@@ -53,7 +53,7 @@ class PoiIndex {
   /// Whether this map says where parking is. Those made before 0.19 don't.
   bool get knowsParking => _parking != null;
 
-  bool get isEmpty => pois.isEmpty;
+  bool get isEmpty => pois.isEmpty && parking.length == 0;
 
   /// Built on first use: only starred-place lookups need it.
   late final Map<String, Poi> _byId = {for (final poi in pois) poi.id: poi};

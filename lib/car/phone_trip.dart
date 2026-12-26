@@ -134,7 +134,7 @@ class PhoneTrip implements CarHost {
     hasMap: () => trip.carMap != null,
     theme: () => trip.settings.carTheme,
     vehicle: () => (trip.settings.vehicle, trip.settings.vehicleColor),
-    onCar: (on) => trip.inCar = on,
+    onCar: trip.carConnected,
     reports: CarReports(
       file: trip.reportHere,
       takeBack: trip.hazardRepo.takeBack,
@@ -166,7 +166,7 @@ class PhoneTrip implements CarHost {
   static (Vehicle, VehicleColor) _car() => (Vehicle.car, VehicleColor.amber);
 
   /// A car has come, or gone.
-  final void Function(bool on)? onCar;
+  final Future<void> Function(bool on)? onCar;
 
   /// Makes sure [pois] has what is on the map: with the phone's screen closed
   /// nobody else may have asked for it.
@@ -228,9 +228,9 @@ class PhoneTrip implements CarHost {
   final _standing = Standing();
 
   @override
-  void connected(bool on) {
+  Future<void> connected(bool on) async {
     _connected = on;
-    onCar?.call(on);
+    final kept = onCar?.call(on);
     if (on) {
       _follow();
     } else {
@@ -238,6 +238,7 @@ class PhoneTrip implements CarHost {
       _watch?.cancel().ignore();
       _watch = null;
     }
+    await kept;
   }
 
   bool _connected = false;
@@ -373,6 +374,7 @@ class PhoneTrip implements CarHost {
       now: now,
       clock: clock,
       sound: driveSound(),
+      parking: driven == null ? carParking(directions) : null,
     );
   }
 
@@ -491,6 +493,15 @@ class PhoneTrip implements CarHost {
 
   @override
   Future<String?> dropPlace(int place) => _change((places) => places.removeAt(place));
+
+  @override
+  Future<String?> park(int choice) async {
+    // 0 is the door, as [carParking] lists them.
+    final options = directions.parking;
+    if (drive.active || choice > options.length) return null;
+    directions.park(choice == 0 ? null : options[choice - 1]);
+    return directions.plan == null ? directions.error ?? 'There is no way there.' : null;
+  }
 
   Future<String?> _change(void Function(List<TripStop>) change) async {
     final places = [...directions.places];
