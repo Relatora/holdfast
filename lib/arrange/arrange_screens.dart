@@ -16,6 +16,7 @@ import '../map/scenes/hazard_scene.dart';
 import '../placement/place_flow.dart';
 import '../platform/feel.dart';
 import '../settings/app_settings.dart';
+import '../theme/choice_row.dart';
 import '../theme/night_filter.dart';
 import 'arrange.dart';
 
@@ -44,14 +45,10 @@ class _ArrangeReportsScreenState extends State<ArrangeReportsScreen> {
     return _ArrangeScreen(
       title: 'Report buttons',
       about: 'The first $firstTiles are what you see when you press Report. The rest are one tap further, under More.',
-      top: SegmentedButton<bool>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Usually')),
-          ButtonSegment(value: true, label: Text('While driving')),
-        ],
-        selected: {driving},
-        onSelectionChanged: (s) => setState(() => _driving = s.first),
+      top: ChoiceRow(
+        options: const {false: ('Usually', null), true: ('While driving', null)},
+        selected: driving,
+        onSelected: (driving) => setState(() => _driving = driving),
       ),
       // A different list, not the same one in another order.
       listKey: ValueKey(driving),

@@ -6,6 +6,7 @@ import '../map/hazard_marker.dart';
 import '../net/network_gate.dart';
 import '../platform/feel.dart';
 import '../settings/app_settings.dart';
+import '../theme/choice_row.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
 import 'hazard.dart';
@@ -115,7 +116,7 @@ class _ReportFormState extends State<ReportForm> {
             const SizedBox(height: 20),
             Text(type == HazardType.earthquake ? 'How strong was the shaking?' : 'How serious?', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            _OneOf(
+            ChoiceRow(
               options: {for (final s in HazardSeverity.values) s: (s.label, null)},
               selected: draft.severity,
               onSelected: (s) => draft.update(() => draft.severity = s),
@@ -228,7 +229,7 @@ class _ReportFormState extends State<ReportForm> {
             ),
           ),
           const SizedBox(width: 12),
-          _OneOf(
+          ChoiceRow(
             options: const {false: ('kt', null), true: ('Mt', null)},
             selected: draft.megatons,
             onSelected: (mt) => draft.update(() => draft.megatons = mt),
@@ -237,7 +238,7 @@ class _ReportFormState extends State<ReportForm> {
       ),
     ],
     const SizedBox(height: 12),
-    _OneOf(
+    ChoiceRow(
       options: {for (final b in BurstType.values) b: (b.label, null)},
       selected: draft.burst,
       onSelected: (b) => draft.update(() => draft.burst = b),
@@ -257,7 +258,7 @@ class _ReportFormState extends State<ReportForm> {
     const SizedBox(height: 4),
     Text('Only if the news or the authorities have said so.', style: theme.textTheme.bodySmall),
     const SizedBox(height: 8),
-    _OneOf<BurstHeight?>(
+    ChoiceRow<BurstHeight?>(
       options: {
         null: ('Not known', null),
         for (final h in BurstHeight.values) h: (h.label, null),
@@ -276,7 +277,7 @@ class _ReportFormState extends State<ReportForm> {
     const SizedBox(height: 20),
     Text('Where is this?', style: theme.textTheme.titleSmall),
     const SizedBox(height: 8),
-    _OneOf(
+    ChoiceRow(
       options: const {
         true: ('Where it starts', Icons.waves_rounded),
         false: ('Where waves hit', Icons.beach_access_rounded),
@@ -442,38 +443,3 @@ class _ReportFormState extends State<ReportForm> {
 /// Pops the hazard-type chips in one after another (skipped in reduced motion).
 Widget _staggered(bool animate, int index, Widget child) =>
     animate ? child.animate(delay: (25 * index).ms).fadeIn(duration: 200.ms).scaleXY(begin: 0.9, end: 1) : child;
-
-/// One of a few answers. Side by side in one control as long as they fit,
-/// and as chips that wrap once the text is too large for that.
-class _OneOf<T> extends StatelessWidget {
-  const _OneOf({required this.options, required this.selected, required this.onSelected});
-
-  final Map<T, (String, IconData?)> options;
-  final T selected;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.textScalerOf(context).scale(14) > 18) {
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final MapEntry(key: value, value: (label, _)) in options.entries)
-            ChoiceChip(label: Text(label), selected: value == selected, onSelected: (_) => onSelected(value)),
-        ],
-      );
-    }
-    return SegmentedButton<T>(
-      // The filled segment says which; a tick would push its word onto two
-      // lines on a phone.
-      showSelectedIcon: false,
-      segments: [
-        for (final MapEntry(key: value, value: (label, icon)) in options.entries)
-          ButtonSegment(value: value, label: Text(label), icon: icon == null ? null : Icon(icon)),
-      ],
-      selected: {selected},
-      onSelectionChanged: (s) => onSelected(s.first),
-    );
-  }
-}

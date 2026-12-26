@@ -35,7 +35,13 @@ class AnswerDeck extends StatelessWidget {
     this.footer,
     this.share = 0.72,
     this.asks,
-  });
+    bool? folds,
+  }) : folds = folds ?? dial != null;
+
+  /// Whether it can be folded away under a [DeckFold]. Usually only with a
+  /// dial: without one the panel is a form or a first step, and there is
+  /// nothing to go back to the map for.
+  final bool folds;
 
   /// What the panel is asking, if anything. A new question opens a folded
   /// panel (see [DeckFold]).
@@ -73,9 +79,8 @@ class AnswerDeck extends StatelessWidget {
       ),
       _ => (children, footer),
     };
-    // Only with a dial: without one the panel is a form or a first step, and
-    // there is nothing to go back to the map for.
-    final fold = dial == null ? null : DeckFold.maybeOf(context);
+    final fold = folds ? DeckFold.maybeOf(context) : null;
+    final handle = fold != null && dial == null;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: colors.field(state)),
       duration: Motion.enabled(context) ? const Duration(milliseconds: 350) : Duration.zero,
@@ -106,14 +111,23 @@ class AnswerDeck extends StatelessWidget {
                           color: field,
                           border: night && dial == null ? Border.all(color: const Color(0xFF5E0E00)) : null,
                           borderRadius: BorderRadius.vertical(
-                            top: dial == null ? const Radius.circular(22) : Radius.zero,
-                            bottom: wide ? const Radius.circular(22) : Radius.zero,
+                            top: dial == null ? const Radius.circular(deckCorner) : Radius.zero,
+                            bottom: wide ? const Radius.circular(deckCorner) : Radius.zero,
                           ),
                         ),
                         child: Material(
                           type: MaterialType.transparency,
                           child: Padding(
-                            padding: EdgeInsets.fromLTRB(20, dial == null ? 20 : 4, 20, 20 + bottom),
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              handle
+                                  ? deckHandleRoom
+                                  : dial == null
+                                  ? 20
+                                  : 4,
+                              20,
+                              20 + bottom,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,11 +139,14 @@ class AnswerDeck extends StatelessWidget {
                                   child: _MoreBelow(
                                     field: field,
                                     child: SingleChildScrollView(
-                                      child: Column(
+                                      child: switch (Column(
                                         mainAxisSize: MainAxisSize.min,
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: lines,
-                                      ),
+                                      )) {
+                                        final list when handle => FoldPull(child: list),
+                                        final list => list,
+                                      },
                                     ),
                                   ),
                                 ),
@@ -155,6 +172,8 @@ class AnswerDeck extends StatelessWidget {
           says: children.whereType<DeckSentence>().firstOrNull?.headline ?? '',
           atRight: !wide,
           asks: asks,
+          dial: dial != null,
+          stays: fold.stays,
           child: panel,
         );
       },

@@ -28,7 +28,7 @@ import 'nuclear_effects.dart';
 enum Shelter {
   outside('Outside', blast: 1, heat: 1, radiation: 1),
   house('In a house', blast: 1, heat: 0, radiation: 0.7),
-  basement('Basement or concrete building', blast: 0.5, heat: 0, radiation: 0.1);
+  basement('Basement or concrete', blast: 0.5, heat: 0, radiation: 0.1);
 
   const Shelter(this.label, {required this.blast, required this.heat, required this.radiation});
 

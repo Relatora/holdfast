@@ -216,6 +216,13 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     expect(progress.value, 0);
+    // A slow pull counts as well, though nothing follows the finger.
+    await tester.drag(find.textContaining('All clear'), const Offset(0, 120));
+    await tester.pump();
+    expect(progress.value, 1);
+    await tester.drag(button, const Offset(0, -120));
+    await tester.pump();
+    expect(progress.value, 0);
   });
 
   testWidgets('screen readers get the button with what the panel says, and not what is folded', (tester) async {
