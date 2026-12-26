@@ -13,6 +13,7 @@ import '../hazards/hazard_sheets.dart';
 import '../outlook/outlook.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../settings/app_settings.dart';
+import '../theme/app_theme.dart' show AppTheme;
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import 'centre_look.dart';
@@ -51,8 +52,12 @@ class LeadPanel extends StatelessWidget {
                 ? 'The map server didn’t answer. Holdfast keeps trying. My area works without it.'
                 : 'One moment.',
           )
+        : model.watchesNone
+        ? ('Nothing watched', 'You have switched everything off. Choose what to see under What you watch.')
         : ('All quiet', 'Nothing you watch is going on right now.');
-    final field = colors.field(state), ink = colors.onField;
+    // Green would say that all is well, and nobody is looking.
+    final blank = event == null && model.feed.picture != null && model.watchesNone, look = CentreLook.of(context);
+    final field = blank ? look.raise : colors.field(state), ink = blank ? look.ink : colors.onField;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 600),
       color: field,
@@ -126,11 +131,24 @@ class WatchPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+          child: Text('What you watch', style: condensed(22, look.ink)),
+        ),
+        Padding(
+          // The letters of the buttons line up with the title over them.
+          padding: const EdgeInsets.fromLTRB(10, 0, 20, 2),
           child: Row(
             children: [
-              Expanded(child: Text('What you watch', style: condensed(22, look.ink))),
-              Text('Drag to arrange', style: TextStyle(fontSize: 14, color: look.soft)),
+              _EveryKind(on: true, changes: !model.watchesAll),
+              _EveryKind(on: false, changes: !model.watchesNone),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Drag to arrange',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(fontSize: 14, color: look.soft),
+                ),
+              ),
             ],
           ),
         ),
@@ -204,6 +222,29 @@ class WatchPanel extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Switches every kind [on] or off at once. It is faint when that [changes]
+/// nothing.
+class _EveryKind extends StatelessWidget {
+  const _EveryKind({required this.on, required this.changes});
+  final bool on, changes;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = CentreLook.of(context);
+    return TextButton(
+      onPressed: changes ? () => context.read<WorldModel>().watchEvery(on) : null,
+      style: TextButton.styleFrom(
+        foregroundColor: look.ink,
+        disabledForegroundColor: look.soft.withValues(alpha: 0.55),
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        textStyle: const TextStyle(fontFamily: AppTheme.bodyFamily, fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      child: Text(on ? 'All' : 'None', semanticsLabel: on ? 'Watch all' : 'Watch none'),
     );
   }
 }
@@ -465,7 +506,11 @@ class _FeedPanelState extends State<FeedPanel> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
         child: Text(
-          model.feed.picture == null ? 'Nothing has come in yet.' : 'Nothing that you watch.',
+          model.feed.picture == null
+              ? 'Nothing has come in yet.'
+              : model.watchesNone
+              ? 'You have switched everything off.'
+              : 'Nothing that you watch.',
           style: TextStyle(fontSize: 15, color: look.soft),
         ),
       );

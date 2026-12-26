@@ -16,9 +16,11 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_events.dart';
 import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/warning/warning_view.dart';
+import 'package:holdfast/theme/holdfast_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../photo.dart';
 import 'centre_harness.dart';
 
 void main() {
@@ -364,6 +366,41 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(model(tester).kinds.indexOf(WorldKind.values.first), 2);
     expect(centre.settings.watchOrder[2], WorldKind.values.first.name);
+    await putAway(tester);
+  });
+
+  testWidgets('all kinds are switched off at once, so that one can be looked at alone, and on again', (tester) async {
+    final centre = await showCentre(tester);
+    final all = find.widgetWithText(TextButton, 'All'), none = find.widgetWithText(TextButton, 'None');
+    bool works(Finder button) => tester.widget<TextButton>(button).enabled;
+    expect(works(all), isFalse, reason: 'everything is on already');
+    var told = 0;
+    centre.settings.addListener(() => told++);
+
+    await tester.tap(none);
+    await settle(tester, 6);
+    expect(told, 1, reason: 'the globe is worked out once, not once a kind');
+    expect(model(tester).events, isEmpty);
+    expect(model(tester).count(WorldKind.flood), 1, reason: 'what there is still shows in the list');
+    // A globe without anything on it must not pass for a quiet world.
+    expect(find.text('Nothing watched'), findsOneWidget);
+    expect(find.text('All quiet'), findsNothing);
+    final field = find.ancestor(of: find.text('Nothing watched'), matching: find.byType(AnimatedContainer)).first;
+    final colours = HoldfastColors.of(tester.element(field));
+    expect((tester.widget<AnimatedContainer>(field).decoration! as BoxDecoration).color, isNot(colours.clear));
+    expect(works(none), isFalse);
+    await photo(tester, 'watch-none');
+
+    await tester.tap(find.descendant(of: find.byType(WatchPanel), matching: find.text('Floods')));
+    await settle(tester, 6);
+    expect(model(tester).events.map((e) => e.kind).toSet(), {WorldKind.flood});
+    expect(works(all) && works(none), isTrue);
+    await photo(tester, 'watch-one');
+
+    await tester.tap(all);
+    await settle(tester, 6);
+    expect(centre.settings.watchHidden, isEmpty);
+    expect(model(tester).events.length, 4);
     await putAway(tester);
   });
 
