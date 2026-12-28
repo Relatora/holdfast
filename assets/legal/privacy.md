@@ -17,6 +17,12 @@ With it goes a random number that the app made up for itself. It has no name to 
 
 You can take a report back. It then goes from everybody's map, but the record that it was there stays on the server. So don't write anything in it that you wouldn't say out loud, or about somebody else.
 
+## When you report a problem with a report
+
+Your complaint goes to the Holdfast server, and only whoever runs Holdfast reads it: which report it is about, who made it and what it says, your reason and what you add, when, and your own random number, so that one person counts once. It stays on the server until whoever runs it deletes it. The person it is about isn't told.
+
+Whom you block stays on your device.
+
 ## What is sent while you are online
 
 - **For the wind and the air**, roughly where you are, to about ten kilometres, to [Open-Meteo](https://open-meteo.com/en/terms).

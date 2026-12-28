@@ -6,6 +6,8 @@ import '../location/locator.dart';
 import '../coach/coach_target.dart';
 import '../map/hazard_marker.dart';
 import '../map/scenes/hazard_scene.dart';
+import '../people/complaints.dart';
+import '../people/problem_buttons.dart';
 import '../platform/feel.dart';
 import '../pois/known_airports.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
@@ -556,6 +558,16 @@ class _HazardDetailsSheet extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          // The words and the place are those of whoever reported it first.
+          if (!hazard.official && !hazard.isDemo && !repo.isSandbox && hazard.reportedBy != repo.deviceId)
+            ProblemButtons(
+              subject: ComplaintSubject(
+                id: hazard.id,
+                person: hazard.reportedBy,
+                kind: hazard.type.label,
+                words: hazard.description,
+              ),
             ),
         ],
       ),
