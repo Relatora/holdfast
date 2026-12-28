@@ -58,6 +58,10 @@ class AccountService {
   final Duration patience;
   final http.Client _client;
 
+  /// Where somebody deletes their account: a page in the browser, so that it
+  /// also works without the app, and there is one way to do it.
+  Uri get deletePage => address.resolve('/delete');
+
   /// Null when signing in can go ahead.
   ///
   /// Asked before the browser opens: with the service down, people would be

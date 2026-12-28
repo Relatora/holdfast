@@ -3,6 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../account/account_service.dart';
+import '../account/delete_account_page.dart';
 import '../arrange/arrange_screens.dart';
 import '../hazards/hazard_repository.dart';
 import '../map/resilient_tile_provider.dart' show TileArchive;
@@ -388,6 +390,14 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const LegalScreen(LegalDocument.privacy)),
           ),
+          if (context.read<AccountService?>() case final service?)
+            ListTile(
+              leading: const Icon(Icons.person_remove_rounded),
+              title: const Text('Delete your account'),
+              subtitle: const Text('What is deleted, what stays, and how.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openScreen(context, DeleteAccountPage(service: service)),
+            ),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),

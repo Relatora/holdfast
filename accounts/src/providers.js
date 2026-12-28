@@ -21,6 +21,7 @@ function said(token) {
 
 export const providers = {
   google: {
+    label: 'Google',
     id: (env) => env.GOOGLE_ID,
 
     /** The page to send the browser to. */
@@ -67,6 +68,7 @@ export const providers = {
   // OpenID flow, still "in testing" at the end of 2026. The app's own secret
   // protects the last step either way.
   facebook: {
+    label: 'Facebook',
     id: (env) => env.FACEBOOK_ID,
 
     page: ({ id, back, state }) =>

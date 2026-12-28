@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'account/account_service.dart';
 import 'air/air_service.dart';
 import 'app.dart';
 import 'car/car_link.dart';
@@ -82,6 +83,14 @@ Future<void> main() async {
     client: GatedClient(network),
     network: network,
   );
+  final accounts = Config.accountsUrl.isEmpty
+      ? null
+      : AccountService(
+          Uri.parse(Config.accountsUrl),
+          client: GatedClient(network),
+          somethingElseAnswers: () async =>
+              (await GatedClient(network).get(Uri.parse('${Config.serverUrl}/healthz'))).statusCode == 200,
+        );
   // Tapping a notification opens the screen it is about, including one
   // that launched the app (before the navigator exists: retry after the
   // first frame).
@@ -204,6 +213,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: regions),
         ChangeNotifierProvider.value(value: hazards),
         Provider<Complaints>.value(value: complaints),
+        Provider<AccountService?>.value(value: accounts),
         ChangeNotifierProvider(
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
         ),

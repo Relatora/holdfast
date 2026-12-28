@@ -27,4 +27,8 @@ abstract final class Config {
     'HOLDFAST_SQUARES',
     defaultValue: '$serverUrl/squares',
   );
+
+  /// The sign-in service in `accounts/`. Empty until it is online: the app
+  /// then says nothing about accounts, because there are none.
+  static const accountsUrl = String.fromEnvironment('HOLDFAST_ACCOUNTS');
 }

@@ -211,25 +211,33 @@ test('the eleventh device takes the place of the one not used for longest', asyn
 test('blocked: no new pass, no way back in, and deleting is no way round it', async () => {
   const w = world(), pc = await w.device();
   const { account } = await pc.signIn();
-  const again = await pc.code(); // signed in once more, before the block
   w.env.DB.db.prepare('UPDATE accounts SET blocked = 1 WHERE id = ?').run(account);
   assert.equal((await pc.ask('POST', '/pass')).status, 403);
   assert.equal((await pc.code()).error, 'blocked');
-  assert.equal((await pc.ask('DELETE', '/account', again)).status, 200);
+  assert.equal((await w.pressDelete((await w.wantsOut()).note)).status, 200);
   assert.equal(w.rows('SELECT * FROM ways').length, 0);
   assert.equal((await (await w.device()).code()).error, 'blocked');
   w.person = bob;
   assert.equal((await (await w.device()).signIn()).status, 200, 'and nobody else suffers');
 });
 
-test('deleting takes signing in again, as the same person, and leaves nothing about them', async () => {
+test('deleting takes a browser and signing in, and leaves nothing about them', async () => {
   const w = world(), pc = await w.device();
   const { account } = await pc.signIn();
-  assert.equal((await pc.ask('DELETE', '/account', {})).status, 400);
   w.person = bob;
-  assert.equal((await pc.ask('DELETE', '/account', await pc.code())).status, 403);
+  const other = await w.device('Phone of Bob');
+  await other.signIn();
   w.person = ann;
-  assert.equal((await pc.ask('DELETE', '/account', await pc.code())).status, 200);
+  const first = await (await w.send('/delete')).text();
+  for (const word of ['Holdfast', 'Amr Abdallah', '/delete/google', '/delete/facebook', 'What stays']) {
+    assert.ok(first.includes(word), word);
+  }
+  const { html, note } = await w.wantsOut();
+  assert.ok(html.includes('ann@example.org') && html.includes('2026-12-26'), 'they see whose it is');
+  assert.equal((await pc.ask('POST', '/pass')).status, 200, 'and until they press it, nothing happened');
+  assert.equal((await w.pressDelete(note)).status, 200);
+  assert.equal((await w.pressDelete(note)).status, 200, 'pressed twice');
+  assert.equal((await other.ask('POST', '/pass')).status, 200, 'nobody else is touched');
   assert.equal((await pc.ask('POST', '/pass')).error, 'signed out');
   const left = JSON.stringify(['ways', 'devices', 'barred'].map((t) => w.rows(`SELECT * FROM ${t}`)));
   for (const word of ['ann@', '1001', 'Windows']) assert.equal(left.includes(word), false, word);
@@ -237,11 +245,66 @@ test('deleting takes signing in again, as the same person, and leaves nothing ab
   assert.notEqual((await (await w.device()).signIn()).account, account, 'coming back is starting over');
 });
 
+test('asking to delete an account that is not there does not make one', async () => {
+  const w = world();
+  const before = w.rows('SELECT total_changes() AS n')[0].n;
+  const { status, html, note } = await w.wantsOut();
+  assert.deepEqual([status, note], [200, undefined]);
+  assert.ok(html.includes('No account'));
+  assert.equal(w.rows('SELECT total_changes() AS n')[0].n, before);
+});
+
+test('only the button deletes, soon, and with a note that is for it', async () => {
+  const w = world(), pc = await w.device();
+  await pc.signIn();
+  const still = async () => (await pc.ask('POST', '/pass')).status === 200;
+  const { note } = await w.wantsOut();
+  // Mail programs and virus scanners open every address they see.
+  await w.send(`/delete?${new URLSearchParams({ note })}`);
+  assert.ok(await still());
+  assert.equal((await w.pressDelete((await pc.code()).code)).status, 400, 'a code for the app is no such note');
+  assert.equal((await pc.session({ code: note, verifier: 'x'.repeat(43) })).status, 400, 'nor the other way round');
+  assert.equal((await w.pressDelete(`${note}x`)).status, 400);
+  assert.equal((await w.send('/delete', { method: 'POST' })).status, 400);
+  w.time += minutes(16);
+  assert.equal((await w.pressDelete(note)).status, 400, 'too old');
+  assert.ok(await still());
+});
+
+test('changing your mind, or trouble at Google, ends on a page that says so', async () => {
+  const w = world(), pc = await w.device();
+  await pc.signIn();
+  assert.ok((await w.wantsOut({ cancel: true })).html.includes('Nothing was deleted'));
+  w.providerDown = true;
+  assert.ok((await w.wantsOut()).html.includes('That didn’t work'));
+  assert.equal((await pc.ask('POST', '/pass')).status, 200);
+});
+
+test('the account from Facebook is another one, and goes the same way', async () => {
+  const w = world(), pc = await w.device(), phone = await w.device();
+  await pc.signIn();
+  await phone.signIn({ how: 'facebook' });
+  assert.equal((await w.pressDelete((await w.wantsOut({ how: 'facebook' })).note)).status, 200);
+  assert.equal((await phone.ask('POST', '/pass')).error, 'signed out');
+  assert.equal((await pc.ask('POST', '/pass')).status, 200);
+});
+
+test('an address is shown as text, whatever is in it', async () => {
+  const w = world(), pc = await w.device();
+  w.person = { sub: '7', email: '"<script>x</script>"@example.org', email_verified: true };
+  await pc.signIn();
+  const { html } = await w.wantsOut();
+  assert.equal(html.includes('<script'), false);
+});
+
 test('a way in that is not set up is switched off', async () => {
   const w = world(), pc = await w.device();
   w.env.FACEBOOK_ID = '';
   assert.equal((await pc.code({ how: 'facebook' })).status, 400);
   assert.equal((await pc.code({ how: 'constructor' })).status, 400);
+  assert.equal((await w.wantsOut({ how: 'facebook' })).status, 404);
+  assert.equal((await w.wantsOut({ how: 'constructor' })).status, 404);
+  assert.equal((await (await w.send('/delete')).text()).includes('Facebook'), false);
 });
 
 test('starting to sign in writes nothing down, so nobody can fill the database with it', async () => {
@@ -264,6 +327,8 @@ test('nonsense is refused politely, and a broken database is not a sign-out', as
   w.env.DB = { prepare() { throw new Error('D1 is over its limit'); } };
   assert.deepEqual(await pc.ask('POST', '/pass'), { status: 503, error: 'try later' });
   assert.equal((await w.send('/ready')).status, 503);
+  const lost = await w.wantsOut();
+  assert.ok(lost.status === 503 && lost.html.includes('Nothing was changed'), 'a person gets a page');
   w.env.DB = DB;
   assert.equal((await pc.ask('POST', '/pass')).status, 200);
 });

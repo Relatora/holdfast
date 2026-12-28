@@ -246,9 +246,11 @@ asked for by area, by every app, all the time, and the map server does that alre
   fake.
 - Reports by one account can be seen to be by the same one, as by device today.
   Reliability is built on that.
-- Deleting the account is in the app and on a web page, as Google Play
-  requires. The email address goes. Reports that others still rely on stay until
-  they run out; they carry the account number, which then leads to nobody. A
+- Deleting the account happens on one web page, `/delete` at the sign-in
+  service. The app's settings lead there, which Google Play allows, and so it also
+  works for somebody who lost the phone, or who is blocked. The email address goes.
+  Reports stay on the map until they run out; they carry the account number, which
+  then leads to nobody. The map server still keeps the record of them (#383). A
   blocked address is kept as a fingerprint only, so that deleting isn't a way
   round a block. The privacy policy says all this.
 
