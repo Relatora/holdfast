@@ -15,7 +15,7 @@ npm test    # Node 22.13+: a real SQLite, and a pretend Google and Facebook
 
 | | |
 |---|---|
-| [`src/index.js`](src/index.js) | What can be asked, and the answers |
+| [`src/index.js`](src/index.js) | What can be asked, and the answers. `/delete` is the page to delete an account, with or without the app |
 | [`src/providers.js`](src/providers.js) | Google and Facebook |
 | [`src/keys.js`](src/keys.js) | Signatures, fingerprints, and notes that come back unchanged |
 | [`migrations/`](migrations) | Everything it keeps |

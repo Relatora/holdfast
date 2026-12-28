@@ -98,6 +98,14 @@ export function world({ enrolment = randomText(32), start = Date.parse('2026-12-
     const start = await send(`/signin?${new URLSearchParams({ with: how, challenge, state, to })}`);
     if (start.status !== 302) return { status: start.status };
     const page = new URL(start.headers.get('location'));
+    const back = await returned(page, { how, cancel, wait });
+    if (back.status !== 302) return { status: back.status };
+    const end = new URL(back.headers.get('location'));
+    return { page, end, to: end.origin + end.pathname, ...Object.fromEntries(end.searchParams) };
+  }
+
+  /** What the person does at Google or Facebook, and the answer to the browser coming back. */
+  async function returned(page, { how, cancel = false, wait = 0 }) {
     const code = randomText();
     codes.set(code, {
       challenge: page.searchParams.get('code_challenge'),
@@ -106,11 +114,19 @@ export function world({ enrolment = randomText(32), start = Date.parse('2026-12-
     });
     w.time += wait;
     const answer = new URLSearchParams({ state: page.searchParams.get('state'), ...(cancel ? { error: 'access_denied' } : { code }) });
-    const back = await send(`/back/${how}?${answer}`);
-    if (back.status !== 302) return { status: back.status };
-    const end = new URL(back.headers.get('location'));
-    return { page, end, to: end.origin + end.pathname, ...Object.fromEntries(end.searchParams) };
+    return send(`/back/${how}?${answer}`);
   }
+
+  /** Whoever wants to be deleted, with only a browser: to the page that asks if they are sure. */
+  async function wantsOut({ how = 'google', cancel = false } = {}) {
+    const start = await send(`/delete/${how}`);
+    if (start.status !== 302) return { status: start.status };
+    const back = await returned(new URL(start.headers.get('location')), { how, cancel });
+    const html = await back.text();
+    return { status: back.status, html, note: /name="note" value="([^"]+)"/.exec(html)?.[1] };
+  }
+
+  const pressDelete = (note) => send('/delete', { method: 'POST', body: new URLSearchParams({ note }) });
 
   /** A phone or PC with Holdfast on it. */
   async function device(name = 'Windows PC') {
@@ -152,7 +168,7 @@ export function world({ enrolment = randomText(32), start = Date.parse('2026-12-
     return self;
   }
 
-  return Object.assign(w, { env, send, device, browser, rows: (sql) => env.DB.db.prepare(sql).all() });
+  return Object.assign(w, { env, send, device, browser, wantsOut, pressDelete, rows: (sql) => env.DB.db.prepare(sql).all() });
 }
 
 export const minutes = (n) => n * 60_000;
