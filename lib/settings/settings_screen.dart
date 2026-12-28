@@ -10,6 +10,7 @@ import '../hazards/demo_hazards.dart';
 import '../hazards/wind_service.dart';
 import '../links/world_widget.dart';
 import '../net/network_gate.dart';
+import '../people/blocked_people_screen.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
 import '../calendar/calendar_trips.dart';
@@ -347,6 +348,17 @@ class SettingsScreen extends StatelessWidget {
             subtitle: const Text('Which kinds come first in the Hazards list.'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const ArrangeHazardsScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_off_rounded),
+            title: const Text('Blocked people'),
+            subtitle: Text(switch (context.watch<HazardRepository>().blockedPeople.length) {
+              0 => 'Nobody. You can block somebody from one of their reports.',
+              1 => 'You don\'t see the reports of 1 person.',
+              final n => 'You don\'t see the reports of $n people.',
+            }),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openScreen(context, const BlockedPeopleScreen()),
           ),
           DemoHazardTiles(mapCenter: mapCenter, openMap: openMap),
           const _Header('Help'),

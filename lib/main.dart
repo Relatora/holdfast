@@ -24,6 +24,7 @@ import 'favorites/favorites_store.dart';
 import 'hazards/hazard_repository.dart';
 import 'hazards/hazard_winds.dart';
 import 'net/network_gate.dart';
+import 'people/complaints.dart';
 import 'legal/legal_text.dart';
 import 'links/world_widget.dart';
 import 'location/cell_pack.dart';
@@ -73,6 +74,12 @@ Future<void> main() async {
   final hazards = HazardRepository(
     deviceId: settings.deviceId,
     sync: SyncClient(Config.serverUrl, client: GatedClient(network)),
+    network: network,
+  );
+  final complaints = Complaints(
+    baseUrl: Config.serverUrl,
+    deviceId: hazards.deviceId,
+    client: GatedClient(network),
     network: network,
   );
   // Tapping a notification opens the screen it is about, including one
@@ -134,6 +141,7 @@ Future<void> main() async {
     if (hazards.syncStatus == SyncStatus.synced) unawaited(regions.serverAnswered());
   });
   await hazards.load();
+  await complaints.load();
 
   // Most of what drifts arrives with no wind: an official wildfire is a
   // position and a size, and a report made by hand holds the wind of the
@@ -195,6 +203,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: favorites),
         ChangeNotifierProvider.value(value: regions),
         ChangeNotifierProvider.value(value: hazards),
+        Provider<Complaints>.value(value: complaints),
         ChangeNotifierProvider(
           create: (_) => AirQuality(prefs: prefs, settings: settings, gate: network),
         ),

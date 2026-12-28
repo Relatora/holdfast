@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../contamination/contaminants.dart';
 import '../contamination/sample.dart';
 import '../net/network_gate.dart';
+import '../people/blocked_person.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../sync/sync_client.dart';
 import '../trust/identity.dart';
@@ -119,11 +120,15 @@ class HazardRepository extends ChangeNotifier {
   static const _kLog = 'hazardLog';
   static const _kOutbox = 'hazardOutbox';
   static const _kCursor = 'hazardCursor';
+  static const _kBlocked = 'blockedPeople';
 
   final List<HazardEvent> _log = [];
   final Set<String> _logIds = {};
   final Set<String> _outbox = {};
   int _cursor = 0;
+
+  /// Whom this device doesn't listen to, by the name they speak under.
+  final Map<String, BlockedPerson> _blocked = {};
 
   /// Every report as it was made, with the votes cast on it. For what is about
   /// one person's report: taking it back, storage.
@@ -226,6 +231,42 @@ class HazardRepository extends ChangeNotifier {
     unawaited(_save());
   }
 
+  /// The people blocked here, the latest first.
+  List<BlockedPerson> get blockedPeople => _blocked.values.toList()..sort((a, b) => b.since.compareTo(a.since));
+
+  /// Stops listening to [person]: what they report, measure and vote is as
+  /// good as never said, here and nowhere else. A hazard that others reported
+  /// too stays, on their word. [about] is what the list in Settings calls them.
+  Future<void> block(String person, {required String about}) async {
+    if (person == deviceId) return;
+    _blocked[person] = BlockedPerson(id: person, since: now.toUtc(), about: about);
+    await _blockedChanged();
+  }
+
+  /// Listens to them again, with all they said in the last 60 days.
+  Future<void> unblock(String person) async {
+    if (_blocked.remove(person) != null) await _blockedChanged();
+  }
+
+  Future<void> _blockedChanged() async {
+    // Confirmations that come back are no news to be thanked for.
+    _confirmationsSeen = null;
+    _refold();
+    notifyListeners();
+    if (!persist) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kBlocked, jsonEncode([for (final p in _blocked.values) p.toJson()]));
+  }
+
+  /// Whether [event] comes from somebody blocked here. Never an official
+  /// report: anybody can put an agency's name under a report of their own, and
+  /// blocking that must not silence the agency. Only of reports does the
+  /// server make sure that nobody else calls theirs official.
+  bool _isBlocked(HazardEvent event) =>
+      _blocked.isNotEmpty &&
+      !(event.kind == HazardEventKind.report && event.payload['official'] == true) &&
+      (_blocked.containsKey(event.deviceId) || _blocked.containsKey(event.payload['reportedBy']));
+
   /// Publishes that this device finished every training scenario. Other
   /// devices give it a small, capped head start (see [ReporterRecord]).
   Future<void> publishTrainingCredential(List<String> scenarios) async {
@@ -243,6 +284,11 @@ class HazardRepository extends ChangeNotifier {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_kBlocked) case final saved?) {
+      for (final item in jsonDecode(saved) as List<Object?>) {
+        if (BlockedPerson.fromJson(item) case final person?) _blocked[person.id] = person;
+      }
+    }
     final raw = prefs.getString(_kLog);
     Wind? air;
     if (raw != null) {
@@ -635,13 +681,14 @@ class HazardRepository extends ChangeNotifier {
   }
 
   void _refold() {
-    _reports = foldHazardEvents(_log);
+    final heard = _blocked.isEmpty ? _log : [for (final e in _log) if (!_isBlocked(e)) e];
+    _reports = foldHazardEvents(heard);
     // A drill is about the reports it was written with, each on its own.
     final joined = isSandbox ? null : joinReports(_reports);
     _hazards = _withLookedUpWind(joined?.events ?? _reports);
     _eventOf = joined?.eventOf ?? const {};
-    _samples = foldSamples(_log);
-    _reputation = computeReputation(_hazards.values, now, trained: trainedDevices(_log));
+    _samples = foldSamples(heard);
+    _reputation = computeReputation(_hazards.values, now, trained: trainedDevices(heard));
     _noticeNewConfirmations();
   }
 
@@ -680,10 +727,17 @@ class HazardRepository extends ChangeNotifier {
         if (assess(hazard) case final a when !a.status.isActive && a.expiresAt.isBefore(hazard.official ? now : cutoff))
           for (final report in hazard.reports) report.id,
     };
+    // A blocked person's report can't be seen to end, so it and the votes on
+    // it go by their own age.
+    final unheard = {
+      for (final e in _log)
+        if (e.kind == HazardEventKind.report && _isBlocked(e) && !_reports.containsKey(e.hazardId)) e.hazardId,
+    };
+    bool forgotten(HazardEvent e) => unheard.contains(e.hazardId) && e.at.isBefore(cutoff);
     final keep = [
       for (final e in _log)
         // However old, what nobody else has yet still has to go out.
-        if (_outbox.contains(e.id) || !stale.contains(e.hazardId) && !isSuperseded(e, _reports)) e.toJson(),
+        if (_outbox.contains(e.id) || !stale.contains(e.hazardId) && !forgotten(e) && !isSuperseded(e, _reports)) e.toJson(),
     ];
     await prefs.setString(_kLog, jsonEncode(keep));
     await prefs.setStringList(_kOutbox, _outbox.toList());

@@ -5,6 +5,8 @@ import '../hazards/hazard.dart' show VoteKind;
 import '../coach/coach_target.dart';
 import '../hazards/hazard_repository.dart';
 import '../location/locator.dart';
+import '../people/complaints.dart';
+import '../people/problem_buttons.dart';
 import '../platform/feel.dart';
 import '../reputation/achievement_badge.dart';
 import '../reputation/achievements.dart';
@@ -359,6 +361,15 @@ class _SampleDetails extends StatelessWidget {
                 ),
               ],
             ),
+            if (!repo.isSandbox)
+              ProblemButtons(
+                subject: ComplaintSubject(
+                  id: sample.id,
+                  person: sample.reportedBy,
+                  kind: '${sample.contaminant.label} reading',
+                  words: sample.note,
+                ),
+              ),
           ] else
             Text('You added this reading. Others nearby can confirm it or flag it.', style: theme.textTheme.bodySmall),
         ],

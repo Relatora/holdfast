@@ -43,6 +43,10 @@
 // proxy CALLER_HEADER has to name the header it writes the caller's address
 // in, such as CF-Connecting-IP. SPEEDS=off leaves it out.
 //
+// What people say is wrong with somebody's report is kept in COMPLAINTS_FILE
+// (default .complaints/complaints.jsonl in REGIONS_DIR; see complaints.go).
+// "server complaints" prints it and stops. COMPLAINTS=off takes none.
+//
 // Roadworks and closed roads come from the agencies that publish them freely
 // (see roadworks.go). ROADWORKS=off leaves them out.
 //
@@ -70,6 +74,16 @@ import (
 func main() {
 	port := envOr("PORT", "8787")
 	regionsDir := envOr("REGIONS_DIR", "../regions")
+	complaintsFile := envOr("COMPLAINTS_FILE", filepath.Join(regionsDir, ".complaints", "complaints.jsonl"))
+	if len(os.Args) > 1 {
+		if os.Args[1] != "complaints" {
+			log.Fatalf("unknown command %q: there is only \"complaints\"", os.Args[1])
+		}
+		if err := printComplaints(os.Stdout, complaintsFile); err != nil {
+			log.Fatalf("complaints: %v", err)
+		}
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -96,6 +110,14 @@ func main() {
 		}
 		server.speeds = NewSpeeds(drivers)
 		go server.speeds.Run(ctx.Done())
+	}
+	if os.Getenv("COMPLAINTS") != "off" {
+		complaints, err := NewComplaints(complaintsFile)
+		if err != nil {
+			// Maps and warnings matter more. Phones keep theirs and try again.
+			log.Printf("taking no complaints: %v", err)
+		}
+		server.complaints = complaints
 	}
 	if os.Getenv("ROADWORKS") != "off" {
 		server.roadworks = NewRoadWorks(roadFeeds())
