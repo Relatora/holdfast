@@ -3,7 +3,8 @@ package main
 // Severe weather on the picture of the world, from the two countries whose
 // weather services give every alert to anybody, free and at once: the United
 // States and Canada. On a bad day there are five hundred. Kinds of weather
-// near each other become one mark.
+// near each other become one mark. The other countries are in
+// world_warnings.go.
 //
 // These say where in the world the weather is bad. The alerts for the place
 // a person is at, in full, are the app's own business (weather_service.dart).
@@ -83,6 +84,11 @@ type weatherAlert struct {
 	regions  []string // states and provinces
 	from     time.Time
 	until    time.Time
+
+	// For the countries that come through the World Meteorological
+	// Organization: which one, as each has marks of its own, and whose word it
+	// is.
+	country, source, url string
 }
 
 type weatherSource struct {
@@ -318,7 +324,7 @@ func (s *weatherSource) canadian(ctx context.Context, now time.Time) ([]weatherA
 func weatherEvents(alerts []weatherAlert, now time.Time) []WorldEvent {
 	slices.SortFunc(alerts, func(a, b weatherAlert) int { return strings.Compare(a.key, b.key) })
 	near := func(a, b weatherAlert) bool {
-		return a.family == b.family && math.Abs(a.lat-b.lat) < alertsNear && math.Abs(math.Remainder(a.lon-b.lon, 360)) < alertsNear
+		return a.family == b.family && a.country == b.country && math.Abs(a.lat-b.lat) < alertsNear && math.Abs(math.Remainder(a.lon-b.lon, 360)) < alertsNear
 	}
 	var events []WorldEvent
 	for len(alerts) > 0 {
@@ -377,6 +383,9 @@ func weatherEvent(group []weatherAlert, now time.Time) WorldEvent {
 	e.URL = "https://www.weather.gov/alerts"
 	if strings.HasPrefix(gravest.key, "canada:") {
 		e.URL = "https://weather.gc.ca/mainmenu/alert_menu_e.html"
+	}
+	if gravest.source != "" {
+		e.URL, e.Source = gravest.url, gravest.source
 	}
 	e.Name = strings.Join(mostFirst(regions), ", ")
 	e.Facts = map[string]any{"what": mostFirst(names)[0], "alerts": len(group), "until": until}

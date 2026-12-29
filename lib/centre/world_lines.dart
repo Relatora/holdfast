@@ -48,17 +48,21 @@ String tsunamiStatus(WorldPicture? picture, DateTime now) {
   ].join('. ');
 }
 
-/// "26 areas in the United States and Canada, 3 of them severe. Checked 4
-/// minutes ago".
+/// "26 areas around the world, 3 at the highest level. Checked 4 minutes ago".
+///
+/// It comes from more than one source. The age is that of the oldest, and while
+/// one of them hasn't answered yet, none found doesn't mean there are none.
 String elsewhereStatus(WorldPicture? picture, DateTime now) {
-  final checked = picture?.sources.where((s) => s.kinds.contains(WorldKind.weather)).firstOrNull?.ok;
-  if (checked == null) return 'Not known yet';
-  final areas = weatherElsewhere(picture), grave = areas.where((e) => e.level == 3).length, age = now.difference(checked);
+  final sources = [...?picture?.sources.where((s) => s.kinds.contains(WorldKind.weather))];
+  final answers = [for (final s in sources) ?s.ok]..sort();
+  final areas = weatherElsewhere(picture), grave = areas.where((e) => e.level == 3).length;
+  if (answers.isEmpty || areas.isEmpty && answers.length < sources.length) return 'Not known yet';
+  final age = now.difference(answers.first);
   return [
     switch (areas.length) {
-      0 => 'No alerts in the United States or Canada',
-      1 => 'One area in the United States or Canada',
-      final n => '$n areas in the United States and Canada',
+      0 => 'No official warnings that we know of',
+      1 => 'One area in the world',
+      final n => '$n areas around the world',
     },
     if (grave > 0) ', $grave at the highest level',
     '. ${age < const Duration(minutes: 40) ? 'Checked' : 'Last checked'} ${ago(age).toLowerCase()}',
@@ -221,9 +225,9 @@ class WorldSheet extends StatelessWidget {
           'upset power lines, GPS and long-range radio, most of all far from the equator. What one means where you '
           'are is in the Hazards list.',
     WorldKind.weather =>
-      'Every official alert for severe weather in the United States and Canada, with those close together counted as '
-          'one. Other countries have no free worldwide list yet. The alerts for where you are, in full, are under '
-          'Weather alerts.',
+      'Official warnings of severe weather from the national weather services, with those close together counted as '
+          'one. Not every country shares its warnings, so no mark doesn’t mean no danger. For Canada and the United '
+          'States, the alerts for where you are, in full, are under Weather alerts.',
     WorldKind.tsunami =>
       'Strong or long shaking by the sea is the warning: go to high ground at once, and don’t wait for a message.\n\n'
           'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '

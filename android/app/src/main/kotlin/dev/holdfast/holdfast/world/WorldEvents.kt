@@ -131,7 +131,8 @@ open class WorldEvent(
                 2 -> ", ${places[0]} and ${places[1]}"
                 else -> ", ${places[0]} and ${places.size - 1} more"
             }
-            return "${text("what") ?: "Weather alert"}${if (alerts > 1) "s" else ""}$where"
+            val what = text("what") ?: "Weather alert"
+            return "$what${if (alerts < 2) "" else if (what.endsWith("ch")) "es" else "s"}$where" // watches, warnings
         }
 
     private val alertsDetail: String

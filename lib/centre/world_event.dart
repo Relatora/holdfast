@@ -225,7 +225,7 @@ class WorldEvent {
       [final one, final two] => ', $one and $two',
       [final one, ...] => ', $one and ${places.length - 1} more',
     };
-    return '$what${alerts > 1 ? 's' : ''}$where';
+    return '$what${alerts < 2 ? '' : what.endsWith('ch') ? 'es' : 's'}$where'; // watches, warnings
   }
 
   String get _alertsDetail {

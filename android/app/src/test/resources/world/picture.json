@@ -64,6 +64,23 @@
 ],
 "events": [
 {
+"id": "alerts:flood:wmo:Colombia:flood:Pacific coast",
+"kind": "flood",
+"name": "Colombia",
+"lat": 3.2,
+"lon": -77.4,
+"level": 1,
+"from": "2026-12-26T01:15:02Z",
+"at": "2026-12-26T04:14:04Z",
+"facts": {
+"alerts": 2,
+"until": "2026-12-27T16:00:00Z",
+"what": "Flood watch"
+},
+"url": "https://www.ideam.gov.co",
+"source": "Colombia: Instituto de Hidrología, Meteorología y Estudios Ambientales, through the World Meteorological Organization"
+},
+{
 "id": "gdacs:DR:1018545",
 "kind": "drought",
 "name": "Brunei, Indonesia, Cambodia, Laos, Malaysia, Papua New Guinea, Philippines, Vietnam",

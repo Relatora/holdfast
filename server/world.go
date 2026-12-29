@@ -88,6 +88,7 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		// Floods as well, but that kind has its main source above. Each says for
 		// itself whose word it is.
 		{ID: "alerts", Name: alertsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWeatherSource(client).read},
+		{ID: "wmo", Name: warningsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWarningSource(client).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})

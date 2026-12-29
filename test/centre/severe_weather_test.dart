@@ -27,7 +27,9 @@ Map<String, Object?> _mark(String kind, String what, String places, {int level =
   },
 };
 
-WorldPicture _picture(List<Map<String, Object?>> events, {int? checked = 4}) => WorldPicture.fromJson({
+/// [others] is how many minutes ago the warnings of the other countries were
+/// checked: null for not yet.
+WorldPicture _picture(List<Map<String, Object?>> events, {int? checked = 4, int? others = 1}) => WorldPicture.fromJson({
   'now': _now.toIso8601String(),
   'from': _now.subtract(const Duration(days: 7)).toIso8601String(),
   'sources': [
@@ -40,6 +42,11 @@ WorldPicture _picture(List<Map<String, Object?>> events, {int? checked = 4}) => 
       'name': _services,
       'kinds': ['weather'],
       if (checked != null) 'ok': _now.subtract(Duration(minutes: checked)).toIso8601String(),
+    },
+    {
+      'name': 'The world\'s national weather services, through the World Meteorological Organization',
+      'kinds': ['weather'],
+      if (others != null) 'ok': _now.subtract(Duration(minutes: others)).toIso8601String(),
     },
   ],
   'events': events,
@@ -74,6 +81,15 @@ void main() {
     expect(events.last.rank(_now), greaterThan(events.first.rank(_now)));
   });
 
+  test('more than one watch are watches', () {
+    final [two, one] = _picture([
+      _mark('flood', 'Flood watch', 'Colombia', alerts: 2),
+      _mark('flood', 'Flood watch', 'Peru', alerts: 1),
+    ]).events;
+    expect(two.title, 'Flood watches, Colombia');
+    expect(one.title, 'Flood watch, Peru');
+  });
+
   test('the line in the Hazards list counts the floods as well', () {
     expect(
       elsewhereStatus(
@@ -83,13 +99,19 @@ void main() {
         ]),
         _now,
       ),
-      '2 areas in the United States and Canada, 1 at the highest level. Checked 4 minutes ago',
+      '2 areas around the world, 1 at the highest level. Checked 4 minutes ago',
     );
     expect(
       elsewhereStatus(_picture([], checked: 120), _now),
-      'No alerts in the United States or Canada. Last checked 2 hours ago',
+      'No official warnings that we know of. Last checked 2 hours ago',
     );
+    // Half an answer with nothing in it says nothing.
+    expect(elsewhereStatus(_picture([], others: null), _now), 'Not known yet');
     expect(elsewhereStatus(_picture([], checked: null), _now), 'Not known yet');
+    expect(
+      elsewhereStatus(_picture([_mark('weather', 'Heat warning', 'Australia')], checked: null), _now),
+      'One area in the world. Checked 1 minute ago',
+    );
   });
 
   for (final (name, size, letters, look) in [
