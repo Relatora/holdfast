@@ -141,7 +141,8 @@ function inPlaces(what: string, e: WorldEvent): string {
 function alertsTitle(e: WorldEvent): string {
   const [first, second, ...more] = places(e);
   const where = !first ? '' : !second ? `, ${first}` : more.length ? `, ${first} and ${more.length + 1} more` : `, ${first} and ${second}`;
-  return `${text(e.facts.what) || 'Weather alert'}${alerts(e) > 1 ? 's' : ''}${where}`;
+  const what = text(e.facts.what) || 'Weather alert';
+  return `${what}${alerts(e) < 2 ? '' : what.endsWith('ch') ? 'es' : 's'}${where}`; // watches, warnings
 }
 
 function alertsDetail(e: WorldEvent): string {

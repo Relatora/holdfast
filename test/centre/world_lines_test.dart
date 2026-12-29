@@ -97,11 +97,11 @@ void main() {
       ]);
       await show(tester, feed, size, letters, look);
       expect(find.textContaining('Tsunami threat, Kuril Islands. Checked 2 minutes ago'), findsOneWidget);
-      expect(find.textContaining('One area in the United States or Canada'), findsOneWidget);
+      expect(find.textContaining('One area in the world'), findsOneWidget);
       await photo(tester, 'lines-$name');
       for (final (line, inside) in [
         (WorldKind.tsunami.plural, 'go to high ground at once'),
-        ('Severe weather elsewhere', 'Every official alert'),
+        ('Severe weather elsewhere', 'Official warnings of severe weather'),
       ]) {
         await tester.tap(find.text(line).first);
         await tester.pumpAndSettle();

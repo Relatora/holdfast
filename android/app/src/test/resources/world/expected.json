@@ -344,6 +344,14 @@
   "lon": -85.952357
  },
  {
+  "id": "alerts:flood:wmo:Colombia:flood:Pacific coast",
+  "kind": "flood",
+  "title": "Flood watches, Colombia",
+  "detail": "2 official alerts, the last until 27 Dec 16:00 UTC",
+  "lat": 3.2,
+  "lon": -77.4
+ },
+ {
   "id": "usgs:us7000u7ci",
   "kind": "quake",
   "title": "Magnitude 5.8",
