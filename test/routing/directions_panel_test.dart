@@ -6,6 +6,7 @@ import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/old_map.dart';
 import 'package:holdfast/routing/route_answer.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -14,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../photo.dart';
 import 'router_test.dart' show ne, se, sw, town;
 
 final _now = DateTime.now();
@@ -42,8 +44,17 @@ void main() {
     if (directions.mode != TravelMode.walk) directions.setMode(TravelMode.walk);
   });
 
-  Future<void> show(WidgetTester tester, List<Hazard> hazards, {double dial = 0}) async {
-    tester.view.physicalSize = const Size(360, 760);
+  Future<void> show(
+    WidgetTester tester,
+    List<Hazard> hazards, {
+    double dial = 0,
+    OldMap? oldMap,
+    VoidCallback? onUpdateMap,
+    Size size = const Size(360, 760),
+    double letters = 1,
+    ThemeData? theme,
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     var turned = dial;
@@ -51,7 +62,11 @@ void main() {
       ChangeNotifierProvider<AppSettings>.value(
         value: settings,
         child: MaterialApp(
-          theme: AppTheme.dark(),
+          theme: theme ?? AppTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(letters)),
+            child: child!,
+          ),
           home: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
@@ -60,6 +75,8 @@ void main() {
                   listenable: directions,
                   builder: (context, _) => DirectionsPanel(
                     directions: directions,
+                    oldMap: oldMap,
+                    onUpdateMap: onUpdateMap,
                     onStepTap: (_) {},
                     onGo: () {},
                     onPreview: () {},
@@ -116,6 +133,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('on foot to'), findsNothing);
     expect(directions.destination, se);
+  });
+
+  testWidgets('a map too old for traffic lights says so, for a drive, and Go stays in reach', (tester) async {
+    await ownLetters(tester);
+    const waiting = OldMap(parking: true, signs: true, newer: NewerMap.waiting);
+    var asked = 0;
+    await show(tester, const [], oldMap: waiting, onUpdateMap: () => asked++);
+    expect(find.byType(OldMapNote), findsNothing, reason: 'nobody needs them on foot');
+    directions.setMode(TravelMode.car);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update it'));
+    expect(asked, 1);
+    for (final (name, size, letters, theme) in [
+      ('dark', const Size(400, 860), 1.0, AppTheme.dark()),
+      ('light', const Size(400, 860), 1.0, AppTheme.light()),
+      ('small', const Size(360, 640), 1.3, AppTheme.dark()),
+      ('wide', const Size(1280, 760), 1.0, AppTheme.dark()),
+    ]) {
+      for (final newer in [NewerMap.waiting, NewerMap.unreachable]) {
+        await show(
+          tester,
+          const [],
+          oldMap: OldMap(parking: true, signs: true, newer: newer),
+          onUpdateMap: () {},
+          size: size,
+          letters: letters,
+          theme: theme,
+        );
+        expect(find.byType(OldMapNote), findsOneWidget);
+        expect(find.text('Update it'), newer == NewerMap.waiting ? findsOneWidget : findsNothing);
+        expect(find.text('Go').hitTestable(), findsOneWidget, reason: name);
+        await photo(tester, 'old-$name-${newer.name}');
+      }
+    }
   });
 
   testWidgets('with nothing in the way, Go is the button', (tester) async {

@@ -127,6 +127,10 @@ class Directions extends ChangeNotifier {
   Router? _router;
   String? _routerRegion;
 
+  /// The map of this trip, when its streets have no stop sign or traffic light
+  /// anywhere.
+  String? get mapWithoutSigns => _router?.graph.hasSigns ?? true ? null : _routerRegion;
+
   /// The saved area the streets are from, when they are, and those of them
   /// that [_router] knows.
   AreaStreets? _area;
@@ -237,6 +241,27 @@ class Directions extends ChangeNotifier {
     origin = fromMyLocation ? here! : (_viewCenter ?? mapCenter());
     _borders = null;
     await _prepare();
+  }
+
+  /// The map of this trip was updated, and goes by [regionId] now: reads its
+  /// streets again and plans the same trip on them.
+  Future<void> readAgain(String regionId) async {
+    if (!isOpen || busy || origin == null || _routerRegion == null || _routerRegion == regionId) return;
+    final mine = ++_question;
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _ready(regionId);
+    } on RoutingFormatException catch (e) {
+      error = 'This map\'s directions data could not be read (${e.message}).';
+    }
+    if (mine != _question) return;
+    if (_router != null || _area != null) return _readAndPlan();
+    plan = null;
+    error ??= 'This map has no streets to find a way on.';
+    busy = false;
+    notifyListeners();
   }
 
   /// Learns which borders are near the trip as it is now, reads its streets,

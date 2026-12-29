@@ -110,6 +110,7 @@ import '../regions/region_store.dart';
 import '../regions/regions_screen.dart';
 import '../routing/directions.dart';
 import '../routing/directions_panel.dart';
+import '../routing/old_map.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import '../settings/app_settings.dart';
@@ -2437,12 +2438,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _drivePanel = panel;
   }
 
-  /// The map there was made before maps knew about parking.
-  bool get _parkingUnknown {
-    final door = _directions.door;
-    if (door == null || widget.training) return false;
+  /// What the map of the trip is too old to know, when it is.
+  OldMap? get _oldMap {
+    final door = _directions.door, map = _routeMap;
+    if (door == null || map == null || widget.training) return null;
     final packs = placesAround(door);
-    return packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking);
+    return OldMap(
+      parking: packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking),
+      signs: _directions.mapWithoutSigns == _regions.dataKey(map) && OldMap.predatesSigns(_regions.builtAt(map)),
+      newer: NewerMap.of(_regions, map),
+    );
   }
 
   // ---- The parked car --------------------------------------------------------
@@ -3667,7 +3672,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             },
                             onShareSpeed: _trip.asksToShareSpeed ? _askToShareSpeed : null,
                             onPark: _park,
-                            parkingUnknown: _parkingUnknown,
+                            oldMap: _oldMap,
+                            onUpdateMap: _openMyMaps,
                             onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
                             onAddStop: widget.training ? null : _findStop,
                             onGo: () => _startDrive(DriveSource.device),

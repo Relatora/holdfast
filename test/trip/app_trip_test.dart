@@ -26,6 +26,7 @@ import 'package:holdfast/pois/opening_hours.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/old_map.dart';
 import 'package:holdfast/routing/router.dart' show Avoid, TravelMode;
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:holdfast/settings/app_settings.dart';
@@ -54,6 +55,7 @@ void main() {
   late RegionStore regions;
   late AppTrip trip;
   late ParkedCar parked;
+  late File streets;
 
   /// The app as a car starts it: a saved area with one road, or with a way
   /// round the middle of it, and no screen.
@@ -65,6 +67,8 @@ void main() {
     List<Object?>? parking,
     List<Object>? pois,
     SharedSpeeds? speeds,
+    FakeAreaServer? server,
+    String made = '2026-12-24',
   }) async {
     final folder = Directory.systemTemp.createTempSync('holdfast');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -79,7 +83,7 @@ void main() {
     } else {
       pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road');
     }
-    final streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
+    streets = File('${folder.path}/streets')..writeAsBytesSync(pack.build());
     SharedPreferences.setMockInitialValues({
       'onboardingDismissed': true,
       'sawVehicleHint': true,
@@ -87,13 +91,15 @@ void main() {
         'savedAreas':
             '{"areas": [{"id": "area-1", "name": "Tokyo", "lat": 35.68, "lon": 139.69, "km": 50, '
             '"squares": ["9-454-201"], "wanted": false, "bytes": 1010}], '
-            '"squares": {"9-454-201": "2026-12-24T00:00:00.000Z"}, "parts": {}, "overview": true}',
+            '"squares": {"9-454-201": "${made}T00:00:00.000Z"}, "parts": {}, "overview": true}',
         'activeRegion': 'area-1',
       },
     });
     settings = await AppSettings.load();
     hazards = HazardRepository.sandbox(deviceId: 'me');
-    final files = FakeFiles()..streetsIn = streets.path;
+    final files = FakeFiles()
+      ..streetsIn = streets.path
+      ..sizeOf = (id) => id == 'overview' ? 45 : 1000;
     if (saved) {
       await files.download(
         regionId: '9-454-201',
@@ -107,7 +113,7 @@ void main() {
     if (parking != null || pois != null) {
       files.saved['9-454-201'] = jsonEncode({'pois': pois ?? <Object>[], 'parking': ?parking});
     }
-    regions = RegionStore(files: files, client: MockClient((_) async => http.Response('', 503)));
+    regions = RegionStore(files: files, client: MockClient((r) async => await server?.handle(r) ?? http.Response('', 503)));
     await tester.runAsync(regions.load);
     parked = ParkedCar.from(await SharedPreferences.getInstance());
     trip = AppTrip(
@@ -1056,6 +1062,59 @@ void main() {
     await tester.pump();
     expect(looking, isTrue);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final (made, old) in [('2026-12-24', true), ('2026-12-27', false)]) {
+    testWidgets('a map of $made without a traffic light ${old ? 'is too old for them' : 'is of a place without'}', (
+      tester,
+    ) async {
+      await start(tester, made: made);
+      await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'Home', by: TravelMode.walk));
+      await screen(tester);
+      expect(find.byType(DirectionsPanel), findsOneWidget);
+      expect(find.byType(OldMapNote), findsNothing, reason: 'on foot it does not matter');
+      trip.directions.setMode(TravelMode.car);
+      await work(tester);
+      expect(find.byType(OldMapNote), old ? findsOneWidget : findsNothing);
+      // The pretend server never answers.
+      expect(find.textContaining('The map server can\'t be reached'), old ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 40));
+    });
+  }
+
+  testWidgets('an updated map is used by the trip being set up, and not by the one under way', (tester) async {
+    final server = FakeAreaServer()
+      ..squares['35.6800'] = ['9-454-201']
+      ..state['9-454-201'] = 'ready';
+    await start(tester, server: server);
+    await tester.runAsync(() => trip.openDirections(const LatLng(35.75, 139.69), 'Home', by: TravelMode.car));
+    final before = trip.directions.plan!.duration;
+
+    /// The road is the same one, with another speed limit.
+    Future<void> update(int day, int limit) async {
+      final pack = PackBuilder()..shared = {};
+      pack.edge(pack.vertex(35.60, 139.69), pack.vertex(35.76, 139.69), name: 'Long Road', maxSpeed: limit);
+      streets.writeAsBytesSync(pack.build());
+      server.builtAt['9-454-201'] = DateTime.utc(2026, 12, day);
+      unawaited(regions.refreshHosted());
+      await work(tester);
+      expect(regions.updateAvailable(regions.activeRegion!), isTrue);
+      unawaited(regions.update(regions.activeRegion!));
+      await work(tester);
+      expect(regions.updateAvailable(regions.activeRegion!), isFalse);
+    }
+
+    await update(26, 10);
+    final slow = trip.directions.plan!.duration;
+    expect(slow, greaterThan(before * 2));
+    expect(trip.directions.destinationLabel, 'Home');
+    expect(trip.directions.busy, isFalse);
+
+    trip.start(DriveSource.preview);
+    await update(27, 100);
+    expect(trip.directions.plan!.duration, slow);
+    trip.end();
   });
 }
 

@@ -34,6 +34,9 @@ abstract final class EdgeFlags {
   /// driven the other way.
   static const stopAtEnd = 8, stopAtStart = 16, lightAtEnd = 32, lightAtStart = 64;
   static const railAtEnd = 128, railAtStart = 256;
+
+  /// Any of those signs.
+  static const signs = stopAtEnd | stopAtStart | lightAtEnd | lightAtStart | railAtEnd | railAtStart;
 }
 
 /// Road classes, indexed exactly as `CLASSES` in `tool/build_routing.py`.
@@ -125,6 +128,9 @@ class RoutingGraph {
 
   /// The same for the search, worked out when a route first needs it.
   late final TurnRules turns = TurnRules(this);
+
+  /// Whether there is a stop sign, a traffic light or a railway crossing.
+  late final bool hasSigns = edgeFlags.any((f) => f & EdgeFlags.signs != 0);
 
   /// Compressed adjacency: vertex v's half-edges are
   /// adjacency[adjacencyStart[v] .. adjacencyStart[v+1]], each encoded as
