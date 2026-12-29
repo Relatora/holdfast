@@ -197,4 +197,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(directions.mode, TravelMode.car);
   });
+
+  for (final (name, size, letters, theme) in [
+    ('phone', const Size(400, 860), 1.0, AppTheme.light()),
+    ('small', const Size(360, 640), 1.3, AppTheme.dark()),
+    ('night', const Size(360, 640), 1.3, AppTheme.nightVision()),
+  ]) {
+    testWidgets('the note about the internet leaves Go in sight ($name)', (tester) async {
+      directions.why = 'There is no internet, so this starts on foot. Settings can change that.';
+      await show(tester, const [], size: size, letters: letters, theme: theme);
+      expect(find.text('Go').hitTestable(), findsOneWidget);
+      await photo(tester, 'usual-why-$name');
+    });
+  }
+
+  testWidgets('it says why it starts on foot, and shows the parking that was picked for you', (tester) async {
+    final lot = Poi(id: 'lot', category: PoiCategory.parking, name: 'Close', latitude: 45.0, longitude: -74.98676);
+    directions = Directions(
+      loadPack: (_) async => town().build(),
+      mapCenter: () => sw,
+      locate: () async => sw,
+      parkingNear: (_) => [lot],
+      parksFirst: (_) => true,
+    );
+    const why = 'There is no internet, so this starts on foot.';
+    await tester.runAsync(
+      () => directions.open(to: se, label: 'The shop', regionId: 'town', avoid: const [], by: TravelMode.walk, why: why),
+    );
+    await show(tester, const []);
+    expect(find.text(why), findsOneWidget);
+    await tester.tap(find.text('Car'));
+    await tester.pumpAndSettle();
+    expect(find.text(why), findsNothing, reason: 'now it is your own choice');
+    expect(directions.parkedAt!.lot, lot);
+    expect(find.textContaining('Parking for The shop'), findsOneWidget);
+    await tester.tap(find.text('At the door'));
+    await tester.pumpAndSettle();
+    expect(directions.parkedAt, isNull);
+    expect(find.textContaining('Parking for The shop'), findsNothing);
+  });
 }

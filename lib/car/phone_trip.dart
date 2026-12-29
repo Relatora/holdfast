@@ -439,7 +439,7 @@ class PhoneTrip implements CarHost {
   }
 
   @override
-  Future<String?> go(String placeId) async => await plan(placeId) ?? await start();
+  Future<String?> go(String placeId) async => await plan(placeId) ?? await _startAtOnce();
 
   /// Distances are from where you are, or else from home, or else from the
   /// middle of the map. A search asks at every letter, so it doesn't wait for
@@ -600,7 +600,14 @@ class PhoneTrip implements CarHost {
     return poi == null ? 'Nowhere on this map stays clear for six hours. Get indoors.' : _driveTo(TripStop(poi.wayIn, poi.title));
   }
 
-  Future<String?> _driveTo(TripStop stop) async => await _planTo(stop) ?? await start();
+  Future<String?> _driveTo(TripStop stop) async => await _planTo(stop) ?? await _startAtOnce();
+
+  /// Sets off without the trip having been shown: to the place itself. Parking
+  /// that was picked first is something to see, and agree with, before.
+  Future<String?> _startAtOnce() {
+    if (directions.parkedAt != null) directions.park(null);
+    return start();
+  }
 
   Future<String?> _planTo(TripStop stop) async {
     _follow();

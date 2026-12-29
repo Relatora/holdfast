@@ -40,6 +40,7 @@ import '../navigation/detour.dart';
 import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart' show HazardAhead, NavState;
 import '../net/network_gate.dart';
+import '../platform/connection.dart';
 import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
 import '../placement/business_book.dart' show samePlaceMeters;
@@ -261,6 +262,8 @@ class AppTrip {
   late final Announcer announcer;
 
   late final Directions directions = _newDirections(
+    // At home you have a place for the car.
+    parksFirst: (to) => !isDrill && settings.parkFirst && saved?.home?.at != to,
     parkingNear: (at) {
       final lots = {
         for (final pack in _placesAround(at))
@@ -285,7 +288,11 @@ class AppTrip {
     },
   );
 
-  Directions _newDirections({required Future<LatLng?> Function() locate, Iterable<Poi> Function(LatLng at)? parkingNear}) =>
+  Directions _newDirections({
+    required Future<LatLng?> Function() locate,
+    Iterable<Poi> Function(LatLng at)? parkingNear,
+    bool Function(LatLng to)? parksFirst,
+  }) =>
       Directions(
         loadPack: (key) async {
           final region = _byKey(key);
@@ -304,6 +311,7 @@ class AppTrip {
         mayCross: () => mayCross,
         locate: locate,
         parkingNear: parkingNear,
+        parksFirst: parksFirst,
       );
 
   void dispose() {
@@ -583,10 +591,29 @@ class AppTrip {
 
   // ---- The trip ------------------------------------------------------------------
 
+  /// How many times directions were asked for.
+  int _asked = 0;
+
+  /// Whether there is internet; for tests to say.
+  Future<bool> Function() hasInternet = Connection.hasInternet;
+
   /// Plans the way to [to]. False when no map on this device reaches there.
+  /// Without [by] it is the way of the settings.
   Future<bool> openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
     final region = mapFor(to);
     if (region == null) return false;
+    final asked = ++_asked;
+    String? why;
+    // A drill goes on as you chose in it.
+    if (isDrill) by ??= directions.mode;
+    if (by == null) {
+      final usual = settings.usualWay;
+      final online = usual.mode != null || (network?.online ?? !settings.offlineMode) && await hasInternet();
+      // Another place was picked while the device looked at its connection.
+      if (asked != _asked) return true;
+      by = usual.when(online: online);
+      if (!online) why = 'There is no internet, so this starts on foot. Settings can change that.';
+    }
     // A screen has read the places around already; without one, parking near
     // the destination is only known once they are.
     if (screen == null) await readPlacesOf(region);
@@ -599,6 +626,7 @@ class AppTrip {
       avoid: avoidNow(),
       viewCenter: viewCenter,
       by: by,
+      why: why,
     );
     return true;
   }
@@ -680,6 +708,7 @@ class AppTrip {
   void start(DriveSource source, {bool toDoor = false}) {
     void go() {
       final plan = directions.plan;
+      if (source == DriveSource.device) directions.settleParking();
       if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
     }
 

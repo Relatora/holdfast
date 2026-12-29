@@ -51,6 +51,8 @@ bool FlutterWindow::OnCreate() {
   connection_channel_->SetMethodCallHandler([](const auto& call, auto result) {
     if (call.method_name() == "isFree") {
       result->Success(flutter::EncodableValue(IsConnectionFree()));
+    } else if (call.method_name() == "hasInternet") {
+      result->Success(flutter::EncodableValue(HasInternet()));
     } else {
       result->NotImplemented();
     }

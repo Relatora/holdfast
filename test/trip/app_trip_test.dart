@@ -29,6 +29,7 @@ import 'package:holdfast/routing/directions_panel.dart';
 import 'package:holdfast/routing/old_map.dart';
 import 'package:holdfast/routing/router.dart' show Avoid, TravelMode;
 import 'package:holdfast/routing/trip_stops.dart';
+import 'package:holdfast/routing/usual_way.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/navigation/drive_view.dart' show DrivePuck, OtherWaySign;
 import 'package:holdfast/navigation/report_cheer.dart';
@@ -59,6 +60,8 @@ void main() {
 
   /// The app as a car starts it: a saved area with one road, or with a way
   /// round the middle of it, and no screen.
+  late SavedPlaces savedPlaces;
+
   Future<void> start(
     WidgetTester tester, {
     bool saved = true,
@@ -122,6 +125,7 @@ void main() {
       settings: settings,
       locator: locator ?? DeviceLocator(),
       parked: parked,
+      saved: savedPlaces = SavedPlaces.from(await SharedPreferences.getInstance()),
       speeds: speeds,
     );
     addTearDown(() {
@@ -1082,6 +1086,87 @@ void main() {
       await tester.pump(const Duration(seconds: 40));
     });
   }
+
+  testWidgets('a trip starts the way the settings say, whatever the one before was', (tester) async {
+    const home = LatLng(35.61, 139.69), shop = LatLng(35.70, 139.69), lot = LatLng(35.698, 139.69);
+    final road = _Road()..here = home;
+    await start(tester, locator: road, parking: [
+      [lot.latitude, lot.longitude, 1],
+    ]);
+    var internet = true;
+    trip.hasInternet = () async => internet;
+    Future<TravelMode> open(LatLng to, {TravelMode? by}) async {
+      await tester.runAsync(() => trip.openDirections(to, 'There', by: by));
+      expect(trip.directions.plan!.mode, trip.directions.mode);
+      return trip.directions.mode;
+    }
+
+    // There, on foot from the parking to the door, and home: that is a drive.
+    expect(await open(shop), TravelMode.car);
+    expect(trip.directions.parkedAt, isNull);
+    trip.directions.park(trip.directions.parking.single);
+    trip.start(DriveSource.device);
+    road.go(lot, speed: 0);
+    await tester.pump();
+    trip.end();
+    expect(trip.directions.walkFromParking(lot)!.mode, TravelMode.walk);
+    trip.directions.close();
+    expect(await open(home), TravelMode.car);
+    expect(trip.directions.why, isNull);
+
+    internet = false;
+    expect(await open(shop), TravelMode.walk);
+    expect(trip.directions.why, contains('no internet'));
+    expect(await open(shop, by: TravelMode.car), TravelMode.car);
+    expect(trip.directions.why, isNull);
+    settings.usualWay = UsualWay.car;
+    expect(await open(shop), TravelMode.car);
+    expect(trip.directions.why, isNull);
+    internet = true;
+    settings.usualWay = UsualWay.bike;
+    expect(await open(shop), TravelMode.bike);
+
+    // A slow look at the connection doesn't overtake the next tap.
+    settings.usualWay = UsualWay.automatic;
+    await tester.runAsync(() async {
+      final slow = Completer<bool>();
+      trip.hasInternet = () => slow.future;
+      final first = trip.openDirections(home, 'First');
+      await trip.openDirections(shop, 'Second', by: TravelMode.walk);
+      slow.complete(true);
+      await first;
+    });
+    expect((trip.directions.destinationLabel, trip.directions.mode), ('Second', TravelMode.walk));
+    trip.hasInternet = () async => internet;
+
+    settings
+      ..usualWay = UsualWay.automatic
+      ..parkFirst = true;
+    await open(shop);
+    expect(trip.directions.parkedAt!.lot.wayIn, lot);
+    expect(trip.drive.active, isFalse, reason: 'picked, not set off');
+    // In the car it is picked just so, and the door is there to choose.
+    final car = PhoneTrip.of(trip);
+    List<Object?> picked() => [
+      for (final c in (car.scene().trip!['parking']! as Map)['choices'] as List) (c as Map)['picked'],
+    ];
+    final id = car.list.offer('shop', const TripStop(shop, 'The shop'), detail: '', icon: 'address').id;
+    expect(await tester.runAsync(() => car.plan(id)), isNull);
+    expect(picked(), [false, true]);
+    expect(trip.drive.active, isFalse);
+    expect(await tester.runAsync(() => car.park(0)), isNull);
+    expect(picked(), [true, false]);
+    // Asked for out loud it starts at once: to the shop, as nobody saw a choice.
+    expect(await tester.runAsync(() => car.go(id)), isNull);
+    expect((trip.drive.active, trip.directions.destination, trip.directions.parkedAt), (true, shop, null));
+    trip.end();
+    // At home there is a place for the car.
+    savedPlaces.save(const SavedPlace(kind: PlaceKind.home, name: 'Home', at: shop));
+    await open(shop);
+    expect(trip.directions.parkedAt, isNull);
+    final again = await tester.runAsync(AppSettings.load);
+    expect((again!.usualWay, again.parkFirst), (UsualWay.automatic, true));
+  });
 
   testWidgets('an updated map is used by the trip being set up, and not by the one under way', (tester) async {
     final server = FakeAreaServer()

@@ -1645,7 +1645,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _planWithNewStreets() {
     final to = _directions.destination;
     if (to == null || _directions.busy || _directions.plan != null || _routeMap?.hasStreets != false) return;
-    if (_mapFor(to)?.hasStreets ?? false) _openDirections(to, _directions.destinationLabel, border: _wayOutBorder);
+    if (_mapFor(to)?.hasStreets ?? false) {
+      _openDirections(to, _directions.destinationLabel, by: _directions.mode, border: _wayOutBorder);
+    }
   }
 
   void _closeNearest() => setState(_leaveNearest);
