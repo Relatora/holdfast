@@ -255,6 +255,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             action: 'Add a stop',
             onAction: widget.onAddStop,
           ),
+        if (d.why case final why?) DeckNote(icon: Icons.wifi_off_rounded, text: why),
         if (d.notice case final notice?) DeckNote(icon: Icons.location_off_outlined, text: notice),
         if (widget.note case final note?)
           note

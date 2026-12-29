@@ -24,6 +24,7 @@ import '../vehicle/vehicle_sheet.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../borders/border_note.dart';
 import '../placement/search_order.dart';
+import '../routing/usual_way.dart';
 import '../legal/legal_text.dart';
 import '../legal/legal_view.dart';
 import '../notify/notifications.dart';
@@ -146,6 +147,27 @@ class SettingsScreen extends StatelessWidget {
             const _Header('Calendar'),
             CalendarSettings(calendar: calendar),
           ],
+          const _Header('How you travel'),
+          RadioGroup<UsualWay>(
+            groupValue: settings.usualWay,
+            onChanged: (way) => settings.usualWay = way ?? UsualWay.automatic,
+            child: Column(
+              children: [
+                for (final way in UsualWay.values)
+                  RadioListTile(value: way, title: Text(way.label), subtitle: Text(way.description)),
+              ],
+            ),
+          ),
+          FeltSwitchTile(
+            secondary: const Icon(Icons.local_parking_rounded),
+            title: const Text('Pick the closest parking first'),
+            subtitle: const Text(
+              'A drive is set up to the parking with the shortest walk. '
+              'You can still pick the door or another one before you press Go.',
+            ),
+            value: settings.parkFirst,
+            onChanged: (value) => settings.parkFirst = value,
+          ),
           const _Header('Search'),
           RadioGroup<SearchOrder>(
             groupValue: settings.searchOrder,

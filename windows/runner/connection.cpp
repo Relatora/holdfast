@@ -3,8 +3,20 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
 
+using winrt::Windows::Networking::Connectivity::NetworkConnectivityLevel;
 using winrt::Windows::Networking::Connectivity::NetworkCostType;
 using winrt::Windows::Networking::Connectivity::NetworkInformation;
+
+bool HasInternet() {
+  try {
+    const auto profile = NetworkInformation::GetInternetConnectionProfile();
+    return profile && profile.GetNetworkConnectivityLevel() ==
+                          NetworkConnectivityLevel::InternetAccess;
+  } catch (const winrt::hresult_error&) {
+    // Nobody knows, and most of the time there is.
+    return true;
+  }
+}
 
 bool IsConnectionFree() {
   try {

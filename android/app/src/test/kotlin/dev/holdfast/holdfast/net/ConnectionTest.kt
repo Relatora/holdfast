@@ -31,4 +31,10 @@ class ConnectionTest {
     fun `nor is somebody's hotspot, a VPN by itself, or Wi-Fi without internet`() {
         for (missing in good) assertFalse(free(TRANSPORT_WIFI, good - missing))
     }
+
+    @Test
+    fun `internet that is paid for is internet, one that doesn't work is not`() {
+        assertTrue(Connection.hasInternet { it in good - NET_CAPABILITY_NOT_METERED })
+        for (missing in good - NET_CAPABILITY_NOT_METERED) assertFalse(Connection.hasInternet { it in good - missing })
+    }
 }

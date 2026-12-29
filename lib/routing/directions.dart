@@ -80,6 +80,7 @@ class Directions extends ChangeNotifier {
     this.bordersBetween,
     this.mayCross,
     this.parkingNear,
+    this.parksFirst,
   });
 
   /// Loads the routing pack of a region, by the id it was asked for with
@@ -181,6 +182,10 @@ class Directions extends ChangeNotifier {
   /// Something worth knowing that isn't an error, e.g. why the route starts
   /// from the map view instead of the device's position.
   String? notice;
+
+  /// Why the trip starts by the [mode] it does, when that needs saying: until
+  /// you choose for yourself.
+  String? why;
   bool busy = false;
 
   List<Avoid> _avoid = const [];
@@ -188,7 +193,8 @@ class Directions extends ChangeNotifier {
   bool get isOpen => destination != null;
 
   /// Opens directions to [to]. [regionId] keys the cached router, so the
-  /// pack is only decoded again after switching maps.
+  /// pack is only decoded again after switching maps. [why] is what is worth
+  /// knowing about going [by] that.
   Future<void> open({
     required LatLng to,
     required String label,
@@ -196,8 +202,10 @@ class Directions extends ChangeNotifier {
     required List<Avoid> avoid,
     LatLng? viewCenter,
     TravelMode? by,
+    String? why,
   }) async {
     final mine = ++_question;
+    this.why = why;
     destination = to;
     _stops = const [];
     _forgetParking();
@@ -308,11 +316,16 @@ class Directions extends ChangeNotifier {
     if (parkedAt != null && to.last.at == destination) {
       _stops = to.sublist(0, to.length - 1);
     } else {
+      // Whoever chose the door goes to the door, also by way of a stop.
+      final toDoor = _parkingSettled && parkedAt == null && to.last.at == destination;
       _forgetParking();
+      _parkingSettled = toDoor;
       _stops = to.sublist(0, to.length - 1);
       destination = to.last.at;
       destinationLabel = to.last.label;
     }
+    // On the road the way to a new place isn't changed once more.
+    if (from != null) _parkingSettled = true;
     plan = null;
     error = null;
     saved = null;
@@ -583,6 +596,7 @@ class Directions extends ChangeNotifier {
   void setMode(TravelMode value) {
     if (mode == value) return;
     mode = value;
+    why = null;
     if (value != TravelMode.car) _backToTheDoor();
     _replan();
   }
@@ -591,15 +605,42 @@ class Directions extends ChangeNotifier {
   void park(ParkingOption? option) {
     if (!isOpen) return;
     _question++;
+    _parkingSettled = true;
     _backToTheDoor();
-    if (option != null) {
-      _door = destination;
-      _doorLabel = destinationLabel;
-      parkedAt = option;
-      destination = LatLng(option.lot.latitude, option.lot.longitude);
-      destinationLabel = 'Parking for $_doorLabel';
-    }
+    if (option != null) _leadTo(option);
     _replan();
+  }
+
+  void _leadTo(ParkingOption option) {
+    _door = destination;
+    _doorLabel = destinationLabel;
+    parkedAt = option;
+    destination = LatLng(option.lot.latitude, option.lot.longitude);
+    destinationLabel = 'Parking for $_doorLabel';
+  }
+
+  /// Whether a drive to there is set up to the closest parking, from the
+  /// settings. It is only picked: the door and the other lots are there to
+  /// choose, and nothing sets off by itself.
+  final bool Function(LatLng to)? parksFirst;
+
+  /// You have picked where to park, or are on the road already.
+  bool _parkingSettled = false;
+
+  /// You set off: from here on nothing but you changes where the drive goes.
+  void settleParking() => _parkingSettled = true;
+
+  void _parkFirst(Router router, LatLng from) {
+    if (_parkingSettled || _parking.isEmpty || !(parksFirst?.call(destination!) ?? false)) return;
+    final toDoor = plan;
+    _leadTo(_parking.first);
+    try {
+      plan = _planTrip(router, from);
+    } on NoRouteException {
+      // It can be walked to and not driven to.
+      _backToTheDoor();
+      plan = toDoor;
+    }
   }
 
   /// The car is parked: from [from] on foot to the place itself. Returns the
@@ -621,6 +662,7 @@ class Directions extends ChangeNotifier {
   }
 
   void _forgetParking() {
+    _parkingSettled = false;
     _door = null;
     parkedAt = null;
     _parkingFor = null;
@@ -691,6 +733,7 @@ class Directions extends ChangeNotifier {
       return null;
     }
     _question++;
+    _parkingSettled = true;
     _startAt(from);
     notice = null;
     _replan(further: false);
@@ -805,6 +848,7 @@ class Directions extends ChangeNotifier {
     plan = null;
     error = null;
     notice = null;
+    why = null;
     busy = false;
     if (_area != null) {
       // Up to 100 MB, and quick to have again.
@@ -834,7 +878,10 @@ class Directions extends ChangeNotifier {
     try {
       plan = _planTrip(router!, from);
       error = null;
-      if (mode == TravelMode.car && _door == null) _findParking(router, to);
+      if (mode == TravelMode.car && _door == null) {
+        _findParking(router, to);
+        _parkFirst(router, from);
+      }
     } on NoRouteException catch (e) {
       plan = null;
       error = e.message;

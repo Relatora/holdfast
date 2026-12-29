@@ -5,6 +5,7 @@ import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/routing/trip_stops.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'router_test.dart' show ne, se, sw, town;
@@ -16,12 +17,13 @@ void main() {
     // On South St, one 180 m from the south-east corner and one 60 m.
     final far = lot('Far', 45.0, -74.9883), close = lot('Close', 45.0, -74.98676);
 
-    Future<Directions> drive({List<Poi>? lots, List<Avoid> avoid = const []}) async {
+    Future<Directions> drive({List<Poi>? lots, List<Avoid> avoid = const [], bool parksFirst = false}) async {
       final d = Directions(
         loadPack: (_) async => town().build(),
         mapCenter: () => sw,
         locate: () async => sw,
         parkingNear: (_) => lots ?? [far, close],
+        parksFirst: (_) => parksFirst,
       );
       await d.open(to: se, label: 'The shop', regionId: 'town', avoid: avoid, by: TravelMode.car);
       return d;
@@ -52,6 +54,34 @@ void main() {
       expect(walk.points.last, se);
       expect(d.destinationLabel, 'The shop');
       expect(d.parkedAt, isNull);
+    });
+
+    test('the closest can be picked first, and changed', () async {
+      final d = await drive(parksFirst: true);
+      expect(d.parkedAt!.lot.name, 'Close');
+      expect(d.doorLabel, 'The shop');
+      expect(d.plan!.points.last.longitude, closeTo(-74.98676, 1e-4));
+      expect(d.parking, hasLength(2));
+      expect(d.busy, isFalse);
+      // To the door after all, and it stays that way.
+      d.park(null);
+      d.updateAvoid([Avoid(const LatLng(45.2, -74.9), 10)]);
+      expect(d.parkedAt, isNull);
+      expect(d.destination, se);
+      await d.addStop(const TripStop(ne, 'A friend'));
+      expect(d.parkedAt, isNull);
+      // The next place is a new question, and nobody parks a pair of shoes.
+      await d.open(to: se, label: 'Home', regionId: 'town', avoid: const [], by: TravelMode.car);
+      expect(d.destinationLabel, 'Parking for Home');
+      d.setMode(TravelMode.walk);
+      expect(d.destinationLabel, 'Home');
+      // On the road it isn't sprung on you.
+      d.setMode(TravelMode.walk);
+      await d.open(to: se, label: 'Home', regionId: 'town', avoid: const [], by: TravelMode.walk);
+      d.rerouteFrom(sw);
+      d.setMode(TravelMode.car);
+      expect(d.parkedAt, isNull);
+      expect((await drive(parksFirst: true, lots: [])).destination, se);
     });
 
     test('it can be undone, also by going another way', () async {

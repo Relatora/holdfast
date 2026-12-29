@@ -138,7 +138,7 @@ void main() {
     await work();
     expect(files.streets, {'9-454-201'});
     expect(find.textContaining('can have them'), findsNothing);
-    expect(find.textContaining('min on foot'), findsOneWidget);
+    expect(find.textContaining('min by car'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 40));

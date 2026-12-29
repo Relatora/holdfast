@@ -12,6 +12,7 @@ import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
 import '../placement/search_order.dart';
+import '../routing/usual_way.dart';
 import '../theme/app_theme_mode.dart';
 import '../voice/cues.dart' show DriveSound;
 
@@ -56,6 +57,8 @@ class AppSettings extends ChangeNotifier {
   static const _kZoomButtons = 'zoomButtons';
   static const _kBorders = 'borders';
   static const _kSearchOrder = 'search_order';
+  static const _kUsualWay = 'usualWay';
+  static const _kParkFirst = 'parkFirst';
   static const _kHiddenLayers = 'hiddenLayers';
   static const _kShownLayers = 'shownLayers';
   static const _kOnboardingDismissed = 'onboardingDismissed';
@@ -239,6 +242,20 @@ class AppSettings extends ChangeNotifier {
   BorderChoice get borders => BorderChoice.parse(_prefs.getString(_kBorders));
   set borders(BorderChoice value) {
     _prefs.setString(_kBorders, value.name);
+    notifyListeners();
+  }
+
+  /// How trips start: by car, on foot, or whichever fits the connection.
+  UsualWay get usualWay => UsualWay.parse(_prefs.getString(_kUsualWay));
+  set usualWay(UsualWay value) {
+    _prefs.setString(_kUsualWay, value.name);
+    notifyListeners();
+  }
+
+  /// A drive is set up to the closest parking instead of to the place itself.
+  bool get parkFirst => _prefs.getBool(_kParkFirst) ?? false;
+  set parkFirst(bool value) {
+    _prefs.setBool(_kParkFirst, value);
     notifyListeners();
   }
 
