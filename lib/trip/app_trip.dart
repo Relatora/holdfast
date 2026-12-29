@@ -100,6 +100,7 @@ class AppTrip {
     directions.addListener(_onDirections);
     // New or expired reports change what a route should avoid.
     hazardRepo.addListener(_onHazards);
+    regions.addListener(_onMaps);
     // Which kinds of report are shown decides what the road is coloured by.
     settings.addListener(traffic.changed);
     // Both follow the drive from its first moment, asked for or not.
@@ -308,6 +309,7 @@ class AppTrip {
   void dispose() {
     locator.removeListener(_onInCar);
     hazardRepo.removeListener(_onHazards);
+    regions.removeListener(_onMaps);
     settings.removeListener(traffic.changed);
     traffic.dispose();
     ways.dispose();
@@ -316,6 +318,14 @@ class AppTrip {
     announcer.dispose();
     drive.dispose();
     directions.dispose();
+  }
+
+  /// A trip that is being set up goes on with the new streets of its map. One
+  /// under way keeps those it has: a drive isn't the time to read a city again.
+  void _onMaps() {
+    if (routeMap case final map? when directions.isOpen && !drive.active) {
+      unawaited(directions.readAgain(regions.dataKey(map)));
+    }
   }
 
   Region? _byKey(String key) => regions.everyMap.where((r) => regions.dataKey(r) == key).firstOrNull;
@@ -577,10 +587,10 @@ class AppTrip {
   Future<bool> openDirections(LatLng to, String label, {LatLng? viewCenter, TravelMode? by}) async {
     final region = mapFor(to);
     if (region == null) return false;
-    routeMap = region;
     // A screen has read the places around already; without one, parking near
     // the destination is only known once they are.
     if (screen == null) await readPlacesOf(region);
+    routeMap = region;
     await directions.open(
       to: to,
       label: label,
@@ -718,6 +728,8 @@ class AppTrip {
   void _onDirections() {
     // Directions closed under a running trip: the trip ends too.
     if (!directions.isOpen && drive.active) end();
+    // Its map may have been updated while the way was being worked out.
+    _onMaps();
     if (_changing && !directions.busy) {
       if (directions.plan case final plan?) {
         _changing = false;

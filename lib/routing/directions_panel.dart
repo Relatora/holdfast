@@ -19,6 +19,7 @@ import '../parking/parking_choice.dart';
 import '../pois/opening_hours.dart' show openingTime;
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
+import 'old_map.dart';
 import 'route_answer.dart';
 import 'router.dart';
 import 'stop_list.dart';
@@ -53,7 +54,8 @@ class DirectionsPanel extends StatefulWidget {
     required this.directions,
     required this.onStepTap,
     this.onPark,
-    this.parkingUnknown = false,
+    this.oldMap,
+    this.onUpdateMap,
     this.onGo,
     this.onPreview,
     this.hazards = const [],
@@ -90,8 +92,11 @@ class DirectionsPanel extends StatefulWidget {
   /// directions do, and the map stays where it is.
   final ValueChanged<ParkingOption?>? onPark;
 
-  /// The map there is too old to know parking, which is not the same as none.
-  final bool parkingUnknown;
+  /// What the map is too old to know, which is not the same as none.
+  final OldMap? oldMap;
+
+  /// Shows the maps on this device, to update them.
+  final VoidCallback? onUpdateMap;
 
   /// Moves the map to a step.
   final ValueChanged<RouteStep> onStepTap;
@@ -284,12 +289,10 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           ClimbNote(plan: plan),
         // Before anything else about the drive: it changes where it goes.
         if (!_steps && (plan != null || d.parkedAt != null) && d.parking.isNotEmpty)
-          ParkingStrip(directions: d, onPick: widget.onPark ?? d.park)
-        else if (!_steps && plan != null && d.mode == TravelMode.car && widget.parkingUnknown)
-          const DeckNote(
-            icon: Icons.local_parking_rounded,
-            text: 'This map doesn\'t know parking yet. Update it under My maps.',
-          ),
+          ParkingStrip(directions: d, onPick: widget.onPark ?? d.park),
+        if (!_steps && plan != null && d.mode == TravelMode.car)
+          if (widget.oldMap?.says(parking: d.parking.isEmpty) case final says?)
+            OldMapNote(says, onUpdate: widget.oldMap!.newer == NewerMap.waiting ? widget.onUpdateMap : null),
         if (_steps && plan != null)
           _StepList(plan: plan, onTap: widget.onStepTap)
         else ...[
