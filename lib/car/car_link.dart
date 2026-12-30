@@ -102,6 +102,10 @@ abstract interface class CarHost {
   Future<String?> preview();
   Future<String?> end();
 
+  /// Another app guides in the car now. Guidance stops, and the trip stays as
+  /// it is, for [start] to go on with.
+  Future<String?> pause();
+
   /// "Still there?": yes, no, or null when it was waved away.
   Future<String?> answer(String hazardId, {required bool? there});
 
@@ -343,6 +347,7 @@ class CarLink {
       )).values,
       'preview' => host.preview(),
       'end' => host.end(),
+      'pause' => host.pause(),
       'answer' => host.answer(
         (call.arguments as Map)['id'] as String,
         there: (call.arguments as Map)['there'] as bool?,

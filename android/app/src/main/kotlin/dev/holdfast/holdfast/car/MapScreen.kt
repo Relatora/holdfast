@@ -241,6 +241,20 @@ class MapScreen(
         }
     }
 
+    /** Another app took over: the trip waits here, with "Go" on it. */
+    internal fun showPaused() {
+        screenManager.popToRoot()
+        screenManager.push(TripScreen(carContext, this, paused = true))
+    }
+
+    /** On with the trip that was paused, unless it is under way again. */
+    internal fun goOn() {
+        val mode = CarLink.now?.mode
+        if (CarLink.trip == null || mode == CarNow.Mode.GUIDING || mode == CarNow.Mode.OFF_ROUTE) return
+        screenManager.popToRoot()
+        request("start")
+    }
+
     /** Not while the phone is busy: what it answers may close the page again. */
     private fun open(screen: Screen) {
         if (!busy) screenManager.push(screen)

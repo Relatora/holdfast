@@ -1,6 +1,8 @@
 package dev.holdfast.holdfast.car
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.RectF
 import android.net.Uri
@@ -18,6 +20,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.NavigationManager
+import androidx.car.app.notification.CarAppExtender
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -34,6 +37,7 @@ import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -308,12 +312,71 @@ class CarScreensTest {
         assertEquals(listOf("Flood on your road"), app.toastsShown.map { it.toString() })
     }
 
-    @Test
-    fun `another app that starts guiding ends our trip`() {
-        Recording.play("guiding")
-        navigation.navigationManagerCallback!!.onStopNavigation()
-        assertEquals("end", asked.last().first)
+    /** As the car itself says it, which also stops taking turns from us. */
+    @android.annotation.SuppressLint("RestrictedApi")
+    private fun takeOver() {
+        navigation.onStopNavigation()
+        shadowOf(Looper.getMainLooper()).idle()
     }
+
+    @Test
+    fun `turns still on their way when another app takes over do no harm`() {
+        Recording.play("guiding")
+        takeOver()
+        Recording.play("guiding")
+    }
+
+    @Test
+    fun `another app that starts guiding leaves our trip waiting`() {
+        Recording.play("guiding")
+        takeOver()
+        assertEquals("pause", asked.last().first)
+        assertTrue(screens.top is TripScreen)
+        val notice = notices().single()
+        val opens = shadowOf(CarAppExtender(notice).contentIntent).savedIntent
+        assertTrue("$opens", opens.toUri(0).contains("go-on") || opens.extras?.let { all -> all.keySet().any { "${all.get(it)}".contains("go-on") } } == true)
+        assertEquals("Your trip is paused", CarAppExtender(notice).contentTitle.toString())
+        assertTrue(CarAppExtender(notice).contentText.toString().contains("Fire Station 4"))
+        assertNotEquals("no turns while another app guides", Notification.CATEGORY_NAVIGATION, notice.category)
+        assertFalse("nobody ended it", asked.any { it.first == "end" })
+    }
+
+    @Test
+    fun `a press on the notice goes on with the trip, and going back ends it`() {
+        Recording.play("guiding")
+        takeOver()
+        Recording.play("planned")
+        show()
+        holdfast.onNewIntent(Intent(Intent.ACTION_VIEW, CarNotices.GO_ON))
+        assertEquals("start", asked.last().first)
+        assertTrue(screens.top is MapScreen)
+        assertFalse(asked.any { it.first == "end" })
+
+        Recording.play("guiding")
+        assertEquals("the notice has done its work", Notification.CATEGORY_NAVIGATION, notices().single().category)
+        takeOver()
+        Recording.play("planned")
+        show()
+        car.onBackPressedDispatcher.onBackPressed()
+        assertEquals("end", asked.last().first)
+        assertEquals(1, notices().size)
+        Recording.play("looking")
+        assertTrue("nothing waits any more", notices().isEmpty())
+    }
+
+    @Test
+    fun `the next turn stays in sight while something else has the screen`() {
+        Recording.play("guiding")
+        val notice = notices().single()
+        assertEquals(Notification.CATEGORY_NAVIGATION, notice.category)
+        assertEquals(CarLink.now!!.next!!.text, CarAppExtender(notice).contentTitle.toString())
+        assertNotNull(CarAppExtender(notice).contentIntent)
+        Recording.play("looking")
+        assertTrue(notices().isEmpty())
+    }
+
+    private fun notices() =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).allNotifications
 
     @Test
     fun `builds every turn the phone can send`() {

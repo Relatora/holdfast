@@ -397,6 +397,33 @@ void main() {
     await car.press('connected', false);
   });
 
+  test('another app takes over: guidance stops, the trip waits, and goes on when asked', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    expect(await car.press('wayOut'), isNull);
+    expect(drive.active, isTrue);
+
+    expect(await car.press('pause'), isNull);
+    expect(drive.active, isFalse);
+    expect(directions.destinationLabel, 'Clinic');
+    await _tick();
+    expect(car.now['mode'], 'looking');
+    expect(car.sent('trip').last, isNotNull);
+
+    // The other app took you somewhere else in the meantime.
+    here = nw;
+    expect(await car.press('start'), isNull);
+    expect(drive.active, isTrue);
+    expect(directions.origin, nw);
+    final first = drive.track!.points.first;
+    expect(distanceMeters(first.latitude, first.longitude, nw.latitude, nw.longitude), lessThan(50));
+    await _tick();
+    expect(car.now['mode'], 'guiding');
+    await car.press('end');
+    expect(directions.isOpen, isFalse);
+  });
+
   test('what is across a border comes last in the car, and is no way out unasked', () async {
     final car = _Car();
     addTearDown(car.dispose);
