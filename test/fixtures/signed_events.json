@@ -79,6 +79,27 @@
      "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
     },
     {
+     "id": "sign",
+     "kind": "sign",
+     "hazardId": "acct:ann0000000000000000001:t1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:t1",
+      "sign": "stop",
+      "way": 90,
+      "lat": 14.6,
+      "lon": -90.5,
+      "reportedBy": "acct:ann0000000000000000001",
+      "reportedAt": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"sign\",\"kind\":\"sign\",\"hazardId\":\"acct:ann0000000000000000001:t1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:t1\",\"sign\":\"stop\",\"way\":90,\"lat\":14.6,\"lon\":-90.5,\"reportedBy\":\"acct:ann0000000000000000001\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "SNIjjpbyjZXSTV_ovwbBjp-sx4NEHhhzMgJe5qYLTSfNkfFIf4Ge_v93tzGaaR1F94pk-uN-Unr65FiIGWSrAA",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
      "id": "training",
      "kind": "credential",
      "hazardId": "credential:acct:ann0000000000000000001",
@@ -100,6 +121,7 @@
     "report",
     "vote",
     "sample",
+    "sign",
     "training"
    ]
   },
@@ -941,6 +963,47 @@
      },
      "signed": "{\"id\":\"vote\",\"kind\":\"vote\",\"hazardId\":\"h1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"payload\":{\"deviceId\":\"acct:bob0000000000000000002\",\"kind\":\"confirm\",\"at\":\"2026-12-24T12:00:00.000Z\"}}",
      "sig": "Kx57BYHcL8LIqS3ZYhYTkQ26BfVyyqDWBCnTd_JLNBXW46SIKWrIyr4MDXWli6yCHD_JpoVNJ_DtviV07-VjBg",
+     "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    }
+   ],
+   "admitted": [
+    "pass"
+   ]
+  },
+  {
+   "name": "a sign under another name inside",
+   "events": [
+    {
+     "id": "pass",
+     "kind": "credential",
+     "hazardId": "credential:acct:ann0000000000000000001",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "payload": {
+      "type": "pass",
+      "pass": "{\"key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"account\":\"acct:ann0000000000000000001\",\"since\":\"2026-12-01T00:00:00.000Z\",\"until\":\"2027-12-24T00:00:00.000Z\"}",
+      "sig": "hsstOJpxG9837Kvv53QsqdFkxYOCI-XMcSBS3kbKhGZfYPoqZsZ22Do_HThPBxWcjTJ7F9GKgLAbSdjx11m7AQ"
+     }
+    },
+    {
+     "id": "sign",
+     "kind": "sign",
+     "hazardId": "acct:ann0000000000000000001:t1",
+     "deviceId": "acct:ann0000000000000000001",
+     "at": "2026-12-24T12:00:00.000Z",
+     "lat": 14.6,
+     "lon": -90.5,
+     "payload": {
+      "id": "acct:ann0000000000000000001:t1",
+      "sign": "stop",
+      "way": 90,
+      "lat": 14.6,
+      "lon": -90.5,
+      "reportedBy": "acct:bob0000000000000000002",
+      "reportedAt": "2026-12-24T12:00:00.000Z"
+     },
+     "signed": "{\"id\":\"sign\",\"kind\":\"sign\",\"hazardId\":\"acct:ann0000000000000000001:t1\",\"deviceId\":\"acct:ann0000000000000000001\",\"at\":\"2026-12-24T12:00:00.000Z\",\"lat\":14.6,\"lon\":-90.5,\"payload\":{\"id\":\"acct:ann0000000000000000001:t1\",\"sign\":\"stop\",\"way\":90,\"lat\":14.6,\"lon\":-90.5,\"reportedBy\":\"acct:bob0000000000000000002\",\"reportedAt\":\"2026-12-24T12:00:00.000Z\"}}",
+     "sig": "nA4JFrajyYUrsH-W1Kmd-tWIp3I6xYWtq5_4p7gb2HAldSOjACVkAYOie9noLLpYPzNalU0xENmHJoN8WEuNCw",
      "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
     }
    ],

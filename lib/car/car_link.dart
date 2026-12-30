@@ -20,6 +20,7 @@ import '../navigation/other_ways.dart';
 import '../navigation/route_track.dart';
 import '../pois/poi.dart' show distanceMeters;
 import '../routing/routing_graph.dart';
+import '../signs/sign_reports.dart';
 import '../traffic/road_traffic.dart';
 import '../vehicle/vehicle.dart';
 import '../voice/cues.dart' show DriveSound;
@@ -82,6 +83,11 @@ abstract interface class CarHost {
   Future<({List<CarPlace> places, String? problem})> reportKinds();
   Future<String?> report(String kind);
 
+  /// The road signs that can be added there, and one of them added: what came
+  /// of it, and whether it can be taken back.
+  Future<List<CarPlace>> missingSigns();
+  Future<SignAnswer> addSign(String kind);
+
   /// Takes back the report made just now, or [id], one of [yourReports].
   Future<String?> takeBack([String? id]);
   Future<List<CarPlace>> yourReports();
@@ -135,6 +141,7 @@ class CarLink {
 
   // What the car already has.
   RouteTrack? _track;
+  List<TrackSign>? _signs;
   List<TrafficStretch>? _traffic;
   List<OtherWay>? _ways;
   String? _hazards;
@@ -200,9 +207,11 @@ class CarLink {
     final host = _host;
     if (host == null || !_connected) return;
     final scene = host.scene();
-    final newRoad = first || !identical(scene.road, _track);
+    // Somebody can add a sign to the road that you are on.
+    final newRoad = first || !identical(scene.road, _track) || !identical(scene.road?.signs, _signs);
     if (newRoad) {
       _track = scene.road;
+      _signs = scene.road?.signs;
       _send('route', carRoute(scene.road));
     }
     // The car forgets it with the road that it was on.
@@ -320,6 +329,11 @@ class CarLink {
       'sound' => host.sound(),
       'reportKinds' => _list(await host.reportKinds()),
       'report' => host.report(call.arguments as String),
+      'missingSigns' => _list((places: await host.missingSigns(), problem: null)),
+      'addSign' => switch (await host.addSign(call.arguments as String)) {
+        SignAnswer(:final what, :final whoSees, done: true) => {'what': what, 'whoSees': ?whoSees},
+        SignAnswer(:final says) => says,
+      },
       'takeBack' => host.takeBack(call.arguments as String?),
       'yourReports' => _list((places: await host.yourReports(), problem: null)),
       'wayOut' => host.wayOut(),

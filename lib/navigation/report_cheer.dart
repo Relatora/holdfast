@@ -10,14 +10,21 @@ import 'package:material_ui/material_ui.dart';
 import '../hazards/hazard.dart';
 import '../map/hazard_marker.dart';
 import '../map/scenes/hazard_scene.dart';
+import '../routing/road_signs.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
+import 'road_sign_view.dart';
 
 class ReportCheer extends StatefulWidget {
-  const ReportCheer({super.key, required this.type, required this.to, required this.onDone});
+  const ReportCheer({super.key, required HazardType this.type, required this.to, required this.onDone}) : sign = null;
 
-  final HazardType type;
+  /// The same for a sign that was added to the map.
+  const ReportCheer.sign(RoadSign this.sign, {super.key, required this.to, required this.onDone}) : type = null;
+
+  /// What was reported: one of these.
+  final HazardType? type;
+  final RoadSign? sign;
 
   /// Where on the screen it goes: the spot that was reported.
   final Offset to;
@@ -66,7 +73,15 @@ class _ReportCheerState extends State<ReportCheer> with SingleTickerProviderStat
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            HazardScene(widget.type, size: ReportCheer.size, moving: !still, night: night),
+            switch (widget.sign) {
+              final sign? => Center(
+                child: SizedBox(
+                  height: ReportCheer.size * 0.9,
+                  child: FittedBox(child: RoadSignMarker(sign)),
+                ),
+              ),
+              null => HazardScene(widget.type!, size: ReportCheer.size, moving: !still, night: night),
+            },
             Positioned(
               right: 4,
               bottom: 4,
@@ -111,7 +126,7 @@ class _ReportCheerState extends State<ReportCheer> with SingleTickerProviderStat
                     if (!still)
                       Positioned.fill(
                         child: CustomPaint(
-                          painter: _Rings(start, widget.type.color, _part(0.08, 0.55), _part(0.18, 0.66), night: night),
+                          painter: _Rings(start, widget.type?.color ?? scheme.primary, _part(0.08, 0.55), _part(0.18, 0.66), night: night),
                         ),
                       ),
                     Positioned(

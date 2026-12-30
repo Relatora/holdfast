@@ -92,6 +92,9 @@ class DriveController extends ChangeNotifier {
   /// read. Not for a preview, which is of the road and not of today.
   void Function(RouteTrack track)? readTraffic;
 
+  /// Puts the signs that people have added on a road, before they are read.
+  void Function(RouteTrack track)? readSigns;
+
   /// Whether you want a nudge before traffic lights.
   bool Function() nudgeAtLights = () => true;
 
@@ -261,7 +264,17 @@ class DriveController extends ChangeNotifier {
   void _setTrack(RoutePlan plan) {
     _stopsDone = 0;
     _track = RouteTrack(plan);
+    readSigns?.call(_track!);
     _tracker = NavTracker(_track!);
+  }
+
+  /// There are other signs to put on the road, or fewer.
+  void signsChanged() {
+    final track = _track;
+    if (track == null) return;
+    final before = track.signs;
+    readSigns?.call(track);
+    if (!identical(before, track.signs)) notifyListeners();
   }
 
   void _update(LatLng at) {

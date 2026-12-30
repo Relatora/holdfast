@@ -14,6 +14,7 @@ import 'package:holdfast/car/phone_trip.dart';
 import 'package:holdfast/hazards/effects/danger_zone.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
+import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
 import 'package:holdfast/navigation/other_ways.dart';
@@ -21,6 +22,7 @@ import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/routing/directions.dart';
+import 'package:holdfast/routing/road_signs.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/traffic/road_traffic.dart';
 import 'package:holdfast/vehicle/vehicle.dart';
@@ -276,6 +278,17 @@ void main() {
     final roads = car.sent('route').length;
     await _tick();
     expect(car.sent('route').length, roads);
+
+    // Again when somebody adds a sign to it: the car draws and warns of it.
+    final repo = HazardRepository.sandbox(deviceId: 'me');
+    addTearDown(repo.dispose);
+    drive.readSigns = (track) => track.addSigns(repo.signs);
+    final corner = drive.track!.points[drive.track!.points.length ~/ 2];
+    await repo.addSign(RoadSign.light, corner);
+    drive.signsChanged();
+    await _tick();
+    expect(car.sent('route').length, roads + 1);
+    expect((car.sent('route').last! as Map)['light'], hasLength(1));
 
     expect(await car.press('end'), isNull);
     expect(drive.active, isFalse);

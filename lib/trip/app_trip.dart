@@ -58,6 +58,7 @@ import '../routing/router.dart';
 import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
 import '../settings/app_settings.dart';
+import '../signs/sign_reports.dart';
 import '../traffic/road_traffic.dart';
 import '../traffic/road_works.dart';
 import '../traffic/shared_speeds.dart';
@@ -96,6 +97,7 @@ class AppTrip {
       ..nudgeAtLights = (() => settings.nudgeAtLights)
       ..reroute = _reroute
       ..readTraffic = traffic.on
+      ..readSigns = ((track) => track.addSigns(hazardRepo.signs))
       ..onStops = directions.visited
       ..addListener(_onDrive);
     directions.addListener(_onDirections);
@@ -416,6 +418,21 @@ class AppTrip {
     return region == null ? null : directions.streets(regions.dataKey(region), near: place.at);
   }
 
+  /// The streets around [at], wherever on this device's maps that is. Those of
+  /// an open trip stay in memory: another map is read beside them.
+  Future<RoutingGraph?> streetsAt(LatLng at) async {
+    final region = mapFor(at);
+    if (region == null) return null;
+    final elsewhere = directions.isOpen && routeMap != null && routeMap != region;
+    final reader = elsewhere ? _newDirections(locate: () async => null) : directions;
+    final graph = await reader.streets(regions.dataKey(region), near: at);
+    if (elsewhere) reader.dispose();
+    return graph;
+  }
+
+  /// Adds the traffic lights and stop signs that the map lacks.
+  late final SignReports signReports = SignReports(repo: hazardRepo, streets: streetsAt);
+
   MapFiles _files = MapFiles.none;
   String? _filesOf;
 
@@ -548,6 +565,7 @@ class AppTrip {
 
   void _onHazards() {
     traffic.changed();
+    drive.signsChanged();
     if (!drive.active) return directions.updateAvoid(avoidNow());
     // While guiding, the road isn't swapped under you: a way round what is on
     // it is offered, and the next plan knows of it.

@@ -103,7 +103,7 @@ class CarScreensTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
         val stuck = template() as MessageTemplate
         assertFalse(stuck.isLoading)
-        assertTrue(stuck.message.toString().contains("open it on your phone"))
+        assertTrue(stuck.message.toString().contains("waiting for your phone"))
         Recording.play("looking")
         assertTrue(template() is NavigationTemplate)
     }
@@ -629,6 +629,51 @@ class CarScreensTest {
         assertEquals("Crash is on the map", alert.title.toString())
         click(alert.actions.first { it.title.toString() == "Take it back" }.onClickDelegate!!)
         assertEquals("takeBack", asked.last().first)
+    }
+
+    @Test
+    fun `a sign that the map lacks is added from the Report page`() {
+        val what = "Traffic light added at Chuo-dori and Edo-dori"
+        val whoSees = "Others get it once a second person adds it."
+        Recording.play("guiding")
+        answers(
+            "reportKinds" to listOf(place("crash", "crash", "Crash")),
+            "missingSigns" to listOf(place("light", "light", "Traffic light"), place("stop", "stop", "Stop sign")),
+            "addSign" to mapOf("what" to what, "whoSees" to whoSees),
+        )
+        press("Report")
+        show()
+        val strip = (template() as MapWithContentTemplate).actionStrip!!
+        click(strip.actions.single { it.title.toString() == "Missing sign" }.onClickDelegate!!)
+        show()
+        assertEquals(listOf("Traffic light", "Stop sign"), tiles().map { it.title.toString() })
+        tap("Traffic light")
+        assertEquals("addSign" to "light", asked.last())
+        assertTrue(template() is NavigationTemplate)
+        val alert = (screens.top as MapScreen).added(what, whoSees)
+        assertEquals(what, alert.title.toString())
+        assertEquals(whoSees, alert.subtitle.toString())
+        click(alert.actions.first { it.title.toString() == "Take it back" }.onClickDelegate!!)
+        assertEquals("takeBack", asked.last().first)
+
+        answers("addSign" to "No junction close enough to be sure.")
+        (screens.top as MapScreen).addSign("stop")
+        assertTrue(app.toastsShown.last().toString().contains("No junction"))
+    }
+
+    @Test
+    fun `off a trip there is no sign to add, and an older car keeps its kinds`() {
+        Recording.play("guiding")
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "missingSigns" to emptyList<Any>())
+        press("Report")
+        show()
+        assertNull((template() as MapWithContentTemplate).actionStrip)
+        level(1)
+        answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "missingSigns" to listOf(place("light", "light", "Traffic light")))
+        screens.popToRoot()
+        press("Report")
+        show()
+        assertEquals(listOf("Crash"), tiles().map { it.title.toString() })
     }
 
     @Test

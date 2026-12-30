@@ -4,6 +4,12 @@ import 'package:http/http.dart' as http;
 
 import '../hazards/hazard_events.dart';
 
+/// The server won't have what was sent, now or later: it is older than the kind
+/// of event that is in it.
+class PushRefused extends http.ClientException {
+  PushRefused(super.message);
+}
+
 /// Talks to the Holdfast server's event API.
 ///
 /// The server is intentionally dumb: it stores events and hands them back.
@@ -30,6 +36,7 @@ class SyncClient {
         )
         .timeout(_timeout);
     if (response.statusCode != 200) {
+      if (response.statusCode == 400) throw PushRefused('push refused: ${response.body}');
       throw http.ClientException('push failed: HTTP ${response.statusCode}');
     }
   }

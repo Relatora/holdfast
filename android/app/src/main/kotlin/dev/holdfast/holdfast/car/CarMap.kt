@@ -939,7 +939,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawCircle(0f, 0f, r, fill)
         fill.color = HazardSigns.rim(colors)
         canvas.drawCircle(0f, 0f, r * 0.96f, fill)
-        scene(canvas, cheer.kind, 0f, 0f, r * 0.92f)
+        when (val sign = RoadSign.named(cheer.kind)) {
+            null -> scene(canvas, cheer.kind, 0f, 0f, r * 0.92f)
+            else -> face(canvas, sign, 0f, 0f, r / 26)
+        }
         val tick = max(0.001f, landing(part(0.2f, 0.38f)))
         canvas.translate(r * 0.72f, r * 0.72f)
         canvas.scale(tick, tick)
