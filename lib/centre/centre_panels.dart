@@ -24,6 +24,44 @@ import 'world_event.dart';
 import 'world_feed.dart';
 import 'world_model.dart';
 
+/// What to say of [event], or of there being none. [isBlank] is for when
+/// nobody is looking: green would say that all is well.
+({String title, String detail, OutlookState state, bool isBlank}) worldStatement(
+  WorldModel model,
+  WorldEvent? event, {
+  bool pocket = false,
+}) {
+  final area = pocket ? 'your map' : 'My area';
+  final (title, detail) = event != null
+      ? (event.title, '${_sentence(event.detail)} ${event.when(model.time)}.')
+      : model.feed.picture == null
+      ? (
+          model.feed.failed || !model.feed.gate.online ? 'No picture of the world yet' : 'Reading the world',
+          !model.feed.gate.online
+              ? 'Holdfast is in offline mode. Your own maps and warnings still work, in $area.'
+              : model.feed.failed
+              ? 'The map server didn’t answer. Holdfast keeps trying. ${pocket ? 'Your map' : area} works without it.'
+              : 'One moment.',
+        )
+      : model.watchesNone
+      ? (
+          'Nothing watched',
+          'You have switched everything off. '
+              '${pocket ? 'Tap a kind above to see it.' : 'Choose what to see under What you watch.'}',
+        )
+      : ('All quiet', 'Nothing you watch is going on right now.');
+  return (
+    title: title,
+    detail: detail,
+    state: event == null
+        ? OutlookState.clear
+        : event.isUrgent(model.time)
+        ? OutlookState.now
+        : OutlookState.soon,
+    isBlank: event == null && model.feed.picture != null && model.watchesNone,
+  );
+}
+
 /// The one event to look at, on a field in the colour of how serious it is.
 class LeadPanel extends StatelessWidget {
   const LeadPanel({super.key, required this.event, required this.onGo, required this.onNext});
@@ -36,28 +74,9 @@ class LeadPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.watch<WorldModel>(), colors = HoldfastColors.of(context);
     final event = this.event;
-    final state = event == null
-        ? OutlookState.clear
-        : event.isUrgent(model.time)
-        ? OutlookState.now
-        : OutlookState.soon;
-    final (title, detail) = event != null
-        ? (event.title, '${_sentence(event.detail)} ${event.when(model.time)}.')
-        : model.feed.picture == null
-        ? (
-            model.feed.failed || !model.feed.gate.online ? 'No picture of the world yet' : 'Reading the world',
-            !model.feed.gate.online
-                ? 'Holdfast is in offline mode. Your own maps and warnings still work, in My area.'
-                : model.feed.failed
-                ? 'The map server didn’t answer. Holdfast keeps trying. My area works without it.'
-                : 'One moment.',
-          )
-        : model.watchesNone
-        ? ('Nothing watched', 'You have switched everything off. Choose what to see under What you watch.')
-        : ('All quiet', 'Nothing you watch is going on right now.');
-    // Green would say that all is well, and nobody is looking.
-    final blank = event == null && model.feed.picture != null && model.watchesNone, look = CentreLook.of(context);
-    final field = blank ? look.raise : colors.field(state), ink = blank ? look.ink : colors.onField;
+    final says = worldStatement(model, event), state = says.state, title = says.title, detail = says.detail;
+    final look = CentreLook.of(context);
+    final field = says.isBlank ? look.raise : colors.field(state), ink = says.isBlank ? look.ink : colors.onField;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 600),
       color: field,
@@ -653,12 +672,11 @@ class SourcesPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // An old picture is still worth something, as long as it says so.
-        if (picture != null && now.difference(picture.now) > const Duration(minutes: 20))
+        if (model.oldness case final old?)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
             child: Text(
-              'No connection to the map server. This is the world as it was '
-              '${ago(now.difference(picture.now)).toLowerCase()}.',
+              'No connection to the map server. This is the world as it was ${old.toLowerCase()}.',
               style: TextStyle(fontSize: 15, height: 1.35, color: look.attention),
             ),
           ),

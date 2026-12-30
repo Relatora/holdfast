@@ -14,9 +14,11 @@ import 'package:flutter/rendering.dart' show Matrix4;
 import '../../weather/solar_storm.dart' show StormLevel;
 import '../world_event.dart';
 import 'globe_look.dart';
+import 'globe_marks.dart';
 import 'globe_paths.dart';
 import 'globe_scenes.dart';
 import 'globe_view.dart';
+import 'mark_sheets.dart';
 import 'world_outline.dart';
 
 const _tau = 2 * math.pi;
@@ -38,7 +40,7 @@ class GlobeLayers {
 
 /// An event as it was last drawn, to find what is under the pointer.
 class DrawnEvent {
-  const DrawnEvent(this.event, this.spot, this.size, this.reach, {this.along = const []});
+  const DrawnEvent(this.event, this.spot, this.size, this.reach, {this.along = const [], this.isSpark = false});
   final WorldEvent event;
   final Spot spot;
 
@@ -47,6 +49,12 @@ class DrawnEvent {
 
   /// More places on screen where it is, for one that is a line.
   final List<Offset> along;
+
+  /// It is only a point of light for now, for want of room.
+  final bool isSpark;
+
+  /// What its scene covers.
+  Rect get box => Rect.fromCircle(center: along.length == 1 ? along.first : spot.at, radius: reach * 0.8);
 
   double distanceTo(Offset point) =>
       along.fold((spot.at - point).distance, (least, at) => math.min(least, (at - point).distance));
@@ -62,9 +70,11 @@ class GlobeFrame {
     required this.time,
     required this.seconds,
     this.moving = true,
+    this.pixelRatio = 1,
     this.selected,
     this.selectedFor = 0,
     this.hovered,
+    this.under = const [],
   });
 
   final GlobeView view;
@@ -81,7 +91,13 @@ class GlobeFrame {
   final double seconds;
   final bool moving;
 
+  /// Of the screen, for how sharp the marks have to be.
+  final double pixelRatio;
+
   final String? selected, hovered;
+
+  /// Where buttons lie over it: a name under them can't be read.
+  final List<Rect> under;
 
   /// Seconds since it was chosen.
   final double selectedFor;
@@ -103,10 +119,17 @@ class GlobeArtist {
   ui.Image? _sheet;
   Object? _sheetKey;
 
+  final marks = MarkSheets();
+
+  /// How far each event has grown from a spark to its scene, 0 to 1.
+  final _opened = <String, double>{};
+  double _openedAt = 0;
+
   void dispose() {
     _still?.dispose();
     _night?.dispose();
     _sheet?.dispose();
+    marks.dispose();
     for (final (a, b) in _names.values) {
       a.dispose();
       b.dispose();
@@ -288,13 +311,28 @@ class GlobeArtist {
 
   // ---- Events ----------------------------------------------------------------
 
+  /// The scenes of what is going on. Where many are close together there is
+  /// room for the strongest, and the rest are sparks until you come closer.
   void _paintEvents(Canvas canvas, GlobeFrame f) {
     final v = f.view, short = math.min(v.size.width, v.size.height);
     final scale = math.pow(v.zoom, 0.4) * (short / 620).clamp(0.72, 1.25);
-    final now = <DrawnEvent>[];
-    // The weakest first, so that the strongest end up on top.
-    for (final event in f.events.reversed) {
-      if (event.isMinor && !f.layers.minor && event.id != f.selected) continue;
+    // What a scene measures at most, and so how sharp its sheet has to be.
+    final room = (short / 420).clamp(1.0, 1.4), largest = 18 * 1.2 * room;
+    // The clock starts over when motion is switched on again.
+    final since = math.max(0.0, f.seconds - _openedAt);
+    _openedAt = f.seconds;
+
+    // The strongest come first, and take their room; after the chosen one.
+    final order = [
+      ...f.events.where((e) => e.id == f.selected),
+      ...f.events.where((e) => e.id != f.selected),
+    ];
+    final taken = <Rect>[], now = <DrawnEvent>[], stamps = <MarkScene, List<Stamp>>{};
+    final sparks = <void Function()>[], onTop = <void Function()>[];
+    final seen = <String>{};
+    for (final event in order) {
+      final chosen = event.id == f.selected;
+      if (event.isMinor && !f.layers.minor && !chosen) continue;
       if (event.kind == WorldKind.solar) {
         if (_paintAurora(canvas, f, event) case final lights?) now.add(lights);
         continue;
@@ -303,23 +341,91 @@ class GlobeArtist {
       if (spot.facing <= 0 || !(Offset.zero & v.size).inflate(80).contains(spot.at)) continue;
       // They come up one after the other as the globe arrives.
       final turn = (event.id.hashCode & 0xFF) / 0xFF;
-      final grown = (v.grown * 2.4 - 0.9 - turn * 0.5).clamp(0.0, 1.0);
-      final size = (event.isMinor ? 6 : 7 + event.level * 3) * scale * Curves.easeOutBack.transform(grown);
-      if (size < 0.2) continue;
+      final grown = Curves.easeOutBack.transform((v.grown * 2.4 - 0.9 - turn * 0.5).clamp(0.0, 1.0));
+      if (grown < 0.02) continue;
       final age = f.time.difference(event.from).inMinutes / 60;
-      paintWorldEvent(canvas, spot, size, f.moving ? f.seconds : stillGlobe, event, f.look, age);
-      if (spot.facing > 0.5) {
-        final reach = switch (event.kind) {
-          _ when event.isMinor => 9.0,
-          WorldKind.storm || WorldKind.tsunami => size * 3,
-          WorldKind.drought || WorldKind.outage => size * 2.2,
-          _ => size * 1.7,
-        };
-        now.add(DrawnEvent(event, spot, size, reach));
+
+      final scene = event.isMinor ? null : MarkScene.of(event);
+      if (scene == null) {
+        final size = (event.isMinor ? 6 : 7 + event.level * 3) * scale * grown;
+        // Pins stand on top of all else: they are there to be confirmed.
+        void draw() => paintWorldEvent(canvas, spot, size, f.moving ? f.seconds : stillGlobe, event, f.look, age);
+        event.isMinor ? draw() : onTop.add(draw);
+        if (spot.facing > 0.5) now.add(DrawnEvent(event, spot, size, event.isMinor ? 9 : size * 1.7));
+        if (chosen) _mark(canvas, spot, size * 2.6, f, event.kind);
+        continue;
       }
-      if (event.id == f.selected) _mark(canvas, spot, size, f);
+
+      final near = 0.72 + 0.28 * spot.tilt.clamp(0.0, 1.0);
+      // An earthquake of days ago is news no more.
+      final fresh = event.kind == WorldKind.quake ? (1 - age / 240).clamp(0.78, 1.0) : 1.0;
+      final size = (9 + event.level * 3) * room * math.min(1.45, math.pow(v.zoom, 0.45)) * near * fresh;
+      final full = chosen ? 27 * room * near : size;
+      final middle = spot.at + spot.up * (full * 0.72);
+      // One that has its room keeps it a little longer, or it would flicker
+      // between the two while the globe turns.
+      final was = _opened[event.id];
+      final box = Rect.fromCircle(center: middle, radius: full * ((was ?? 0) > 0.5 ? 0.76 : 0.86));
+      final fits = chosen || !taken.any(box.overlaps);
+      if (fits) taken.add(box);
+      final target = fits ? 1.0 : 0.0, step = f.moving && was != null ? since / 0.28 : 1.0;
+      final open = was == null || step >= 1 ? target : was + (target - was).clamp(-step, step);
+      seen.add(event.id);
+      _opened[event.id] = open;
+
+      if (open < 1) {
+        sparks.add(() => _spark(canvas, spot, f, event, (1 - open) * grown.clamp(0.0, 1.0)));
+      }
+      final lean = v.isFlat ? 0.0 : math.atan2(spot.up.dx, -spot.up.dy) * 0.6;
+      final t = f.moving ? (f.seconds / markLoop + turn) % 1 : stillMark;
+      if (chosen) {
+        // It jumps up when it is chosen, drawn afresh to be sharp.
+        final jump = f.moving ? (f.selectedFor / 0.52).clamp(0.0, 1.0) : 1.0;
+        final large = size + (full - size) * Curves.easeOutBack.transform(jump);
+        _mark(canvas, spot, full * 1.15, f, event.kind);
+        onTop.add(() => paintMark(canvas, scene, spot.at, large * grown, t, f.look, lean: lean, alpha: spot.facing));
+      } else if (open > 0.02) {
+        (stamps[scene] ??= []).add((at: spot.at, size: size * grown * open, lean: lean, alpha: spot.facing, turn: t));
+      }
+      if (spot.facing > 0.5) {
+        now.add(
+          fits
+              ? DrawnEvent(event, spot, full, full * 0.95, along: [middle])
+              : DrawnEvent(event, spot, 4, 10, isSpark: true),
+        );
+      }
     }
-    drawn = now;
+    _opened.removeWhere((id, _) => !seen.contains(id));
+
+    for (final draw in sparks) {
+      draw();
+    }
+    marks.beginFrame();
+    for (final MapEntry(key: scene, value: all) in stamps.entries) {
+      marks.stamp(canvas, scene, f.look, all, size: largest, pixelRatio: f.pixelRatio, moving: f.moving);
+    }
+    for (final draw in onTop.reversed) {
+      draw();
+    }
+    drawn = now.reversed.toList();
+  }
+
+  /// A point of light with a ring going out from it: there is something here,
+  /// and more to see from closer by.
+  void _spark(Canvas canvas, Spot spot, GlobeFrame f, WorldEvent event, double shown) {
+    final color = f.look.colorOf(event.kind), alpha = shown * spot.facing;
+    final beat = f.moving ? (f.seconds / markLoop * 2 + (event.id.hashCode & 0xFF) / 0xFF) % 1 : 0.4;
+    canvas
+      ..drawCircle(spot.at, 3.8, Paint()..color = f.look.halo.withValues(alpha: alpha * 0.8))
+      ..drawCircle(spot.at, 2.6, Paint()..color = color.withValues(alpha: alpha))
+      ..drawCircle(
+        spot.at,
+        3 + beat * 6,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = color.withValues(alpha: alpha * (1 - beat) * 0.8),
+      );
   }
 
   /// A solar storm: lights in a ring around each magnetic pole, as far out as
@@ -342,31 +448,37 @@ class GlobeArtist {
     return DrawnEvent(event, near, 10, 10, along: [for (final s in seen) s.at]);
   }
 
-  /// Around the chosen one: a wave going out as it is chosen, then a ring
-  /// that turns.
-  void _mark(Canvas canvas, Spot spot, double size, GlobeFrame f) {
-    final wave = f.selectedFor / 2.2;
-    onGround(canvas, spot, () {
-      final ring = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..color = f.look.ink.withValues(alpha: spot.facing);
-      final r = size * 2.6 + 4, turn = f.moving ? f.seconds * 0.4 : 0.0;
-      for (var i = 0; i < 4; i++) {
-        canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: r), i * _tau / 4 + turn, 0.7, false, ring);
-      }
-      if (f.moving && wave > 0 && wave < 1) {
+  /// Around the chosen one, on the ground: a ring that turns, and waves going
+  /// out from it.
+  void _mark(Canvas canvas, Spot spot, double r, GlobeFrame f, WorldKind kind) {
+    final color = f.look.colorOf(kind), ring = Paint()..style = PaintingStyle.stroke;
+    canvas
+      ..save()
+      ..translate(spot.at.dx, spot.at.dy)
+      // As the scenes are seen: from the front, and a little from above.
+      ..scale(1, 0.42);
+    if (f.moving) {
+      for (var i = 0; i < 3; i++) {
+        final gone = f.selectedFor / 2.4 - i / 3;
+        if (gone < 0) continue; // still to set out
+        final out = gone % 1;
         canvas.drawCircle(
           Offset.zero,
-          r + wave * f.view.radius / f.view.zoom * 0.55,
+          r * (0.8 + out * 1.7),
           ring
-            ..strokeWidth = 3
-            ..color = (f.look.colorOf(f.events.firstWhere((e) => e.id == f.selected).kind)).withValues(
-              alpha: (1 - wave) * spot.facing,
-            ),
+            ..strokeWidth = 3.4 * (1 - out) + 1
+            ..color = color.withValues(alpha: (1 - out) * spot.facing),
         );
       }
-    });
+    }
+    final turn = f.moving ? f.seconds * 0.4 : 0.0;
+    ring
+      ..strokeWidth = 2.5
+      ..color = f.look.ink.withValues(alpha: spot.facing);
+    for (var i = 0; i < 4; i++) {
+      canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: r), i * _tau / 4 + turn, 0.7, false, ring);
+    }
+    canvas.restore();
   }
 
   /// Names the few that matter most, never one over another.
@@ -375,7 +487,7 @@ class GlobeArtist {
     // What is chosen or pointed at has its name first.
     final order = [
       ...drawn.where((d) => d.event.id == f.hovered || d.event.id == f.selected),
-      if (f.layers.names) ...drawn.reversed.where((d) => !d.event.isMinor && d.event.id != f.hovered && d.event.id != f.selected),
+      if (f.layers.names) ...drawn.reversed.where((d) => !d.isSpark && !d.event.isMinor && d.event.id != f.hovered && d.event.id != f.selected),
     ];
     if (_names.length > 300) {
       for (final (a, b) in _names.values) {
@@ -409,11 +521,17 @@ class GlobeArtist {
           make(TextStyle(color: f.look.ink)),
         );
       });
-      var x = d.spot.at.dx + d.reach + 8;
-      if (x + text.width > size.width - 8) x = d.spot.at.dx - d.reach - 8 - text.width;
-      final box = Rect.fromLTWH(x, d.spot.at.dy - text.height / 2, text.width, text.height).inflate(4);
-      if (box.left < 0 || box.right > size.width || box.top < 4 || box.bottom > size.height - f.view.covered) continue;
-      if (taken.any(box.overlaps)) continue;
+      final asked = d.event.id == f.selected || d.event.id == f.hovered;
+      Rect? box;
+      // Right of it, or else left of it, where it hides nothing.
+      for (final x in [d.spot.at.dx + d.reach + 8, d.spot.at.dx - d.reach - 8 - text.width]) {
+        final here = Rect.fromLTWH(x, d.spot.at.dy - text.height / 2, text.width, text.height).inflate(4);
+        if (here.left < 0 || here.right > size.width || here.top < 4 || here.bottom > size.height - f.view.covered) continue;
+        if (taken.any(here.overlaps) || f.under.any(here.overlaps) || (!asked && drawn.any((o) => o != d && !o.isSpark && o.box.overlaps(here)))) continue;
+        box = here;
+        break;
+      }
+      if (box == null) continue;
       taken.add(box);
       halo.paint(canvas, box.topLeft + const Offset(4, 4));
       text.paint(canvas, box.topLeft + const Offset(4, 4));

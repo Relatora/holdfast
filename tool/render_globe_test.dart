@@ -56,24 +56,29 @@ void main() {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       final artist = GlobeArtist(outline);
+      GlobeFrame frame(GlobeView view) => GlobeFrame(
+        view: view,
+        look: look,
+        layers: const GlobeLayers(),
+        events: all,
+        time: now,
+        seconds: 4.2,
+        pixelRatio: 2,
+        selected: all.first.id,
+        selectedFor: 1.8,
+      );
+      // It draws one kind of mark a frame until it has them all.
+      for (var i = 0; i < 24; i++) {
+        final spare = ui.PictureRecorder();
+        artist.paint(Canvas(spare), frame(views[i % views.length]));
+        spare.endRecording().dispose();
+      }
       for (final (i, view) in views.indexed) {
         canvas
           ..save()
           ..translate(i % 3 * size.width, i ~/ 3 * size.height)
           ..drawRect(Offset.zero & size, Paint()..color = look.stage);
-        artist.paint(
-          canvas,
-          GlobeFrame(
-            view: view,
-            look: look,
-            layers: const GlobeLayers(),
-            events: all,
-            time: now,
-            seconds: 4.2,
-            selected: all.first.id,
-            selectedFor: 0.8,
-          ),
-        );
+        artist.paint(canvas, frame(view));
         canvas.restore();
       }
       final image = await recorder.endRecording().toImage(size.width.toInt() * 3, size.height.toInt() * 2);

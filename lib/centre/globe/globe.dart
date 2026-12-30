@@ -25,6 +25,8 @@ class Globe extends StatefulWidget {
     this.layers = const GlobeLayers(),
     this.selected,
     this.covered = 0,
+    this.under = const [],
+    this.spoken = 'They are in the lists beside it too.',
     this.onSelect,
     this.onDive,
     this.outline,
@@ -42,6 +44,12 @@ class Globe extends StatefulWidget {
 
   /// How much of the bottom is under something else.
   final double covered;
+
+  /// Where buttons lie over it.
+  final List<Rect> under;
+
+  /// Where else the events are, for who can't see it.
+  final String spoken;
 
   /// An event was clicked, or the world beside them (null).
   final ValueChanged<WorldEvent?>? onSelect;
@@ -64,9 +72,16 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
   final _frame = _Beat();
   GlobeArtist? _artist;
   Duration _last = Duration.zero;
+
+  /// Runs while nothing but the pictures moves, in place of the ticker: that
+  /// asks for every frame of the screen, and so for twice the battery.
+  Timer? _nap;
   double _seconds = 0, _owed = 0, _selectedAt = -10;
   String? _hovered;
   double _pinch = 1;
+
+  /// How much further two fingers have gone than the globe comes closer.
+  double _beyond = 1;
 
   /// How far past the closest the wheel has gone.
   int _past = 0;
@@ -92,11 +107,10 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
     final controller = widget.controller, was = controller.moving;
     controller.moving = moving;
     if (moving) {
-      if (!_ticker.isActive) {
-        _last = Duration.zero;
-        unawaited(_ticker.start());
-      }
+      if (_nap == null) _run();
     } else {
+      _nap?.cancel();
+      _nap = null;
       _ticker.stop();
       // Not while building: whoever listens would build again.
       if (was) SchedulerBinding.instance.addPostFrameCallback((_) => mounted ? controller.settle() : null);
@@ -116,30 +130,52 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     widget.controller.removeListener(_wake);
+    _nap?.cancel();
     _ticker.dispose();
     _artist?.dispose();
     _frame.dispose();
     super.dispose();
   }
 
-  void _wake() => _frame.beat();
+  /// Somebody took hold of it, or it was sent somewhere.
+  void _wake() {
+    if (_nap != null) _run();
+    _frame.beat();
+  }
 
-  void _tick(Duration elapsed) {
+  void _run() {
+    _nap?.cancel();
+    _nap = null;
+    if (!_ticker.isActive) unawaited(_ticker.start());
+  }
+
+  void _tick(Duration _) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
     // Back from being out of sight for a while is not a jump in time.
-    final step = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.1);
-    _last = elapsed;
+    final step = ((now - _last).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _last = now;
     _seconds += step;
     _owed += step;
     // Turning takes every frame. The pictures alone do with thirty a second.
-    if (widget.controller.advance(step) || _owed > 1 / 32) {
+    final turning = widget.controller.advance(step);
+    if (turning || _owed > 1 / 32) {
       _owed = 0;
       _frame.beat();
     }
+    if (turning) return;
+    _ticker.stop();
+    _nap = Timer(const Duration(milliseconds: 25), _run);
   }
 
   void _point(Offset? at) {
     final id = at == null ? null : _artist?.eventAt(at)?.event.id;
     if (id != _hovered) setState(() => _hovered = id);
+  }
+
+  /// On to the map, at what is under [at].
+  void _dive(Offset at) {
+    final place = widget.controller.view(context.size!, covered: widget.covered).placeAt(at);
+    if (place != null) widget.onDive?.call(place);
   }
 
   void _wheel(PointerSignalEvent signal) {
@@ -150,9 +186,7 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
         // Not by the last notch of a long turn of the wheel: three more.
         if (++_past < 3) return;
         _past = 0;
-        final place = controller.view(context.size!, covered: widget.covered).placeAt(event.localPosition);
-        if (place != null) widget.onDive?.call(place);
-        return;
+        return _dive(event.localPosition);
       }
       _past = 0;
       controller.zoomBy(by < 0 ? 1.18 : 1 / 1.18, at: event.localPosition);
@@ -164,7 +198,7 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
     final artist = _artist, controller = widget.controller, moving = Motion.enabled(context);
     _move(moving);
     return Semantics(
-      label: 'Globe with ${widget.events.length} events. They are in the lists beside it too.',
+      label: 'Globe with ${widget.events.length} events. ${widget.spoken}',
       child: Listener(
         onPointerSignal: _wheel,
         onPointerDown: (_) => controller.hold(),
@@ -174,12 +208,17 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
           onExit: (_) => _point(null),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onScaleStart: (_) => _pinch = 1,
+            onScaleStart: (_) => _pinch = _beyond = 1,
             onScaleUpdate: (d) {
               controller.drag(d.focalPointDelta);
               if (d.pointerCount > 1) {
-                controller.zoomBy(d.scale / _pinch, at: d.localFocalPoint);
+                final by = d.scale / _pinch;
                 _pinch = d.scale;
+                if (controller.zoom < GlobeController.maxZoom * 0.99 || by < 1) {
+                  controller.zoomBy(by, at: d.localFocalPoint);
+                } else if (_beyond < 1.5 && (_beyond *= by) >= 1.5) {
+                  _dive(d.localFocalPoint);
+                }
               }
             },
             onScaleEnd: (d) => controller.release(d.velocity.pixelsPerSecond),
@@ -192,7 +231,14 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
                 size: Size.infinite,
                 painter: artist == null
                     ? null
-                    : _GlobePainter(_frame, artist, this, GlobeLook.of(context), moving),
+                    : _GlobePainter(
+                        _frame,
+                        artist,
+                        this,
+                        GlobeLook.of(context),
+                        moving,
+                        MediaQuery.devicePixelRatioOf(context),
+                      ),
               ),
             ),
           ),
@@ -207,12 +253,14 @@ class _Beat extends ChangeNotifier {
 }
 
 class _GlobePainter extends CustomPainter {
-  _GlobePainter(Listenable beat, this.artist, this.state, this.look, this.moving) : super(repaint: beat);
+  _GlobePainter(Listenable beat, this.artist, this.state, this.look, this.moving, this.pixelRatio)
+    : super(repaint: beat);
 
   final GlobeArtist artist;
   final _GlobeState state;
   final GlobeLook look;
   final bool moving;
+  final double pixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -227,6 +275,8 @@ class _GlobePainter extends CustomPainter {
         time: globe.time,
         seconds: state._seconds,
         moving: moving,
+        pixelRatio: pixelRatio,
+        under: globe.under,
         selected: globe.selected,
         selectedFor: state._seconds - state._selectedAt,
         hovered: state._hovered,
