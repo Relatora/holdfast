@@ -27,6 +27,7 @@ import '../routing/directions.dart';
 import '../routing/router.dart';
 import '../routing/routing_graph.dart';
 import '../routing/trip_stops.dart';
+import '../signs/sign_reports.dart';
 import '../theme/app_theme_mode.dart';
 import '../traffic/road_traffic.dart';
 import '../vehicle/vehicle.dart';
@@ -146,6 +147,15 @@ class PhoneTrip implements CarHost {
       takeBack: trip.hazardRepo.takeBack,
       mine: () => trip.hazardRepo.myLiveReports.where(trip.hazardRepo.canTakeBack),
       order: () => trip.settings.drivingReportOrder,
+      signs: trip.signReports,
+      road: () => switch ((trip.drive.track, trip.drive.progress)) {
+        // Nobody is on the road of a preview.
+        (final track?, final progress?) when progress.state == NavState.guiding && !trip.drive.preview => (
+          track: track,
+          along: progress.alongMeters,
+        ),
+        _ => null,
+      },
     ),
     say: (words) => trip.announcer.speaker.say(words).ignore(),
     readPlaces: () async {
@@ -376,8 +386,9 @@ class PhoneTrip implements CarHost {
   RouteTrack? _planned() {
     final plan = directions.plan;
     if (plan == null) return _plan = null;
-    if (traffic case final traffic?) return traffic.planned(plan);
-    return identical(_plan?.plan, plan) ? _plan : _plan = RouteTrack(plan);
+    final track = traffic?.planned(plan) ?? (identical(_plan?.plan, plan) ? _plan! : _plan = RouteTrack(plan));
+    drive.readSigns?.call(track);
+    return track;
   }
 
   Map<String, Object?>? _trip(RouteTrack? driven, NavProgress? progress, DateTime now) {
@@ -558,6 +569,13 @@ class PhoneTrip implements CarHost {
     if (here == null) return _nowhere;
     return await reports?.report(kind, here: here) ?? false ? null : 'That could not be reported.';
   }
+
+  @override
+  Future<List<CarPlace>> missingSigns() async => reports?.missingSigns() ?? const [];
+
+  @override
+  Future<SignAnswer> addSign(String kind) async =>
+      await reports?.addSign(kind) ?? const SignAnswer('That could not be added.');
 
   @override
   Future<String?> takeBack([String? id]) async {

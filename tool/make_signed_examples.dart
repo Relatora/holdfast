@@ -108,6 +108,17 @@ Json sample(String who) => {
   },
 };
 
+Json sign(String who, {String? by}) => {
+  'id': 'sign',
+  'kind': 'sign',
+  'hazardId': '$who:t1',
+  'deviceId': who,
+  'at': _now,
+  'lat': 14.6,
+  'lon': -90.5,
+  'payload': {'id': '$who:t1', 'sign': 'stop', 'way': 90, 'lat': 14.6, 'lon': -90.5, 'reportedBy': by ?? who, 'reportedAt': _now},
+};
+
 Json training(String who, {String? about}) => {
   'id': 'training',
   'kind': 'credential',
@@ -139,9 +150,10 @@ Future<void> main() async {
         good,
         await signed(phone, vote(ann, 'somebody-elses')),
         await signed(phone, sample(ann)),
+        await signed(phone, sign(ann)),
         await signed(phone, training(ann)),
       ],
-      ['pass', 'report', 'vote', 'sample', 'training'],
+      ['pass', 'report', 'vote', 'sample', 'sign', 'training'],
     ),
     (
       'two phones of one account, each with its own key',
@@ -195,6 +207,7 @@ Future<void> main() async {
       [],
     ),
     ('a vote under another name inside', [annPass, await signed(phone, vote(ann, 'h1', by: bob))], ['pass']),
+    ('a sign under another name inside', [annPass, await signed(phone, sign(ann, by: bob))], ['pass']),
     ('training of another account', [annPass, await signed(phone, training(ann, about: bob))], ['pass']),
     ('a person who claims to be official', [annPass, await signed(phone, report(ann, official: true))], ['pass']),
     (

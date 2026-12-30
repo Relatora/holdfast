@@ -23,7 +23,11 @@ enum HazardEventKind {
 
   /// A measured reading (lead in soil, a dose rate). `hazardId` is the
   /// sample's id, so ordinary votes confirm or dispute it. See `Sample`.
-  sample;
+  sample,
+
+  /// A traffic light or a stop sign that the map doesn't have. `hazardId` is
+  /// the sign's id, and votes say that it is there or isn't. See `AddedSign`.
+  sign;
 
   /// The kinds this version understands, sent to the server so it never
   /// hands an older app a kind that app can't parse.
@@ -116,6 +120,17 @@ class HazardEvent {
         payload: payload,
       );
 
+  /// A sign that somebody saw; [payload] is `AddedSign.toJson()`.
+  factory HazardEvent.sign(String eventId, {required String signId, required String deviceId, required DateTime at, required Map<String, Object?> payload}) =>
+      HazardEvent(
+        id: eventId,
+        kind: HazardEventKind.sign,
+        hazardId: signId,
+        deviceId: deviceId,
+        at: at,
+        payload: payload,
+      );
+
   /// "This device completed all [scenarios] of training."
   factory HazardEvent.trainingCredential(String eventId, String deviceId, DateTime at, List<String> scenarios) =>
       HazardEvent(
@@ -198,8 +213,8 @@ Map<String, Hazard> foldHazardEvents(Iterable<HazardEvent> events) {
         if (existing == null || _replaces(candidate, existing)) reports[event.hazardId] = candidate;
       case HazardEventKind.vote:
         votes.putIfAbsent(event.hazardId, () => []).add(HazardVote.fromJson(event.payload));
-      case HazardEventKind.credential || HazardEventKind.sample:
-        break; // not about a hazard; see trainedDevices and foldSamples
+      case HazardEventKind.credential || HazardEventKind.sample || HazardEventKind.sign:
+        break; // not about a hazard; see trainedDevices, foldSamples and foldSigns
     }
   }
 

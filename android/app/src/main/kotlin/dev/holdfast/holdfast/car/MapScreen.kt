@@ -263,6 +263,37 @@ class MapScreen(
         }
     }
 
+    /**
+     * Adds a road sign that the map lacks. The phone says at which junction, so
+     * that the wrong one can be taken back at once.
+     */
+    internal fun addSign(kind: String) {
+        if (busy) return
+        busy = true
+        refresh()
+        CarLink.ask("addSign", kind) { answer ->
+            busy = false
+            refresh()
+            val what = (answer as? Map<*, *>)?.get("what") as? String
+            when {
+                what == null -> say(answer as? String ?: "That could not be added.")
+                carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5 -> say(what)
+                else -> {
+                    map.cheer(kind)
+                    carContext.getCarService(AppManager::class.java).showAlert(added(what, answer["whoSees"] as? String))
+                }
+            }
+            obey()
+        }
+    }
+
+    /** [what] was added where, and in the second line who gets to see it. */
+    internal fun added(what: String, whoSees: String?): Alert = Alert.Builder(REPORTED, CarText.create(what), UNDO_MILLIS)
+        .apply { whoSees?.let { setSubtitle(CarText.create(it)) } }
+        .addAction(Action.Builder().setTitle("Take it back").setOnClickListener { takeBack() }.build())
+        .addAction(Action.Builder().setTitle("OK").setOnClickListener {}.build())
+        .build()
+
     private fun say(words: String) = CarToast.makeText(carContext, words, CarToast.LENGTH_LONG).show()
 
     internal fun reported(title: String): Alert =

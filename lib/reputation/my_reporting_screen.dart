@@ -11,6 +11,9 @@ import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 import '../theme/motion.dart';
 import '../theme/night_filter.dart';
+import '../navigation/road_sign_view.dart';
+import '../signs/added_sign.dart';
+import '../signs/sign_layer.dart';
 import 'achievement_badge.dart';
 import 'achievements.dart';
 
@@ -110,7 +113,9 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
           Text('On the map now', style: theme.textTheme.titleLarge),
           const SizedBox(height: 4),
           for (final report in repo.myLiveReports) _LiveReport(report),
-          if (repo.myLiveReports.isEmpty)
+          for (final spot in repo.signs)
+            if (spot.isFrom(repo.deviceId)) _AddedSign(spot),
+          if (repo.myLiveReports.isEmpty && !repo.signs.any((s) => s.isFrom(repo.deviceId)))
             Text('What you report shows here for as long as it is on the map.', style: theme.textTheme.bodyMedium),
           const SizedBox(height: 20),
           Text('Achievements', style: theme.textTheme.titleLarge),
@@ -118,11 +123,14 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = (constraints.maxWidth / 120).floor().clamp(2, 6);
-              return GridView.count(
-                crossAxisCount: columns,
+              return GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 0.95,
+                // Room for the badge and five lines, however large the letters.
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: 72 + MediaQuery.textScalerOf(context).scale(90),
+                ),
                 children: [
                   for (final a in achievements)
                     _AchievementTile(
@@ -140,6 +148,23 @@ class _MyReportingScreenState extends State<MyReportingScreen> {
       ),
     );
   }
+}
+
+/// A traffic light or a stop sign that you added: its page says who has it, and
+/// takes it back.
+class _AddedSign extends StatelessWidget {
+  const _AddedSign(this.spot);
+  final SignSpot spot;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: SizedBox(width: 40, height: 44, child: FittedBox(child: RoadSignMarker(spot.sign))),
+    title: Text('${spot.sign.label} added'),
+    subtitle: Text(spot.isShared ? 'Everybody has it' : 'Only you, until a second person adds it'),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: () => showAddedSignSheet(context, spot, context.read<HazardRepository>()),
+  );
 }
 
 /// A report of yours that people see now, and the way to take it back.

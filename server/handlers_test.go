@@ -236,6 +236,30 @@ func TestSamplesNeedAPlaceAndOnlyReachAppsThatReadThem(t *testing.T) {
 	}
 }
 
+func TestSignsNeedAPlaceAndOnlyReachAppsThatReadThem(t *testing.T) {
+	ts, _ := newTestServer(t)
+	send := func(place string) int {
+		resp := post(t, ts.URL, `{"events":[{"id":"t1","kind":"sign","hazardId":"sign-1","deviceId":"a",`+place+`
+  "at":"2026-12-30T16:00:00Z","payload":{"sign":"light"}}]}`)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := send(""); code != http.StatusBadRequest {
+		t.Fatalf("a sign without a place: %d, want 400", code)
+	}
+	if code := send(`"lat":45.4,"lon":-75.7,`); code != http.StatusOK {
+		t.Fatalf("POST sign: %d", code)
+	}
+	for kinds, want := range map[string]int{"": 0, "&kinds=report,vote,credential,sample": 0, "&kinds=report,vote,credential,sample,sign": 1} {
+		got := decode[struct {
+			Events []Event `json:"events"`
+		}](t, fetch(t, ts.URL+"/v1/events?since=0"+kinds)).Events
+		if len(got) != want {
+			t.Errorf("%q got %d signs, want %d", kinds, len(got), want)
+		}
+	}
+}
+
 func TestIndexNamesTheNewestPlanetBuild(t *testing.T) {
 	builds := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("User-Agent") != "holdfast-server" {

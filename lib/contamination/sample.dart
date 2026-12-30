@@ -127,7 +127,7 @@ Map<String, Sample> foldSamples(Iterable<HazardEvent> events) {
         }
       case HazardEventKind.vote:
         votes.putIfAbsent(event.hazardId, () => []).add(HazardVote.fromJson(event.payload));
-      case HazardEventKind.report || HazardEventKind.credential:
+      case HazardEventKind.report || HazardEventKind.credential || HazardEventKind.sign:
         break;
     }
   }

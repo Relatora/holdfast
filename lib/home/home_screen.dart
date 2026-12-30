@@ -114,6 +114,9 @@ import '../routing/old_map.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import '../settings/app_settings.dart';
+import '../signs/junction.dart';
+import '../signs/sign_layer.dart';
+import '../signs/sign_reports.dart';
 import '../settings/settings_screen.dart';
 import '../theme/app_theme_mode.dart';
 import '../theme/motion.dart';
@@ -246,6 +249,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
 
   /// Reported on the road just now, and being shown large.
   Hazard? _cheer;
+  RoadSign? _signCheer;
   bool _filing = false;
 
   /// Puts the panel back by itself: after a quick report, and on the road
@@ -2423,17 +2427,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       settings.sawVehicleHint = true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          // Under the next turn, clear of you, the buttons and the panel:
-          // End and Report are what you may need right now.
-          margin: isWideLayout(context)
-              ? null
-              : EdgeInsets.fromLTRB(
-                  12,
-                  0,
-                  12,
-                  math.max(8, MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - 212),
-                ),
-          content: const Text('You can be any vehicle, in any colour.'),
+          margin: _clearOfTrip(_vehicleHint),
+          content: const Text(_vehicleHint),
           duration: const Duration(seconds: 6),
           persist: false,
           action: SnackBarAction(label: 'Pick', onPressed: () => showVehicleSheet(context)),
@@ -2445,6 +2440,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       ..stop()
       ..start();
   }
+
+  static const _vehicleHint = 'You can be any vehicle, in any colour.';
+
+  /// Where a message that says [words] and has a button goes on a trip: under
+  /// the next turn, clear of the panel, as End and Report are what you may need
+  /// right now. On a wide screen it is beside the panel and its buttons.
+  EdgeInsets? _clearOfTrip(String words) {
+    if (!_drive.active) return null;
+    if (isWideLayout(context)) return const EdgeInsets.fromLTRB(deckWideWidth + 140, 0, 16, 16);
+    final screen = MediaQuery.sizeOf(context);
+    final text = TextPainter(
+      text: TextSpan(text: words, style: Theme.of(context).textTheme.bodyMedium),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: math.max(80, screen.width - 136));
+    final height = math.max(48, text.height + 28);
+    text.dispose();
+    // Before the first turn is there to be measured, it has two lines.
+    final turn = _turnKey.currentContext?.findRenderObject() as RenderBox?;
+    final under = turn != null && turn.hasSize
+        ? turn.localToGlobal(Offset(0, turn.size.height)).dy
+        : MediaQuery.paddingOf(context).top + 140;
+    return EdgeInsets.fromLTRB(12, 0, 12, math.max(8, screen.height - under - 12 - height));
+  }
+
+  final _turnKey = GlobalKey();
 
   /// Parked: guides on foot from here to the place the drive was for.
   void _walkFromParking() {
@@ -2721,6 +2742,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       canSave: _canSaveAreas,
       canKeep: places != null && !widget.training,
       canPark: _parked != null && !widget.training,
+      canSign: !widget.training,
       onTrip: _directions.isOpen,
       title: title ?? 'This spot',
       address: address,
@@ -2748,12 +2770,65 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         _startPlacing(at: point);
       case SpotAction.reading:
         showAddSampleSheet(context, latitude: point.latitude, longitude: point.longitude);
+      case SpotAction.sign:
+        await _addSignAt(point);
       case SpotAction.save:
         _saveArea(point);
       case null:
         break;
     }
   }
+
+  /// A traffic light or a stop sign that the map lacks, at the junction that was
+  /// pressed on.
+  Future<void> _addSignAt(LatLng point) async {
+    final reports = _trip.signReports, graph = await _trip.streetsAt(point);
+    if (!mounted) return;
+    if (graph == null) return _tellOfSign(SignReports.noStreets);
+    final junction = junctionAt(graph, point);
+    if (junction == null) {
+      return _tellOfSign(const SignAnswer('There is no junction here. Zoom in, and press right on it.'));
+    }
+    final choice = await showAddSignSheet(
+      context,
+      junction,
+      known: (sign, way) => junction.has(sign, way: way) || reports.isYours(sign, junction, way: way),
+    );
+    if (choice == null) return;
+    final answer = await reports.add(choice.sign, junction, ways: choice.ways);
+    if (!mounted) return;
+    if (answer.done) Feel.done();
+    _tellOfSign(answer);
+  }
+
+  /// The same with one tap, at the junction just passed: where you were when
+  /// you pressed Report.
+  Future<void> _addSignFromRoad(RoadSign sign) async {
+    final track = _drive.track, from = _draft?.at;
+    _stopPlacing();
+    if (track == null || from == null) return;
+    final answer = await _trip.signReports.addOnTheWay(sign, track, track.snap(from).alongMeters);
+    if (!mounted) return;
+    if (answer.done) {
+      Feel.done();
+      if (_drive.active) setState(() => _signCheer = sign);
+    }
+    _tellOfSign(answer);
+  }
+
+  void _tellOfSign(SignAnswer answer) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 7),
+        margin: _clearOfTrip(answer.says),
+        content: Text(answer.says),
+        action: answer.done
+            ? SnackBarAction(label: 'Undo', onPressed: () => _trip.signReports.undo(answer.added))
+            : null,
+      ),
+    );
 
   // ---- Build -----------------------------------------------------------------
 
@@ -3112,6 +3187,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             night: nightVision,
                             onTap: (hazard) => showHazardDetailsSheet(context, hazard.id),
                           ),
+                        // While driving they stand on the road with the map's own.
+                        if (!driving)
+                          AddedSignLayer(
+                            signs: hazardsRepo.signs,
+                            zoom: _zoom,
+                            onTap: (spot) => showAddedSignSheet(context, spot, hazardsRepo),
+                          ),
                         if (!driving) AlsoAtLayer(hazards: [for (final h in hazards) h.hazard]),
                         WorldMarkerLayer(
                           markers: [
@@ -3355,6 +3437,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   ManeuverSign(
+                                    key: _turnKey,
                                     progress: _drive.progress,
                                     destination: _directions.destinationLabel,
                                     problem: _drive.problem,
@@ -3662,6 +3745,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           onDone: _stopPlacing,
                           onCancel: _stopPlacing,
                           onAddReading: _readingInstead,
+                          onSign: _reportsTraffic &&
+                                  !_drive.preview &&
+                                  !widget.training &&
+                                  _drive.progress?.state == NavState.guiding
+                              ? _addSignFromRoad
+                              : null,
                         ),
                       ),
                       // Guiding: whether you stay ahead of it, and the trip.
@@ -3806,6 +3895,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                   ),
                 ),
 
+                if (_signCheer case final sign?)
+                  Positioned.fill(
+                    child: ReportCheer.sign(
+                      sign,
+                      to: _drive.following ? _tiltGeometry(MediaQuery.sizeOf(context)).pivot : _eye,
+                      onDone: () => setState(() => _signCheer = null),
+                    ),
+                  ),
                 if (_cheer case final reported?)
                   Positioned.fill(
                     child: ReportCheer(

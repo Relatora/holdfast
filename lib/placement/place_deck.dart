@@ -14,10 +14,13 @@ import '../hazards/report_form.dart';
 import '../map/hazard_marker.dart';
 import '../map/scenes/hazard_scene.dart';
 import '../navigation/drive_view.dart' show formatClock;
+import '../navigation/road_sign_view.dart';
 import '../outlook/outlook.dart';
 import '../pois/poi.dart';
+import '../routing/road_signs.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
+import '../signs/added_sign.dart';
 import '../theme/night_filter.dart';
 import 'place_answer.dart';
 import 'place_flow.dart';
@@ -72,6 +75,7 @@ class PlaceDeck extends StatefulWidget {
     this.waits = false,
     this.reportedBefore = 0,
     this.onArrange,
+    this.onSign,
   });
 
   final ReportDraft draft;
@@ -118,6 +122,10 @@ class PlaceDeck extends StatefulWidget {
 
   /// Opens the screen to change it. Null where this is no time for that.
   final VoidCallback? onArrange;
+
+  /// Adds a traffic light or a stop sign that the map lacks, at the junction
+  /// just passed. Null when not on the road.
+  final ValueChanged<RoadSign>? onSign;
 
   @override
   State<PlaceDeck> createState() => _PlaceDeckState();
@@ -204,6 +212,7 @@ class _PlaceDeckState extends State<PlaceDeck> {
           // From the road, what is one tap further is of another order.
           more: widget.driving && _page == 0 && widget.order.isEmpty ? 'Disaster' : 'More',
           onMore: _page == _pages.length - 1 ? null : () => setState(() => _page++),
+          onSign: _page == 0 ? widget.onSign : null,
         ),
       ],
     );
@@ -372,7 +381,10 @@ class _PlaceDeckState extends State<PlaceDeck> {
 /// The kinds as large tiles, three across: to be hit with a glove on, or in
 /// a glance from the road.
 class _Tiles extends StatelessWidget {
-  const _Tiles({required this.kinds, required this.chosen, required this.onTap, required this.more, this.onMore});
+  const _Tiles({required this.kinds, required this.chosen, required this.onTap, required this.more, this.onMore, this.onSign});
+
+  /// For the two signs after everything else, where the others stay in place.
+  final ValueChanged<RoadSign>? onSign;
 
   final List<ReportKind> kinds;
   final HazardType? chosen;
@@ -428,6 +440,24 @@ class _Tiles extends StatelessWidget {
                 ),
               ),
             ),
+          if (onSign case final onSign?)
+            for (final sign in AddedSign.kinds)
+              SizedBox(
+                width: width,
+                height: height,
+                child: Tooltip(
+                  message: '${sign.label} missing on the map, at the junction you just passed',
+                  child: _Tile(
+                    picture: SizedBox.square(
+                      dimension: 36,
+                      child: ExcludeSemantics(child: FittedBox(child: RoadSignMarker(sign))),
+                    ),
+                    label: sign.label,
+                    selected: false,
+                    onTap: () => onSign(sign),
+                  ),
+                ),
+              ),
         ],
       );
     },

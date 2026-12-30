@@ -6,12 +6,18 @@ import 'package:latlong2/latlong.dart';
 
 import '../hazards/hazard.dart';
 import '../home/home_deck.dart' show compassTo;
+import '../navigation/route_track.dart' show RouteTrack;
 import '../placement/place_flow.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
+import '../signs/added_sign.dart';
+import '../signs/sign_reports.dart';
 import 'car_places.dart';
 
+/// The road of a trip, and how far along it.
+typedef CarRoad = ({RouteTrack track, double along});
+
 class CarReports {
-  CarReports({required this.file, required this.takeBack, this.mine = _none, this.order = _usual});
+  CarReports({required this.file, required this.takeBack, this.mine = _none, this.order = _usual, this.signs, this.road = _noRoad});
 
   /// Puts a report on the map; null when it could not.
   final Future<Hazard?> Function(HazardType type, LatLng at) file;
@@ -28,8 +34,17 @@ class CarReports {
   final List<String> Function() order;
   static List<String> _usual() => const [];
 
-  ({LatLng at, DateTime when})? _seen;
+  /// Adds the traffic lights and stop signs that the map lacks.
+  final SignReports? signs;
+
+  /// The road of the trip and how far along it you are, or null when you
+  /// aren't on one.
+  final CarRoad? Function() road;
+  static CarRoad? _noRoad() => null;
+
+  ({LatLng at, DateTime when, CarRoad? road})? _seen;
   String? _last;
+  List<String> _lastSigns = const [];
 
   /// How long the page of kinds may be open before its place is too far back.
   static const _fresh = Duration(minutes: 1);
@@ -38,11 +53,34 @@ class CarReports {
   /// is picked, you have driven on. What must be placed on a map with care, as
   /// a detonation, is left to the phone.
   List<CarPlace> kinds(LatLng at, {DateTime? now}) {
-    _seen = (at: at, when: now ?? DateTime.now());
+    _seen = (at: at, when: now ?? DateTime.now(), road: road());
     return [
       for (final (:type, :short, hint: _) in reportKinds(driving: true, order: order()))
         if (!needsPin(type)) (id: type.name, title: short, detail: '', icon: type.name),
     ];
+  }
+
+  /// The signs that can be added, for where the page of [kinds] was opened:
+  /// none when that isn't on the road of a trip, as nothing would say which
+  /// way you came from.
+  List<CarPlace> missingSigns() => signs == null || (_seen?.road ?? road()) == null
+      ? const []
+      : [for (final sign in AddedSign.kinds) (id: sign.name, title: sign.label, detail: '', icon: sign.name)];
+
+  /// Adds [kind] at the junction just passed. Says what came of it.
+  Future<SignAnswer> addSign(String kind, {DateTime? now}) async {
+    final sign = AddedSign.kinds.where((s) => s.name == kind).firstOrNull;
+    final seen = _seen, reports = signs;
+    _seen = null;
+    final fresh = seen != null && (now ?? DateTime.now()).difference(seen.when) < _fresh;
+    final at = (fresh ? seen.road : null) ?? road();
+    if (sign == null || reports == null || at == null) return const SignAnswer('That can only be added on a trip.');
+    final answer = await reports.addOnTheWay(sign, at.track, at.along);
+    if (answer.done) {
+      _last = null;
+      _lastSigns = answer.added;
+    }
+    return answer;
   }
 
   /// Reports [kind], where the page was opened or else at [here]. False when
@@ -55,36 +93,54 @@ class CarReports {
     final fresh = seen != null && (now ?? DateTime.now()).difference(seen.when) < _fresh;
     final hazard = await file(type, fresh ? seen.at : here);
     _last = hazard?.id;
+    _lastSigns = const [];
     return hazard != null;
   }
 
   /// Takes back the last one.
   Future<void> undo() async {
-    final id = _last;
+    final id = _last, signs = _lastSigns;
     _last = null;
+    _lastSigns = const [];
     if (id != null) await takeBack(id);
+    if (signs.isNotEmpty) await this.signs?.undo(signs);
   }
 
   /// This phone's reports, for the car's page to take one back: by then you
   /// have driven on, so each says when it was, and how far from [here] if
   /// that is known.
-  List<CarPlace> yours(LatLng? here, {required DateTime now}) => [
-    for (final h in mine())
-      (id: h.id, title: h.kindLabel, detail: [_ago(now.difference(h.reportedAt)), if (here != null) _where(here, h)].join(', '), icon: h.type.name),
-  ];
+  List<CarPlace> yours(LatLng? here, {required DateTime now}) {
+    CarPlace one(String id, String title, DateTime when, LatLng at, String icon) =>
+        (id: id, title: title, detail: [_ago(now.difference(when)), if (here != null) _where(here, at)].join(', '), icon: icon);
+    return [
+      // They stay for good, and a list of all would hide the rest.
+      for (final s in _mySigns(now)) one(s.id, s.sign.label, s.first.when, s.at, s.sign.name),
+      for (final h in mine()) one(h.id, h.kindLabel, h.reportedAt, LatLng(h.latitude, h.longitude), h.type.name),
+    ];
+  }
+
+  /// The signs that you added today and that nobody else has.
+  Iterable<SignSpot> _mySigns(DateTime now) =>
+      (signs?.repo.signs ?? const <SignSpot>[]).where(
+        (s) => s.people == 1 && s.isFrom(signs!.repo.deviceId) && now.difference(s.first.when) < const Duration(days: 1),
+      ).toList().reversed;
 
   /// Takes back [id], long after it was made too. False when it is off the
   /// map already, or somebody else has seen it since.
   Future<bool> takeBackLater(String id) async {
+    if (_mySigns(DateTime.now()).any((s) => s.id == id)) {
+      await signs!.undo([id]);
+      return true;
+    }
     if (!mine().any((h) => h.id == id)) return false;
     if (_last == id) _last = null;
     await takeBack(id, doubles: true);
     return true;
   }
 
-  static String _where(LatLng at, Hazard h) {
-    final meters = distanceMeters(at.latitude, at.longitude, h.latitude, h.longitude);
-    return meters < 50 ? 'where you are' : '${formatDistance(meters)} ${compassTo(at, LatLng(h.latitude, h.longitude))}';
+  static String _where(LatLng at, LatLng to) {
+    final meters = distanceMeters(at.latitude, at.longitude, to.latitude, to.longitude);
+    return meters < 50 ? 'where you are' : '${formatDistance(meters)} ${compassTo(at, to)}';
   }
 
   static String _ago(Duration since) => switch (since) {

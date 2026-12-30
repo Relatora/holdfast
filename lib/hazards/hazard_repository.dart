@@ -12,6 +12,8 @@ import '../contamination/sample.dart';
 import '../net/network_gate.dart';
 import '../people/blocked_person.dart';
 import '../pois/poi.dart' show distanceMeters;
+import '../routing/road_signs.dart';
+import '../signs/added_sign.dart';
 import '../sync/sync_client.dart';
 import '../trust/identity.dart';
 import '../trust/pass.dart';
@@ -120,6 +122,7 @@ class HazardRepository extends ChangeNotifier {
   static const _kLog = 'hazardLog';
   static const _kOutbox = 'hazardOutbox';
   static const _kCursor = 'hazardCursor';
+  static const _kKinds = 'hazardKinds';
   static const _kBlocked = 'blockedPeople';
 
   final List<HazardEvent> _log = [];
@@ -141,6 +144,12 @@ class HazardRepository extends ChangeNotifier {
 
   /// Contamination readings, folded from the same log.
   Map<String, Sample> _samples = const {};
+
+  /// The traffic lights and stop signs that people have added, folded from the
+  /// same log: those on this device's map. Another list when they change, and
+  /// the same one until then.
+  List<SignSpot> _signs = const [];
+  String _signsAre = '';
 
   /// Every device's track record, rebuilt with the hazards.
   Map<String, ReporterRecord> _reputation = const {};
@@ -165,6 +174,11 @@ class HazardRepository extends ChangeNotifier {
   /// The hazard that report [id] is about: with others' reports of the same
   /// event, if there are any.
   Hazard? byId(String id) => _hazards[_eventOf[id] ?? id];
+
+  List<SignSpot> get signs => _signs;
+
+  /// The added sign that goes by [id], which may be of any who added it.
+  SignSpot? signById(String id) => _signs.where((s) => s.ids.contains(id)).firstOrNull;
 
   Iterable<Sample> get samples => _samples.values;
   Sample? sampleById(String id) => _samples[id];
@@ -301,7 +315,9 @@ class HazardRepository extends ChangeNotifier {
       await _trust.admit(_log.where(Pass.isIn).toList());
     }
     _outbox.addAll(prefs.getStringList(_kOutbox) ?? const []);
-    _cursor = prefs.getInt(_kCursor) ?? 0;
+    // The server never sent what an earlier version couldn't read, and the
+    // place in its list has moved past it. Once from the start, then.
+    _cursor = prefs.getString(_kKinds) == HazardEventKind.supported ? prefs.getInt(_kCursor) ?? 0 : 0;
     _refold();
     // Kept, or the smoke would blow another way after every restart.
     if (air != null) await _save();
@@ -385,6 +401,21 @@ class HazardRepository extends ChangeNotifier {
     ));
     return sample;
   }
+
+  /// Puts a traffic light or a stop sign on the map that isn't there, and
+  /// returns it. [way] is for a stop sign: which way you come to it.
+  Future<AddedSign> addSign(RoadSign sign, LatLng at, {int? way, List<LatLng> also = const []}) async {
+    final added = AddedSign(id: _newId(), sign: sign, at: at, also: also, way: way, by: deviceId, when: now.toUtc());
+    await _record(
+      HazardEvent.sign(_uuid.v4(), signId: added.id, deviceId: deviceId, at: added.when, payload: added.toJson()),
+    );
+    return added;
+  }
+
+  /// Says of the sign [id] that it is there, or that it isn't: of your own that
+  /// takes it back.
+  Future<void> voteSign(String id, {required bool there}) =>
+      _vote(id, there ? VoteKind.confirm : VoteKind.clear);
 
   /// Records this device's "still there" or "it's gone" vote. On a sample
   /// it means "matches what I measured" or "looks wrong".
@@ -604,11 +635,14 @@ class HazardRepository extends ChangeNotifier {
     notifyListeners();
     try {
       final pending = [for (final e in _log) if (_outbox.contains(e.id)) e];
-      final sent = [for (final e in pending) await _sign(_withReturn(e))];
-      await sync.push([if (sent.any((e) => e.proof != null)) identity!.pass, ...sent]);
-      _outbox.removeAll(pending.map((e) => e.id));
-      for (final e in sent) {
-        _log[_log.indexWhere((old) => old.id == e.id)] = e;
+      final signs = [for (final e in pending) if (e.kind == HazardEventKind.sign) e];
+      await _push(sync, [for (final e in pending) if (e.kind != HazardEventKind.sign) e]);
+      // On their own: a server from before them refuses all that comes with
+      // one, and reports must get through. They wait for it to be updated.
+      try {
+        await _push(sync, signs);
+      } on PushRefused catch (e) {
+        debugPrint('$e');
       }
 
       final pulled = await sync.pull(_cursor);
@@ -625,6 +659,15 @@ class HazardRepository extends ChangeNotifier {
       syncStatus = SyncStatus.offline;
     }
     notifyListeners();
+  }
+
+  Future<void> _push(SyncClient sync, List<HazardEvent> pending) async {
+    final sent = [for (final e in pending) await _sign(_withReturn(e))];
+    await sync.push([if (sent.any((e) => e.proof != null)) identity!.pass, ...sent]);
+    _outbox.removeAll(pending.map((e) => e.id));
+    for (final e in sent) {
+      _log[_log.indexWhere((old) => old.id == e.id)] = e;
+    }
   }
 
   /// How long a report has to have waited before it was the connection that
@@ -650,9 +693,9 @@ class HazardRepository extends ChangeNotifier {
   /// so that nobody else can claim one (see [Trust]).
   String _newId() => identity == null ? _uuid.v4() : '$deviceId:${_uuid.v4()}';
 
-  /// How many reports and readings made here nobody else has yet.
+  /// How many reports, readings and signs made here nobody else has yet.
   int get waiting => _log
-      .where((e) => _outbox.contains(e.id) && (e.kind == HazardEventKind.report || e.kind == HazardEventKind.sample))
+      .where((e) => _outbox.contains(e.id) && e.kind != HazardEventKind.vote && e.kind != HazardEventKind.credential)
       .length;
 
   Future<void> _record(HazardEvent event, {bool outbox = true}) async {
@@ -688,6 +731,14 @@ class HazardRepository extends ChangeNotifier {
     _hazards = _withLookedUpWind(joined?.events ?? _reports);
     _eventOf = joined?.eventOf ?? const {};
     _samples = foldSamples(heard);
+    final signs = [for (final spot in foldSigns(heard, now: now)) if (spot.isFor(deviceId)) spot];
+    final are = [
+      for (final s in signs) '${s.ids}${s.at}${s.corners.length}${s.isFrom(deviceId)}${s.people}',
+    ].join();
+    if (are != _signsAre) {
+      _signs = signs;
+      _signsAre = are;
+    }
     _reputation = computeReputation(_hazards.values, now, trained: trainedDevices(heard));
     _noticeNewConfirmations();
   }
@@ -742,6 +793,7 @@ class HazardRepository extends ChangeNotifier {
     await prefs.setString(_kLog, jsonEncode(keep));
     await prefs.setStringList(_kOutbox, _outbox.toList());
     await prefs.setInt(_kCursor, _cursor);
+    await prefs.setString(_kKinds, HazardEventKind.supported);
   }
 }
 

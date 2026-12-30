@@ -20,6 +20,9 @@ var credentialKindSQL string
 //go:embed migrations/003_signed_events.sql
 var signedEventsSQL string
 
+//go:embed migrations/004_more_kinds.sql
+var moreKindsSQL string
+
 // PostgresStore is the production store: PostgreSQL with PostGIS, so
 // "events for hazards in this map area" is an indexed spatial query rather
 // than a scan.
@@ -33,7 +36,7 @@ func NewPostgresStore(ctx context.Context, url string) (*PostgresStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
-	for _, migration := range []string{schemaSQL, credentialKindSQL, signedEventsSQL} {
+	for _, migration := range []string{schemaSQL, credentialKindSQL, signedEventsSQL, moreKindsSQL} {
 		if _, err := pool.Exec(ctx, migration); err != nil {
 			pool.Close()
 			return nil, fmt.Errorf("migrate: %w", err)

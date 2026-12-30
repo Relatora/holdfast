@@ -114,7 +114,7 @@ func TestSignedTextSurvivesTheServer(t *testing.T) {
 	if got := decode[map[string]int](t, post(t, ts, string(body))); got["added"] != len(sent) {
 		t.Fatalf("added %d of %d", got["added"], len(sent))
 	}
-	back := decode[page](t, fetch(t, ts+"/v1/events?since=0&kinds=report,vote,sample,credential"))
+	back := decode[page](t, fetch(t, ts+"/v1/events?since=0&kinds=report,vote,sample,sign,credential"))
 	if len(back.Events) != len(sent) {
 		t.Fatalf("got %d events back, want %d", len(back.Events), len(sent))
 	}

@@ -179,7 +179,7 @@ class TrainingController extends ChangeNotifier {
         if (Contaminant.parse(event.payload['contaminant']) case final contaminant?) {
           _onAction(AddedSample(contaminant));
         }
-      case HazardEventKind.credential:
+      case HazardEventKind.credential || HazardEventKind.sign:
         break;
     }
   }

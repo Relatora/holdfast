@@ -153,7 +153,7 @@ func speaksFor(e Event, account string) error {
 		return fmt.Errorf("%w: a person can't be official", errUntrusted)
 	}
 	switch e.Kind {
-	case "report", "sample":
+	case "report", "sample", "sign":
 		// The id starts with the account, so that nobody can put a report of
 		// their own in the place of somebody else's.
 		if a.ReportedBy != account || a.ID != e.HazardID || !strings.HasPrefix(e.HazardID, account+":") {

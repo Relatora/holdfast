@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import '../contamination/sample.dart';
 import '../hazards/hazard.dart';
 import '../hazards/hazard_events.dart';
+import '../signs/added_sign.dart';
 import 'pass.dart';
 
 /// The sign-in service's public keys. None yet, so for now nobody can speak
@@ -88,6 +89,8 @@ class Trust {
           HazardVote.fromJson(event.payload);
         case HazardEventKind.sample:
           Sample.tryFromJson(event.payload);
+        case HazardEventKind.sign:
+          AddedSign.tryFromJson(event.payload);
         case HazardEventKind.credential:
           break;
       }
@@ -105,7 +108,7 @@ class Trust {
     return switch (event.kind) {
       // The id starts with the account, so that nobody can put a report of
       // their own in the place of somebody else's.
-      HazardEventKind.report || HazardEventKind.sample =>
+      HazardEventKind.report || HazardEventKind.sample || HazardEventKind.sign =>
         payload['reportedBy'] == account && payload['id'] == event.hazardId && event.hazardId.startsWith('$account:'),
       HazardEventKind.vote => payload['deviceId'] == account,
       HazardEventKind.credential => event.hazardId == 'credential:$account',

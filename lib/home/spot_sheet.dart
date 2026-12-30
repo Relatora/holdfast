@@ -27,6 +27,7 @@ enum SpotAction {
   stop(Icons.add_location_alt_rounded, 'Add as a stop', 'On the way of the trip you have open'),
   report(Icons.add_alert_rounded, 'Report a hazard', 'Blocked road, fire, leak, eruption…'),
   reading(Icons.science_rounded, 'Add a reading', 'Soil or radiation'),
+  sign(Icons.traffic_rounded, 'Add a missing sign', 'A traffic light or a stop sign'),
   parked(Icons.local_parking_rounded, 'I parked here', 'Find the way back to your car later'),
   keep(Icons.bookmark_add_rounded, 'Remember this place', 'As home, work or a name of your own, such as Sam\'s house'),
   save(Icons.download_for_offline_rounded, 'Save this area', 'Its map, places and directions, for when there is no connection');
@@ -50,7 +51,7 @@ String formatCoordinates(LatLng p) {
 /// [title] and [address] are for a spot that was found by its address, and
 /// [hours] for a business, as the map writes them.
 /// [onTrip]: there is a trip to add a stop to. [canKeep]: places can be saved.
-/// [canPark]: so can the spot where the car is.
+/// [canPark]: so can the spot where the car is. [canSign]: signs can be added.
 Future<SpotAction?> showSpotSheet(
   BuildContext context,
   LatLng point, {
@@ -58,6 +59,7 @@ Future<SpotAction?> showSpotSheet(
   bool canSave = false,
   bool canKeep = false,
   bool canPark = false,
+  bool canSign = false,
   bool onTrip = false,
   String title = 'This spot',
   String? address,
@@ -78,6 +80,7 @@ Future<SpotAction?> showSpotSheet(
             SpotAction.stop => onTrip,
             SpotAction.keep => canKeep,
             SpotAction.parked => canPark,
+            SpotAction.sign => canSign,
             SpotAction.save => canSave,
             _ => true,
           })
@@ -104,7 +107,7 @@ class _SpotSheet extends StatelessWidget {
   final List<SpotAction> actions;
 
   /// Those that take a row to themselves.
-  static const _wide = {SpotAction.directions, SpotAction.stop, SpotAction.parked, SpotAction.keep, SpotAction.save};
+  static const _wide = {SpotAction.directions, SpotAction.stop, SpotAction.sign, SpotAction.parked, SpotAction.keep, SpotAction.save};
 
   @override
   Widget build(BuildContext context) {

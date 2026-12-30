@@ -16,6 +16,7 @@ import '../hazards/same_event.dart' show isYourSide;
 import '../routing/directions.dart' show avoidAreas;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
+import '../signs/added_sign.dart';
 import '../traffic/traffic_stretch.dart';
 
 /// A step of the route with how far along the route it starts.
@@ -67,7 +68,7 @@ class RouteTrack {
     this._accesses,
     this._limits,
     this._oneWays,
-    this.signs,
+    this._posted,
   );
 
   factory RouteTrack(RoutePlan plan) {
@@ -79,7 +80,7 @@ class RouteTrack {
     final accesses = <int>{};
     final limits = <(double, SpeedLimit?)>[];
     final oneWays = <(double, bool)>[];
-    final signs = <TrackSign>[], sets = <RoadSign, ({double first, double last})>{};
+    final posted = <TrackSign>[];
     for (final (i, leg) in plan.legs.indexed) {
       final paceAt = _pacesOf(leg);
       final legStart = points.length;
@@ -121,23 +122,13 @@ class RouteTrack {
         oneWays.add((reached[point], oneWay));
       }
       for (final (point, sign) in leg.signs) {
-        // Where each half of a wide road has its own lights, or the crossing
-        // before a junction and the one after it, you still meet them as one
-        // set, at the first. But not on and on: where the blocks are short,
-        // the last crossing of one junction is near the first of the next.
-        final at = reached[point], set = sets[sign];
-        if (set != null && at - set.last < sameSignMeters && at - set.first < wideJunctionMeters) {
-          sets[sign] = (first: set.first, last: at);
-          continue;
-        }
-        sets[sign] = (first: at, last: at);
-        signs.add(TrackSign(sign, at));
+        posted.add(TrackSign(sign, reached[point]));
       }
       for (final stop in plan.stops) {
         if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
       }
     }
-    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, oneWays, signs);
+    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, oneWays, posted);
   }
 
   /// How many seconds a metre takes on the stretch of [leg] that ends at one of
@@ -192,8 +183,83 @@ class RouteTrack {
   final List<(double, SpeedLimit?)> _limits;
   final List<(double, bool)> _oneWays;
 
-  /// The stop signs and traffic lights a drive comes to, in order.
-  final List<TrackSign> signs;
+  /// Every sign that the map has on the way, in order.
+  final List<TrackSign> _posted;
+
+  /// The stop signs and traffic lights a drive comes to, in order: those of
+  /// the map, and those that people have added to it (see [addSigns]). Another
+  /// list when there are others.
+  List<TrackSign> get signs => _signs ??= _inSets(_posted);
+  List<TrackSign>? _signs;
+
+  /// The added signs that [signs] was made with.
+  List<SignSpot> _added = const [];
+
+  /// Puts what people have [added] among the map's own signs, in place of what
+  /// was there of theirs.
+  void addSigns(List<SignSpot> added) {
+    // Of the map's own signs only drivers are told.
+    if (identical(added, _added) || plan.mode != TravelMode.car) return;
+    _added = added;
+    // Most are in other towns: a look at the whole way before one at each point.
+    var south = 90.0, north = -90.0, west = 180.0, east = -180.0;
+    for (final p in points) {
+      south = math.min(south, p.latitude);
+      north = math.max(north, p.latitude);
+      west = math.min(west, p.longitude);
+      east = math.max(east, p.longitude);
+    }
+    bool nearby(LatLng at) =>
+        at.latitude > south - 0.0001 &&
+        at.latitude < north + 0.0001 &&
+        at.longitude > west - 0.001 &&
+        at.longitude < east + 0.001;
+    final on = [
+      for (final spot in added)
+        if (spot.corners.any(nearby))
+          for (final at in _comesTo(spot)) TrackSign(spot.sign, at),
+    ];
+    final all = on.isEmpty ? _posted : [..._posted, ...on];
+    if (on.isNotEmpty) all.sort((a, b) => a.alongMeters.compareTo(b.alongMeters));
+    final signs = _inSets(all);
+    // The same signs stay the same list, which is how others see a change.
+    final same =
+        signs.length == this.signs.length &&
+        signs.indexed.every((s) => s.$2.sign == this.signs[s.$1].sign && s.$2.alongMeters == this.signs[s.$1].alongMeters);
+    if (!same) _signs = signs;
+  }
+
+  /// Where the way comes to [spot]: at one of its corners, and not on a bridge
+  /// over it. A route turns nowhere else, so it has a point just there.
+  Iterable<double> _comesTo(SignSpot spot) sync* {
+    for (final (i, point) in points.indexed) {
+      final near = spot.corners.any(
+        (corner) => (corner.latitude - point.latitude).abs() < 0.0001 && _meters(corner, point) <= 5,
+      );
+      if (near && (spot.way == null || i > 0 && spot.first.isFor(bearingAt(math.max(0, _along[i] - 8))))) {
+        yield _along[i];
+      }
+    }
+  }
+
+  /// Where each half of a wide road has its own lights, or the crossing before
+  /// a junction and the one after it, you still meet them as one set, at the
+  /// first. But not on and on: where the blocks are short, the last crossing
+  /// of one junction is near the first of the next.
+  static List<TrackSign> _inSets(List<TrackSign> posted) {
+    final signs = <TrackSign>[], sets = <RoadSign, ({double first, double last})>{};
+    for (final each in posted) {
+      final TrackSign(:sign, alongMeters: at) = each;
+      final set = sets[sign];
+      if (set != null && at - set.last < sameSignMeters && at - set.first < wideJunctionMeters) {
+        sets[sign] = (first: set.first, last: at);
+        continue;
+      }
+      sets[sign] = (first: at, last: at);
+      signs.add(each);
+    }
+    return signs;
+  }
 
   /// Those from [along] on for [ahead] metres, the nearest [most].
   Iterable<TrackSign> signsAhead(double along, {double ahead = 1500, int most = 6}) =>
