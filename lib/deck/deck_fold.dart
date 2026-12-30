@@ -30,6 +30,9 @@ import 'time_dial.dart';
 /// The round button's width.
 const foldedSize = 64.0;
 
+/// And the room under it on a phone, above what the phone keeps for itself.
+const foldedBottom = 16.0;
+
 /// Where the panel is between open and folded, for what floats above it.
 class FoldProgress extends ChangeNotifier {
   Object? _panel;
@@ -354,7 +357,7 @@ class _FoldingDeckState extends State<FoldingDeck> with TickerProviderStateMixin
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
     final night = colors.onField == HoldfastColors.night.onField;
-    final safe = widget.atRight ? MediaQuery.paddingOf(context).bottom + 16 : 0.0;
+    final safe = widget.atRight ? MediaQuery.paddingOf(context).bottom + foldedBottom : 0.0;
     _painter.look(
       field: widget.field,
       ink: colors.onField,
