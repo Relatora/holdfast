@@ -76,6 +76,7 @@ type World struct {
 // and without eruptions they aren't passed on to phones: both may be nil.
 func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 	client := &http.Client{Timeout: 45 * time.Second}
+	slow := &http.Client{Timeout: layerPatience}
 	ash := newAshSource(client).read
 	if eruptions != nil {
 		ash = eruptions.after(ash)
@@ -94,8 +95,8 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		{ID: "wmo", Name: warningsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWarningSource(client).read},
 		{ID: "usnic", Name: "U.S. National Ice Center", Kinds: []string{"iceberg"}, Every: time.Hour, read: icebergs(client, icebergsURL)},
 	}, layers: []*worldLayer{
-		{ID: "ice", Name: seaIceSource, Every: 3 * time.Hour, read: (&seaIce{client: client, url: seaIceURL}).read},
-		{ID: "currents", Name: currentsSource, Every: 3 * time.Hour, read: (&seaCurrents{client: client, url: currentsURL}).read},
+		{ID: "ice", Name: seaIceSource, Every: 3 * time.Hour, read: (&seaIce{client: slow, url: seaIceURL}).read},
+		{ID: "currents", Name: currentsSource, Every: 3 * time.Hour, read: (&seaCurrents{client: slow, url: currentsURL}).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})

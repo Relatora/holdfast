@@ -48,7 +48,7 @@ func (w *World) runLayer(ctx context.Context, l *worldLayer) {
 		wait := l.Every
 		if err := w.refreshLayer(ctx, l, time.Now()); err != nil {
 			log.Printf("world %s: %v", l.ID, err)
-			wait = min(wait, 20*time.Minute)
+			wait = l.retryAfter()
 		}
 		select {
 		case <-ctx.Done():
@@ -56,6 +56,19 @@ func (w *World) runLayer(ctx context.Context, l *worldLayer) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// layerPatience is how long a layer's file may take. NOAA's four megabytes of
+// currents come in ten seconds or in two minutes, and nobody waits for them.
+const layerPatience = 5 * time.Minute
+
+// retryAfter is how long to wait after a layer couldn't be read: not long
+// while there is nothing to show at all.
+func (l *worldLayer) retryAfter() time.Duration {
+	if l.file == nil {
+		return min(l.Every, 2*time.Minute)
+	}
+	return min(l.Every, 20*time.Minute)
 }
 
 func (w *World) refreshLayer(ctx context.Context, l *worldLayer, now time.Time) error {

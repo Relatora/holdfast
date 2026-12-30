@@ -327,6 +327,17 @@ func TestSeaIceBecomesALayer(t *testing.T) {
 	}
 }
 
+func TestALayerThatIsMissingIsAskedForAgainSoon(t *testing.T) {
+	l := &worldLayer{ID: "currents", Every: 3 * time.Hour}
+	if wait := l.retryAfter(); wait > 2*time.Minute {
+		t.Errorf("nothing to show, and it waits %s", wait)
+	}
+	l.file = []byte("yesterday's")
+	if wait := l.retryAfter(); wait < 10*time.Minute {
+		t.Errorf("there is one to show, and it asks again after %s", wait)
+	}
+}
+
 func TestIceMapsThatAreNoMaps(t *testing.T) {
 	good := polarFile(false, func(int, int) int { return 0 })
 	if _, err := readPolarMap([]byte(good), false); err != nil {
