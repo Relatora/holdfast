@@ -61,6 +61,8 @@ class DirectionsPanel extends StatefulWidget {
     this.hazards = const [],
     this.outlook,
     this.place,
+    this.here,
+    this.canSwap = true,
     this.dial = 0,
     this.onDial,
     this.note,
@@ -113,6 +115,13 @@ class DirectionsPanel extends StatefulWidget {
   /// Where you stand, at [place], for the dial; without them there is none.
   final Outlook? outlook;
   final LatLng? place;
+
+  /// Where the device is, as far as is known: Go needs you to be at the start.
+  final LatLng? here;
+
+  /// Whether the start and the destination can be swapped. Not in a drill,
+  /// which is about the way there.
+  final bool canSwap;
   final double dial;
   final ValueChanged<double>? onDial;
 
@@ -186,7 +195,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
     }
     final closed = plan == null ? null : closings?.on(plan, start: start);
     final outlook = widget.outlook, place = widget.place;
-    final tooLate = leave.tooLate(start);
+    final tooLate = leave.tooLate(start), atStart = d.startsAt(widget.here);
     final sentence = CoachTarget(
       d.busy ? 'route.busy' : 'route',
       child: DeckSentence(says.headline, detail: says.detail, small: true),
@@ -311,13 +320,33 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                 ),
             ],
           ),
-          DeckNote(
-            icon: d.fromMyLocation ? Icons.my_location_rounded : Icons.center_focus_strong_rounded,
-            // Live guidance follows the device, so it needs the route to
-            // start where the device is: say so where you'd look.
-            text: d.fromMyLocation ? 'From my location' : 'From the map centre. Go starts from my location.',
-            action: d.fromMyLocation ? 'Use map centre' : 'Use my location',
-            onAction: () => d.useMyLocation(!d.fromMyLocation),
+          Row(
+            children: [
+              // Live guidance follows the device, so it needs the route to
+              // start where the device is: say so where you'd look.
+              Expanded(
+                child: switch (d.start) {
+                  final start? => DeckNote(
+                    icon: Icons.trip_origin_rounded,
+                    text: atStart ? 'From ${start.label}' : 'From ${start.label}. Go works once you are there.',
+                  ),
+                  null => DeckNote(
+                    icon: d.fromMyLocation ? Icons.my_location_rounded : Icons.center_focus_strong_rounded,
+                    text: d.fromMyLocation ? 'From my location' : 'Map centre. Go needs my location.',
+                    action: d.fromMyLocation ? 'Use map centre' : 'Use my location',
+                    onAction: () => d.useMyLocation(!d.fromMyLocation),
+                  ),
+                },
+              ),
+              if (widget.canSwap && d.origin != null) ...[
+                const SizedBox(width: 10),
+                DeckButton(
+                  icon: Icons.swap_vert_rounded,
+                  tooltip: d.start == null ? 'Swap start and destination' : 'Swap them back',
+                  onPressed: d.busy ? null : d.swapEnds,
+                ),
+              ],
+            ],
           ),
           // Last, as it is not about this trip.
           if (plan?.mode == TravelMode.car && widget.onShareSpeed != null)
@@ -349,8 +378,12 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
               label: tooLate ? 'Go anyway' : 'Go',
               icon: tooLate ? null : Icons.navigation_rounded,
               main: !tooLate,
-              tooltip: d.fromMyLocation ? 'Start turn-by-turn guidance' : 'Start from My location to go live',
-              onPressed: d.fromMyLocation ? widget.onGo : null,
+              tooltip: atStart
+                  ? 'Start turn-by-turn guidance'
+                  : d.start == null
+                  ? 'Start from My location to go live'
+                  : 'Works once you are at the start',
+              onPressed: atStart ? widget.onGo : null,
             ),
           ],
         ]),

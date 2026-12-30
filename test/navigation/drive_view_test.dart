@@ -84,7 +84,7 @@ void main() {
       expect(previewed, isTrue);
       expect(find.textContaining('arrive'), findsOneWidget);
       // Greyed out, Go says what it needs, in words.
-      expect(find.textContaining('Go starts from my location'), goEnabled ? findsNothing : findsOneWidget);
+      expect(find.textContaining('Go needs my location'), goEnabled ? findsNothing : findsOneWidget);
     }
   });
 

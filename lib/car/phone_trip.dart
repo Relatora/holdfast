@@ -502,6 +502,13 @@ class PhoneTrip implements CarHost {
   @override
   Future<String?> start() async {
     if (directions.plan == null) return 'No way there was found.';
+    // Its ends were swapped on the phone: a look at the way back, until you
+    // are where that starts.
+    if (directions.start case final from?) {
+      if (!directions.startsAt(await directions.locate())) return 'This trip starts at ${from.label}. You aren\'t there yet.';
+      await directions.useMyLocation(true);
+      if (!directions.fromMyLocation || directions.plan == null) return _whereAreYou;
+    }
     startDrive(DriveSource.device);
     return null;
   }

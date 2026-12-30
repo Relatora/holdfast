@@ -1476,7 +1476,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _findYouQuietly() {
     final state = WidgetsBinding.instance.lifecycleState;
     if (widget.training || (state != null && state != AppLifecycleState.resumed)) return;
-    unawaited(_locator.keepFresh());
+    // A trip that starts somewhere else waits for you to get there.
+    unawaited(_locator.keepFresh(maxAge: Duration(minutes: _directions.start == null ? 5 : 1)));
   }
 
   /// The location button: find the device (asking for whatever is needed
@@ -2400,6 +2401,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   }
 
   // ---- Driving ---------------------------------------------------------------
+
+  /// Sets off along the trip. One whose ends were swapped starts at a place,
+  /// and guidance where you are in it.
+  Future<void> _go() async {
+    if (!_directions.fromMyLocation) await _directions.useMyLocation(true);
+    if (mounted && _directions.fromMyLocation && !_drive.active) _startDrive(DriveSource.device);
+  }
 
   /// Go (live, from the device) or Preview (played back along the route).
   void _startDrive(DriveSource source, {bool toDoor = false}) {
@@ -3793,11 +3801,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                             onUpdateMap: _openMyMaps,
                             onStepTap: (step) => _flyTo(step.at, math.max(_map.camera.zoom, 16)),
                             onAddStop: widget.training ? null : _findStop,
-                            onGo: () => _startDrive(DriveSource.device),
+                            onGo: _go,
                             onPreview: () => _startDrive(DriveSource.preview),
                             hazards: all,
                             outlook: outlook,
                             place: place.at,
+                            here: _locator.last?.at,
+                            canSwap: !widget.training,
                             dial: dial,
                             onDial: _onDial,
                             note: _streetsNote() ?? _routeBorderNote(),

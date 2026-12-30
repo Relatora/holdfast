@@ -182,6 +182,18 @@ void main() {
     directions.dispose();
   });
 
+  test('a trip whose ends were swapped starts where it starts, and not here', () async {
+    await directions.open(to: ne, label: 'The mill', regionId: 'town', avoid: const [], by: TravelMode.car);
+    await directions.swapEnds();
+    expect(await trip.start(), 'This trip starts at The mill. You aren\'t there yet.');
+    expect(drive.active, isFalse);
+    here = ne;
+    expect(await trip.start(), isNull);
+    expect(drive.active, isTrue);
+    expect(drive.track!.points.last.latitude, closeTo(sw.latitude, 1e-5));
+    drive.stop();
+  });
+
   test('without a position, distances are from home', () async {
     saved.save(SavedPlace(kind: PlaceKind.home, name: 'Home', at: ne));
     expect((await trip.search('clinic', finished: false)).places.single.detail, isNot(endsWith(', 0 m')));
