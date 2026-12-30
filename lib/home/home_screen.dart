@@ -129,6 +129,7 @@ import 'map_menu.dart';
 import 'map_overlays.dart';
 import 'mode_switcher.dart';
 import 'spot_sheet.dart';
+import 'within_reach.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
 import '../vehicle/vehicle.dart';
@@ -291,6 +292,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The panel folding into its button. What floats above the panel rides on
   /// this instead of being laid out again for every frame.
   final _fold = FoldProgress();
+  late final BarReach _reach;
   bool _wasFolded = false;
 
   /// The place in the middle of what you can see, once the map is up.
@@ -394,6 +396,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _locator.addListener(_onLocatorChanged);
     _deckHeight.addListener(_onDeckSized);
     _fold.addListener(_onFold);
+    _reach = BarReach(_fold, vsync: this);
     _trip.screen = this;
     _directions.addListener(_onDirectionsChanged);
     _parked?.addListener(_onParkedCar);
@@ -463,6 +466,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     _minute?.cancel();
     _dial.dispose();
     _deckHeight.dispose();
+    _reach.dispose();
     _fold.dispose();
     _comeBack.dispose();
     _warningShow.dispose();
@@ -870,7 +874,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   );
 
   /// How much of the screen's bottom the folded panel's button takes.
-  double get _foldedHeight => MediaQuery.paddingOf(context).bottom + 16 + foldedSize;
+  double get _foldedHeight => MediaQuery.paddingOf(context).bottom + foldedBottom + foldedSize;
 
   /// How far what sits on the panel comes down when it folds.
   double get _foldDrop => math.max(0, _deckHeight.value - _foldedHeight);
@@ -3038,9 +3042,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
         child: Focus(
           focusNode: _keys,
           autofocus: true,
-          child: Scaffold(
-            // The panel moves up for the keyboard; the map stays as it is.
-            resizeToAvoidBottomInset: false,
+          child: MapFrame(
+            reach: _reach,
+            wide: wide,
             body: Stack(
               children: [
                 AnimatedBuilder(
@@ -3431,8 +3435,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                 // Top edge: search and filters, or the placing banner.
                 SafeArea(
                   key: const ValueKey('top bar'),
-                  child: Align(
-                    alignment: wide ? Alignment.topLeft : Alignment.topCenter,
+                  // Only the search bar comes down with the panel: a turn and
+                  // what to do with the pin are read, not touched.
+                  child: WithinReach(
+                    reach: wide || driving || placing ? null : _reach,
+                    atStart: wide,
                     child: ModeSwitcher(
                       mode: driving
                           ? MapMode.driving
@@ -3642,11 +3649,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                     top: safe.top + (wide ? 19 : 68),
                     left: wide ? deckWideWidth + 30 : 0,
                     right: wide ? 84 : 0,
-                    child: PlaceFilters(
-                      selected: _categories,
-                      onToggle: _filterPlaces,
-                      onAll: _showEveryPlace,
-                      wrap: wide,
+                    // Into the room the search bar leaves.
+                    child: ListenableBuilder(
+                      listenable: _reach,
+                      builder: (context, kinds) =>
+                          Transform.translate(offset: Offset(0, wide ? 0 : -60 * _reach.value), child: kinds),
+                      child: PlaceFilters(
+                        selected: _categories,
+                        onToggle: _filterPlaces,
+                        onAll: _showEveryPlace,
+                        wrap: wide,
+                      ),
                     ),
                   ),
                 if (looking && !_radarRunning && (wide || fit.tools))
@@ -3674,8 +3687,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                     left: wide ? null : (looking && fit.creditAside && !fit.toolsRight ? 72 : 8),
                     right: wide ? 16 : null,
                     bottom: wide ? safe.bottom + 12 : _deckHeight.value + 6,
-                    // Beside the button there is nothing under it.
-                    child: _riding(const AttributionChip(), further: 16 + foldedSize),
+                    child: _riding(const AttributionChip()),
                   ),
 
                 if (driving)
