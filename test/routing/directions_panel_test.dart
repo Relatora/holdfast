@@ -100,6 +100,18 @@ void main() {
   DeckButton go(WidgetTester tester, String label) =>
       tester.widget<DeckButton>(find.ancestor(of: find.text(label), matching: find.byType(DeckButton)));
 
+  testWidgets('the start and its swap fit the smallest phone with large letters', (tester) async {
+    await directions.useMyLocation(false);
+    await show(tester, const [], size: const Size(360, 640), letters: 1.3);
+    await tester.ensureVisible(find.byTooltip('Swap start and destination'));
+    await tester.pumpAndSettle();
+    await photo(tester, 'swap-centre');
+    expect(find.text('Map centre. Go needs my location.'), findsOneWidget);
+    expect(find.text('Use my location'), findsOneWidget);
+    expect(tester.getSize(find.byTooltip('Swap start and destination')).width, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('parking near the door can be picked, and undone', (tester) async {
     directions = Directions(
       loadPack: (_) async => town().build(),

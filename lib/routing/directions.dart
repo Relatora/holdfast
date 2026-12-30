@@ -171,6 +171,19 @@ class Directions extends ChangeNotifier {
   bool fromMyLocation = false;
   LatLng? _myLocation;
 
+  /// The place the trip starts at, once its ends have been swapped (see
+  /// [swapEnds]). Null while it starts at your position or the map centre.
+  TripStop? get start => _start;
+  TripStop? _start;
+
+  /// What the trip started from before that, and whether it was your position.
+  LatLng? _swappedFrom;
+  bool _swappedMine = false;
+
+  /// What had been decided about parking by then: the lot, or null for the
+  /// door. Null as a whole when nobody had.
+  ({ParkingOption? lot})? _swappedParking;
+
   /// Where the map was centred when directions were asked for. Opening a
   /// place flies the map to it, so "the map centre" afterwards would be the
   /// destination itself; the caller passes the view from before the flight.
@@ -208,6 +221,7 @@ class Directions extends ChangeNotifier {
     this.why = why;
     destination = to;
     _stops = const [];
+    _start = null;
     _forgetParking();
     if (by != null) mode = by;
     _viewCenter = viewCenter;
@@ -334,6 +348,55 @@ class Directions extends ChangeNotifier {
     await _prepare();
   }
 
+  /// The way back: from the destination to where the trip started, by the same
+  /// stops the other way round. It is worked out anew, as one-way streets and
+  /// banned turns make it another way. Once more, and it is as it was.
+  Future<void> swapEnds() async {
+    final from = origin, to = door;
+    if (from == null || to == null) return;
+    final mine = ++_question, toLabel = doorLabel;
+    final end = _start ?? TripStop(from, fromMyLocation ? 'My location' : 'The map centre');
+    // Not when another destination was chosen since: that is where it starts.
+    final asItWas = _start != null && to == _swappedFrom;
+    if (_start == null) {
+      _swappedFrom = from;
+      _swappedMine = fromMyLocation;
+      _swappedParking = _parkingSettled ? (lot: parkedAt) : null;
+    }
+    final parking = asItWas ? _swappedParking : (lot: null);
+    _forgetParking();
+    // On the way home nobody asked for a car park. They are still offered.
+    _parkingSettled = parking != null;
+    _start = asItWas ? null : TripStop(to, toLabel);
+    _stops = _stops.reversed.toList();
+    destination = end.at;
+    destinationLabel = end.label;
+    origin = to;
+    fromMyLocation = asItWas && _swappedMine;
+    plan = null;
+    error = null;
+    notice = null;
+    saved = null;
+    busy = true;
+    notifyListeners();
+    if (fromMyLocation) {
+      // You may have moved since.
+      final here = await locate();
+      if (mine != _question) return;
+      if (here != null && covers(here)) origin = _myLocation = here;
+    }
+    await _prepare();
+    if (parking?.lot case final lot? when mine == _question && mode == TravelMode.car) park(lot);
+  }
+
+  /// Whether somebody at [here] is where the trip starts, and can set off.
+  bool startsAt(LatLng? here) =>
+      fromMyLocation ||
+      here != null && _start != null && const Distance().distance(here, _start!.at) <= _atStartMeters;
+
+  /// From one end of a large shop's car park to the other.
+  static const _atStartMeters = 250.0;
+
   /// What the last [findQuickestOrder] came to: how much sooner you are
   /// there. Zero when the order was the quickest already.
   Duration? saved;
@@ -386,7 +449,16 @@ class Directions extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The trip starts where you are again. What was your position when its ends
+  /// were swapped no longer is.
+  void _leaveSwap() {
+    if (_start == null) return;
+    _start = null;
+    if (_swappedMine && destination == _swappedFrom) destinationLabel = 'Where you set out';
+  }
+
   void _startAt(LatLng here) {
+    _leaveSwap();
     origin = here;
     _myLocation = here;
     fromMyLocation = true;
@@ -701,16 +773,21 @@ class Directions extends ChangeNotifier {
       _myLocation = await locate();
       final here = _myLocation;
       if (here == null) {
-        notice = 'This device isn\'t sharing a location, so the route starts from the map view.';
+        notice = _start == null
+            ? 'This device isn\'t sharing a location, so the route starts from the map view.'
+            : 'This device isn\'t sharing a location, and Go needs one.';
         notifyListeners();
         return;
       }
       if (!covers(here)) {
-        notice = 'You are outside this map, so the route starts from the map view.';
+        notice = _start == null
+            ? 'You are outside this map, so the route starts from the map view.'
+            : 'You are outside this map, so you can\'t set off from here.';
         notifyListeners();
         return;
       }
     }
+    _leaveSwap();
     fromMyLocation = value;
     _question++;
     final from = origin = value ? _myLocation : (_viewCenter ?? mapCenter());
@@ -842,6 +919,7 @@ class Directions extends ChangeNotifier {
     _question++;
     destination = null;
     _stops = const [];
+    _start = null;
     _legs.clear();
     saved = null;
     _forgetParking();

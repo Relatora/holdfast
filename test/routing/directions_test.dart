@@ -5,10 +5,11 @@ import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/routing/trip_stops.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'router_test.dart' show ne, se, sw, town;
+import 'router_test.dart' show ne, nw, se, sw, town;
 
 void main() {
   group('parking', () {
@@ -159,6 +160,124 @@ void main() {
     expect(d.fromMyLocation, isFalse);
     expect(d.origin, se);
     expect(d.plan!.steps.first.instruction, 'Head north on East Ave');
+  });
+
+  group('swapping the ends', () {
+    late LatLng? here;
+    // Down East Ave cars may go, and not up it.
+    Future<Directions> trip({TravelMode by = TravelMode.car, bool parksFirst = false}) async {
+      here = se;
+      final d = Directions(
+        loadPack: (_) async => town(eastOneway: EdgeFlags.carOneway).build(),
+        mapCenter: () => sw,
+        locate: () async => here,
+        parkingNear: (at) => [
+          Poi(id: 'lot', category: PoiCategory.parking, name: 'Lot', latitude: 45.0, longitude: -74.9883),
+        ],
+        parksFirst: (_) => parksFirst,
+      );
+      await d.open(to: ne, label: 'The mill', regionId: 'town', avoid: const [], by: by);
+      return d;
+    }
+
+    test('the way back is a way of its own, and the first comes back', () async {
+      final d = await trip();
+      final there = d.plan!.meters;
+      expect(there, greaterThan(3000), reason: 'round the block, for the one-way street');
+      await d.swapEnds();
+      expect((d.start!.label, d.destinationLabel), ('The mill', 'My location'));
+      expect(d.plan!.meters, closeTo(1112, 20));
+      expect(d.plan!.points.first.latitude, closeTo(ne.latitude, 1e-5));
+      expect(d.plan!.points.last.latitude, closeTo(se.latitude, 1e-5));
+      expect(d.fromMyLocation, isFalse);
+
+      here = null; // Lost for a moment: from where you were, then.
+      await d.swapEnds();
+      expect((d.start, d.destinationLabel, d.fromMyLocation), (null, 'The mill', true));
+      expect(d.plan!.meters, there);
+    });
+
+    test('you can set off once you are there', () async {
+      final d = await trip();
+      expect(d.startsAt(null), isTrue);
+      await d.swapEnds();
+      expect(d.startsAt(null), isFalse);
+      expect(d.startsAt(se), isFalse);
+      expect(d.startsAt(const Distance().offset(ne, 120, 270)), isTrue);
+      here = ne;
+      await d.useMyLocation(true);
+      expect((d.start, d.fromMyLocation), (null, true));
+      expect(d.destinationLabel, 'Where you set out', reason: 'it is not your location any more');
+      expect(d.plan!.meters, closeTo(1112, 20));
+    });
+
+    test('stops are called at the other way round', () async {
+      final d = await trip(by: TravelMode.walk);
+      await d.setPlaces([const TripStop(sw, 'One'), const TripStop(nw, 'Two'), const TripStop(ne, 'The mill')]);
+      await d.swapEnds();
+      expect([for (final p in d.places) p.label], ['Two', 'One', 'My location']);
+      await d.swapEnds();
+      expect([for (final p in d.places) p.label], ['One', 'Two', 'The mill']);
+    });
+
+    test('with parking picked it starts at the place itself, and home needs none', () async {
+      final d = await trip(parksFirst: true);
+      expect(d.parkedAt, isNotNull);
+      await d.swapEnds();
+      expect((d.start!.at, d.start!.label), (ne, 'The mill'));
+      expect((d.parkedAt, d.destination), (null, se));
+      expect(d.parking, isNotEmpty, reason: 'offered, not chosen');
+      await d.swapEnds();
+      expect((d.door, d.parkedAt?.lot.id), (ne, 'lot'));
+    });
+
+    test('swapped back, it goes where you had chosen to park, or to the door', () async {
+      final lot = (await trip(parksFirst: true)).parking.first;
+      final d = await trip();
+      d.park(lot);
+      await d.swapEnds();
+      await d.swapEnds();
+      expect((d.parkedAt?.lot.id, d.door), ('lot', ne));
+      expect(d.parking, isNotEmpty);
+
+      final door = await trip(parksFirst: true);
+      door.park(null);
+      await door.swapEnds();
+      await door.swapEnds();
+      expect((door.parkedAt, door.destination), (null, ne));
+    });
+
+    test('without a position it says why you can\'t go', () async {
+      final d = await trip();
+      await d.swapEnds();
+      here = null;
+      await d.useMyLocation(true);
+      expect(d.notice, 'This device isn\'t sharing a location, and Go needs one.');
+      expect(d.start!.label, 'The mill');
+    });
+
+    test('with another destination since, the two of them swap', () async {
+      final d = await trip(by: TravelMode.walk);
+      await d.swapEnds();
+      await d.setPlaces([const TripStop(sw, 'The dam')]);
+      await d.swapEnds();
+      expect((d.start!.label, d.destinationLabel, d.fromMyLocation), ('The dam', 'The mill', false));
+    });
+
+    test('from the map centre, and never into the next trip', () async {
+      final d = await trip();
+      await d.useMyLocation(false);
+      await d.swapEnds();
+      expect(d.destinationLabel, 'The map centre');
+      await d.swapEnds();
+      expect((d.start, d.fromMyLocation, d.origin), (null, false, sw));
+      await d.swapEnds();
+      await d.open(to: nw, label: 'Else', regionId: 'town', avoid: const []);
+      expect((d.start, d.fromMyLocation), (null, true));
+      await d.swapEnds();
+      d.close();
+      expect(d.start, isNull);
+    });
   });
 
   test('switching mode replans, and explains a mode that cannot work here', () async {
