@@ -25,6 +25,7 @@ import 'home_link.dart';
 import 'pocket_world.dart';
 import 'week_line.dart';
 import 'world_event.dart';
+import 'world_layer.dart';
 import 'world_model.dart';
 
 /// What can be switched off on the globe.
@@ -33,6 +34,7 @@ const _layers = {
   'borders': 'Borders',
   'names': 'Names',
   'minor': 'Smaller earthquakes',
+  'ice': 'Sea ice',
 };
 
 /// On a phone: the way back to the map, and on which side it has its tools.
@@ -112,7 +114,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
     // The whole ring.
     WorldKind.solar => 1.1,
     // Out at sea, so that some coast is in sight.
-    WorldKind.storm || WorldKind.tsunami => 1.7,
+    WorldKind.storm || WorldKind.tsunami || WorldKind.iceberg => 1.7,
     WorldKind.people => 3.4,
     _ => 2.3,
   };
@@ -291,6 +293,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
               events: model.events,
               time: model.time,
               layers: GlobeLayers.without(settings.globeOff),
+              ice: model.feed.picturesOf(WorldLayer.seaIce),
               selected: model.chosen?.id,
               onDive: (at) => widget.onMap(at, 6),
               onSelect: (event) => patrolling ? null : model.chosen = event,
@@ -446,6 +449,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                                     events: events,
                                     time: model.time,
                                     layers: GlobeLayers.without(settings.globeOff),
+                                    ice: model.feed.picturesOf(WorldLayer.seaIce),
                                     selected: chosen?.id,
                                     covered: tour ? 0 : 58,
                                     onDive: (at) => widget.onMap(at, 6),
@@ -516,8 +520,13 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 
 List<Widget> _layerButtons(BuildContext context) {
   final settings = context.watch<AppSettings>(), look = CentreLook.of(context), off = settings.globeOff;
+  final ice = context.select<WorldModel, WorldLayer?>((m) => m.feed.layer(WorldLayer.seaIce));
   return [
-    for (final MapEntry(key: id, value: name) in _layers.entries)
+    // Ice is as it was on one day, whatever moment is looked at.
+    for (final (id, name) in [
+      for (final MapEntry(:key, :value) in _layers.entries)
+        if (key != 'ice') (key, value) else if (ice != null) (key, '$value, ${dayAndMonth(ice.day)}'),
+    ])
       CheckboxMenuButton(
         closeOnActivate: false,
         value: !off.contains(id),

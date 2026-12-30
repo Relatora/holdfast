@@ -37,6 +37,9 @@ enum WorldKind {
       'Card payments may be down too. Calls and texts may still work.'),
   weather('Severe weather', Icons.thunderstorm_rounded, Color(0xFFE9EEF6), Color(0xFF46566A),
       'Alerts differ from one county to the next. If you are there, look at the ones for your own place.'),
+  iceberg('Icebergs', Icons.landscape_rounded, Color(0xFFB4F1FF), Color(0xFF14708A),
+      'For planning, not for navigation. Only the largest around Antarctica are here, and smaller pieces drift around '
+      'them unseen.'),
   solar('Solar storms', Icons.flare_rounded, Color(0xFFD4F55B), Color(0xFF557000),
       'It can’t hurt you. Power lines, GPS and long-range radio feel it.'),
   people('People’s reports', Icons.person_pin_circle_rounded, Color(0xFFA6DCC2), Color(0xFF1E6D4B),
@@ -159,11 +162,16 @@ class WorldEvent {
 
   bool get official => kind != WorldKind.people;
 
-  /// Whether it is somewhere. A solar storm is all around both poles, and a
-  /// mark for fifty weather alerts is only in the middle of them: neither has
-  /// a spot on a street map to open. The alerts for the place looked at are
-  /// there anyway.
-  bool get isPlace => kind != WorldKind.solar && alerts == 0;
+  /// Whether it is somewhere. A solar storm is all around both poles, a mark
+  /// for fifty weather alerts is only in the middle of them, and an iceberg
+  /// has drifted on: none has a spot on a street map to open. The alerts for
+  /// the place looked at are there anyway.
+  bool get isPlace => kind != WorldKind.solar && kind != WorldKind.iceberg && alerts == 0;
+
+  /// Of a volcano that has been erupting for months or years, with pauses:
+  /// the year it began. It is no news, and its [at] is the last day somebody
+  /// is known to have seen it.
+  int? get sinceYear => _number('sinceYear')?.toInt();
 
   /// How strong a solar storm got, on NOAA's scale.
   StormLevel? get solarLevel => StormLevel.of(_number('g')?.toInt() ?? 0);
@@ -199,6 +207,7 @@ class WorldEvent {
     },
     WorldKind.quake => 'Magnitude ${magnitude?.toStringAsFixed(1) ?? 'unknown'}',
     WorldKind.eruption => name.ifEmpty('A volcano'),
+    WorldKind.iceberg => 'Iceberg $name'.trim(),
     WorldKind.people => name,
     WorldKind.storm => 'Cyclone $name'.trim(),
     WorldKind.flood => alerts > 0 ? _alerts : _in('Flood'),
@@ -254,12 +263,22 @@ class WorldEvent {
       case WorldKind.quake:
         final depth = _number('depthKm');
         return [name, if (depth != null) '${depth.round()} km deep'].join(', ');
+      case WorldKind.eruption when sinceYear != null:
+        // Yasur has been at it since before Captain Cook came by.
+        final since = sinceYear! < 1800 ? 'for centuries' : 'since $sinceYear';
+        return 'Erupting on and off $since';
       case WorldKind.eruption:
         final top = _number('ashTopM'), moves = _compass[facts['ashMoves']];
         return [
           if (top != null) 'Ash up to ${(top / 1000).toStringAsFixed(1)} km${moves == null ? '' : ', drifting $moves'}',
           if (facts['alert'] case final String alert) 'USGS alert level $alert',
         ].join('. ').ifEmpty('Erupting');
+      case WorldKind.iceberg:
+        final long = _number('longKm'), wide = _number('wideKm'), area = _number('areaKm2');
+        return [
+          if (long != null && wide != null) '${long.round()} by ${wide.round()} km',
+          if (area != null) '${withCommas(area)} km² of ice',
+        ].join(', ').ifEmpty('Large enough to have a name');
       case WorldKind.storm:
         final wind = _number('windKmh'), near = facts['near'];
         return [
@@ -321,6 +340,8 @@ class WorldEvent {
     WorldKind.quake || WorldKind.people => ago(now.difference(from)),
     // Most last hours, so the day alone says little.
     WorldKind.tsunami || WorldKind.outage => 'Began ${ago(now.difference(from)).toLowerCase()}',
+    WorldKind.iceberg => 'Last seen ${dayAndMonth(at)}',
+    WorldKind.eruption when sinceYear != null => 'Last confirmed ${dayAndMonth(at)}',
     // Since the picture begins, for all it can say.
     WorldKind.eruption when now.difference(from).inDays >= 6 => 'For a week or longer',
     _ => 'Since ${dayAndMonth(from)}',
@@ -333,7 +354,7 @@ class WorldEvent {
       (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 8,
     WorldKind.tsunami => 85 + level * 12,
     WorldKind.storm => 70 + level * 8,
-    WorldKind.eruption => 50 + level * 10,
+    WorldKind.eruption => sinceYear != null ? 36 : 50 + level * 10,
     WorldKind.drought => 40 + level * 5,
     // A river over its banks is not a country under water.
     WorldKind.flood => (alerts > 0 ? 26 : 35) + level * 12,
@@ -341,6 +362,8 @@ class WorldEvent {
     WorldKind.fire => 38 + level * 6,
     WorldKind.weather => 30 + level * 9 + math.min(6, alerts / 8),
     WorldKind.solar => 34 + level * 12,
+    // They are always there, and far from nearly everybody.
+    WorldKind.iceberg => 8 + level * 4,
     WorldKind.people => 36 + level * 6 + (confirmed ? 4 : 0),
   };
 }

@@ -1,10 +1,11 @@
 /// Draws the command centre's globe, to look at.
 ///
-///     flutter test tool/render_globe_test.dart --dart-define=WORLD=world.json
+///     flutter test tool/render_globe_test.dart --dart-define=WORLD=world.json --dart-define=ICE=ice.png
 ///
 /// Writes build/globe-*.png: each look from a few sides, over a pole, half
 /// way to a flat map, and flat. WORLD is a saved answer of /v1/world;
-/// without it there are a few made-up events.
+/// without it there are a few made-up events. ICE is the file of its layer
+/// of sea ice.
 library;
 
 import 'dart:convert';
@@ -21,7 +22,7 @@ import 'package:holdfast/centre/world_event.dart';
 import 'package:holdfast/centre/world_feed.dart';
 import 'package:material_ui/material_ui.dart' show Canvas, Paint;
 
-const _world = String.fromEnvironment('WORLD');
+const _world = String.fromEnvironment('WORLD'), _ice = String.fromEnvironment('ICE');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -43,11 +44,18 @@ void main() {
     }
     all.sort((a, b) => b.rank(now).compareTo(a.rank(now)));
 
+    final ice = _ice.isEmpty
+        ? null
+        : (await (await ui.instantiateImageCodec(File(_ice).readAsBytesSync())).getNextFrame()).image;
+
     const size = Size(780, 700);
     final views = [
       GlobeView(size: size, lon: 125, lat: 5),
       GlobeView(size: size, lon: -75, lat: 20, zoom: 1.6),
       GlobeView(size: size, lon: -72, lat: 80),
+      GlobeView(size: size, lon: 20, lat: -80),
+      GlobeView(size: size, lon: -45, lat: -62, zoom: 3),
+      GlobeView(size: size, lon: -60, lat: 66, zoom: 3),
       GlobeView(size: size, lon: 125, lat: 5, flat: 0.2),
       GlobeView(size: size, lon: 125, lat: 5, flat: 0.55),
       GlobeView(size: size, lon: 125, lat: 5, flat: 1),
@@ -60,6 +68,7 @@ void main() {
         view: view,
         look: look,
         layers: const GlobeLayers(),
+        ice: ice,
         events: all,
         time: now,
         seconds: 4.2,
@@ -81,7 +90,7 @@ void main() {
         artist.paint(canvas, frame(view));
         canvas.restore();
       }
-      final image = await recorder.endRecording().toImage(size.width.toInt() * 3, size.height.toInt() * 2);
+      final image = await recorder.endRecording().toImage(size.width.toInt() * 3, size.height.toInt() * (views.length / 3).ceil());
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       File('build/globe-${look.name}.png').writeAsBytesSync(png!.buffer.asUint8List());
     }

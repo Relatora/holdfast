@@ -385,6 +385,7 @@ enum class WorldLook(
             "drought" to (c(0xFFE2C98F) to c(0xFF7A5D1D)),
             "outage" to (c(0xFFC3B5FF) to c(0xFF5A3FC0)),
             "weather" to (c(0xFFE9EEF6) to c(0xFF46566A)),
+            "iceberg" to (c(0xFFB4F1FF) to c(0xFF14708A)),
             "solar" to (c(0xFFD4F55B) to c(0xFF557000)),
         )
     }

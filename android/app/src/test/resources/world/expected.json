@@ -280,6 +280,22 @@
   "lon": 48.402
  },
  {
+  "id": "gvp:257100",
+  "kind": "eruption",
+  "title": "Yasur",
+  "detail": "Erupting on and off for centuries",
+  "lat": -19.532,
+  "lon": 169.447
+ },
+ {
+  "id": "gvp:390020",
+  "kind": "eruption",
+  "title": "Erebus",
+  "detail": "Erupting on and off since 1972",
+  "lat": -77.53,
+  "lon": 167.17
+ },
+ {
   "id": "fires:f:line1",
   "kind": "fire",
   "title": "2 large fires",
@@ -294,14 +310,6 @@
   "detail": "Nigeria, Côte d'Ivoire, 41,033 hectares burnt",
   "lat": 8.8685,
   "lon": 0.88495
- },
- {
-  "id": "g:0",
-  "kind": "solar",
-  "title": "Solar storm",
-  "detail": "Northern and southern lights, further from the poles than usual",
-  "lat": 65.0,
-  "lon": -90.0
  },
  {
   "id": "alerts:flood:canada:CFW:fea1-3224",
@@ -350,6 +358,14 @@
   "detail": "2 official alerts, the last until 27 Dec 16:00 UTC",
   "lat": 3.2,
   "lon": -77.4
+ },
+ {
+  "id": "g:0",
+  "kind": "solar",
+  "title": "Solar storm",
+  "detail": "Northern and southern lights, further from the poles than usual",
+  "lat": 65.0,
+  "lon": -90.0
  },
  {
   "id": "usgs:us7000u7ci",
@@ -462,5 +478,21 @@
   "detail": "44 km SSE of Champerico, Guatemala, 35 km deep",
   "lat": 13.9482,
   "lon": -91.7017
+ },
+ {
+  "id": "usnic:D15A",
+  "kind": "iceberg",
+  "title": "Iceberg D15A",
+  "detail": "94 by 41 km, 3,037 km² of ice",
+  "lat": -66.63,
+  "lon": 81.92
+ },
+ {
+  "id": "usnic:C99",
+  "kind": "iceberg",
+  "title": "Iceberg C99",
+  "detail": "Large enough to have a name",
+  "lat": -60.1,
+  "lon": 10.5
  }
 ]

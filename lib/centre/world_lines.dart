@@ -216,6 +216,7 @@ class WorldSheet extends StatelessWidget {
     WorldKind.solar => 'No solar storm in the past week.',
     WorldKind.tsunami => 'No warnings in the past week.',
     WorldKind.weather => 'No alerts for severe weather right now.',
+    WorldKind.iceberg => 'No word on any right now.',
     _ => 'None in the past week, as far as we know.',
   };
 
@@ -233,6 +234,13 @@ class WorldSheet extends StatelessWidget {
           'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '
           'Ocean, the Mediterranean and the North-East Atlantic have centres of their own, and are not here. Holdfast '
           'only checks while it is open, so sirens and your phone’s own alerts come first.',
+    WorldKind.eruption =>
+      '${kind.advice}\n\nNew eruptions are here within the hour, from the ash warnings to aircraft. Those that have gone '
+          'on for months or years come from the Smithsonian, which confirms them by hand some weeks later.',
+    WorldKind.iceberg =>
+      '${kind.advice}\n\nThe U.S. National Ice Center goes through the satellite pictures and names those that are at '
+          'least 19 km long or 69 km² large. The Arctic has icebergs too, off Greenland and Newfoundland, but smaller '
+          'ones, which are not here.',
     _ => kind.advice,
   };
 }

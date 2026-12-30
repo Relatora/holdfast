@@ -20,6 +20,10 @@ test('says what the app says', () => {
   assert.equal(said(at('quake', { facts: { magnitude: 6, depthKm: 12.4 } })), 'Magnitude 6.0 | Peru, 12 km deep | 24 hours ago');
   assert.equal(said(at('eruption', { name: 'Fuego', facts: { ashTopM: 4572, ashMoves: 'W' }, from: '2026-12-19T12:00:00Z' })),
     'Fuego | Ash up to 4.6 km, drifting west | For a week or longer');
+  assert.equal(said(at('eruption', { name: 'Erebus', facts: { sinceYear: 1972 }, at: '2026-11-15T00:00:00Z' })),
+    'Erebus | Erupting on and off since 1972 | Last confirmed 15 Nov');
+  assert.equal(said(at('iceberg', { name: 'D15A', facts: { longKm: 93.5, wideKm: 40.7, areaKm2: 3037 }, at: '2026-12-24T00:00:00Z' })),
+    'Iceberg D15A | 94 by 41 km, 3,037 km² of ice | Last seen 24 Dec');
   assert.equal(said(at('storm', { name: 'Zita', facts: { windKmh: 120.4, near: 'French Polynesia' } })),
     'Cyclone Zita | Winds up to 120 km/h, near French Polynesia | Since 25 Dec');
   assert.equal(said(at('drought', { name: 'Chile, Peru, Bolivia', facts: { areaKm2: 90055 } })),

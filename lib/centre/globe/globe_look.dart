@@ -16,6 +16,7 @@ enum GlobeLook {
     coast: Color(0xFF7FB9A3),
     border: Color(0x8C0C262C),
     grid: Color(0x1AA6DCC2),
+    ice: Color(0xE8CFE9EE),
     dark: Color(0xFF030E14),
     darkness: 0.62,
     air: Color(0xFF78D2BE),
@@ -32,6 +33,7 @@ enum GlobeLook {
     coast: Color(0xFF6B9B90),
     border: Color(0x6B48646A),
     grid: Color(0x1410262B),
+    ice: Color(0xF27FC0E2),
     dark: Color(0xFF103A48),
     darkness: 0.42,
     air: Color(0xFFFFFFFF),
@@ -50,6 +52,7 @@ enum GlobeLook {
     coast: Color(0xFF8A1C04),
     border: Color(0xB3000000),
     grid: Color(0x17FF320A),
+    ice: Color(0xFF6B1603),
     dark: Color(0xFF000000),
     darkness: 0.6,
     air: Color(0xFFA01E05),
@@ -67,6 +70,7 @@ enum GlobeLook {
     required this.coast,
     required this.border,
     required this.grid,
+    required this.ice,
     required this.dark,
     required this.darkness,
     required this.air,
@@ -78,6 +82,10 @@ enum GlobeLook {
   /// Behind the globe, and around it.
   final Color stage, stageGlow;
   final Color sea, deep, land, coast, border, grid;
+
+  /// The sea where all of it is ice. It has to tell from the land too, which
+  /// is pale itself in the light look.
+  final Color ice;
 
   /// The side of the world where it is night, and how strongly.
   final Color dark;

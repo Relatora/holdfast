@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -12,7 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import '../net/network_gate.dart';
+import '../terrain/height_shelf.dart';
 import 'world_event.dart';
+import 'world_layer.dart';
 
 /// One place the picture is put together from.
 class WorldSource {
@@ -29,7 +32,13 @@ class WorldSource {
 }
 
 class WorldPicture {
-  const WorldPicture({required this.now, required this.from, required this.sources, required this.events});
+  const WorldPicture({
+    required this.now,
+    required this.from,
+    required this.sources,
+    required this.events,
+    this.layers = const [],
+  });
 
   /// Reads the server's answer. Throws a [FormatException] for anything that
   /// isn't one; an event it can't read is left out.
@@ -60,6 +69,10 @@ class WorldPicture {
           for (final e in events)
             ?WorldEvent.fromJson(e, source: names[WorldKind.values.asNameMap()[e is Map ? e['kind'] : null]] ?? ''),
         ],
+        layers: switch (json['layers']) {
+          final List all => [for (final l in all) ?WorldLayer.fromJson(l)],
+          _ => const [], // from a server of before there were any
+        },
       );
     }
     throw const FormatException('Not a picture of the world');
@@ -68,6 +81,9 @@ class WorldPicture {
   final DateTime now, from;
   final List<WorldSource> sources;
   final List<WorldEvent> events;
+
+  /// The newest of each there is.
+  final List<WorldLayer> layers;
 }
 
 class WorldFeed extends ChangeNotifier {
@@ -76,9 +92,11 @@ class WorldFeed extends ChangeNotifier {
     required this.gate,
     http.Client? client,
     String server = Config.serverUrl,
+    HeightShelf? shelf,
     this.onAnswer,
   })
     : _client = client ?? GatedClient(gate),
+      _shelf = shelf ?? layerShelf(),
       _url = Uri.parse('$server/v1/world') {
     if (prefs.getString(_kLast) case final last?) {
       try {
@@ -96,6 +114,7 @@ class WorldFeed extends ChangeNotifier {
   final SharedPreferences prefs;
   final NetworkGate gate;
   final http.Client _client;
+  final HeightShelf _shelf;
   final Uri _url;
 
   /// Gets every new answer of the server as it came.
@@ -119,7 +138,55 @@ class WorldFeed extends ChangeNotifier {
   set watched(bool value) {
     _centre = value;
     _watch();
+    value ? unawaited(_loadLayers()) : _dropLayers();
   }
+
+  // ---- Layers --------------------------------------------------------------------
+
+  /// What is in memory, by the layer's name.
+  final _layers = <String, ({WorldLayer layer, ui.Image image})>{};
+  bool _loading = false;
+
+  /// The one that is there to be shown, and its picture.
+  WorldLayer? layer(String id) => _layers[id]?.layer;
+  ui.Image? picturesOf(String id) => _layers[id]?.image;
+
+  /// Gets what the picture speaks of, from the device or else the server.
+  Future<void> _loadLayers() async {
+    if (_loading || !_centre) return;
+    _loading = true;
+    try {
+      for (final layer in picture?.layers ?? const <WorldLayer>[]) {
+        if (layer.id != WorldLayer.seaIce || layer.file == _layers[layer.id]?.layer.file) continue;
+        if (layer.isWorthless(DateTime.now())) continue;
+        try {
+          var bytes = await _shelf.read(layer.file);
+          if (bytes == null) {
+            if (!gate.online) continue;
+            final response = await _client.get(_url.resolve('world/layers/${layer.file}')).timeout(const Duration(seconds: 30));
+            if (response.statusCode != 200) continue; // there is a newer one by now
+            bytes = response.bodyBytes;
+            await _shelf.write(layer.file, bytes);
+            await _shelf.trim(limit: 1 << 20);
+          }
+          final codec = await ui.instantiateImageCodec(bytes);
+          final image = (await codec.getNextFrame()).image;
+          codec.dispose();
+          if (!_centre || _gone) return image.dispose();
+          _layers[layer.id] = (layer: layer, image: image);
+          notifyListeners();
+        } on Object catch (error) {
+          debugPrint('World layer ${layer.id}: $error');
+        }
+      }
+    } finally {
+      _loading = false;
+    }
+  }
+
+  /// Not disposed of: a globe on its way out may still be drawing one. The
+  /// last to let go of it frees it.
+  void _dropLayers() => _layers.clear();
 
   /// A line or a page somewhere shows some of it, until [lookAway]. There can
   /// be several at once, beside the command centre.
@@ -169,6 +236,7 @@ class WorldFeed extends ChangeNotifier {
       final body = utf8.decode(response.bodyBytes);
       picture = WorldPicture.fromJson(jsonDecode(body));
       failed = false;
+      unawaited(_loadLayers());
       prefs.setString(_kLast, body).ignore();
       onAnswer?.call(body);
       // A server that has only just started has some of it still to come.
@@ -191,6 +259,8 @@ class WorldFeed extends ChangeNotifier {
     _gone = true;
     _watched = false;
     _timer?.cancel();
+    _centre = false;
+    _dropLayers();
     gate.removeListener(_again);
     super.dispose();
   }

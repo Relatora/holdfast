@@ -59,6 +59,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/events", s.postEvents)
 	mux.HandleFunc("GET /v1/events", s.getEvents)
 	mux.HandleFunc("GET /v1/world", s.getWorld)
+	mux.HandleFunc("GET /v1/world/layers/{file}", s.getWorldLayer)
 	mux.HandleFunc("POST /v1/speeds", s.postSpeeds)
 	mux.HandleFunc("GET /v1/traffic", s.getTraffic)
 	mux.HandleFunc("POST /v1/complaints", s.postComplaint)
