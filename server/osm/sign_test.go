@@ -33,3 +33,26 @@ func TestSigns(t *testing.T) {
 		}
 	}
 }
+
+// Lights that the map has only on the crossings for people on foot.
+func TestLightsAtACrossing(t *testing.T) {
+	d := decode(t, networkOf(readOverpass(t, "testdata/crossings.json")).Whole())
+	want := map[string][]uint64{
+		// A crossing with lights on either side of Second Street, each for
+		// those who come from both sides. Then past one that says it has
+		// none and one with only stripes, to one with lights where the
+		// direction is that of the people crossing.
+		"Main Street":   {lightAtEnd, lightAtStart, lightAtEnd, lightAtStart | lightAtEnd, lightAtStart},
+		"Second Street": {0},
+		"":              {0}, // people on foot are not told
+	}
+	got := map[string][]uint64{}
+	for i, name := range d.names {
+		got[name] = append(got[name], d.flags[i])
+	}
+	for name, flags := range want {
+		if !slices.Equal(got[name], flags) {
+			t.Errorf("%q: %v, not %v", name, got[name], flags)
+		}
+	}
+}

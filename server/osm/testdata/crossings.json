@@ -1,0 +1,15 @@
+{"elements": [
+  {"type": "way", "id": 1, "nodes": [1, 2, 3, 4, 5, 6, 7, 8], "tags": {"highway": "residential", "name": "Main Street"}},
+  {"type": "way", "id": 2, "nodes": [3, 20], "tags": {"highway": "residential", "name": "Second Street"}},
+  {"type": "way", "id": 3, "nodes": [2, 30], "tags": {"highway": "footway"}},
+  {"type": "node", "id": 1, "lat": 45, "lon": -75.01},
+  {"type": "node", "id": 2, "lat": 45, "lon": -75.0052, "tags": {"highway": "crossing", "crossing": "traffic_signals"}},
+  {"type": "node", "id": 3, "lat": 45, "lon": -75.005},
+  {"type": "node", "id": 4, "lat": 45, "lon": -75.0048, "tags": {"highway": "crossing", "crossing": "uncontrolled", "crossing:signals": "yes"}},
+  {"type": "node", "id": 5, "lat": 45, "lon": -75.003, "tags": {"highway": "crossing", "crossing": "traffic_signals", "crossing:signals": "no"}},
+  {"type": "node", "id": 6, "lat": 45, "lon": -75.002, "tags": {"highway": "crossing", "crossing": "uncontrolled"}},
+  {"type": "node", "id": 7, "lat": 45, "lon": -75.001, "tags": {"highway": "crossing", "crossing": "traffic_signals", "direction": "forward"}},
+  {"type": "node", "id": 8, "lat": 45, "lon": -75.0},
+  {"type": "node", "id": 20, "lat": 45.004, "lon": -75.005},
+  {"type": "node", "id": 30, "lat": 45.001, "lon": -75.0052}
+]}
