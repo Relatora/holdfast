@@ -69,6 +69,69 @@ void main() {
     expect(asked, 1);
   });
 
+  /// Drags the row of [label] so many rows down, or up.
+  Future<void> drag(WidgetTester tester, String label, int rows) async {
+    final handle = find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Move $label');
+    final finger = await tester.startGesture(tester.getCenter(handle));
+    for (var i = 0; i < rows.abs() * 3; i++) {
+      await finger.moveBy(Offset(0, rows.sign * 17));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  }
+
+  List<String> order() => [for (final p in directions.points) p.label];
+
+  testWidgets('the start is dragged into the trip, and back to where Go works', (tester) async {
+    await directions.setPlaces([shop, home]);
+    await show(tester, height: 900);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Take out My location'), findsNothing);
+    expect(find.text('1'), findsOneWidget, reason: 'the first stop, as on the map');
+
+    await drag(tester, 'My location', 1);
+    expect(order(), ['Shop', 'My location', 'Home']);
+    expect(directions.start, shop);
+    expect(find.byTooltip('Take out My location'), findsOneWidget);
+
+    await drag(tester, 'My location', -1);
+    expect(order(), ['My location', 'Shop', 'Home']);
+    expect((directions.start, directions.fromMyLocation), (null, true));
+  });
+
+  testWidgets('Done stays in sight on the smallest phone with large letters', (tester) async {
+    await directions.setPlaces([shop, sam, home]);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await show(tester, height: 640);
+    await tester.scrollUntilVisible(find.text('Change'), 60, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.widgetWithText(DeckButton, 'Done')).bottom, lessThanOrEqualTo(640));
+    // The last rows are out of sight, and still within a finger's reach.
+    await drag(tester, 'My location', 3);
+    expect(order(), ['Shop', "Sam's house", 'Home', 'My location']);
+    await tester.tap(find.widgetWithText(DeckButton, 'Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change'), findsOneWidget);
+  });
+
+  testWidgets('the end can become the start', (tester) async {
+    await directions.setPlaces([shop, home]);
+    await show(tester, height: 900);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    await drag(tester, 'Home', -2);
+    expect(order(), ['Home', 'My location', 'Shop']);
+    await tester.tap(find.widgetWithText(DeckButton, 'Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('From Home. Go works once you are there.'), findsOneWidget);
+    expect(find.byTooltip('Swap start and destination'), findsOneWidget);
+  });
+
   testWidgets('places are dragged into another order, the end too, and taken out', (tester) async {
     await directions.setPlaces([shop, sam, home]);
     await show(tester);
@@ -77,15 +140,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    // The end up to the top.
-    final handle = find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Move Home');
-    final drag = await tester.startGesture(tester.getCenter(handle));
-    for (var i = 0; i < 8; i++) {
-      await drag.moveBy(const Offset(0, -18));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await drag.up();
-    await tester.pumpAndSettle();
+    // The end up to right after the start.
+    await drag(tester, 'Home', -2);
     expect(directions.places, [home, shop, sam]);
     expect(directions.destinationLabel, "Sam's house");
 
@@ -104,7 +160,7 @@ void main() {
     await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('Quickest order'));
+      await tester.tap(find.text('Best order'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pumpAndSettle();

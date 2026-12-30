@@ -5,53 +5,44 @@ import '../platform/feel.dart';
 import '../theme/holdfast_colors.dart';
 import 'trip_stops.dart';
 
-/// The places of a trip in order, to drag into another one, the end of it
-/// included.
-class StopList extends StatefulWidget {
+/// A trip in order, to drag into another one: where it starts, the stops, and
+/// the end of it.
+class StopList extends StatelessWidget {
   const StopList({
     super.key,
-    required this.places,
-    required this.onPlaces,
-    required this.onDone,
-    this.onQuickest,
-    this.onAdd,
-    this.busy = false,
+    required this.points,
+    required this.onPoints,
+    this.live = false,
+    this.keepLast = true,
+    this.onKeepLast,
     this.saved,
   });
 
-  /// Everywhere the trip goes, the end last.
-  final List<TripStop> places;
-  final ValueChanged<List<TripStop>> onPlaces;
-  final VoidCallback onDone;
+  /// The start of the trip, and everywhere it goes, the end last.
+  final List<TripStop> points;
+  final ValueChanged<List<TripStop>> onPoints;
 
-  /// Finds the quickest order; with `true` the trip still ends where it does.
-  final ValueChanged<bool>? onQuickest;
-  final VoidCallback? onAdd;
-
-  /// A route is being worked out.
-  final bool busy;
+  /// It starts at your own position. That can be moved, and not be taken out.
+  final bool live;
+  /// Whether the quickest order still ends where the trip does. Without
+  /// [onKeepLast] none is looked for.
+  final bool keepLast;
+  final ValueChanged<bool>? onKeepLast;
 
   /// How much sooner the order that was looked for gets you there.
   final Duration? saved;
 
-  @override
-  State<StopList> createState() => _StopListState();
-}
-
-class _StopListState extends State<StopList> {
-  bool _keepLast = true;
-
   void _move(int from, int to) {
     Feel.firm();
-    final places = [...widget.places];
-    places.insert(to, places.removeAt(from));
-    widget.onPlaces(places);
+    final moved = [...points];
+    moved.insert(to, moved.removeAt(from));
+    onPoints(moved);
   }
 
   @override
   Widget build(BuildContext context) {
     final on = HoldfastColors.of(context).onField;
-    final places = widget.places, last = places.length - 1;
+    final last = points.length - 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -67,20 +58,31 @@ class _StopListState extends State<StopList> {
               borderRadius: BorderRadius.circular(12),
               child: child,
             ),
-            itemCount: places.length,
+            itemCount: points.length,
             onReorderItem: _move,
             itemBuilder: (context, i) => Row(
-              key: ValueKey(places[i]),
+              // A round trip has one place twice.
+              key: ValueKey((points[i], points.take(i).where((p) => p == points[i]).length)),
               children: [
                 SizedBox(
                   width: 34,
-                  child: i == last
-                      ? Icon(Icons.flag_rounded, color: on, size: 22)
+                  // The signs and numbers that are on the map.
+                  child: i == 0 || i == last
+                      ? Icon(
+                          i == last
+                              ? Icons.flag_rounded
+                              : live
+                              ? Icons.my_location_rounded
+                              : Icons.trip_origin_rounded,
+                          color: on,
+                          size: 22,
+                          semanticLabel: i == last ? 'Ends at' : 'Starts at',
+                        )
                       : CircleAvatar(
                           radius: 11,
                           backgroundColor: on,
                           child: Text(
-                            '${i + 1}',
+                            '$i',
                             textScaler: TextScaler.noScaling,
                             style: TextStyle(
                               color: DeckScope.of(context).field,
@@ -93,25 +95,26 @@ class _StopListState extends State<StopList> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    places[i].label,
+                    points[i].label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: on, fontSize: 16, fontWeight: FontWeight.w500),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Take out ${places[i].label}',
-                  color: on,
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => widget.onPlaces([...places]..removeAt(i)),
-                ),
+                if (i > 0 || !live)
+                  IconButton(
+                    tooltip: 'Take out ${points[i].label}',
+                    color: on,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => onPoints([...points]..removeAt(i)),
+                  ),
                 ReorderableDragStartListener(
                   index: i,
                   child: MouseRegion(
                     cursor: SystemMouseCursors.grab,
                     child: SizedBox.square(
                       dimension: 48,
-                      child: Icon(Icons.drag_handle_rounded, color: on, semanticLabel: 'Move ${places[i].label}'),
+                      child: Icon(Icons.drag_handle_rounded, color: on, semanticLabel: 'Move ${points[i].label}'),
                     ),
                   ),
                 ),
@@ -119,30 +122,21 @@ class _StopListState extends State<StopList> {
             ),
           ),
         ),
-        if (widget.saved case final saved?)
+        if (saved case final saved?)
           DeckNote(
             icon: Icons.check_rounded,
             text: saved == Duration.zero
                 ? 'This is the quickest order already.'
                 : 'The quickest order, ${saved.inMinutes < 1 ? 'a little' : '${saved.inMinutes} min'} sooner.',
           ),
-        // With two places there is only one order that ends at the last.
-        if (widget.onQuickest != null && places.length > 2)
+        // With two places to go to there is only one order that ends at the last.
+        if (onKeepLast != null && points.length > 3)
           DeckNote(
             icon: Icons.flag_rounded,
-            text: _keepLast ? 'The trip ends at ${places[last].label}' : 'The trip can end anywhere',
-            action: _keepLast ? 'End anywhere' : 'Keep the end',
-            onAction: () => setState(() => _keepLast = !_keepLast),
+            text: keepLast ? 'The trip ends at ${points[last].label}' : 'The trip can end anywhere',
+            action: keepLast ? 'End anywhere' : 'Keep the end',
+            onAction: () => onKeepLast!(!keepLast),
           ),
-        DeckActions([
-          DeckButton(icon: Icons.add_location_alt_rounded, tooltip: 'Add a stop', onPressed: widget.busy ? null : widget.onAdd),
-          if (widget.onQuickest case final onQuickest?)
-            DeckButton(
-              label: 'Quickest order',
-              onPressed: widget.busy ? null : () => onQuickest(_keepLast && places.length > 2),
-            ),
-          DeckButton(label: 'Done', main: true, onPressed: widget.onDone),
-        ]),
       ],
     );
   }

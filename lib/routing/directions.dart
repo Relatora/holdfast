@@ -171,14 +171,25 @@ class Directions extends ChangeNotifier {
   bool fromMyLocation = false;
   LatLng? _myLocation;
 
-  /// The place the trip starts at, once its ends have been swapped (see
-  /// [swapEnds]). Null while it starts at your position or the map centre.
+  /// The place the trip starts at, once another was put first (see
+  /// [setPoints] and [swapEnds]). Null while it starts at your position or the
+  /// map centre.
   TripStop? get start => _start;
   TripStop? _start;
+
+  /// The whole trip in order: where it starts, and every place it goes to.
+  List<TripStop> get points => [if (origin case final from?) _start ?? _firstStart(from), ...places];
+  TripStop _firstStart(LatLng at) => TripStop(at, fromMyLocation ? 'My location' : 'The map centre');
 
   /// What the trip started from before that, and whether it was your position.
   LatLng? _swappedFrom;
   bool _swappedMine = false;
+
+  /// Whether your position is still in the trip, only not at its start.
+  bool get goesHome => _start != null && _swappedMine && places.any((p) => p.at == _swappedFrom);
+
+  /// Whether swapping its ends makes the trip start from there again.
+  bool get swapsBack => _start != null && door == _swappedFrom;
 
   /// What had been decided about parking by then: the lot, or null for the
   /// door. Null as a whole when nobody had.
@@ -326,6 +337,51 @@ class Directions extends ChangeNotifier {
     if (!isOpen) return;
     if (from != null) _startAt(from);
     if (to.isEmpty) return close();
+    _callAt(to, from: from);
+    await _prepare();
+  }
+
+  /// Goes by [to] instead, which has the start of the trip too, as [points]
+  /// has. Whatever is first is where it starts. Your own position is live again
+  /// once it is back there; anywhere else it is the spot it was when it left.
+  Future<void> setPoints(List<TripStop> to) async {
+    final from = origin;
+    if (!isOpen || from == null) return;
+    if (to.length < 2) return close();
+    // A car park is where a drive ends. Anywhere else in the trip it is the
+    // place itself that was meant.
+    if (parkedAt != null) {
+      final lot = places.last, itself = TripStop(_door!, _doorLabel);
+      to = [for (final (i, p) in to.indexed) p == lot && i < to.length - 1 ? itself : p];
+    }
+    final first = to.first;
+    if (first == points.first) return setPlaces(to.sublist(1));
+    if (_start == null) {
+      _swappedFrom = from;
+      _swappedMine = fromMyLocation;
+    }
+    // What was decided about parking was for another trip than this.
+    _swappedParking = null;
+    final again = first.at == _swappedFrom;
+    _start = again ? null : first;
+    origin = first.at;
+    fromMyLocation = again && _swappedMine;
+    notice = null;
+    _callAt(to.sublist(1));
+    if (fromMyLocation && !await _whereYouAreNow()) return;
+    await _prepare();
+  }
+
+  /// The trip starts where you are, and you may have moved since that was last
+  /// looked up. False when something else was asked for meanwhile.
+  Future<bool> _whereYouAreNow() async {
+    final mine = _question, here = await locate();
+    if (mine != _question) return false;
+    if (here != null && covers(here)) origin = _myLocation = here;
+    return true;
+  }
+
+  void _callAt(List<TripStop> to, {LatLng? from}) {
     _question++;
     if (parkedAt != null && to.last.at == destination) {
       _stops = to.sublist(0, to.length - 1);
@@ -338,14 +394,14 @@ class Directions extends ChangeNotifier {
       destination = to.last.at;
       destinationLabel = to.last.label;
     }
-    // On the road the way to a new place isn't changed once more.
-    if (from != null) _parkingSettled = true;
+    // On the road the way to a new place isn't changed once more. And on the
+    // way back to where you were, nobody asked for a car park.
+    if (from != null || _start != null && destination == _swappedFrom) _parkingSettled = true;
     plan = null;
     error = null;
     saved = null;
     busy = true;
     notifyListeners();
-    await _prepare();
   }
 
   /// The way back: from the destination to where the trip started, by the same
@@ -355,9 +411,9 @@ class Directions extends ChangeNotifier {
     final from = origin, to = door;
     if (from == null || to == null) return;
     final mine = ++_question, toLabel = doorLabel;
-    final end = _start ?? TripStop(from, fromMyLocation ? 'My location' : 'The map centre');
+    final end = _start ?? _firstStart(from);
     // Not when another destination was chosen since: that is where it starts.
-    final asItWas = _start != null && to == _swappedFrom;
+    final asItWas = swapsBack;
     if (_start == null) {
       _swappedFrom = from;
       _swappedMine = fromMyLocation;
@@ -379,12 +435,7 @@ class Directions extends ChangeNotifier {
     saved = null;
     busy = true;
     notifyListeners();
-    if (fromMyLocation) {
-      // You may have moved since.
-      final here = await locate();
-      if (mine != _question) return;
-      if (here != null && covers(here)) origin = _myLocation = here;
-    }
+    if (fromMyLocation && !await _whereYouAreNow()) return;
     await _prepare();
     if (parking?.lot case final lot? when mine == _question && mode == TravelMode.car) park(lot);
   }
@@ -449,12 +500,15 @@ class Directions extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The trip starts where you are again. What was your position when its ends
-  /// were swapped no longer is.
+  /// The trip starts where you are again. What was your position when another
+  /// place was put first no longer is.
   void _leaveSwap() {
     if (_start == null) return;
     _start = null;
-    if (_swappedMine && destination == _swappedFrom) destinationLabel = 'Where you set out';
+    if (!_swappedMine) return;
+    const then = 'Where you set out';
+    if (destination == _swappedFrom) destinationLabel = then;
+    _stops = [for (final stop in _stops) stop.at == _swappedFrom ? TripStop(stop.at, then) : stop];
   }
 
   void _startAt(LatLng here) {
