@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' as ui show Image;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
@@ -23,6 +24,7 @@ class Globe extends StatefulWidget {
     required this.events,
     required this.time,
     this.layers = const GlobeLayers(),
+    this.ice,
     this.selected,
     this.covered = 0,
     this.under = const [],
@@ -40,6 +42,10 @@ class Globe extends StatefulWidget {
   /// The moment it shows.
   final DateTime time;
   final GlobeLayers layers;
+
+  /// The ice on the sea, if it is known: the whole world, Greenwich in the
+  /// middle, white for ice.
+  final ui.Image? ice;
   final String? selected;
 
   /// How much of the bottom is under something else.
@@ -271,6 +277,7 @@ class _GlobePainter extends CustomPainter {
         view: globe.controller.view(size, covered: globe.covered),
         look: look,
         layers: globe.layers,
+        ice: globe.ice,
         events: globe.events,
         time: globe.time,
         seconds: state._seconds,

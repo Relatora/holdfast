@@ -18,6 +18,7 @@ import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/regions/region_files.dart';
 import 'package:holdfast/regions/region_store.dart';
 import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/terrain/height_shelf.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/theme/theme_reveal.dart';
 import 'package:http/http.dart' as http;
@@ -98,6 +99,18 @@ class _Device implements LocationPlatform {
   );
 }
 
+class MemoryShelf implements HeightShelf {
+  final files = <String, Uint8List>{};
+  @override
+  Future<Uint8List?> read(String name) async => files[name];
+  @override
+  Future<void> write(String name, Uint8List bytes) async => files[name] = bytes;
+  @override
+  Future<bool> has(String name) async => files.containsKey(name);
+  @override
+  Future<void> trim({int limit = 0}) async {}
+}
+
 class Centre {
   Centre(this.settings, this.hazards, this.feed, this._asked);
   final List<Uri> _asked;
@@ -145,6 +158,9 @@ Future<Centre> showCentre(
   Size size = const Size(1440, 900),
   Map<String, Object> prefs = const {'onboardingDismissed': true},
   String? world,
+
+  /// The file of any layer over the globe.
+  Uint8List? layer,
   int status = 200,
   ThemeData? theme,
   bool still = false,
@@ -183,7 +199,9 @@ Future<Centre> showCentre(
   final feed = WorldFeed(
     prefs: await SharedPreferences.getInstance(),
     gate: gate,
+    shelf: MemoryShelf(),
     client: MockClient((r) async {
+      if (r.url.path.contains('/layers/')) return http.Response.bytes(layer ?? const [], layer == null ? 404 : 200);
       asked.add(r.url);
       return http.Response.bytes(utf8.encode(body), status);
     }),

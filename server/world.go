@@ -34,7 +34,7 @@ const worldSpan = 7 * 24 * time.Hour
 // WorldEvent is one hazard somewhere on Earth.
 type WorldEvent struct {
 	ID    string  `json:"id"`
-	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage, solar, tsunami or weather
+	Kind  string  `json:"kind"` // quake, eruption, storm, flood, drought, fire, outage, solar, tsunami, weather or iceberg
 	Name  string  `json:"name"` // of the storm or volcano, or where it is
 	Lat   float64 `json:"lat"`
 	Lon   float64 `json:"lon"`
@@ -69,6 +69,7 @@ type worldSource struct {
 type World struct {
 	mu      sync.RWMutex
 	sources []*worldSource
+	layers  []*worldLayer
 }
 
 // NewWorld reads from the real sources. Without outages the picture has none,
@@ -81,6 +82,8 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 	}
 	w := &World{sources: []*worldSource{
 		{ID: "usgs", Name: "U.S. Geological Survey", Kinds: []string{"quake"}, Every: 5 * time.Minute, read: worldQuakes(client, quakesURL)},
+		// Before the ash, so that apps take that for the main source of eruptions.
+		{ID: "gvp", Name: volcanoesSource, Kinds: []string{"eruption"}, Every: time.Hour, read: standingEruptions(client, volcanoesURL)},
 		{ID: "ash", Name: "Air traffic ash warnings and USGS volcano alerts", Kinds: []string{"eruption"}, Every: 15 * time.Minute, read: ash},
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 		{ID: "swpc", Name: "NOAA Space Weather Prediction Center", Kinds: []string{"solar"}, Every: 10 * time.Minute, read: solarStorms(client, solarURL)},
@@ -89,6 +92,9 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		// itself whose word it is.
 		{ID: "alerts", Name: alertsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWeatherSource(client).read},
 		{ID: "wmo", Name: warningsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWarningSource(client).read},
+		{ID: "usnic", Name: "U.S. National Ice Center", Kinds: []string{"iceberg"}, Every: time.Hour, read: icebergs(client, icebergsURL)},
+	}, layers: []*worldLayer{
+		{ID: "ice", Name: seaIceSource, Every: 3 * time.Hour, read: (&seaIce{client: client, url: seaIceURL}).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})
@@ -98,6 +104,9 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 
 // Run keeps every source fresh until ctx is cancelled.
 func (w *World) Run(ctx context.Context) {
+	for _, l := range w.layers {
+		go w.runLayer(ctx, l)
+	}
 	for _, s := range w.sources {
 		go func() {
 			for {
@@ -136,6 +145,7 @@ type worldView struct {
 	From    time.Time    `json:"from"`
 	Sources []sourceView `json:"sources"`
 	Events  []WorldEvent `json:"events"`
+	Layers  []layerView  `json:"layers,omitempty"`
 }
 
 type sourceView struct {
@@ -168,6 +178,12 @@ func (w *World) view(now time.Time) worldView {
 			}
 		}
 	}
+	for _, l := range w.layers {
+		if l.file != nil {
+			v.Layers = append(v.Layers, layerView{ID: l.ID, Name: l.Name, Day: l.day.UTC(), File: l.fileName()})
+		}
+	}
+	v.Events = withoutDoubles(v.Events)
 	slices.SortFunc(v.Events, func(a, b WorldEvent) int { return cmp.Or(a.From.Compare(b.From), strings.Compare(a.ID, b.ID)) })
 	return v
 }

@@ -22,6 +22,7 @@ import 'globe/globe_view.dart';
 import 'home_link.dart';
 import 'world_event.dart';
 import 'world_feed.dart';
+import 'world_layer.dart';
 import 'world_model.dart';
 
 /// What to say of [event], or of there being none. [isBlank] is for when
@@ -687,6 +688,9 @@ class SourcesPanel extends StatelessWidget {
             source.ok == null ? 'No answer yet' : 'Checked ${ago(now.difference(source.ok!)).toLowerCase()}',
             good: !source.isLate(now),
           ),
+        for (final layer in picture?.layers ?? const <WorldLayer>[])
+          if (layer.id == WorldLayer.seaIce)
+            line(layer.source, 'Sea ice', 'As it was on ${dayAndMonth(layer.day)}', good: !layer.isLate(now)),
         line(
           'People, and the fire agencies of Canada and the US',
           'Reports and wildfires',

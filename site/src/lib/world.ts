@@ -5,7 +5,7 @@
  */
 
 export type Kind =
-  | 'quake' | 'eruption' | 'tsunami' | 'storm' | 'flood' | 'fire' | 'drought' | 'outage' | 'weather' | 'solar';
+  | 'quake' | 'eruption' | 'tsunami' | 'storm' | 'flood' | 'fire' | 'drought' | 'outage' | 'weather' | 'iceberg' | 'solar';
 
 export interface WorldEvent {
   id: string;
@@ -16,6 +16,8 @@ export interface WorldEvent {
   /** 1 to 3, how much it matters. */
   level: number;
   from: Date;
+  /** The last word on it. */
+  at: Date;
   /** When it was over; without it, it goes on. */
   till?: Date;
   facts: Record<string, unknown>;
@@ -55,6 +57,8 @@ export const kinds: Record<Kind, { plural: string; color: string; advice: string
     advice: 'Card payments may be down too. Calls and texts may still work.' },
   weather: { plural: 'Severe weather', color: '#e9eef6',
     advice: 'Alerts differ from one county to the next. If you are there, look at the ones for your own place.' },
+  iceberg: { plural: 'Icebergs', color: '#b4f1ff',
+    advice: 'For planning, not for navigation. Only the largest around Antarctica are here, and smaller pieces drift around them unseen.' },
   solar: { plural: 'Solar storms', color: '#d4f55b',
     advice: 'It can’t hurt you. Power lines, GPS and long-range radio feel it.' },
 };
@@ -86,7 +90,7 @@ export function readWorld(json: unknown): World {
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
     const url = text(e.url);
     events.push({
-      id: text(e.id), kind, name: text(e.name), lat, lon, from,
+      id: text(e.id), kind, name: text(e.name), lat, lon, from, at: date(e.at) ?? from,
       level: Math.min(3, Math.max(1, Math.trunc(number(e.level) ?? 1))),
       till: date(e.till),
       facts: isObject(e.facts) ? e.facts : {},
@@ -161,6 +165,7 @@ export function title(e: WorldEvent): string {
   switch (e.kind) {
     case 'quake': return `Magnitude ${number(e.facts.magnitude)?.toFixed(1) ?? 'unknown'}`;
     case 'eruption': return e.name || 'A volcano';
+    case 'iceberg': return `Iceberg ${e.name}`.trim();
     case 'tsunami': {
       const state = text(e.facts.state);
       return ['warning', 'threat', 'advisory', 'watch'].includes(state)
@@ -192,11 +197,23 @@ export function detail(e: WorldEvent): string {
       return [e.name, depth !== undefined && `${Math.round(depth)} km deep`].filter(Boolean).join(', ');
     }
     case 'eruption': {
+      const year = number(f.sinceYear);
+      if (year !== undefined) {
+        const since = year < 1800 ? 'for centuries' : `since ${year}`;
+        return `Erupting on and off ${since}`;
+      }
       const top = number(f.ashTopM), moves = compass[text(f.ashMoves)];
       return [
         top !== undefined && `Ash up to ${(top / 1000).toFixed(1)} km${moves ? `, drifting ${moves}` : ''}`,
         text(f.alert) && `USGS alert level ${text(f.alert)}`,
       ].filter(Boolean).join('. ') || 'Erupting';
+    }
+    case 'iceberg': {
+      const long = number(f.longKm), wide = number(f.wideKm), area = number(f.areaKm2);
+      return [
+        long !== undefined && wide !== undefined && `${Math.round(long)} by ${Math.round(wide)} km`,
+        area !== undefined && `${commas(area)} km² of ice`,
+      ].filter(Boolean).join(', ') || 'Large enough to have a name';
     }
     case 'storm': {
       const wind = number(f.windKmh), near = text(f.near);
@@ -248,6 +265,8 @@ export function when(e: WorldEvent, now: Date): string {
   const since = now.getTime() - e.from.getTime();
   if (e.kind === 'quake') return ago(since);
   if (e.kind === 'tsunami' || e.kind === 'outage') return `Began ${ago(since).toLowerCase()}`;
+  if (e.kind === 'iceberg') return `Last seen ${dayAndMonth(e.at)}`;
+  if (e.kind === 'eruption' && e.facts.sinceYear !== undefined) return `Last confirmed ${dayAndMonth(e.at)}`;
   if (e.kind === 'eruption' && since >= 6 * dayLong) return 'For a week or longer';
   return `Since ${dayAndMonth(e.from)}`;
 }
@@ -261,13 +280,14 @@ export function rank(e: WorldEvent, now: Date): number {
         - Math.max(0, now.getTime() - e.from.getTime()) / dayLong * 8;
     case 'tsunami': return 85 + level * 12;
     case 'storm': return 70 + level * 8;
-    case 'eruption': return 50 + level * 10;
+    case 'eruption': return e.facts.sinceYear !== undefined ? 36 : 50 + level * 10;
     case 'drought': return 40 + level * 5;
     case 'flood': return (alerts(e) > 0 ? 26 : 35) + level * 12;
     case 'outage': return 44 + level * 12;
     case 'fire': return 38 + (e.count > 1 ? Math.min(28, e.count) : level * 6);
     case 'weather': return 30 + level * 9 + Math.min(6, alerts(e) / 8);
     case 'solar': return 34 + level * 12;
+    case 'iceberg': return 8 + level * 4;
   }
 }
 

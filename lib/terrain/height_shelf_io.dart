@@ -7,14 +7,17 @@ import 'height_shelf.dart';
 
 /// One small file for each tile, in a folder beside the maps.
 class DeviceHeightShelf implements HeightShelf {
-  DeviceHeightShelf({Future<Directory> Function()? home}) : _home = home ?? getApplicationSupportDirectory;
+  DeviceHeightShelf({Future<Directory> Function()? home, this.folder = 'terrain'})
+    : _home = home ?? getApplicationSupportDirectory;
+
+  final String folder;
 
   final Future<Directory> Function() _home;
   Future<Directory>? _dir;
 
   Future<File> _file(String name) async {
     final dir = await (_dir ??= _home().then(
-      (home) => Directory('${home.path}${Platform.pathSeparator}terrain').create(recursive: true),
+      (home) => Directory('${home.path}${Platform.pathSeparator}$folder').create(recursive: true),
     ));
     return File('${dir.path}${Platform.pathSeparator}$name');
   }

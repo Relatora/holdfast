@@ -27,6 +27,8 @@ open class WorldEvent(
     val lon: Double,
     val level: Int,
     val from: Instant,
+    /** The last word on it. */
+    val at: Instant,
     val till: Instant?,
     val facts: JSONObject,
 ) {
@@ -37,6 +39,9 @@ open class WorldEvent(
 
     val hectares get() = number("hectares")
     val magnitude get() = number("magnitude")
+
+    /** The year it began, of a volcano that has been erupting for months or years. */
+    val sinceYear get() = number("sinceYear")?.toInt()
 
     /** How many official weather alerts it stands for. */
     private val alerts get() = number("alerts")?.toInt() ?: 0
@@ -57,6 +62,7 @@ open class WorldEvent(
             }
             "quake" -> "Magnitude ${magnitude?.let(::oneDecimal) ?: "unknown"}"
             "eruption" -> name.ifEmpty { "A volcano" }
+            "iceberg" -> "Iceberg $name".trim()
             "storm" -> "Cyclone $name".trim()
             "flood" -> if (alerts > 0) alertsTitle else place("Flood")
             "weather" -> alertsTitle
@@ -71,12 +77,22 @@ open class WorldEvent(
     open val detail: String
         get() = when (kind) {
             "quake" -> listOfNotNull(name, number("depthKm")?.let { "${it.roundToLong()} km deep" }).joinToString()
-            "eruption" -> listOfNotNull(
+            "eruption" -> sinceYear?.let { since ->
+                "Erupting on and off ${if (since < 1800) "for centuries" else "since $since"}"
+            } ?: listOfNotNull(
                 number("ashTopM")?.let { top ->
                     "Ash up to ${oneDecimal(top / 1000)} km" + (COMPASS[text("ashMoves")]?.let { ", drifting $it" } ?: "")
                 },
                 text("alert")?.let { "USGS alert level $it" },
             ).joinToString(". ").ifEmpty { "Erupting" }
+            "iceberg" -> {
+                val long = number("longKm")
+                val wide = number("wideKm")
+                listOfNotNull(
+                    if (long != null && wide != null) "${long.roundToLong()} by ${wide.roundToLong()} km" else null,
+                    number("areaKm2")?.let { "${withCommas(it)} km² of ice" },
+                ).joinToString().ifEmpty { "Large enough to have a name" }
+            }
             "storm" -> {
                 val wind = number("windKmh") ?: 0.0
                 listOfNotNull(
@@ -157,20 +173,21 @@ open class WorldEvent(
         }
         "tsunami" -> 85.0 + level * 12
         "storm" -> 70.0 + level * 8
-        "eruption" -> 50.0 + level * 10
+        "eruption" -> if (sinceYear != null) 36.0 else 50.0 + level * 10
         "drought" -> 40.0 + level * 5
         "flood" -> (if (alerts > 0) 26.0 else 35.0) + level * 12
         "outage" -> 44.0 + level * 12
         "fire" -> 38.0 + level * 6
         "weather" -> 30.0 + level * 9 + min(6.0, alerts / 8.0)
         "solar" -> 34.0 + level * 12
+        "iceberg" -> 8.0 + level * 4
         else -> 0.0
     }
 
     companion object {
         /** What the app knows, in the order it starts in. */
         val KINDS = listOf(
-            "quake", "eruption", "tsunami", "storm", "flood", "fire", "drought", "outage", "weather", "solar", "people",
+            "quake", "eruption", "tsunami", "storm", "flood", "fire", "drought", "outage", "weather", "iceberg", "solar", "people",
         )
         private val STORM_WORDS = listOf("Minor", "Moderate", "Strong", "Severe", "Extreme")
         private val COMPASS = mapOf(
@@ -195,6 +212,7 @@ open class WorldEvent(
                 lon = lon,
                 level = json.optInt("level", 1).coerceIn(1, 3),
                 from = instant(json.optString("from")) ?: return null,
+                at = instant(json.optString("at")) ?: return null,
                 till = if (json.isNull("till")) null else instant(json.optString("till")),
                 facts = json.optJSONObject("facts") ?: JSONObject(),
             )
@@ -212,6 +230,7 @@ private class FireGroup(fires: List<WorldEvent>, id: String, val countries: Stri
         lon = lon,
         level = if (fires.size > 9) 2 else fires.maxOf { it.level },
         from = fires.minOf { it.from },
+        at = fires.maxOf { it.at },
         till = null,
         facts = JSONObject().put("hectares", fires.sumOf { it.hectares ?: 0.0 }),
     ) {

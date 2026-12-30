@@ -1948,6 +1948,58 @@
 "facts": {
 "magnitude": 9
 }
+},
+{
+"id": "usnic:D15A",
+"kind": "iceberg",
+"name": "D15A",
+"lat": -66.63,
+"lon": 81.92,
+"level": 2,
+"from": "2026-10-25T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {
+"areaKm2": 3037,
+"longKm": 94,
+"wideKm": 41
+}
+},
+{
+"id": "usnic:C99",
+"kind": "iceberg",
+"name": "C99",
+"lat": -60.1,
+"lon": 10.5,
+"level": 1,
+"from": "2026-10-25T00:00:00Z",
+"at": "2026-12-24T00:00:00Z",
+"facts": {}
+},
+{
+"id": "gvp:390020",
+"kind": "eruption",
+"name": "Erebus",
+"lat": -77.53,
+"lon": 167.17,
+"level": 1,
+"from": "1972-12-16T00:00:00Z",
+"at": "2026-11-15T00:00:00Z",
+"facts": {
+"sinceYear": 1972
+}
+},
+{
+"id": "gvp:257100",
+"kind": "eruption",
+"name": "Yasur",
+"lat": -19.532,
+"lon": 169.447,
+"level": 1,
+"from": "1270-01-01T00:00:00Z",
+"at": "2026-11-15T00:00:00Z",
+"facts": {
+"sinceYear": 1270
+}
 }
 ]
 }

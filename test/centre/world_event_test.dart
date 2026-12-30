@@ -3,10 +3,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/centre/world_event.dart';
 import 'package:holdfast/centre/world_feed.dart';
+import 'package:holdfast/centre/world_model.dart';
+import 'package:holdfast/centre/world_on_map.dart';
 import 'package:holdfast/hazards/hazard.dart';
+import 'package:holdfast/hazards/hazard_repository.dart';
 import 'package:holdfast/net/network_gate.dart';
+import 'package:holdfast/settings/app_settings.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _now = DateTime.utc(2026, 12, 24, 12);
@@ -58,6 +63,76 @@ void main() {
     expect(dry.title, 'Drought across 4 countries');
     expect(dry.detail, '1,234,567 km² affected, including Peru, Chile, Bolivia');
     expect(_event(WorldKind.fire, name: 'Chad', facts: {'hectares': 5400}).detail, '5,400 hectares burnt');
+  });
+
+  test('an iceberg says how large it is and when it was seen, and has no street to open', () {
+    final berg = _event(
+      WorldKind.iceberg,
+      name: 'D15A',
+      level: 2,
+      since: const Duration(days: 5),
+      facts: {'longKm': 93.5, 'wideKm': 40.7, 'areaKm2': 3037},
+    );
+    expect((berg.title, berg.detail), ('Iceberg D15A', '94 by 41 km, 3,037 km² of ice'));
+    expect(berg.when(_now), 'Last seen 19 Dec');
+    expect(berg.isPlace, isFalse);
+  });
+
+  test('a volcano that has gone on for years is told apart from news', () {
+    WorldEvent old(int year) => _event(
+      WorldKind.eruption,
+      name: 'Erebus',
+      since: const Duration(days: 39),
+      facts: {'sinceYear': year},
+    );
+    expect(old(1972).detail, 'Erupting on and off since 1972');
+    expect(old(1270).detail, 'Erupting on and off for centuries');
+    expect(old(1972).when(_now), 'Last confirmed 15 Nov');
+    expect(old(1972).isPlace, isTrue);
+  });
+
+  test('what is always there does not push out what is new', () {
+    final berg = _event(WorldKind.iceberg, level: 2);
+    final old = _event(WorldKind.eruption, facts: {'sinceYear': 1972});
+    expect(_event(WorldKind.eruption).rank(_now), greaterThan(old.rank(_now)));
+    for (final kind in WorldKind.values) {
+      if (kind == WorldKind.iceberg || kind == WorldKind.quake) continue;
+      expect(_event(kind).rank(_now), greaterThan(berg.rank(_now)), reason: kind.name);
+    }
+  });
+
+  test('looking around on the map, a volcano that has gone on for years counts only next to it', () async {
+    SharedPreferences.setMockInitialValues({});
+    Future<double?> near(Map<String, Object?> facts, double degrees) async {
+      final feed = WorldFeed(prefs: await SharedPreferences.getInstance(), gate: NetworkGate(), client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'now': _now.toIso8601String(),
+            'from': _now.subtract(const Duration(days: 7)).toIso8601String(),
+            'sources': <Object>[],
+            'events': [
+              {
+                'id': 'v', 'kind': 'eruption', 'name': 'Sangay', 'lat': 0, 'lon': 0, 'level': 1, //
+                'from': _now.toIso8601String(), 'at': _now.toIso8601String(), 'facts': facts,
+              },
+            ],
+          }),
+          200,
+        ),
+      ));
+      final reports = HazardRepository.sandbox(deviceId: 'me');
+      await feed.refresh();
+      final model = WorldModel(feed: feed, reports: reports, settings: await AppSettings.load(), clock: () => _now);
+      final found = eventNear(model, const [], LatLng(degrees, 0));
+      model.dispose();
+      feed.dispose();
+      reports.dispose();
+      return found?.meters;
+    }
+
+    expect(await near(const {}, 1), closeTo(111195, 1));
+    expect(await near({'sinceYear': 1934}, 1), isNull);
+    expect(await near({'sinceYear': 1934}, 0.2), closeTo(22239, 1));
   });
 
   test('nothing known is still a sentence', () {

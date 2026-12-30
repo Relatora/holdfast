@@ -40,7 +40,8 @@ enum MarkScene {
   cold(_cold),
   heat(_heat),
   wind(_wind),
-  tornado(_tornado);
+  tornado(_tornado),
+  iceberg(_iceberg);
 
   const MarkScene(this._draw);
   final void Function(Canvas c, double t) _draw;
@@ -56,6 +57,7 @@ enum MarkScene {
     WorldKind.drought => drought,
     WorldKind.outage => outage,
     WorldKind.solar => solar,
+    WorldKind.iceberg => iceberg,
     WorldKind.weather => ofWeather(switch (event.facts['what']) { final String what => what, _ => '' }),
     WorldKind.people => null,
   };
@@ -664,6 +666,67 @@ void _heat(Canvas c, double t) {
     ];
     c.line(_shape(air, close: false), 0xFF6A3C, 0.1);
   }
+}
+
+/// An iceberg with most of it under water, that loses a piece.
+void _iceberg(Canvas c, double t) {
+  final a = _tau * t, rock = 0.035 * math.sin(a), up = 0.03 * math.sin(a + 1);
+  // The piece hangs on, slides, and is gone under. Another comes out before
+  // the loop is over.
+  final fall = ((t - 0.3) / 0.22).clamp(0.0, 1.0), splash = ((t - 0.46) / 0.42).clamp(0.0, 1.0);
+  _onSea(c, () {
+    _water(c, -0.16, 0.045, t, 0x0F5F94, 0.6);
+    c
+      ..save()
+      ..translate(0, up)
+      ..rotate(rock)
+      ..area(
+        _shape([(-0.74, -0.24), (-0.4, -1.02), (-0.2, -0.88), (0.08, -1.62), (0.36, -1), (0.52, -0.94), (0.74, -0.2), (0.6, 0.2), (-0.62, 0.2)]),
+        0xEFFBFF,
+      )
+      // Its sides away from the light, down into the blue.
+      ..area(_shape([(0.08, -1.62), (0.36, -1), (0.52, -0.94), (0.74, -0.2), (0.6, 0.2), (0.16, 0.2), (0.26, -0.5), (0.02, -0.86)]), 0x86CDEA)
+      ..area(_shape([(-0.4, -1.02), (-0.2, -0.88), (-0.3, -0.42), (-0.12, 0.2), (-0.36, 0.2), (-0.5, -0.36)]), 0xB9E6F6)
+      ..line(_shape([(0.02, -0.86), (0.26, -0.5), (0.16, 0.1)], close: false), 0x3FA3CF, 0.05)
+      ..restore();
+    final whole = fall < 1 ? 1.0 : ((t - 0.78) / 0.22).clamp(0.0, 1.0), slid = fall < 1 ? fall : 0.0;
+    if (whole > 0) {
+      c
+        ..save()
+        ..translate(0.62 + slid * 0.16 - 0.22 * (1 - whole), -0.5 + up + slid * slid * 0.8)
+        ..rotate(rock + slid * 0.9)
+        ..scale(0.4 + 0.6 * whole)
+        ..area(_shape([(-0.14, 0.24), (-0.1, -0.36), (0.1, -0.3), (0.2, 0.22)]), 0xD7F3FC)
+        ..area(_shape([(0.02, 0.24), (0.04, -0.32), (0.1, -0.3), (0.2, 0.22)]), 0x86CDEA)
+        ..restore();
+    }
+    // What is under water shows through it.
+    _water(c, 0.0, 0.045, t, 0x1C86C6, 2.2);
+    c
+      ..save()
+      ..translate(0, up)
+      ..rotate(rock)
+      ..area(_shape([(-0.78, 0.02), (0.78, 0.02), (0.5, 0.3), (0.12, 0.42), (-0.4, 0.34)]), 0x9FE3F5, 0.55)
+      ..restore();
+    _water(c, 0.2, 0.04, (2 - t * 2) % 1, 0x6CC4EE, 1);
+  });
+  if (splash > 0 && splash < 1) {
+    for (var i = 0; i < 9; i++) {
+      final way = (_some(i) - 0.35) * 0.8, high = 0.9 + _some(i, 2) * 0.9;
+      c.dot(0.76 + way * splash * 0.6, 0.02 - high * 2 * splash * (1 - splash), 0.07, 0xFFFFFF, 1.2 * (1 - splash));
+    }
+    final ring = Path()..addOval(Rect.fromCenter(center: const Offset(0.7, 0.08), width: 0.3 + splash * 0.7, height: (0.3 + splash * 0.7) * 0.36));
+    c.line(ring, 0xFFFFFF, 0.05, 1 - splash);
+  }
+  // A glint on the top.
+  final k = 0.2 * math.sin(math.pi * _run(t, 0, 1, 2)), n = k * 0.22;
+  c.area(
+    _shape([
+      (0.05, -1.5 - k), (0.05 + n, -1.5 - n), (0.05 + k, -1.5), (0.05 + n, -1.5 + n), //
+      (0.05, -1.5 + k), (0.05 - n, -1.5 + n), (0.05 - k, -1.5), (0.05 - n, -1.5 - n),
+    ]),
+    0xFFFFFF,
+  );
 }
 
 /// Three gusts that curl at the end, and leaves in them.

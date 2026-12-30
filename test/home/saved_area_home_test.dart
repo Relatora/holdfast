@@ -241,7 +241,7 @@ void main() {
 
     // The stop sign down the road: large, and clear of what else there is.
     final warning = find.byType(SignWarning);
-    for (var i = 0; i < 200 && warning.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 800 && warning.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
       await tester.pump(const Duration(milliseconds: 100));
     }

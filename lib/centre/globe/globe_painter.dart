@@ -25,7 +25,7 @@ const _tau = 2 * math.pi;
 
 /// What to leave on or off the globe.
 class GlobeLayers {
-  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true});
+  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true, this.ice = true});
 
   /// All but what is named in [off].
   GlobeLayers.without(Set<String> off)
@@ -34,8 +34,9 @@ class GlobeLayers {
         borders: !off.contains('borders'),
         names: !off.contains('names'),
         minor: !off.contains('minor'),
+        ice: !off.contains('ice'),
       );
-  final bool night, borders, names, minor;
+  final bool night, borders, names, minor, ice;
 }
 
 /// An event as it was last drawn, to find what is under the pointer.
@@ -69,6 +70,7 @@ class GlobeFrame {
     required this.events,
     required this.time,
     required this.seconds,
+    this.ice,
     this.moving = true,
     this.pixelRatio = 1,
     this.selected,
@@ -80,6 +82,9 @@ class GlobeFrame {
   final GlobeView view;
   final GlobeLook look;
   final GlobeLayers layers;
+
+  /// Where the sea is ice: the whole world as a flat picture, white for ice.
+  final ui.Image? ice;
 
   /// The most important first.
   final List<WorldEvent> events;
@@ -119,6 +124,10 @@ class GlobeArtist {
   ui.Image? _sheet;
   Object? _sheetKey;
 
+  /// The ice in the colour of a look.
+  ui.Image? _ice;
+  Object? _iceKey;
+
   final marks = MarkSheets();
 
   /// How far each event has grown from a spark to its scene, 0 to 1.
@@ -129,6 +138,7 @@ class GlobeArtist {
     _still?.dispose();
     _night?.dispose();
     _sheet?.dispose();
+    _ice?.dispose();
     marks.dispose();
     for (final (a, b) in _names.values) {
       a.dispose();
@@ -166,20 +176,74 @@ class GlobeArtist {
   static Object _viewKey(GlobeView v) => (v.size, v.lon, v.lat, v.zoom, v.flat, v.grown, v.covered);
 
   void _paintWorld(Canvas canvas, GlobeFrame f) {
-    final v = f.view;
-    if (!v.isGlobe && !v.isFlat) return _paintUnrolling(canvas, f);
-    final key = (_viewKey(v), f.look, f.layers.borders);
+    final v = f.view, ice = _iceOf(f);
+    if (!v.isGlobe && !v.isFlat) return _paintUnrolling(canvas, f, ice);
+    final key = (_viewKey(v), f.look, f.layers.borders, ice);
     if (key != _stillKey) {
       _still?.dispose();
       final recorder = ui.PictureRecorder();
-      _drawWorld(Canvas(recorder), v, f.look, borders: f.layers.borders);
+      _drawWorld(Canvas(recorder), v, f.look, borders: f.layers.borders, ice: ice);
       _still = recorder.endRecording();
       _stillKey = key;
     }
     canvas.drawPicture(_still!);
   }
 
-  void _drawWorld(Canvas canvas, GlobeView v, GlobeLook look, {required bool borders}) {
+  /// The ice of [f] in its look's colour; null where there is none to draw.
+  ui.Image? _iceOf(GlobeFrame f) {
+    final from = f.layers.ice ? f.ice : null, key = (from, f.look);
+    if (key == _iceKey) return _ice;
+    _ice?.dispose();
+    _ice = null;
+    _iceKey = key;
+    if (from == null) return null;
+    final recorder = ui.PictureRecorder(), color = f.look.ice;
+    // As much of the colour as there is ice. A few percent is open water
+    // with noise in it.
+    const least = 0.08;
+    final slope = color.a / (0.8 - least);
+    Canvas(recorder).drawImage(
+      from,
+      Offset.zero,
+      Paint()
+        ..colorFilter = ColorFilter.matrix([
+          0, 0, 0, 0, color.r * 255, //
+          0, 0, 0, 0, color.g * 255,
+          0, 0, 0, 0, color.b * 255,
+          slope, 0, 0, 0, -least * slope * 255,
+        ]),
+    );
+    final picture = recorder.endRecording();
+    _ice = picture.toImageSync(from.width, from.height);
+    picture.dispose();
+    return _ice;
+  }
+
+  /// Lays [ice] over the sea. The land comes over it, for a sharp coast.
+  void _drawIce(Canvas canvas, GlobeView v, ui.Image ice) {
+    // Bohai Bay freezes, at 38 degrees. No sea closer to the equator does.
+    final net = _Net(v, beyond: 36), texture = Float32List(net.positions.length);
+    for (var i = 0; i < net.lons.length; i++) {
+      texture[i * 2] = (net.lons[i] + 180) / 360 * ice.width;
+      texture[i * 2 + 1] = ((90 - net.lats[i]) / 180 * ice.height).clamp(1, ice.height - 1);
+    }
+    final sheet = net.vertices(texture: texture);
+    canvas.drawVertices(
+      sheet,
+      BlendMode.srcOver,
+      Paint()
+        ..shader = ImageShader(
+          ice,
+          TileMode.repeated,
+          TileMode.clamp,
+          Matrix4.identity().storage,
+          filterQuality: FilterQuality.medium,
+        ),
+    );
+    sheet.dispose();
+  }
+
+  void _drawWorld(Canvas canvas, GlobeView v, GlobeLook look, {required bool borders, ui.Image? ice}) {
     final ball = Rect.fromCircle(center: v.middle, radius: v.radius);
     final water = Paint();
     canvas.save();
@@ -201,6 +265,7 @@ class GlobeArtist {
         ..drawRect(band, water)
         ..clipRect(band);
     }
+    if (ice != null) _drawIce(canvas, v, ice);
     final fine = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
@@ -247,17 +312,17 @@ class GlobeArtist {
 
   /// Between a globe and a map: a picture of the flat map on a net, bent as
   /// far as the world is ([GlobeView.project]).
-  void _paintUnrolling(Canvas canvas, GlobeFrame f) {
+  void _paintUnrolling(Canvas canvas, GlobeFrame f, ui.Image? ice) {
     final v = f.view;
     final flat = GlobeView(size: const Size(2048, 1024), flat: 1);
-    if (_sheetKey != (f.look, f.layers.borders)) {
+    if (_sheetKey != (f.look, f.layers.borders, ice)) {
       _sheet?.dispose();
       final recorder = ui.PictureRecorder();
-      _drawWorld(Canvas(recorder), flat, f.look, borders: f.layers.borders);
+      _drawWorld(Canvas(recorder), flat, f.look, borders: f.layers.borders, ice: ice);
       final picture = recorder.endRecording();
       _sheet = picture.toImageSync(2048, 1024);
       picture.dispose();
-      _sheetKey = (f.look, f.layers.borders);
+      _sheetKey = (f.look, f.layers.borders, ice);
     }
     _air(canvas, v, f.look, math.max(0, 1 - v.flat * 3));
     // The sheet is exactly the world wide, so going past an edge of it comes
@@ -551,15 +616,20 @@ class GlobeArtist {
   return (lonFrom(180 - hours * 15, 0), lat);
 }
 
-/// A net of places over the world and where they fall on screen.
+/// A net of places over the world and where they fall on screen, or of the
+/// part [beyond] that many degrees from the equator.
 class _Net {
-  _Net(this.view) {
+  _Net(this.view, {this.beyond = 0}) {
     final n = (columns + 1) * (rows + 1);
     positions = Float32List(n * 2);
     lons = Float32List(n);
     lats = Float32List(n);
     front = Float32List(n);
     for (var r = 0, i = 0; r <= rows; r++) {
+      if (!_has(r) && !_has(r - 1)) {
+        i += columns + 1;
+        continue;
+      }
       for (var c = 0; c <= columns; c++, i++) {
         // Just short of half way round, so that both ends stay on their side.
         final off = (c / columns * 2 - 1) * 179.999;
@@ -574,12 +644,18 @@ class _Net {
   }
 
   final GlobeView view;
+  final double beyond;
+
+  /// Whether the net has the cells under row [r].
+  bool _has(int r) => beyond == 0 || (90 - (r + 0.5) / rows * 180).abs() > beyond;
+
   static const columns = 120, rows = 60;
   late final Float32List positions, lons, lats, front;
 
   ui.Vertices vertices({Int32List? colors, Float32List? texture}) {
     final near = <int>[];
     for (var r = 0; r < rows; r++) {
+      if (!_has(r)) continue;
       for (var c = 0; c < columns; c++) {
         final a = r * (columns + 1) + c, b = a + 1, d = a + columns + 1, e = d + 1;
         // Not what is round the back: it would show through the front.

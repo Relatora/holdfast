@@ -178,8 +178,9 @@ class _WeekPainter extends CustomPainter {
     for (final event in events) {
       final since = event.from.difference(from).inMinutes;
       // Alerts are only known from when they were first seen here, and would
-      // all stand at the end as if the week had got worse.
-      if (event.alerts > 0) continue;
+      // all stand at the end as if the week had got worse. And a volcano is
+      // not new because it goes on when its ash is gone.
+      if (event.alerts > 0 || event.sinceYear != null) continue;
       // What was going on before the week began says nothing about when.
       if (since <= 0 || since > span || !watches(event.kind)) continue;
       final bin = bars[math.min(bins - 1, since ~/ (60 * _hours))];

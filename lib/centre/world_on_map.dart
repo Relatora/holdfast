@@ -47,12 +47,14 @@ Iterable<WorldEvent> eventsBeside(WorldModel model, List<Hazard> drawn) => model
 
 /// The one closest to [at], if it is close enough for "all clear" to be the
 /// wrong thing to say. The world's events are a point each, however large
-/// the flood, so this is generous.
+/// the flood, so this is generous. But a volcano that has rumbled for years is
+/// its neighbours' concern, not that of everybody three hours away.
 ({WorldEvent event, double meters})? eventNear(WorldModel model, List<Hazard> drawn, LatLng at) {
   ({WorldEvent event, double meters})? best;
   for (final event in eventsBeside(model, drawn)) {
     final meters = degreesBetween(at.longitude, at.latitude, event.lon, event.lat) * 111195;
-    if (meters <= 300000 && meters < (best?.meters ?? double.infinity)) best = (event: event, meters: meters);
+    final close = event.sinceYear == null ? 300000 : 30000;
+    if (meters <= close && meters < (best?.meters ?? double.infinity)) best = (event: event, meters: meters);
   }
   return best;
 }
