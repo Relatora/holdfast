@@ -5,6 +5,11 @@ package osm
 // others on the junction itself, for everybody. A crossing is where the road
 // meets the track, and for everybody too. In the packs each is at the end of the
 // stretch that leads up to it, for those who drive it in that direction.
+//
+// Many a junction has its lights only on the crossings for people on foot
+// around it, and a crossing between two junctions can have lights of its own.
+// Those are lights for drivers as well. Where the junction has them too, or
+// there is a crossing on either side of it, the app makes one of them.
 
 // sign is what stands at a node, and for whom.
 type sign uint8
@@ -36,6 +41,13 @@ func signOf(tag tagReader) sign {
 		if own := tag("traffic_signals:direction"); own != "" {
 			direction = own
 		}
+	case "crossing":
+		if !crossingHasLights(tag) {
+			return 0
+		}
+		// Whoever drives there stops, from either side. A direction, if there
+		// is one, is that of the people crossing.
+		s, direction = trafficLight, ""
 	default:
 		return 0
 	}
@@ -48,6 +60,18 @@ func signOf(tag tagReader) sign {
 		s |= facesForward | facesBackward
 	}
 	return s
+}
+
+// crossingHasLights is whether a crossing for people on foot has lights. There
+// is an older way to say so and a newer one, which wins.
+func crossingHasLights(tag tagReader) bool {
+	switch tag("crossing:signals") {
+	case "":
+		return tag("crossing") == "traffic_signals"
+	case "no":
+		return false
+	}
+	return true
 }
 
 // countArms counts how many ways a car can leave each node by, up to 3: from there

@@ -3,6 +3,7 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/routing/road_signs.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../routing/router_test.dart' show ne, routerFor, se, sw, town;
@@ -227,5 +228,35 @@ void main() {
     expect(end.done, isTrue);
     expect(end.at.latitude, closeTo(ne.latitude, 1e-6));
     expect(se.latitude, 45.0);
+  });
+
+  /// Where the lights are told on a straight road with lights this far along it.
+  List<int> lightsAt(List<int> along) => [
+    for (final sign in RouteTrack(
+      RoutePlan(
+        mode: TravelMode.car,
+        legs: [
+          RouteLeg(
+            kind: LegKind.car,
+            points: [for (final m in [0, ...along, 1000]) LatLng(0, m / 111195)],
+            meters: 1000,
+            duration: const Duration(seconds: 80),
+            steps: const [],
+            signs: [for (var i = 1; i <= along.length; i++) (i, RoadSign.light)],
+          ),
+        ],
+      ),
+    ).signs)
+      sign.alongMeters.round(),
+  ];
+
+  test('the crossings around a wide junction and the junction itself are one set of lights', () {
+    // Before, on and after it, 56 metres in all; then the next junction.
+    expect(lightsAt([200, 228, 256, 320]), [200, 320]);
+  });
+
+  test('junctions on short blocks stay apart, though their crossings are close', () {
+    // Junctions every 84 metres, each with a crossing 20 metres on either side.
+    expect(lightsAt([for (var m = 100; m < 500; m += 84) ...[m - 20, m, m + 20]]), [80, 164, 248, 332, 416]);
   });
 }

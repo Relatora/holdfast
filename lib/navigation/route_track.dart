@@ -79,7 +79,7 @@ class RouteTrack {
     final accesses = <int>{};
     final limits = <(double, SpeedLimit?)>[];
     final oneWays = <(double, bool)>[];
-    final signs = <TrackSign>[];
+    final signs = <TrackSign>[], sets = <RoadSign, ({double first, double last})>{};
     for (final (i, leg) in plan.legs.indexed) {
       final paceAt = _pacesOf(leg);
       final legStart = points.length;
@@ -121,10 +121,16 @@ class RouteTrack {
         oneWays.add((reached[point], oneWay));
       }
       for (final (point, sign) in leg.signs) {
-        // Where each half of a wide road has its own lights, you still meet
-        // them as one set.
-        final at = reached[point];
-        if (signs.any((s) => s.sign == sign && at - s.alongMeters < sameSignMeters)) continue;
+        // Where each half of a wide road has its own lights, or the crossing
+        // before a junction and the one after it, you still meet them as one
+        // set, at the first. But not on and on: where the blocks are short,
+        // the last crossing of one junction is near the first of the next.
+        final at = reached[point], set = sets[sign];
+        if (set != null && at - set.last < sameSignMeters && at - set.first < wideJunctionMeters) {
+          sets[sign] = (first: set.first, last: at);
+          continue;
+        }
+        sets[sign] = (first: at, last: at);
         signs.add(TrackSign(sign, at));
       }
       for (final stop in plan.stops) {
@@ -156,8 +162,12 @@ class RouteTrack {
     return (point) => each[point] * scale;
   }
 
-  /// Two of the same sign closer than this are for one junction.
+  /// Two of the same sign closer than this, one after the other, are for one
+  /// junction.
   static const sameSignMeters = 45.0;
+
+  /// From the crossing before a wide junction to the one after it.
+  static const wideJunctionMeters = 80.0;
 
   final RoutePlan plan;
 

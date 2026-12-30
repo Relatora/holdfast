@@ -152,6 +152,8 @@ out skel qt;
 (
   node(w.ways)["highway"~"^(stop|traffic_signals)$"];
   node(w.ways)["railway"="level_crossing"];
+  node(w.ways)["highway"="crossing"]["crossing"="traffic_signals"];
+  node(w.ways)["highway"="crossing"]["crossing:signals"];
 );
 out body qt;
 node["railway"~"^(station|halt)$"]{area};
@@ -232,6 +234,10 @@ def sign_of(tags: dict[str, str]) -> tuple[str, str] | None:
     direction = tags.get("direction", "")
     if kind == "traffic_signals":
         direction = tags.get("traffic_signals:direction") or direction
+    elif kind == "crossing":
+        # Lights for people on foot are lights for drivers too, from either side.
+        lights = tags.get("crossing:signals") or ("yes" if tags.get("crossing") == "traffic_signals" else "no")
+        return None if lights == "no" else ("traffic_signals", "")
     elif kind != "stop":
         return None
     if direction == "all":
