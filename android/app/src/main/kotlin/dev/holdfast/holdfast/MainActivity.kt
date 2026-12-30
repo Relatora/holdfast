@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
         button = ShortcutWidget.pressed(intent) ?: button
     }
 
-    private fun placeIn(intent: Intent) = intent.data?.takeIf { it.scheme == "geo" }?.toString()
+    private fun placeIn(intent: Intent) = intent.data?.takeIf { it.scheme == "geo" || it.scheme == "geo.offline" }?.toString()
 
     private fun eventIn(intent: Intent): Map<String, String>? {
         if (intent.action != WorldWatch.EVENT) return null
