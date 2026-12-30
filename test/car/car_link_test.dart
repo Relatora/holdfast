@@ -424,6 +424,17 @@ void main() {
     expect(directions.isOpen, isFalse);
   });
 
+  test('a hotel next door leaves what people live on at the top', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    pois = [_poi('Inn', PoiCategory.lodging, sw), _poi('Clinic', PoiCategory.medical, ne), _poi('Pump', PoiCategory.fuel, nw)];
+    await link.attach(trip);
+    final places = (await car.press('places') as List).cast<Map>();
+    expect(places, hasLength(3));
+    expect(places.last['title'], 'Inn');
+    expect(places.last['icon'], 'lodging');
+  });
+
   test('what is across a border comes last in the car, and is no way out unasked', () async {
     final car = _Car();
     addTearDown(car.dispose);

@@ -151,6 +151,24 @@ void main() {
       ]);
     });
 
+    test('a hotel, which is on both, is there once', () {
+      Poi bed(String name, double lat) => Poi(id: '$lat', category: PoiCategory.lodging, name: name, latitude: lat, longitude: -82.001);
+      AddressResult at(String title, double lat) => AddressResult(
+        title: title, subtitle: '', point: LatLng(lat, -82.001), source: AddressSource.business, kind: 'hotel', //
+      );
+      final list = withBusinesses(
+        'astoria',
+        [bed('Hotel Astoria', 43.005)],
+        [at('Hotel ASTORIA', 43.0051), at('Hotel Astoria', 43.02), at('Astoria Bar', 43.005)],
+        near: _near,
+      );
+      expect(list.where((p) => p.poi != null), hasLength(1));
+      expect([for (final p in list) if (p.business case final hit?) (hit.title, hit.point.latitude)], unorderedEquals([
+        ('Hotel Astoria', 43.02), // Another one, across town.
+        ('Astoria Bar', 43.005),
+      ]));
+    });
+
     test('a hospital stays above whoever has it in the name', () {
       const shop = AddressResult(
         title: 'Hospital Gift Shop',

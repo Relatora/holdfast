@@ -75,7 +75,7 @@ class ShortcutsTest {
                 )) {
                     val view = view(which, width, height)
                     val buttons = all(view, R.id.shortcut_button)
-                    assertEquals("$which $name", minOf(count, if (which == Shortcuts.NEAREST) 8 else 16), buttons.size)
+                    assertEquals("$which $name", minOf(count, if (which == Shortcuts.NEAREST) 9 else 16), buttons.size)
                     for (button in buttons) {
                         assertTrue("$which $name ${button.height}", button.height >= 48 * context.resources.displayMetrics.density)
                     }
@@ -123,7 +123,7 @@ class ShortcutsTest {
             assertTrue(button.performClick())
             ShortcutWidget.pressed(shadowOf(context).nextStartedActivity)
         }
-        assertEquals(nearest.map { mapOf("what" to "nearest", "kind" to it.substringBefore('=')) }, pressed)
+        assertEquals(nearest.take(8).map { mapOf("what" to "nearest", "kind" to it.substringBefore('=')) }, pressed)
         assertNull(ShortcutWidget.pressed(Intent(Intent.ACTION_MAIN)))
         assertNull(ShortcutWidget.pressed(Intent(ShortcutWidget.OPEN)))
     }

@@ -40,6 +40,7 @@ const helpKinds = [
   PoiCategory.hardware,
   PoiCategory.bigbox,
   PoiCategory.airport,
+  PoiCategory.lodging,
 ];
 
 class WorldWidget {

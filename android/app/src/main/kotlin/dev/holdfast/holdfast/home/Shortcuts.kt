@@ -63,6 +63,7 @@ internal enum class Shortcuts(val key: String, val title: Int, val provider: Cla
             "shelter" to R.drawable.near_shelter, "grocery" to R.drawable.near_grocery,
             "fuel" to R.drawable.near_fuel, "hardware" to R.drawable.near_hardware,
             "bigbox" to R.drawable.near_bigbox, "airport" to R.drawable.near_airport,
+            "lodging" to R.drawable.near_lodging,
         )
 
         /** Draws every one there is. Not on the main thread. */
@@ -203,9 +204,12 @@ internal class ShortcutFace(private val context: Context, private val which: Sho
     companion object {
         /** How many buttons fit across and down, for a finger and for the words. No row is left half empty. */
         fun grid(width: Float, height: Float, buttons: Int): Pair<Int, Int> {
-            val across = ((width - 12) / 64).toInt().coerceIn(2, 4).coerceAtMost(buttons)
-            val down = ((height - 38) / 58).toInt().coerceIn(1, (buttons / across).coerceAtLeast(1))
-            return across to down
+            val most = ((width - 12) / 64).toInt().coerceIn(2, 4).coerceAtMost(buttons)
+            val rows = ((height - 38) / 58).toInt().coerceAtLeast(1)
+            // Only full rows. Nine buttons are three rows of three, where two of four would hide one.
+            return (minOf(2, most)..most)
+                .map { it to rows.coerceAtMost((buttons / it).coerceAtLeast(1)) }
+                .maxWith(compareBy({ it.first * it.second }, { it.first }))
         }
     }
 }

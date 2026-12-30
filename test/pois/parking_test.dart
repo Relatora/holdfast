@@ -86,6 +86,10 @@ void main() {
 
   test('a map from before knows it doesn\'t know', () {
     expect(_index.knowsParking, isTrue);
+    expect(_index.knowsHotels, isFalse, reason: 'from before format 3');
+    String square(int format) => '{"format":$format,"pois":[]}';
+    expect(PoiIndex.fromPacks([square(3), square(3)]).knowsHotels, isTrue);
+    expect(PoiIndex.fromPacks([square(3), square(2)]).knowsHotels, isFalse, reason: 'one of its squares is older');
     expect(PoiIndex.fromPack({'pois': const []}).knowsParking, isFalse);
     expect(PoiIndex.empty.parking.near(45, -75), isEmpty);
   });

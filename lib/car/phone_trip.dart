@@ -431,7 +431,10 @@ class PhoneTrip implements CarHost {
         ? sides.anywhere
         : [...sides.here, ...sides.anywhere.where((hit) => sides.isAcross(hit.poi))];
     int rank(({PoiHit hit, DateTime? arrives}) place) =>
-        (!mayCross() && sides.isAcross(place.hit.poi) ? 2 : 0) + (place.arrives == null ? 0 : 1);
+        (!mayCross() && sides.isAcross(place.hit.poi) ? 4 : 0) +
+        // The list is short: a hotel leaves room for water, a clinic and fuel.
+        (place.hit.poi.category == PoiCategory.lodging ? 2 : 0) +
+        (place.arrives == null ? 0 : 1);
     final reachable = reachableFirst(hits, hazards(), now: DateTime.now())..sort((a, b) => rank(a).compareTo(rank(b)));
     final nearest = [
       for (final (:hit, :arrives) in reachable.take(_most))

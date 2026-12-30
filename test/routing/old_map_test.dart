@@ -46,6 +46,7 @@ void main() {
     expect(says(NewerMap.waiting, signs: false), isNull);
     expect(says(NewerMap.none), isNull, reason: 'the newest map has none either');
     expect(says(NewerMap.none, parking: true, found: true), isNull);
+    expect(const OldMap(hotels: true, newer: NewerMap.waiting).says(), 'This map is too old to show hotels.');
   });
 
   test('a trip that is being set up goes on with the new streets', () async {

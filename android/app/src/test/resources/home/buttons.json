@@ -25,6 +25,7 @@
     "fuel=Fuel",
     "hardware=Tools",
     "bigbox=Big-box",
-    "airport=Airports"
+    "airport=Airports",
+    "lodging=Hotels"
   ]
 }

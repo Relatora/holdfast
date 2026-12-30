@@ -48,7 +48,7 @@ import '../placement/search_order.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
 import '../pois/opening_hours.dart';
-import '../pois/poi.dart' show Poi, PoiCategory;
+import '../pois/poi.dart' show Poi;
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
 import '../regions/region_files.dart' show SidePack;
@@ -241,8 +241,8 @@ class AppTrip {
   );
 
   /// When the place called [name] at [at] is open, if that is known. Never for
-  /// a hospital or a shelter: the map may have the hours of its office, and
-  /// "closed" would keep somebody away who needs it.
+  /// a hospital, a shelter or a hotel: the map may have the hours of its office
+  /// or its desk, and "closed" would keep somebody away who needs it.
   Future<OpeningHours?> hoursOf(LatLng at, String name) async {
     final region = mapFor(at);
     if (region == null) return null;
@@ -253,7 +253,7 @@ class AppTrip {
         // Its door may be far from its middle.
         final door = hit.poi.wayIn;
         if (hit.meters > samePlaceMeters && const Distance().distance(door, at) > samePlaceMeters) continue;
-        if (hit.poi.isHospital || hit.poi.category == PoiCategory.shelter) return null;
+        if (hit.poi.hasNoHours) return null;
         if (OpeningHours.parse(hit.poi.hours) case final hours?) return hours;
       }
     }

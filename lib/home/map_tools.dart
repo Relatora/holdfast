@@ -183,6 +183,7 @@ class PlaceFilters extends StatelessWidget {
     PoiCategory.grocery,
     PoiCategory.shelter,
     PoiCategory.fuel,
+    PoiCategory.lodging,
     PoiCategory.hardware,
     PoiCategory.bigbox,
     PoiCategory.outdoor,
