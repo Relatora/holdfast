@@ -7,7 +7,71 @@ import '../theme/night_filter.dart';
 
 /// How far down they are on a phone, and so are those of the world: its button
 /// and the one that leads back are on the same spot.
-const mapToolsTop = 122.0;
+const mapToolsTop = 120.0;
+
+/// Which of the map's buttons fit in the height a phone has left above the
+/// panel, and on which side.
+///
+/// The panel is as tall as its words, so this height changes by a line at any
+/// moment. It is worked out from the sizes of the buttons themselves: a number
+/// picked by eye is wrong as soon as one more button joins them.
+class MapButtonsFit {
+  /// [room] is the map's height between the status bar and the panel. [zoom]
+  /// says whether there are zoom buttons, [kinds] whether the kinds of place are
+  /// under the search bar, and [tools] how many are in the pill. [wasRight] is
+  /// where the pill is now.
+  factory MapButtonsFit(
+    double room, {
+    required bool zoom,
+    required bool kinds,
+    required int tools,
+    required bool wasRight,
+  }) {
+    final pill = mapToolsTop + MapTools.heightOf(tools);
+    final column = below + (zoom ? _zoom + between : 0) + _here;
+    // The way to where you are comes and goes as the map moves. Its place is
+    // kept, or the pill would change sides under a finger.
+    final both = pill + _apart + column;
+    return MapButtonsFit._(
+      toolsRight: room >= both + (wasRight ? 0 : line),
+      tools: room >= mapToolsTop + MapTools.heightOf(tools) + _apart,
+      creditAside: room < pill + _apart + _credit,
+      zoom: zoom && room >= (kinds ? _kindsEnd : _barEnd) + _apart + column,
+      alwaysAll: room >= both + line,
+    );
+  }
+
+  const MapButtonsFit._({
+    required this.toolsRight,
+    required this.tools,
+    required this.creditAside,
+    required this.zoom,
+    required this.alwaysAll,
+  });
+
+  /// Between the lowest button and the panel, and between two of them.
+  static const below = 8.0, between = 8.0;
+
+  /// One line more in the panel. A pill that had to go to the left comes back
+  /// only with this to spare, or it would hop from side to side as you turn
+  /// the dial and the words under it change.
+  static const line = 32.0;
+
+  static const _apart = 6.0, _zoom = 97.0, _here = 56.0, _barEnd = 72.0, _kindsEnd = 116.0, _credit = 36.0;
+
+  /// The pill is above the zoom buttons. Else it is on the other side.
+  final bool toolsRight;
+
+  /// There is room for the pill at all, and for the zoom buttons.
+  final bool tools, zoom;
+
+  /// The pill on the left reaches down to the map's credit, which goes beside
+  /// it.
+  final bool creditAside;
+
+  /// Everything fits, wherever the pill was.
+  final bool alwaysAll;
+}
 
 /// The world, Layers and Hazards, stacked in one pill at the side of the map. The
 /// number is how many hazards are around, so a glance is enough.
@@ -35,11 +99,15 @@ class MapTools extends StatelessWidget {
   /// On a phone on its side there is less height for them.
   final bool low;
 
+  /// How tall the pill is with [count] buttons in it, on a phone held upright.
+  static double heightOf(int count) => count * tall + count - 1;
+  static const tall = 48.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final room = BoxConstraints.tightFor(width: 52, height: low ? 44 : 50);
+    final room = BoxConstraints.tightFor(width: 52, height: low ? 44 : tall);
     final tight = low ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null;
     return Material(
       color: colors.chrome,

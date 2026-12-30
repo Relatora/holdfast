@@ -13,7 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../home/map_tools.dart' show mapToolsTop;
+import '../home/map_tools.dart' show MapTools, mapToolsTop;
 import '../theme/app_theme.dart' show AppTheme;
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
@@ -180,7 +180,7 @@ class _Sky extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, room) => globe([
                 Rect.fromLTWH(0, 0, room.maxWidth, top + 62),
-                Rect.fromLTWH(toolsLeft ? left + 12 : room.maxWidth - 12 - 52, toolsTop, 52, 5 * 50),
+                Rect.fromLTWH(toolsLeft ? left + 12 : room.maxWidth - 12 - 52, toolsTop, 52, MapTools.heightOf(5)),
               ]),
             ),
           ),
@@ -311,7 +311,7 @@ class _Tool extends StatelessWidget {
       color: isOn ? look.ink : Colors.transparent,
       child: IconButton(
         tooltip: name,
-        constraints: const BoxConstraints.tightFor(width: 52, height: 50),
+        constraints: const BoxConstraints.tightFor(width: 52, height: MapTools.tall),
         onPressed: onPressed,
         color: isOn ? look.slab : look.ink,
         icon: Icon(icon),

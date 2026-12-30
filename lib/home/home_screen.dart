@@ -853,10 +853,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   bool get _isLow => MediaQuery.sizeOf(context).height < 440;
 
   /// The height of the map you can see above the panel.
-  double get _mapRoom =>
-      MediaQuery.sizeOf(context).height -
-      MediaQuery.paddingOf(context).top -
-      (_fold.folded ? _foldedHeight : _deckHeight.value);
+  double get _mapRoom => _roomAbove(_fold.folded ? _foldedHeight : _deckHeight.value);
+
+  double _roomAbove(double panel) =>
+      MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - panel;
+
+  /// Where the pill with the world, layers and hazards is on a phone.
+  bool _toolsRight = true;
+
+  MapButtonsFit _fitIn(double room, {bool kinds = true}) => MapButtonsFit(
+    room,
+    kinds: kinds,
+    zoom: context.read<AppSettings>().zoomButtons || isDesktop,
+    tools: widget.onGlobe == null ? 2 : 3,
+    wasRight: _toolsRight,
+  );
 
   /// How much of the screen's bottom the folded panel's button takes.
   double get _foldedHeight => MediaQuery.paddingOf(context).bottom + 16 + foldedSize;
@@ -867,9 +878,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   void _onFold() {
     if (_fold.folded == _wasFolded) return;
     _wasFolded = _fold.folded;
-    // Only a tall panel hides the map's buttons, and only then does folding
-    // it change what this screen shows.
-    if (mounted && _deckHeight.value > MediaQuery.sizeOf(context).height * 0.5) setState(() {});
+    // Only a panel that leaves too little room for the map's buttons moves or
+    // hides them, and only then does folding it change what this screen shows.
+    if (mounted && !_fitIn(_roomAbove(_deckHeight.value)).alwaysAll) setState(() {});
   }
 
   /// How far the wind ring can reach from the pin and stay in view.
@@ -2996,6 +3007,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final looking = browsing && !_directions.isOpen && _view == HomeView.answer;
     final wide = isWideLayout(context);
     final safe = MediaQuery.paddingOf(context);
+    final fit = _fitIn(_mapRoom, kinds: looking && !_radarRunning);
+    _toolsRight = fit.toolsRight;
     if ((driving || placing) != _focusMode) {
       _focusMode = !_focusMode;
       final focused = _focusMode;
@@ -3602,15 +3615,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                 else if (wide || _mapRoom > 190)
                   Positioned(
                     right: wide ? 16 : 12,
-                    bottom: wide ? safe.bottom + 44 : _deckHeight.value + 14,
+                    bottom: wide ? safe.bottom + 44 : _deckHeight.value + MapButtonsFit.below,
                     child: _riding(
                       Column(
                         children: [
-                          // Below the search bar, or not at all.
-                          if ((settings.zoomButtons || isDesktop) && (wide || _mapRoom > 250))
+                          // Below the kinds of place, or not at all.
+                          if (wide ? settings.zoomButtons || isDesktop : fit.zoom)
                             ZoomButtons(onZoomIn: () => _zoomBy(1), onZoomOut: () => _zoomBy(-1)),
                           if (_awayFromMe) ...[
-                            const SizedBox(height: 12),
+                            SizedBox(height: wide ? 12 : MapButtonsFit.between),
                             MyLocationButton(
                               busy: _locator.busy,
                               located: _locator.last != null,
@@ -3636,11 +3649,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       wrap: wide,
                     ),
                   ),
-                if (looking && !_radarRunning && (wide || _mapRoom > 280))
+                if (looking && !_radarRunning && (wide || fit.tools))
                   Positioned(
                     top: safe.top + (wide ? (_isLow ? 8 : 16) : mapToolsTop),
-                    right: wide || _mapRoom > 420 ? (wide ? 16 : 12) : null,
-                    left: wide || _mapRoom > 420 ? null : 12,
+                    right: wide ? 16 : (fit.toolsRight ? 12 : null),
+                    left: wide || fit.toolsRight ? null : 12,
                     child: MapTools(
                       low: _isLow,
                       hazards: hazards.where((h) => around(h.hazard)).length,
@@ -3648,7 +3661,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                       onLayers: _openLayers,
                       onHazards: _openHazards,
                       onGlobe: switch (widget.onGlobe) {
-                        final open? => () => open(_mapCentre, toolsLeft: !wide && _mapRoom <= 420),
+                        final open? => () => open(_mapCentre, toolsLeft: !wide && !_toolsRight),
                         null => null,
                       },
                     ),
@@ -3658,7 +3671,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                 // over what you are typing in.
                 if (hasMap && !driving && MediaQuery.viewInsetsOf(context).bottom == 0 && (wide || _mapRoom > 60))
                   Positioned(
-                    left: wide ? null : 8,
+                    left: wide ? null : (looking && fit.creditAside && !fit.toolsRight ? 72 : 8),
                     right: wide ? 16 : null,
                     bottom: wide ? safe.bottom + 12 : _deckHeight.value + 6,
                     // Beside the button there is nothing under it.
