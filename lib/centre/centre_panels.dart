@@ -1,6 +1,8 @@
 /// The panels beside the globe.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -103,6 +105,105 @@ class SeaPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Text(says.detail, style: TextStyle(fontSize: 15, height: 1.4, color: look.ink)),
         ],
+      ),
+    );
+  }
+}
+
+/// Asked the first time the currents are on the globe.
+const currentsQuestion = (
+  title: 'Keep ocean currents?',
+  detail:
+      'The moving lines show how the sea flows. The layers button hides or shows them for now, Settings for good.',
+  yes: 'Keep them',
+  no: 'Turn them off',
+);
+
+/// Buttons that turn up by themselves, where others may have been: they come
+/// in a moment later, so that a tap on its way to one of those answers
+/// nothing.
+class AfterAMoment extends StatefulWidget {
+  const AfterAMoment({super.key, required this.child});
+  final Widget child;
+
+  static const wait = Duration(milliseconds: 900);
+
+  @override
+  State<AfterAMoment> createState() => _AfterAMomentState();
+}
+
+class _AfterAMomentState extends State<AfterAMoment> {
+  bool _here = false;
+  late final Timer _wait = Timer(AfterAMoment.wait, () => setState(() => _here = true));
+
+  @override
+  void initState() {
+    super.initState();
+    _wait;
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !_here,
+    child: AnimatedOpacity(
+      opacity: _here ? 1 : 0,
+      duration: Motion.enabled(context) ? const Duration(milliseconds: 250) : Duration.zero,
+      child: widget.child,
+    ),
+  );
+}
+
+/// [currentsQuestion], over the globe of the command centre.
+class CurrentsCard extends StatelessWidget {
+  const CurrentsCard({super.key, required this.onAnswer});
+  final ValueChanged<bool> onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = CentreLook.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Material(
+        color: look.slab,
+        elevation: 3,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.waves_rounded, size: 30, color: GlobeLook.of(context).current),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(liveRegion: true, child: Text(currentsQuestion.title, style: condensed(26, look.ink))),
+                    const SizedBox(height: 6),
+                    Text(currentsQuestion.detail, style: TextStyle(fontSize: 15, height: 1.4, color: look.ink)),
+                    const SizedBox(height: 12),
+                    AfterAMoment(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          CentreButton(label: currentsQuestion.yes, main: true, onPressed: () => onAnswer(true)),
+                          CentreButton(label: currentsQuestion.no, onPressed: () => onAnswer(false)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -736,7 +837,7 @@ class SourcesPanel extends StatelessWidget {
         for (final layer in picture?.layers ?? const <WorldLayer>[])
           if (switch (layer.id) {
             WorldLayer.seaIce => 'Sea ice',
-            WorldLayer.seaCurrents => 'Sea currents',
+            WorldLayer.seaCurrents => 'Ocean currents',
             _ => null,
           } case final what?)
             line(layer.source, what, 'As it was on ${dayAndMonth(layer.day)}', good: !layer.isLate(now)),
@@ -754,7 +855,7 @@ class SourcesPanel extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(
-            'Outlines © OpenStreetMap contributors and Natural Earth. Sea currents: data courtesy of NOAA; '
+            'Outlines © OpenStreetMap contributors and Natural Earth. Ocean currents: data courtesy of NOAA; '
             'Sentinel data courtesy of Copernicus Program; generated using AVISO+ products.',
             style: TextStyle(fontSize: 13, color: look.soft),
           ),

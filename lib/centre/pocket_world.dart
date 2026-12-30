@@ -39,6 +39,7 @@ class PocketWorld extends StatelessWidget {
     required this.layers,
     required this.menu,
     this.sea,
+    this.onKeepCurrents,
     required this.onSeaDone,
     required this.onBack,
     required this.onGo,
@@ -74,6 +75,10 @@ class PocketWorld extends StatelessWidget {
   final ({String title, String detail})? sea;
   final VoidCallback onSeaDone;
 
+  /// Takes the answer to [currentsQuestion], while that is asked in place of
+  /// an event.
+  final ValueChanged<bool>? onKeepCurrents;
+
   final VoidCallback onBack, onGo, onMap, onNext, onMore, onTour, onFlat, onWeek, onPlay, onTouchWeek;
 
   @override
@@ -82,8 +87,9 @@ class PocketWorld extends StatelessWidget {
     // A phone on its side, and a low window.
     final sideways = size.width > size.height && size.height < 620;
     final panel = _Panel(
-      event: sea == null ? event : null,
-      sea: sea,
+      event: sea == null && onKeepCurrents == null ? event : null,
+      sea: sea ?? (onKeepCurrents == null ? null : (title: currentsQuestion.title, detail: currentsQuestion.detail)),
+      onKeepCurrents: sea == null ? onKeepCurrents : null,
       hasNext: event != null,
       onSeaDone: onSeaDone,
       isChosen: isChosen,
@@ -404,6 +410,7 @@ class _Panel extends StatelessWidget {
   const _Panel({
     required this.event,
     required this.sea,
+    required this.onKeepCurrents,
     required this.hasNext,
     required this.onSeaDone,
     required this.isChosen,
@@ -420,6 +427,7 @@ class _Panel extends StatelessWidget {
   final WorldEvent? event;
   final ({String title, String detail})? sea;
   final VoidCallback onSeaDone;
+  final ValueChanged<bool>? onKeepCurrents;
 
   /// Whether anything is going on that could be next.
   final bool hasNext;
@@ -494,14 +502,26 @@ class _Panel extends StatelessWidget {
             ),
             if (sea != null) ...[
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  button('Done', onSeaDone, main: true),
-                  if (hasNext) button('Next', onNext),
-                ],
-              ),
+              if (onKeepCurrents case final answer?)
+                AfterAMoment(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      button(currentsQuestion.yes, () => answer(true), main: true),
+                      button(currentsQuestion.no, () => answer(false)),
+                    ],
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    button('Done', onSeaDone, main: true),
+                    if (hasNext) button('Next', onNext),
+                  ],
+                ),
             ],
             if (event != null) ...[
               const SizedBox(height: 10),

@@ -28,7 +28,7 @@ const _tau = 2 * math.pi;
 
 /// What to leave on or off the globe.
 class GlobeLayers {
-  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true, this.ice = true, this.currents = true});
+  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true, this.ice = true});
 
   /// All but what is named in [off].
   GlobeLayers.without(Set<String> off)
@@ -38,9 +38,8 @@ class GlobeLayers {
         names: !off.contains('names'),
         minor: !off.contains('minor'),
         ice: !off.contains('ice'),
-        currents: !off.contains('currents'),
       );
-  final bool night, borders, names, minor, ice, currents;
+  final bool night, borders, names, minor, ice;
 }
 
 /// An event as it was last drawn, to find what is under the pointer.
@@ -178,7 +177,7 @@ class GlobeArtist {
       ..clipRect(Offset.zero & f.view.size);
     _paintWorld(canvas, f);
     if (f.layers.night) _paintNight(canvas, f);
-    if (f.currents case final sea? when f.layers.currents && f.view.grown > 0.95) {
+    if (f.currents case final sea? when f.view.grown > 0.95) {
       paintCurrents(canvas, sea, f.view, color: f.look.current, seconds: f.seconds, moving: f.moving);
     }
     if (f.spot case final spot?) _paintSpot(canvas, f, spot);
