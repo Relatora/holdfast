@@ -2,7 +2,7 @@ name: holdfast
 description: "Offline survival map: supplies, hazards and off-grid networking."
 publish_to: 'none'
 
-version: 0.56.0+78
+version: 0.57.0+79
 
 environment:
   sdk: ^3.14.0

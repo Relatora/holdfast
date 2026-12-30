@@ -15,7 +15,8 @@ import 'world_feed.dart';
 
 class WorldModel extends ChangeNotifier {
   WorldModel({required this.feed, required this.reports, required this.settings, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now {
+    : _clock = clock ?? DateTime.now,
+      _currents = settings.oceanCurrents {
     feed.addListener(_gather);
     reports.addListener(_gather);
     settings.addListener(_onSettings);
@@ -112,7 +113,26 @@ class WorldModel extends ChangeNotifier {
   /// Every event that ever began in the picture, for the week at a glance.
   Iterable<WorldEvent> get all => _all;
 
+  /// Whether the globe shows how the sea flows: as in Settings, or as the
+  /// Layers menu has it until the app is closed.
+  bool get showsCurrents => _currentsForNow ?? _currents ?? true;
+  bool? _currentsForNow, _currents;
+  set showsCurrents(bool on) {
+    _currentsForNow = on;
+    _spot = null;
+    notifyListeners();
+  }
+
+  /// They are there to see, and nobody has said yet whether they should be.
+  bool get asksAboutCurrents => _currents == null && showsCurrents && feed.currents != null;
+
   void _onSettings() {
+    // What was just chosen for good counts from now on.
+    if (settings.oceanCurrents != _currents) {
+      _currents = settings.oceanCurrents;
+      _currentsForNow = null;
+      if (!showsCurrents) _spot = null;
+    }
     // Which reports count as shown is a setting.
     if (settings.showUnverifiedHazards != _unverified) return _gather();
     _sort();

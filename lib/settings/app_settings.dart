@@ -84,7 +84,7 @@ class AppSettings extends ChangeNotifier {
   static const _kWatchOrder = 'watchOrder';
   static const _kWatchHidden = 'watchHidden';
   static const _kPanelOrder = 'centrePanels';
-  static const _kGlobeOff = 'globeOff';
+  static const _kGlobeOff = 'globeOff', _kCurrents = 'oceanCurrents';
   static const _kReportOrder = 'reportOrder';
   static const _kDrivingOrder = 'drivingReportOrder';
   static const _kHazardOrder = 'hazardOrder';
@@ -218,6 +218,14 @@ class AppSettings extends ChangeNotifier {
   set watchHidden(Set<String> value) => _setNames(_kWatchHidden, [...value]);
   Set<String> get globeOff => {...?_prefs.getStringList(_kGlobeOff)};
   set globeOff(Set<String> value) => _setNames(_kGlobeOff, [...value]);
+
+  /// Whether the globe shows how the sea flows. Null until somebody has said
+  /// so: then it does, and asks. Up to 0.56 it was one of [globeOff].
+  bool? get oceanCurrents => _prefs.getBool(_kCurrents) ?? (globeOff.contains('currents') ? false : null);
+  set oceanCurrents(bool? value) {
+    value == null ? _prefs.remove(_kCurrents) : _prefs.setBool(_kCurrents, value);
+    globeOff = globeOff..remove('currents');
+  }
 
   void _setNames(String key, List<String> names) {
     _prefs.setStringList(key, names);

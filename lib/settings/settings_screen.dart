@@ -190,13 +190,16 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          const _Header('Power & motion'),
+          const _Header('The world'),
           FeltSwitchTile(
-            secondary: const Icon(Icons.battery_saver_rounded),
-            title: const Text('Battery saver'),
-            subtitle: const Text('Turns off pulsing markers and other decorative animation.'),
-            value: settings.batterySaver,
-            onChanged: (value) => settings.batterySaver = value,
+            secondary: const Icon(Icons.waves_rounded),
+            title: const Text('Ocean currents'),
+            subtitle: const Text(
+              'Moving lines on the globe show how the sea flows. '
+              'The layers button there hides or shows them until you close Holdfast.',
+            ),
+            value: settings.oceanCurrents ?? true,
+            onChanged: (value) => settings.oceanCurrents = value,
           ),
           if (isDesktop)
             FeltSwitchTile(
@@ -206,6 +209,14 @@ class SettingsScreen extends StatelessWidget {
               value: settings.startWithWorld,
               onChanged: (value) => settings.startWithWorld = value,
             ),
+          const _Header('Power & motion'),
+          FeltSwitchTile(
+            secondary: const Icon(Icons.battery_saver_rounded),
+            title: const Text('Battery saver'),
+            subtitle: const Text('Turns off pulsing markers and other decorative animation.'),
+            value: settings.batterySaver,
+            onChanged: (value) => settings.batterySaver = value,
+          ),
           FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),
