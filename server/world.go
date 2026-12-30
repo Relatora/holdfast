@@ -95,6 +95,7 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		{ID: "usnic", Name: "U.S. National Ice Center", Kinds: []string{"iceberg"}, Every: time.Hour, read: icebergs(client, icebergsURL)},
 	}, layers: []*worldLayer{
 		{ID: "ice", Name: seaIceSource, Every: 3 * time.Hour, read: (&seaIce{client: client, url: seaIceURL}).read},
+		{ID: "currents", Name: currentsSource, Every: 3 * time.Hour, read: (&seaCurrents{client: client, url: currentsURL}).read},
 	}}
 	if outages != nil {
 		w.sources = append(w.sources, &worldSource{ID: "ris", Name: "RIPE NCC Routing Information Service", Kinds: []string{"outage"}, Every: 5 * time.Minute, read: outages.read})

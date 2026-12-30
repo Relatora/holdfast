@@ -38,6 +38,8 @@ class PocketWorld extends StatelessWidget {
     required this.toolsLeft,
     required this.layers,
     required this.menu,
+    this.sea,
+    required this.onSeaDone,
     required this.onBack,
     required this.onGo,
     required this.onMap,
@@ -67,6 +69,11 @@ class PocketWorld extends StatelessWidget {
   final MenuController menu;
   final List<Widget> layers;
 
+  /// What to say of the place in the sea that was asked about, before anything
+  /// else.
+  final ({String title, String detail})? sea;
+  final VoidCallback onSeaDone;
+
   final VoidCallback onBack, onGo, onMap, onNext, onMore, onTour, onFlat, onWeek, onPlay, onTouchWeek;
 
   @override
@@ -75,7 +82,10 @@ class PocketWorld extends StatelessWidget {
     // A phone on its side, and a low window.
     final sideways = size.width > size.height && size.height < 620;
     final panel = _Panel(
-      event: event,
+      event: sea == null ? event : null,
+      sea: sea,
+      hasNext: event != null,
+      onSeaDone: onSeaDone,
       isChosen: isChosen,
       touring: touring,
       onGo: onGo,
@@ -393,6 +403,9 @@ class _Kinds extends StatelessWidget {
 class _Panel extends StatelessWidget {
   const _Panel({
     required this.event,
+    required this.sea,
+    required this.hasNext,
+    required this.onSeaDone,
     required this.isChosen,
     required this.touring,
     required this.onGo,
@@ -405,6 +418,11 @@ class _Panel extends StatelessWidget {
   });
 
   final WorldEvent? event;
+  final ({String title, String detail})? sea;
+  final VoidCallback onSeaDone;
+
+  /// Whether anything is going on that could be next.
+  final bool hasNext;
   final bool isChosen, touring;
   final VoidCallback onGo, onMap, onNext, onMore, onTour;
 
@@ -413,15 +431,17 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final model = context.watch<WorldModel>(), colors = HoldfastColors.of(context), event = this.event;
+    final model = context.watch<WorldModel>(), colors = HoldfastColors.of(context), event = this.event, sea = this.sea;
     final says = worldStatement(model, event, pocket: true), look = CentreLook.of(context);
-    final field = says.isBlank ? look.raise : colors.field(says.state), ink = says.isBlank ? look.ink : colors.onField;
+    // The sea is neither well nor in danger.
+    final plain = sea != null || says.isBlank;
+    final field = plain ? look.raise : colors.field(says.state), ink = plain ? look.ink : colors.onField;
     final scene = event == null ? null : MarkScene.of(event);
     CentreButton button(String label, VoidCallback onPressed, {bool main = false}) => CentreButton(
       label: label,
       onPressed: onPressed,
       fill: main ? ink : ink.withValues(alpha: 0.14),
-      ink: main ? colors.onAction(says.state) : ink,
+      ink: !main ? ink : plain ? look.raise : colors.onAction(says.state),
     );
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
@@ -446,6 +466,10 @@ class _Panel extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (sea != null) ...[
+                    ExcludeSemantics(child: Icon(Icons.waves_rounded, size: 34, color: GlobeLook.of(context).current)),
+                    const SizedBox(width: 12),
+                  ],
                   if (scene != null) ...[
                     ExcludeSemantics(child: MovingMark(scene: scene, size: 62)),
                     const SizedBox(width: 12),
@@ -454,13 +478,13 @@ class _Panel extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(says.title, style: condensed(27, ink, height: 1.02)),
+                        Text(sea?.title ?? says.title, style: condensed(27, ink, height: 1.02)),
                         const SizedBox(height: 4),
                         ConstrainedBox(
                           // The buttons stay where they are from one to the
                           // next.
                           constraints: const BoxConstraints(minHeight: 42),
-                          child: Text(says.detail, style: TextStyle(fontSize: 15, height: 1.35, color: ink)),
+                          child: Text(sea?.detail ?? says.detail, style: TextStyle(fontSize: 15, height: 1.35, color: ink)),
                         ),
                       ],
                     ),
@@ -468,6 +492,17 @@ class _Panel extends StatelessWidget {
                 ],
               ),
             ),
+            if (sea != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  button('Done', onSeaDone, main: true),
+                  if (hasNext) button('Next', onNext),
+                ],
+              ),
+            ],
             if (event != null) ...[
               const SizedBox(height: 10),
               Wrap(

@@ -90,10 +90,10 @@ void main() {
       first.watched = true;
       await until(() => first.layer('ice') != null);
       expect(asked, ['/v1/world', '/v1/world/layers/ice-20261228-00.png']);
-      expect(first.picturesOf('ice')!.width, 360);
+      expect(first.ice!.width, 360);
       expect(first.layer('ice')!.source, 'Ice center');
       first.watched = false;
-      expect(first.picturesOf('ice'), isNull);
+      expect(first.ice, isNull);
       first.dispose();
 
       // The next time the app is opened: from the device, before any answer.

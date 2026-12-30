@@ -11,5 +11,6 @@ export const sources = [
   { name: 'NOAA Space Weather Prediction Center', url: 'https://www.swpc.noaa.gov/', gives: 'solar storms' },
   { name: 'U.S. National Ice Center', url: 'https://usicecenter.gov/', gives: 'icebergs around Antarctica' },
   { name: 'National Snow and Ice Data Center, Sea Ice Index', url: 'https://doi.org/10.7265/a98x-0f50', gives: 'the ice on the sea' },
+  { name: 'NOAA CoastWatch, with Copernicus Sentinel data and AVISO+ products', url: 'https://coastwatch.noaa.gov/', gives: 'how the sea flows' },
   { name: 'RIPE NCC Routing Information Service', url: 'https://www.ripe.net/ris', gives: 'the routing data that internet outages are worked out from' },
 ];

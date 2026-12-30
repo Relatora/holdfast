@@ -63,6 +63,51 @@ import 'world_model.dart';
   );
 }
 
+/// How the sea flows where somebody asked, in place of an event.
+class SeaPanel extends StatelessWidget {
+  const SeaPanel({super.key, required this.says, required this.onClose});
+  final ({String title, String detail}) says;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = CentreLook.of(context);
+    return Container(
+      width: double.infinity,
+      color: look.raise,
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Icon(Icons.waves_rounded, size: 26, color: GlobeLook.of(context).current),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(says.title, style: condensed(28, look.ink)),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close (Esc)',
+                onPressed: onClose,
+                icon: Icon(Icons.close_rounded, color: look.ink),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(says.detail, style: TextStyle(fontSize: 15, height: 1.4, color: look.ink)),
+        ],
+      ),
+    );
+  }
+}
+
 /// The one event to look at, on a field in the colour of how serious it is.
 class LeadPanel extends StatelessWidget {
   const LeadPanel({super.key, required this.event, required this.onGo, required this.onNext});
@@ -689,8 +734,12 @@ class SourcesPanel extends StatelessWidget {
             good: !source.isLate(now),
           ),
         for (final layer in picture?.layers ?? const <WorldLayer>[])
-          if (layer.id == WorldLayer.seaIce)
-            line(layer.source, 'Sea ice', 'As it was on ${dayAndMonth(layer.day)}', good: !layer.isLate(now)),
+          if (switch (layer.id) {
+            WorldLayer.seaIce => 'Sea ice',
+            WorldLayer.seaCurrents => 'Sea currents',
+            _ => null,
+          } case final what?)
+            line(layer.source, what, 'As it was on ${dayAndMonth(layer.day)}', good: !layer.isLate(now)),
         line(
           'People, and the fire agencies of Canada and the US',
           'Reports and wildfires',
@@ -705,7 +754,8 @@ class SourcesPanel extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(
-            'Outlines © OpenStreetMap contributors and Natural Earth.',
+            'Outlines © OpenStreetMap contributors and Natural Earth. Sea currents: data courtesy of NOAA; '
+            'Sentinel data courtesy of Copernicus Program; generated using AVISO+ products.',
             style: TextStyle(fontSize: 13, color: look.soft),
           ),
         ),
