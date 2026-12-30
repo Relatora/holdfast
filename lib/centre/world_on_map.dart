@@ -113,7 +113,7 @@ class _Mark extends StatelessWidget {
       alignment: Alignment.center,
       children: [
         Tooltip(
-          message: '${event.title}\n${event.detail}\nClick to see it on the globe',
+          message: '${event.title}\n${event.detail}\nSee it on the globe',
           child: Semantics(
             button: true,
             label: event.title,

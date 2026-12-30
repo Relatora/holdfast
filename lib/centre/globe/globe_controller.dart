@@ -124,6 +124,16 @@ class GlobeController extends ChangeNotifier {
     held = true;
   }
 
+  /// Comes in from over [at], and what is going on comes up out of the ground
+  /// once more.
+  void arrive(LatLng at) {
+    show(at, 2.6);
+    if (moving) _grown = 0;
+    flyTo(at.longitude, at.latitude * 0.6, zoom: 1);
+    // It stays here, and does not go on to the largest event by itself.
+    held = true;
+  }
+
   /// Under the pointer, [by] pixels.
   void drag(Offset by) {
     _flight = null;

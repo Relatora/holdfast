@@ -1,6 +1,7 @@
 /// The app's first screen. On a phone, a tablet and in a small window it is
-/// the map ([HomeScreen]). In a wide desktop window it is the command
-/// centre: the whole world in front, and the map one step behind it.
+/// the map ([HomeScreen]), with a button that opens the world in front of it.
+/// In a wide desktop window it is the command centre: the whole world in
+/// front, and the map one step behind it.
 ///
 /// There is one map screen, whichever of these shows and however the window
 /// is resized. A global key keeps it: a half-made report, a route or a trip
@@ -41,7 +42,7 @@ class CommandCentre extends StatefulWidget {
   State<CommandCentre> createState() => _CommandCentreState();
 }
 
-class _CommandCentreState extends State<CommandCentre> with SingleTickerProviderStateMixin {
+class _CommandCentreState extends State<CommandCentre> with TickerProviderStateMixin {
   final _home = GlobalKey(debugLabel: 'the map screen');
   final _view = GlobalKey<WorldViewState>(debugLabel: 'the world');
   late final _link = HomeLink(onComeForward: () => _show(world: false), onWorld: _toWorld, onEvent: _toEvent);
@@ -54,6 +55,14 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
   WorldModel? _model;
   late bool _world;
   bool _wide = false;
+
+  /// The same for a small screen. It always starts on the map: that is what a
+  /// phone is taken out for.
+  late final AnimationController _pocketFront;
+  bool _pocket = false, _toolsLeft = false;
+
+  /// The map screen can't be seen, or is about to go.
+  bool get _worldInFront => _wide ? _world : _pocket;
 
   @override
   void initState() {
@@ -69,11 +78,14 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
       // what "Near you" and the next look at it are about.
       if (status.isCompleted) _link.side?.comeHome();
     });
+    _pocketFront = AnimationController(vsync: this, duration: const Duration(milliseconds: 620))
+      ..addStatusListener((_) => setState(() {}));
   }
 
   @override
   void dispose() {
     _front.dispose();
+    _pocketFront.dispose();
     _model?.feed.watched = false;
     _model?.dispose();
     _link.dispose();
@@ -94,18 +106,24 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
   }
 
   void _show({required bool world}) {
-    if (!mounted || !_wide || world == _world) return;
-    setState(() => _world = world);
+    if (!mounted || world == _worldInFront) return;
+    // On a phone the world is first put together when it is first asked for.
+    if (world && _modelOf(context) == null) return;
+    setState(() => _wide ? _world = world : _pocket = world);
     if (!world) _view.currentState?.endPatrol();
+    // The map behind it reads the same clock, and has nothing to say that it
+    // is of last week.
+    if (!world && !_wide) _model?.at = null;
+    final front = _wide ? _front : _pocketFront;
     if (Motion.enabledNow(context)) {
       // animateTo would count the map as arrived at the globe's end.
       unawaited(
         world
-            ? _front.animateTo(1, curve: Curves.easeInOutCubic)
-            : _front.animateBack(0, curve: Curves.easeInOutCubic),
+            ? front.animateTo(1, curve: Curves.easeInOutCubic)
+            : front.animateBack(0, curve: Curves.easeInOutCubic),
       );
     } else {
-      _front.value = world ? 1 : 0;
+      front.value = world ? 1 : 0;
     }
     _settle();
   }
@@ -113,7 +131,12 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
   /// Tells the others who is in front, once this frame is built.
   void _settle() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
-    final covered = _wide && _world;
+    // The window has grown into the command centre, which has its own.
+    if (_wide && _pocket) {
+      _pocket = false;
+      _pocketFront.value = 0;
+    }
+    final covered = _worldInFront;
     _model?.feed.watched = covered;
     if (covered == _link.covered) return;
     _link.covered = covered;
@@ -164,10 +187,33 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
     _show(world: true);
   }
 
+  /// The globe button of the map: from over the same place, out to where the
+  /// whole world is in sight.
+  void _openPocket(LatLng at, {required bool toolsLeft}) {
+    _toolsLeft = toolsLeft;
+    // Back from what it was sent to see, the globe is as it was left.
+    if (!_link.away.value) {
+      _model?.chosen = null;
+      _globe.arrive(at);
+    }
+    _show(world: true);
+  }
+
+  /// To the map just as it was left, wherever it has been sent since.
+  void _closePocket() {
+    _link.side?.comeHome();
+    _show(world: false);
+  }
+
   void _toEvent(WorldEvent event) {
     final model = _model;
     if (model == null) return;
-    _toWorld(LatLng(event.lat, event.lon));
+    if (_wide) {
+      _toWorld(LatLng(event.lat, event.lon));
+    } else {
+      _globe.show(LatLng(event.lat, event.lon), _fromMap);
+      _show(world: true);
+    }
     double far(WorldEvent e) => degreesBetween(e.lon, e.lat, event.lon, event.lat);
     // On the globe, fires that are close together are one.
     final alike = model.events.where((e) => e.kind == event.kind).toList()..sort((a, b) => far(a).compareTo(far(b)));
@@ -284,14 +330,15 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final home = HomeScreen(key: _home, link: _link);
+    final hasWorld = context.read<WorldFeed?>() != null;
     return LayoutBuilder(
       builder: (context, room) {
         final fits = isDesktop && room.maxWidth >= _least.width && room.maxHeight >= _least.height;
         final model = fits ? _modelOf(context) : _model;
         _wide = fits && model != null;
         _settle();
-        if (!_wide) return home;
+        final home = HomeScreen(key: _home, link: _link, onGlobe: hasWorld && !_wide ? _openPocket : null);
+        if (!_wide) return _pocketed(home);
         final covered = _front.isCompleted;
         return ChangeNotifierProvider<WorldModel>.value(
           value: model!,
@@ -357,6 +404,78 @@ class _CommandCentreState extends State<CommandCentre> with SingleTickerProvider
       },
     );
   }
+
+  /// The map screen, and the world in front of it when it is asked for.
+  Widget _pocketed(Widget home) {
+    final covered = _pocketFront.isCompleted, model = _model;
+    final both = Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: covered,
+          child: TickerMode(
+            enabled: !covered,
+            child: ExcludeFocus(
+              excluding: _pocket,
+              child: IgnorePointer(ignoring: _pocket, child: _Shrinking(into: _pocketFront, child: home)),
+            ),
+          ),
+        ),
+        if (model != null && !_pocketFront.isDismissed)
+          PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop || !_pocket || (_view.currentState?.closeMenu() ?? false)) return;
+              _closePocket();
+            },
+            child: IgnorePointer(
+              ignoring: !_pocket,
+              child: AnimatedBuilder(
+                animation: _pocketFront,
+                // Going to the map is going into the globe.
+                builder: (context, child) => Opacity(
+                  opacity: _pocketFront.value,
+                  child: Transform.scale(scale: 1 + 0.15 * (1 - _pocketFront.value), child: child),
+                ),
+                child: WorldView(
+                  key: _view,
+                  globe: _globe,
+                  link: _link,
+                  keys: _keys,
+                  onAct: _act,
+                  onMap: _toMap,
+                  pocket: (onBack: _closePocket, toolsLeft: _toolsLeft),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return ChangeNotifierProvider<WorldModel?>.value(value: model, child: both);
+  }
+}
+
+/// The map drawing together to a disc, on its way to being a globe.
+class _Shrinking extends StatelessWidget {
+  const _Shrinking({required this.into, required this.child});
+  final Animation<double> into;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: into,
+    child: RepaintBoundary(child: child),
+    builder: (context, child) => LayoutBuilder(
+      builder: (context, room) => Transform.scale(
+        scale: 1 - 0.5 * into.value,
+        child: ClipRRect(
+          clipBehavior: into.isDismissed ? Clip.none : Clip.antiAlias,
+          borderRadius: BorderRadius.circular(room.maxWidth * into.value),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Tells what is in it that the screen is as large as it is: the map screen

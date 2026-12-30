@@ -5,7 +5,11 @@ import '../pois/poi.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
 
-/// Layers and Hazards, stacked in one pill at the side of the map. The
+/// How far down they are on a phone, and so are those of the world: its button
+/// and the one that leads back are on the same spot.
+const mapToolsTop = 122.0;
+
+/// The world, Layers and Hazards, stacked in one pill at the side of the map. The
 /// number is how many hazards are around, so a glance is enough.
 class MapTools extends StatelessWidget {
   const MapTools({
@@ -14,6 +18,8 @@ class MapTools extends StatelessWidget {
     required this.filtered,
     required this.onLayers,
     required this.onHazards,
+    this.onGlobe,
+    this.low = false,
   });
 
   /// How many are within [nearbyMeters].
@@ -23,10 +29,18 @@ class MapTools extends StatelessWidget {
   final bool filtered;
   final VoidCallback onLayers, onHazards;
 
+  /// Opens the whole world. Null where there is another way to it.
+  final VoidCallback? onGlobe;
+
+  /// On a phone on its side there is less height for them.
+  final bool low;
+
   @override
   Widget build(BuildContext context) {
     final colors = HoldfastColors.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final room = BoxConstraints.tightFor(width: 52, height: low ? 44 : 50);
+    final tight = low ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null;
     return Material(
       color: colors.chrome,
       elevation: 2,
@@ -34,9 +48,21 @@ class MapTools extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onGlobe case final onGlobe?) ...[
+            IconButton(
+              tooltip: 'The world',
+              constraints: room,
+              style: tight,
+              onPressed: onGlobe,
+              color: colors.onChrome,
+              icon: const Icon(Icons.public_rounded),
+            ),
+            SizedBox(width: 24, child: Divider(height: 1, color: colors.onChrome.withValues(alpha: 0.25))),
+          ],
           IconButton(
             tooltip: 'Layers: what the map shows',
-            constraints: const BoxConstraints.tightFor(width: 52, height: 50),
+            constraints: room,
+            style: tight,
             onPressed: onLayers,
             color: colors.onChrome,
             icon: const Icon(Icons.layers_rounded),
@@ -48,7 +74,8 @@ class MapTools extends StatelessWidget {
               tooltip: hazards == 0
                   ? 'Hazards: none within 50 km'
                   : '$hazards hazard${hazards == 1 ? '' : 's'} within 50 km${filtered ? ', filtered' : ''}',
-              constraints: const BoxConstraints.tightFor(width: 52, height: 50),
+              constraints: room,
+              style: tight,
               onPressed: onHazards,
               color: colors.onChrome,
               icon: Badge(

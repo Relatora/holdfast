@@ -38,6 +38,13 @@ class WorldModel extends ChangeNotifier {
 
   DateTime get now => _clock();
 
+  /// How long ago the picture was made, in words, when that is too long to
+  /// speak of now.
+  String? get oldness => switch (feed.picture) {
+    final picture? when now.difference(picture.now) > const Duration(minutes: 20) => ago(now.difference(picture.now)),
+    _ => null,
+  };
+
   /// As far back as the picture goes.
   DateTime get from => feed.picture?.from ?? now.subtract(const Duration(days: 7));
 

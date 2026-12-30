@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/pointer.dart';
 import 'centre_look.dart';
 import 'globe/globe_look.dart';
 import 'world_event.dart';
@@ -38,7 +39,7 @@ class WeekLine extends StatelessWidget {
       child: Row(
         children: [
           Tooltip(
-            message: playing ? 'Pause (Space)' : 'Replay the week (Space)',
+            message: '${playing ? 'Pause' : 'Replay the week'}${isDesktop ? ' (Space)' : ''}',
             child: IconButton.filled(
               onPressed: onPlay,
               iconSize: 26,

@@ -1,4 +1,5 @@
-/// The world: the globe, with the panels around it and the week under it.
+/// The world: the globe, with the panels around it and the week under it, or
+/// laid out for a phone (pocket_world.dart).
 library;
 
 import 'dart:async';
@@ -21,6 +22,7 @@ import 'globe/globe_controller.dart';
 import 'globe/globe_look.dart';
 import 'globe/globe_painter.dart';
 import 'home_link.dart';
+import 'pocket_world.dart';
 import 'week_line.dart';
 import 'world_event.dart';
 import 'world_model.dart';
@@ -33,6 +35,9 @@ const _layers = {
   'minor': 'Smaller earthquakes',
 };
 
+/// On a phone: the way back to the map, and on which side it has its tools.
+typedef PocketWay = ({VoidCallback onBack, bool toolsLeft});
+
 class WorldView extends StatefulWidget {
   const WorldView({
     super.key,
@@ -41,6 +46,7 @@ class WorldView extends StatefulWidget {
     required this.keys,
     required this.onAct,
     required this.onMap,
+    this.pocket,
   });
 
   final GlobeController globe;
@@ -52,6 +58,9 @@ class WorldView extends StatefulWidget {
 
   /// Shows a place on the map, this close.
   final void Function(LatLng at, double zoom) onMap;
+
+  /// Null in the command centre.
+  final PocketWay? pocket;
 
   @override
   State<WorldView> createState() => WorldViewState();
@@ -68,6 +77,17 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   /// Which of the events the panel speaks of.
   int _lead = 0;
 
+  /// On a phone: the past week is shown in place of the kinds.
+  bool _week = false;
+  final _menu = MenuController();
+
+  /// Closes the menu over it, if one is open.
+  bool closeMenu() {
+    if (!_menu.isOpen) return false;
+    _menu.close();
+    return true;
+  }
+
   /// It has turned to where things are going on.
   bool _turned = false;
 
@@ -76,7 +96,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   bool get playing => _play.isActive;
 
   /// How long the whole week takes, and each stop of the patrol.
-  static const _week = Duration(seconds: 14), _stay = Duration(seconds: 7);
+  static const _replay = Duration(seconds: 14), _stay = Duration(seconds: 7);
 
   @override
   void dispose() {
@@ -141,7 +161,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 
   void _onPlay(Duration elapsed) {
     final model = _model, span = model.now.difference(model.from);
-    model.at = model.time.add(span * ((elapsed - _played).inMicroseconds / _week.inMicroseconds));
+    model.at = model.time.add(span * ((elapsed - _played).inMicroseconds / _replay.inMicroseconds));
     _played = elapsed;
     if (model.isLive) setState(_play.stop);
   }
@@ -187,6 +207,125 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
     wholeWorld();
   }
 
+  // ---- On a phone ----------------------------------------------------------------
+
+  void _next(List<WorldEvent> strong) {
+    if (patrolling) return _nextStop();
+    setState(() => _lead++);
+    choose(strong[_lead % strong.length]);
+  }
+
+  void _toggleTour() {
+    if (patrolling) return endPatrol();
+    if (_week) _toggleWeek();
+    patrol();
+  }
+
+  /// The past week, played at once, or back to now.
+  void _toggleWeek() {
+    endPatrol();
+    setState(() => _week = !_week);
+    if (_week) {
+      if (!playing) playPause();
+    } else {
+      _stopPlaying();
+      _model.at = null;
+    }
+  }
+
+  /// All about [event], and who says so. Only the latter without one.
+  Future<void> _more(WorldEvent? event) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: CentreLook.of(context).slab,
+    builder: (sheet) => ChangeNotifierProvider<WorldModel>.value(
+      value: _model,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (event != null)
+                DetailPanel(
+                  event: event,
+                  onClose: () => Navigator.pop(sheet),
+                  onMap: () {
+                    Navigator.pop(sheet);
+                    _open(event);
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(CentrePanel.sources.title, style: condensed(22, CentreLook.of(sheet).ink)),
+              ),
+              const SourcesPanel(),
+              SizedBox(height: 20 + MediaQuery.paddingOf(sheet).bottom),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _pocket(BuildContext context, PocketWay way, List<WorldEvent> strong, WorldEvent? lead) {
+    final model = context.watch<WorldModel>(), settings = context.watch<AppSettings>();
+    final globe = widget.globe, event = patrolling ? _stops[_stop] : model.chosen ?? lead;
+    return Scaffold(
+      backgroundColor: GlobeLook.of(context).stage,
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              patrolling || _week || model.chosen != null ? stepBack() : way.onBack(),
+        },
+        child: Focus(
+          focusNode: widget.keys,
+          autofocus: true,
+          child: PocketWorld(
+            globe: (under) => Globe(
+              controller: globe,
+              under: under,
+              spoken: 'Next tells you of one after another.',
+              events: model.events,
+              time: model.time,
+              layers: GlobeLayers.without(settings.globeOff),
+              selected: model.chosen?.id,
+              onDive: (at) => widget.onMap(at, 6),
+              onSelect: (event) => patrolling ? null : model.chosen = event,
+            ),
+            event: event,
+            isChosen: event != null && event == model.chosen,
+            isFlat: globe.isFlat,
+            touring: patrolling,
+            playing: playing,
+            week: _week,
+            toolsLeft: way.toolsLeft,
+            menu: _menu,
+            layers: [
+              ..._layerButtons(context),
+              MenuItemButton(
+                onPressed: () => _more(null),
+                child: Text('Where this comes from', style: TextStyle(fontSize: 15, color: CentreLook.of(context).ink)),
+              ),
+            ],
+            onBack: way.onBack,
+            onGo: () => choose(event!),
+            onMap: () => _open(event!),
+            onNext: () => _next(strong),
+            onMore: () => _more(event),
+            onTour: _toggleTour,
+            onFlat: unroll,
+            onWeek: _toggleWeek,
+            onPlay: playPause,
+            onTouchWeek: _stopPlaying,
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---- Build -------------------------------------------------------------------
 
   @override
@@ -205,6 +344,9 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !globe.held) globe.flyTo(lead.lon, lead.lat * 0.6, zoom: 1);
       });
+    }
+    if (widget.pocket case final way?) {
+      return TickerMode(enabled: !hidden, child: _pocket(context, way, strong, lead));
     }
     final wide = MediaQuery.sizeOf(context).width > 1360 ? 330.0 : 300.0;
     Widget side(Alignment to, Widget child) => AnimatedContainer(
@@ -262,10 +404,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                         LeadPanel(
                           event: lead,
                           onGo: () => choose(lead!),
-                          onNext: () {
-                            setState(() => _lead++);
-                            choose(strong[_lead % strong.length]);
-                          },
+                          onNext: () => _next(strong),
                         ),
                         const WatchPanel(),
                         const SizedBox(height: 16),
@@ -375,6 +514,22 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   }
 }
 
+List<Widget> _layerButtons(BuildContext context) {
+  final settings = context.watch<AppSettings>(), look = CentreLook.of(context), off = settings.globeOff;
+  return [
+    for (final MapEntry(key: id, value: name) in _layers.entries)
+      CheckboxMenuButton(
+        closeOnActivate: false,
+        value: !off.contains(id),
+        onChanged: (on) => settings.globeOff = on! ? ({...off}..remove(id)) : {...off, id},
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Text(name, style: TextStyle(fontSize: 15, color: look.ink)),
+        ),
+      ),
+  ];
+}
+
 /// Under the globe: how it is shown.
 class _Controls extends StatelessWidget {
   const _Controls({required this.isFlat, required this.onFlat, required this.onPatrol, required this.onZoom});
@@ -384,7 +539,7 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<AppSettings>(), look = CentreLook.of(context), off = settings.globeOff;
+    final look = CentreLook.of(context);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -410,18 +565,7 @@ class _Controls extends StatelessWidget {
             surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
             shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
           ),
-          menuChildren: [
-            for (final MapEntry(key: id, value: name) in _layers.entries)
-              CheckboxMenuButton(
-                closeOnActivate: false,
-                value: !off.contains(id),
-                onChanged: (on) => settings.globeOff = on! ? ({...off}..remove(id)) : {...off, id},
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Text(name, style: TextStyle(fontSize: 15, color: look.ink)),
-                ),
-              ),
-          ],
+          menuChildren: _layerButtons(context),
           builder: (context, menu, _) => CentreButton(
             label: 'Layers',
             icon: Icons.layers_rounded,

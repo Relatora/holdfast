@@ -139,7 +139,7 @@ import '../weather/weather_view.dart';
 
 /// The main screen: the offline map with supplies, hazards and controls.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.training = false, this.openingAt, this.openingZoom, this.onFocusMode, this.link});
+  const HomeScreen({super.key, this.training = false, this.openingAt, this.openingZoom, this.onFocusMode, this.link, this.onGlobe});
 
   /// Running inside a training scenario: no welcome cards. Everything else
   /// is the real screen, fed by a sandbox hazard repository.
@@ -156,8 +156,12 @@ class HomeScreen extends StatefulWidget {
   /// it to move its objectives out of the way.
   final ValueChanged<bool>? onFocusMode;
 
-  /// The command centre around this screen, in a wide desktop window.
+  /// The command centre around this screen, or the world behind its button.
   final HomeLink? link;
+
+  /// Opens the world over where the map is now, with its tools on the side
+  /// where they are here. Null where the world has another way in, or none.
+  final void Function(LatLng at, {required bool toolsLeft})? onGlobe;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -841,6 +845,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     return Offset(screen.width / 2, (top + screen.height - _deckHeight.value) / 2);
   }
 
+  /// A phone on its side.
+  bool get _isLow => MediaQuery.sizeOf(context).height < 440;
+
   /// The height of the map you can see above the panel.
   double get _mapRoom =>
       MediaQuery.sizeOf(context).height -
@@ -1047,6 +1054,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// or wherever the pin is put.
   /// [anywhere]: where you are counts even if the map shows somewhere else.
   void _startPlacing({LatLng? at, bool anywhere = false}) {
+    _comeForward();
     // Asked for again before a position is too old to be where it happened.
     if (!widget.training) unawaited(_locator.keepFresh(maxAge: const Duration(minutes: 1)));
     _placeAnywhere = anywhere;
@@ -1090,6 +1098,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// On the road the spot is where you were when you pressed Report: by the
   /// time you have picked what it was, it is behind you.
   void _reportFromTheRoad() {
+    _comeForward();
     _placeAnywhere = false;
     final puck = _puck.value;
     _beginReport(
@@ -2039,6 +2048,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// nobody had moved it yet.
   ({LatLng at, double zoom, bool untouched})? _home;
 
+  /// Whatever begins on this screen has to be seen, also when it was begun
+  /// from outside the app while the world is in front: by a widget, a link
+  /// or the car.
+  void _comeForward() => widget.link?.comeForward();
+
   /// From here on, where the map is is the person's own choice.
   void _settleHere() {
     _home = null;
@@ -2198,6 +2212,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The nearest of [kind] to where you are, asking for a position first if
   /// the last one is old: the map may show somewhere else altogether.
   Future<void> _nearestOf(PoiCategory kind) async {
+    _comeForward();
     if (_draft != null) _stopPlacing();
     if (_directions.isOpen) _directions.close();
     // Without a map there is nothing to look on, and the panel says so.
@@ -2230,6 +2245,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       onMap: (at) {
         // The pin of a half-made report goes where the map goes.
         if (_draft != null) _stopPlacing();
+        _comeForward();
         _flyTo(at, 6);
       },
     );
@@ -2245,6 +2261,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// back a frame later.
   void _openSearch([String? text]) {
     if (_onTrip()) return;
+    _comeForward();
     if (_draft != null) _stopPlacing();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_search.isAttached) return;
@@ -2295,6 +2312,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     TravelMode? by,
     _WayOutBorder? border,
   }) async {
+    _comeForward();
     if (_mapFor(to) == null) return _needsMap('Directions to $label need', to);
     _shownDestination = to;
     _wayOutBorder = border;
@@ -2314,6 +2332,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted) return;
     // Asked for in the car.
     if (_directions.destination case final to? when to != _shownDestination && _directions.parkedAt == null) {
+      _comeForward();
       _shownDestination = to;
       _wayOutBorder = null;
       _makeWayForRoute();
@@ -2582,6 +2601,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     // stops; everything that moves during a trip listens to [_drive] itself.
     if (_drive.active && _drive.trips != _shownTrip) {
       _shownTrip = _drive.trips;
+      _comeForward();
       _enterDriveView();
     } else if (!_drive.active && _wasDriving) {
       _leaveDriveView();
@@ -2910,7 +2930,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
       // And with a route or the nearest places open, it closes those.
       canPop: browsing && !_directions.isOpen && _view == HomeView.answer,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _stepBack();
+        // With the world in front, Back leads out of that.
+        if (!didPop && !(widget.link?.covered ?? false)) _stepBack();
       },
       child: CallbackShortcuts(
         bindings: {
@@ -3526,14 +3547,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                   ),
                 if (looking && !_radarRunning && (wide || _mapRoom > 280))
                   Positioned(
-                    top: safe.top + (wide ? 16 : 122),
+                    top: safe.top + (wide ? (_isLow ? 8 : 16) : mapToolsTop),
                     right: wide || _mapRoom > 420 ? (wide ? 16 : 12) : null,
                     left: wide || _mapRoom > 420 ? null : 12,
                     child: MapTools(
+                      low: _isLow,
                       hazards: hazards.where((h) => around(h.hazard)).length,
                       filtered: shownCategories.isNotEmpty,
                       onLayers: _openLayers,
                       onHazards: _openHazards,
+                      onGlobe: switch (widget.onGlobe) {
+                        final open? => () => open(_mapCentre, toolsLeft: !wide && _mapRoom <= 420),
+                        null => null,
+                      },
                     ),
                   ),
 
