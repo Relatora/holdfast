@@ -105,19 +105,30 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
     private val map by lazy { CarMap(carContext) }
     private lateinit var navigation: NavigationManager
 
+    private lateinit var notices: CarNotices
+
     /** The car has been told a trip is on. */
     private var guiding = false
+
+    /**
+     * Another app guides now, and the phone has yet to hear of it. The turns
+     * it sends until then must not go to the car, which would throw them back.
+     */
+    private var takenOver = false
 
     private val listener = CarLink.Listener { what ->
         dress()
         map.update(what)
         if (what == "now" || what == "detached") tellCar()
+        // Ended while it was paused, here or on the phone.
+        if (CarLink.trip == null) notices.close()
     }
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 navigation = carContext.getCarService(NavigationManager::class.java)
+                notices = CarNotices(carContext)
                 carContext.getCarService(AppManager::class.java).setSurfaceCallback(map)
                 CarLink.listen(listener)
                 CarLink.carConnected(true)
@@ -126,6 +137,7 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
             override fun onDestroy(owner: LifecycleOwner) {
                 CarLink.unlisten(listener)
                 map.stop()
+                notices.close()
             }
         })
     }
@@ -139,9 +151,10 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
 
     override fun onNewIntent(intent: Intent) = hear(intent)
 
-    /** "Hey Google, take me home" comes as a link. */
+    /** "Hey Google, take me home" comes as a link, as does a press on "Your trip is paused". */
     private fun hear(intent: Intent) {
         val link = intent.data ?: return
+        if (link == CarNotices.GO_ON) return main?.goOn() ?: Unit
         if (link.scheme.orEmpty().startsWith("geo")) main?.hear(link.toString(), search = intent.action == Intent.ACTION_VIEW)
     }
 
@@ -163,12 +176,12 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
      */
     private fun tellCar() {
         val now = CarLink.now
+        if (takenOver) return
         val on = now != null && (now.mode == CarNow.Mode.GUIDING || now.mode == CarNow.Mode.OFF_ROUTE)
         if (on && !guiding) {
             guiding = true
             navigation.setNavigationManagerCallback(object : NavigationManagerCallback {
-                // Another app has started guiding: two voices are worse than one.
-                override fun onStopNavigation() = CarLink.ask("end", null) {}
+                override fun onStopNavigation() = makeWay()
 
                 // How Google tests a car app: drive the trip without a car.
                 override fun onAutoDriveEnabled() = CarLink.ask("preview", null) {}
@@ -178,8 +191,29 @@ class HoldfastSession(private val onLocationAllowed: () -> Unit = {}) : Session(
             guiding = false
             navigation.navigationEnded()
             navigation.clearNavigationManagerCallback()
+            notices.quiet()
         }
-        if (on) navigation.updateTrip(trip(now))
+        if (on) {
+            navigation.updateTrip(trip(now))
+            notices.guiding(now)
+        }
+    }
+
+    /**
+     * Another app has started guiding. Two voices are worse than one, so ours
+     * stops; but where the trip goes is kept, as nobody asked to end it.
+     */
+    private fun makeWay() {
+        val destination = CarLink.now?.destination.orEmpty()
+        takenOver = true
+        guiding = false
+        notices.quiet()
+        CarLink.ask("pause", null) {
+            // Every turn from before has arrived by now: answers wait in line.
+            takenOver = false
+            notices.paused(destination)
+            main?.showPaused()
+        }
     }
 
     private fun trip(now: CarNow): Trip {

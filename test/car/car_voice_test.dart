@@ -44,6 +44,8 @@ class _Host implements CarHost {
   @override
   Future<String?> end() => _did('end');
   @override
+  Future<String?> pause() => _did('pause');
+  @override
   Future<String?> detour({required bool go}) => _did('detour $go');
   @override
   Future<String?> closing({required bool go}) => _did('closing $go');

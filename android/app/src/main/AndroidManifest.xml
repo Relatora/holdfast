@@ -50,6 +50,12 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Puts Holdfast in the list of apps that the assistant can be
+                 told to navigate with ("Default navigation app"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.APP_MAPS"/>
+            </intent-filter>
             <!-- A place tapped in another app. In a car the same links come from
                  the assistant ("Hey Google, take me home"), which finds out from
                  these filters that Holdfast takes them; they go to the car's
@@ -66,6 +72,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="geo.action"/>
                 <data android:scheme="geo.action.offline"/>
+            </intent-filter>
+            <!-- "Navigate to …": the first on a phone, the second in a car. -->
+            <intent-filter>
+                <action android:name="android.intent.action.NAVIGATE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="geo"/>
+                <data android:scheme="geo.offline"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="androidx.car.app.action.NAVIGATE"/>

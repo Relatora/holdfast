@@ -509,6 +509,12 @@ class PhoneTrip implements CarHost {
       await directions.useMyLocation(true);
       if (!directions.fromMyLocation || directions.plan == null) return _whereAreYou;
     }
+    if (_paused) {
+      // You have driven on since: the rest of the way is from here.
+      if (await locate() case final from?) directions.rerouteFrom(from);
+      if (directions.plan == null) return directions.error ?? 'No way there was found from here.';
+    }
+    _paused = false;
     startDrive(DriveSource.device);
     return null;
   }
@@ -635,6 +641,7 @@ class PhoneTrip implements CarHost {
   }
 
   Future<String?> _planTo(TripStop stop) async {
+    _paused = false;
     _follow();
     if (drive.active) endDrive();
     final reaches = await openDirections(stop);
@@ -709,8 +716,19 @@ class PhoneTrip implements CarHost {
 
   @override
   Future<String?> end() async {
+    _paused = false;
     endDrive();
     directions.close();
+    return null;
+  }
+
+  /// Another app guided for a while, on the trip that is open.
+  bool _paused = false;
+
+  @override
+  Future<String?> pause() async {
+    _paused = drive.active;
+    endDrive();
     return null;
   }
 

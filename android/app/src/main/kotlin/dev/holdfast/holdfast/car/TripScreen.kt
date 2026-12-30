@@ -1,5 +1,6 @@
 package dev.holdfast.holdfast.car
 
+import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Template
@@ -9,8 +10,11 @@ import androidx.lifecycle.LifecycleOwner
 /**
  * Where the trip goes: before you set off, with the whole way on the map, and
  * on the road, to add a stop or leave one out.
+ *
+ * [paused]: another app guides for now. The trip stays when this page goes
+ * together with the car, and ends only when somebody goes back from it.
  */
-class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(carContext) {
+class TripScreen(carContext: CarContext, private val main: MapScreen, private val paused: Boolean = false) : Screen(carContext) {
     /** The phone is working something out. */
     private var busy = false
     private var started = false
@@ -29,6 +33,7 @@ class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(c
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 CarLink.listen(listener)
+                if (paused) carContext.onBackPressedDispatcher.addCallback(owner, back)
             }
 
             override fun onStart(owner: LifecycleOwner) {
@@ -42,9 +47,18 @@ class TripScreen(carContext: CarContext, private val main: MapScreen) : Screen(c
             override fun onDestroy(owner: LifecycleOwner) {
                 CarLink.unlisten(listener)
                 // Only looked at: the phone needn't keep showing it either.
-                if (!started && !driving()) CarLink.ask("end", null) {}
+                if (!paused && !started && !driving()) CarLink.ask("end", null) {}
             }
         })
+    }
+
+    private val back by lazy {
+        object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!driving()) CarLink.ask("end", null) {}
+                screenManager.pop()
+            }
+        }
     }
 
     private fun driving() = CarLink.now?.mode.let { it == CarNow.Mode.GUIDING || it == CarNow.Mode.OFF_ROUTE }
