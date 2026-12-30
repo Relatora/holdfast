@@ -9,6 +9,7 @@ import 'package:holdfast/home/home_deck.dart';
 import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
+import 'package:holdfast/routing/old_map.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
 import 'package:holdfast/weather/weather_alert.dart';
@@ -312,7 +313,35 @@ void main() {
       await tester.tap(find.text('North clinic'));
       expect(opened, clinicNorth);
       await tester.tap(find.byType(DeckChoice).first);
-      expect(toggled, [PoiCategory.values.first]);
+      expect(toggled, [PoiCategory.water], reason: 'what people run out of first');
+    });
+
+    testWidgets('a map from before there were hotels says so, and not that there are none', (tester) async {
+      var updates = 0;
+      Future<void> of(OldMap? oldMap) => show(
+        tester,
+        (v, on) => NearestDeck(
+          outlook: outlookFor(_here, const [], now: _now),
+          place: _here,
+          hits: const [],
+          hazards: const [],
+          dial: v,
+          onDial: on,
+          selected: const {PoiCategory.lodging},
+          onToggle: (_) {},
+          onOpen: (_) {},
+          onBack: () {},
+          oldMap: oldMap,
+          onUpdateMap: () => updates++,
+        ),
+      );
+      await of(const OldMap(hotels: true, newer: NewerMap.waiting));
+      expect(find.text('This map is too old to show hotels.'), findsOneWidget);
+      expect(find.textContaining('No places of this kind'), findsNothing);
+      await tester.tap(find.text('Update it'));
+      expect(updates, 1);
+      await of(null);
+      expect(find.textContaining('No places of this kind'), findsOneWidget);
     });
 
     testWidgets('says when no map covers here, and offers one', (tester) async {

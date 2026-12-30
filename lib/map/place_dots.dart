@@ -47,7 +47,8 @@ int _rank(Poi poi) => switch (poi) {
   Poi(forAnimals: true) => 4,
   Poi(category: PoiCategory.medical, :final name) when _hospital.hasMatch(name) => 0,
   Poi(category: PoiCategory.shelter || PoiCategory.water || PoiCategory.airport) => 1,
-  Poi(name: '') => 3,
+  // A city has hundreds, and they are asked for by name or on their own.
+  Poi(name: '') || Poi(category: PoiCategory.lodging) => 3,
   _ => 2,
 };
 

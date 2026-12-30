@@ -16,7 +16,7 @@ import (
 
 // PlacesFormat is the version of the places list this package writes. It goes
 // up together with FORMAT in tool/import_pois.py.
-const PlacesFormat = 2
+const PlacesFormat = 3
 
 const (
 	attribution = "© OpenStreetMap contributors, ODbL 1.0"
@@ -45,7 +45,11 @@ var placeRules = []struct {
 	// Where airlifts, medical flights and supply drops land when the roads
 	// are cut.
 	{airport, "aeroway", setOf("aerodrome")},
+	// A bed for the night, when home is out of reach.
+	{"lodging", "tourism", lodgings},
 }
+
+var lodgings = setOf("hotel", "motel", "hostel", "guest_house")
 
 // bigBoxBrands stock food, water and tools under one roof, however they are
 // tagged.
@@ -57,7 +61,7 @@ var bigBoxBrands = []string{
 // keptTags is what the app shows of a place.
 var keptTags = []string{
 	"amenity", "brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
-	"addr:city", "website", "generator:source", "drinking_water",
+	"addr:city", "website", "generator:source", "drinking_water", "tourism",
 }
 
 // Parking that isn't for everyone, and the kinds that are only a few spaces

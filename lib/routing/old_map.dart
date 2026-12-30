@@ -1,4 +1,4 @@
-/// What a map saved long ago doesn't know about a drive, and how to get it.
+/// What a map saved long ago doesn't know, and how to get it.
 ///
 /// Without a word about it, a drive on such a map looks like one with no
 /// traffic lights and nowhere to park.
@@ -34,7 +34,7 @@ enum NewerMap {
 }
 
 class OldMap {
-  const OldMap({this.parking = false, this.signs = false, required this.newer});
+  const OldMap({this.parking = false, this.signs = false, this.hotels = false, required this.newer});
 
   /// Since when the map server puts traffic lights, stop signs and railway
   /// crossings on its maps. One made later that has none is of a place that has
@@ -48,6 +48,9 @@ class OldMap {
   /// It knows no parking, or no traffic lights, stop signs and railway
   /// crossings. That is not the same as there being none.
   final bool parking, signs;
+
+  /// It knows no hotels.
+  final bool hotels;
   final NewerMap newer;
 
   /// What to say of it; null when there is nothing to say. [parking] can be
@@ -55,6 +58,7 @@ class OldMap {
   String? says({bool parking = true}) {
     final what = [
       if (parking && this.parking) 'parking',
+      if (hotels) 'hotels',
       // Where the newest map has no lights either, there may well be none.
       if (signs && newer != NewerMap.none) 'traffic lights and stop signs',
     ];
@@ -71,13 +75,14 @@ class OldMap {
 
 /// [OldMap.says], and the way to My maps when there is an update.
 class OldMapNote extends StatelessWidget {
-  const OldMapNote(this.text, {super.key, this.onUpdate});
+  const OldMapNote(this.text, {super.key, this.onUpdate, this.icon = Icons.traffic_rounded});
   final String text;
+  final IconData icon;
   final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context) => DeckNote(
-    icon: Icons.traffic_rounded,
+    icon: icon,
     text: text,
     action: onUpdate == null ? null : 'Update it',
     onAction: onUpdate,

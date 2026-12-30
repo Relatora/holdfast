@@ -83,8 +83,9 @@ String? hoursIn(Uint8List pack, LatLng at, String name) {
   }
 }
 
-/// The hours at a hospital may be those for visitors.
-final _alwaysThere = RegExp('hospital|emergency|hospice|nursing');
+/// The hours at a hospital may be those for visitors, and at a hotel those of
+/// the desk.
+final _alwaysThere = RegExp('hospital|emergency|hospice|nursing|hotel|motel|hostel|guest_house');
 
 /// Two mentions of one place are this close: a point in its middle and one at
 /// its door.
@@ -103,7 +104,8 @@ typedef FoundPlace = ({Poi? poi, AddressResult? business, double meters});
 /// [pois] and [businesses] that [query] found, in one list. What is that kind
 /// of place on the list of what people live on stays on top, whoever has it in
 /// a name: "hospital" is for somebody in a hurry. The others go by distance.
-/// What is across a border goes after all of these: the businesses that say so,
+/// A hotel is on both lists, and is shown as the place. What is across a border
+/// goes after all of these: the businesses that say so,
 /// and the pois in [across].
 List<FoundPlace> withBusinesses(
   String query,
@@ -124,7 +126,13 @@ List<FoundPlace> withBusinesses(
       others.add((place: place, score: _score(place.meters, wanted.fit(poi.title))));
     }
   }
+  final named = <String, List<Poi>>{};
+  for (final poi in pois) {
+    (named[_fold(poi.title)] ??= []).add(poi);
+  }
   for (final hit in businesses) {
+    final same = named[_fold(hit.title)] ?? const [];
+    if (same.any((p) => distanceMeters(p.latitude, p.longitude, hit.point.latitude, hit.point.longitude) <= samePlaceMeters)) continue;
     final FoundPlace place = (poi: null, business: hit, meters: away(hit.point.latitude, hit.point.longitude));
     others.add((place: place, score: _score(place.meters, wanted.fit(hit.title, kind: hit.kind ?? ''))));
   }

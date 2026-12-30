@@ -21,25 +21,31 @@ int byUse(PoiHit a, PoiHit b) => a.poi.forAnimals != b.poi.forAnimals
 /// correct. Province-sized packs (tens of thousands of places) are where an
 /// SQLite R-tree index takes over; that swap only has to keep this API.
 class PoiIndex {
-  PoiIndex(List<Poi> pois, {this._parking}) : pois = List.unmodifiable(pois);
+  PoiIndex(List<Poi> pois, {this._parking, this.knowsHotels = true}) : pois = List.unmodifiable(pois);
 
   /// Parses the JSON written by `tool/import_pois.py`.
   factory PoiIndex.fromPack(Map<String, Object?> pack) {
     final raw = (pack['pois'] as List<Object?>?) ?? const [];
     return PoiIndex([
       for (final item in raw) ?Poi.fromJson((item! as Map).cast<String, Object?>()),
-    ], parking: switch (pack['parking']) { final List<Object?> lots => ParkingLots.fromPack(lots), _ => null });
+    ], parking: switch (pack['parking']) { final List<Object?> lots => ParkingLots.fromPack(lots), _ => null }, knowsHotels: _knowsHotels(pack));
   }
+
+  /// In format 3, "hotel" is one of the kinds. See tool/import_pois.py.
+  static bool _knowsHotels(Map<String, Object?> pack) => switch (pack['format']) { final int format => format >= 3, _ => false };
 
   /// Several packs, still as text, as one: the squares of a saved area.
   factory PoiIndex.fromPacks(List<String> packs) {
     final pois = <Object?>[], parking = <Object?>[];
+    // What one square doesn't know, the area doesn't.
+    var hotels = packs.isNotEmpty;
     for (final pack in packs) {
       final read = jsonDecode(pack) as Map<String, Object?>;
+      hotels = hotels && _knowsHotels(read);
       pois.addAll(read['pois'] as List<Object?>? ?? const []);
       parking.addAll(read['parking'] as List<Object?>? ?? const []);
     }
-    return PoiIndex.fromPack({'pois': pois, 'parking': parking});
+    return PoiIndex.fromPack({'format': hotels ? 3 : 2, 'pois': pois, 'parking': parking});
   }
 
   static final empty = PoiIndex(const []);
@@ -52,6 +58,9 @@ class PoiIndex {
 
   /// Whether this map says where parking is. Those made before 0.19 don't.
   bool get knowsParking => _parking != null;
+
+  /// Whether this map says where hotels are. Those made before 0.59 don't.
+  final bool knowsHotels;
 
   bool get isEmpty => pois.isEmpty && parking.length == 0;
 
@@ -99,8 +108,9 @@ class PoiIndex {
           order: order,
           rank:
               (poi.forAnimals && !forAnimals ? 3 : 0) +
+              // "Hos" is a hospital before it is the hostel next door.
               (poi.isKind(needle)
-                  ? 0
+                  ? (poi.category == PoiCategory.lodging ? 1 : 0)
                   : word.hasMatch(poi.title.toLowerCase())
                   ? 1
                   : 2),

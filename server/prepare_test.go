@@ -48,7 +48,7 @@ func (b *fakeBuilder) BuildPois(_ context.Context, r CatalogRegion) error {
 	if b.failPois {
 		return errors.New("overpass busy")
 	}
-	return os.WriteFile(filepath.Join(b.dir, r.ID+".pois.json"), []byte(`{"format":2,"pois":[]}`), 0o644)
+	return os.WriteFile(filepath.Join(b.dir, r.ID+".pois.json"), []byte(fmt.Sprintf(`{"format":%d,"pois":[]}`, poisFormat)), 0o644)
 }
 
 func (b *fakeBuilder) BuildPopulation(_ context.Context, r CatalogRegion) error {
@@ -427,7 +427,7 @@ func TestAMapFromBeforeHouseNumbersAndBusinessesGetsOnlyThose(t *testing.T) {
 	hostSarnia(t, b.dir, 5*24*time.Hour)
 	os.Remove(filepath.Join(b.dir, "sarnia.addresses.bin"))
 	os.Remove(filepath.Join(b.dir, "sarnia.businesses.bin"))
-	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(`{"format":2,"pois":[]}`), 0o644)
+	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(fmt.Sprintf(`{"format":%d,"pois":[]}`, poisFormat)), 0o644)
 	map1 := mapBuiltAt(b.dir, "sarnia")
 	p := newPreparer(t, b)
 	now, month := time.Now(), 30*24*time.Hour

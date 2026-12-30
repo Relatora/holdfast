@@ -9,9 +9,10 @@ import (
 
 // Businesses are the places people go to by name or by kind: "Tim Hortons",
 // "a bank", "the museum". What people live on in an emergency is on the places
-// list already (place.go) and isn't repeated here. A city has far more of
-// these than of those, so they are a file of their own, which is only read when
-// somebody searches.
+// list already (place.go) and isn't repeated here, but for hotels: people look
+// those up by their street and by their name in Latin letters too, which only
+// this has. A city has far more of these than of those, so they are a file of
+// their own, which is only read when somebody searches.
 type Businesses struct {
 	texts []string // names, streets and towns; the first is blank
 	kinds []string
@@ -102,7 +103,8 @@ type businessTags struct{ kind, name, other, street, town, number, hours string 
 
 func businessOf(tag tagReader) (businessTags, bool) {
 	kind := businessKind(tag)
-	if kind == "" || roleOf(tag) != noRole || tag("access") == "private" {
+	onPlacesList := roleOf(tag) != noRole && !lodgings[tag("tourism")]
+	if kind == "" || onPlacesList || tag("access") == "private" {
 		return businessTags{}, false
 	}
 	first := func(keys ...string) string {

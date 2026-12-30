@@ -158,6 +158,7 @@ object CarIcons {
         "fuel" to "M4 20.5V4h9v16.5M3 20.5h11M4 10h9M13 8h2.5v8.5a1.8 1.8 0 0 0 3.6 0V9L16.5 6",
         "shelter" to "M12 3.5 2.5 20h19ZM12 11 8 20M12 11l4 9",
         "airport" to "M12 2.5c1 0 1.5 1.2 1.5 2.5v4.5l7.5 5v2l-7.5-2.5v4l2.5 2v1.5l-4-1-4 1V20l2.5-2v-4L3 16.5v-2l7.5-5V5c0-1.3.5-2.5 1.5-2.5Z",
+        "lodging" to "M3 18.5V6M3 15.500h18v3M21 15.500V13a3 3 0 0 0-3-3h-7v5.500M7 9.500a1.700 1.700 0 1 0 0 3.400 1.700 1.700 0 0 0 0-3.400Z",
         "parking" to "M7.5 20.5V4H13a4.8 4.8 0 0 1 0 9.6H7.5",
         "business" to "M4.5 11.5V20h15v-8.5M3 8.5 5 4h14l2 4.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 20v-5h4v5",
         // Road signs that the map lacks, as RoadSign in lib/routing/road_signs.dart names them.

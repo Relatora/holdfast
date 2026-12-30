@@ -236,7 +236,7 @@ func (p *Preparer) buildable(id string) (CatalogRegion, error) {
 
 // poisFormat is the format of the places lists that tool/import_pois.py writes
 // (FORMAT there).
-const poisFormat = 2
+const poisFormat = 3
 
 var formatField = regexp.MustCompile(`"format":\s*(\d+)`)
 

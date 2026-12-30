@@ -18,9 +18,11 @@ import '../outlook/outlook_text.dart';
 import '../outlook/sun.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
+import '../routing/old_map.dart';
 import '../weather/weather_alert.dart';
 import '../warning/warning_view.dart';
 import '../weather/weather_view.dart';
+import 'map_tools.dart';
 
 /// What the home panel shows.
 enum HomeView { answer, nearest }
@@ -226,7 +228,13 @@ class NearestDeck extends StatelessWidget {
     this.border,
     this.isAcross,
     this.short = false,
+    this.oldMap,
+    this.onUpdateMap,
   });
+
+  /// Set when hotels are asked for on a map from before it had any.
+  final OldMap? oldMap;
+  final VoidCallback? onUpdateMap;
 
   /// Leaves room for what else is on the panel.
   final bool short;
@@ -277,7 +285,8 @@ class NearestDeck extends StatelessWidget {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                for (final category in PoiCategory.values)
+                // As on the pills over the map: what people run out of first.
+                for (final category in const [...PlaceFilters.order, PoiCategory.parking])
                   DeckChoice(
                     icon: category.icon,
                     label: category.shortLabel,
@@ -288,6 +297,12 @@ class NearestDeck extends StatelessWidget {
             ),
           ),
           ?border,
+          if (oldMap?.says() case final says?)
+            OldMapNote(
+              says,
+              icon: PoiCategory.lodging.icon,
+              onUpdate: oldMap!.newer == NewerMap.waiting ? onUpdateMap : null,
+            ),
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (short ? 0.18 : 0.27)),
@@ -321,7 +336,8 @@ class NearestDeck extends StatelessWidget {
                         onTap: () => onOpen(hit.poi),
                       ),
                     ),
-                  if (reachable.isEmpty)
+                  // "None" would be wrong of a map that doesn't know.
+                  if (reachable.isEmpty && (hits.isNotEmpty || oldMap == null || selected.length > 1))
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(

@@ -61,6 +61,8 @@ TAG_RULES: list[tuple[str, str, set[str]]] = [
     # Airports, regional airfields and private strips: where airlifts,
     # medical flights and supply drops land when the roads are cut.
     ("airport", "aeroway", {"aerodrome"}),
+    # A bed for the night, when home is out of reach.
+    ("lodging", "tourism", {"hotel", "motel", "hostel", "guest_house"}),
 ]
 
 # Chains that stock food, water and tools in one stop. Matched against the
@@ -76,12 +78,13 @@ BIGBOX_BRANDS = {
 #   2  "amenity": which medical places are hospitals, and which are vets;
 #      "door": the terminal of an airport, whose own point is on the runways;
 #      "parking": where a car can be left
-FORMAT = 2
+#   3  hotels, motels, hostels and guest houses
+FORMAT = 3
 
 # Only these tags are kept in the pack: enough for the place sheet, small
 # enough that a province fits in a few megabytes.
 KEPT_TAGS = ("amenity", "brand", "opening_hours", "phone", "addr:street", "addr:housenumber",
-             "addr:city", "website", "generator:source", "drinking_water")
+             "addr:city", "website", "generator:source", "drinking_water", "tourism")
 
 
 def overpass_query(bbox: list[float]) -> str:

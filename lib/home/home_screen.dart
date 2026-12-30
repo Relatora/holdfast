@@ -800,18 +800,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     );
     if (!mounted || !_categories.contains(category)) return;
     final hit = (_borderChoice == BorderChoice.cross ? null : sides.here.firstOrNull) ?? sides.anywhere.firstOrNull;
+    final tooOld = hit == null && category == PoiCategory.lodging ? _withoutHotels(from) : null;
     messenger.showSnackBar(
       SnackBar(
         persist: false,
         duration: const Duration(seconds: 8),
         content: Text(
           hit == null
-              ? 'No $what on your maps near here.'
+              ? tooOld?.says() ?? 'No $what on your maps near here.'
               : 'No $what in sight. The nearest is ${formatDistance(hit.meters)} '
                     '${compassTo(from, LatLng(hit.poi.latitude, hit.poi.longitude))}'
                     '${sides.isAcross(hit.poi) ? ', across the border' : ''}.',
         ),
-        action: hit == null ? null : SnackBarAction(label: 'Show it', onPressed: () => _focusPoi(hit.poi)),
+        action: switch (hit) {
+          final hit? => SnackBarAction(label: 'Show it', onPressed: () => _focusPoi(hit.poi)),
+          null when tooOld?.newer == NewerMap.waiting => SnackBarAction(label: 'Update it', onPressed: _openMyMaps),
+          null => null,
+        },
       ),
     );
   }
@@ -2515,6 +2520,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     );
   }
 
+  /// Set when hotels are asked for around [at], and none of the maps there
+  /// knows of any.
+  OldMap? _withoutHotels(LatLng at) {
+    if (!_categories.contains(PoiCategory.lodging) || widget.training) return null;
+    final packs = placesAround(at);
+    if (packs.isEmpty || packs.any((pack) => pack.index.knowsHotels)) return null;
+    return OldMap(hotels: true, newer: NewerMap.of(_regions, packs.first.region));
+  }
+
   // ---- The parked car --------------------------------------------------------
 
   ParkedCar? get _parked => _trip.parked;
@@ -3855,6 +3869,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                           covered: placesAround(_hitsFrom ?? place.at).isNotEmpty,
                           looking: _lookingAround(_hitsFrom ?? place.at),
                           onGetMap: _openRegions,
+                          oldMap: _withoutHotels(_hitsFrom ?? place.at),
+                          onUpdateMap: _openMyMaps,
                           isAcross: _hitAcross,
                           short: _hitsAcross > 0 && _nearestCrosses == null && _borderChoice == BorderChoice.ask,
                           border: _hitsAcross == 0

@@ -29,6 +29,10 @@ enum PoiCategory {
   /// medical flights and supply drops land once roads are cut.
   airport('airport', 'Airports', 'Airport & airfield', Icons.local_airport_rounded, Color(0xFFC2589B)),
 
+  /// A bed for the night, when home is out of reach. Not [shelter]: the way
+  /// out leads there, and nobody has to pay for it.
+  lodging('lodging', 'Hotels', 'Hotel & motel', Icons.hotel_rounded, Color(0xFF7F8A2B)),
+
   /// Where to leave the car. Nothing to live on, so it only shows when it is
   /// asked for. See ParkingLots.
   parking('parking', 'Parking', 'Parking', Icons.local_parking_rounded, Color(0xFF3D5FC4));
@@ -85,7 +89,7 @@ class Poi {
   LatLng get wayIn => door ?? LatLng(latitude, longitude);
 
   /// What to show as a title: the name, else the brand, else what it is.
-  String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking || isHospital ? kind : category.label));
+  String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking || category == PoiCategory.lodging || isHospital ? kind : category.label));
 
   /// A clinic for animals. Maps downloaded before 0.18 don't say so, and put
   /// it among the clinics for people, so there the name decides.
@@ -113,7 +117,16 @@ class Poi {
           'underground' => 'Underground parking',
           _ => 'Parking lot',
         }
-      : category.label;
+      : _bed ?? category.label;
+
+  String? get _bed => category != PoiCategory.lodging
+      ? null
+      : switch (tags['tourism']) {
+          'motel' => 'Motel',
+          'hostel' => 'Hostel',
+          'guest_house' => 'Guest house',
+          _ => 'Hotel',
+        };
 
   /// What the map says about parking here: "Free, 45 spaces", "Paid: 4
   /// CAD/hour".
@@ -148,18 +161,23 @@ class Poi {
       ? 'Vet'
       : isHospital
       ? 'Hospital'
-      : parkingFactsShort ?? category.shortLabel;
+      : parkingFactsShort ?? _bed ?? category.shortLabel;
 
   /// Whether [words], in lower case, begin what the map calls this kind of
   /// place: "hospital", "fire station".
-  bool isKind(String words) => words.length >= 3 && (tags['amenity']?.replaceAll('_', ' ').startsWith(words) ?? false);
+  bool isKind(String words) =>
+      words.length >= 3 && (tags[_bed == null ? 'amenity' : 'tourism']?.replaceAll('_', ' ').startsWith(words) ?? false);
 
   IconData get icon => forAnimals ? Icons.pets_rounded : category.icon;
 
   /// When it is open, as the map says it. Not for a hospital or a shelter:
   /// those may be the hours of its office or for visitors, and nobody who
-  /// needs one should be told that it is closed.
-  String? get hours => isHospital || category == PoiCategory.shelter ? null : tags['opening_hours'];
+  /// needs one should be told that it is closed. Nor for a hotel, where they are
+  /// those of the desk.
+  String? get hours => hasNoHours ? null : tags['opening_hours'];
+
+  /// Whether it is never to be called closed. See [hours].
+  bool get hasNoHours => isHospital || category == PoiCategory.shelter || category == PoiCategory.lodging;
 
   /// One-line street address when the data has one.
   String? get address {
