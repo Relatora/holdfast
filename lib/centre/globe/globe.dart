@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/motion.dart';
+import '../sea_currents.dart';
 import '../world_event.dart';
 import 'globe_controller.dart';
 import 'globe_look.dart';
@@ -25,11 +26,14 @@ class Globe extends StatefulWidget {
     required this.time,
     this.layers = const GlobeLayers(),
     this.ice,
+    this.currents,
+    this.spot,
     this.selected,
     this.covered = 0,
     this.under = const [],
     this.spoken = 'They are in the lists beside it too.',
     this.onSelect,
+    this.onPlace,
     this.onDive,
     this.outline,
   });
@@ -46,6 +50,10 @@ class Globe extends StatefulWidget {
   /// The ice on the sea, if it is known: the whole world, Greenwich in the
   /// middle, white for ice.
   final ui.Image? ice;
+
+  /// How the sea flows, if it is known, and where in it somebody asked.
+  final SeaCurrents? currents;
+  final LatLng? spot;
   final String? selected;
 
   /// How much of the bottom is under something else.
@@ -59,6 +67,9 @@ class Globe extends StatefulWidget {
 
   /// An event was clicked, or the world beside them (null).
   final ValueChanged<WorldEvent?>? onSelect;
+
+  /// Where that was, when it was the world beside them.
+  final void Function(LatLng at, {required bool isLand})? onPlace;
 
   /// Closer than the globe goes was asked for: this is where the map takes
   /// over.
@@ -230,7 +241,11 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
             onScaleEnd: (d) => controller.release(d.velocity.pixelsPerSecond),
             onTapUp: (d) {
               final slack = d.kind == PointerDeviceKind.touch ? 14.0 : 6.0;
-              widget.onSelect?.call(artist?.eventAt(d.localPosition, slack: slack)?.event);
+              final event = artist?.eventAt(d.localPosition, slack: slack)?.event;
+              widget.onSelect?.call(event);
+              if (event != null) return;
+              final place = controller.view(context.size!, covered: widget.covered).placeAt(d.localPosition);
+              if (place != null) widget.onPlace?.call(place, isLand: artist?.world.isLand(place.longitude, place.latitude) ?? true);
             },
             child: RepaintBoundary(
               child: CustomPaint(
@@ -278,6 +293,8 @@ class _GlobePainter extends CustomPainter {
         look: look,
         layers: globe.layers,
         ice: globe.ice,
+        currents: globe.currents,
+        spot: globe.spot,
         events: globe.events,
         time: globe.time,
         seconds: state._seconds,

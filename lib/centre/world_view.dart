@@ -23,6 +23,7 @@ import 'globe/globe_look.dart';
 import 'globe/globe_painter.dart';
 import 'home_link.dart';
 import 'pocket_world.dart';
+import 'sea_currents.dart';
 import 'week_line.dart';
 import 'world_event.dart';
 import 'world_layer.dart';
@@ -35,6 +36,7 @@ const _layers = {
   'names': 'Names',
   'minor': 'Smaller earthquakes',
   'ice': 'Sea ice',
+  'currents': 'Sea currents',
 };
 
 /// On a phone: the way back to the map, and on which side it has its tools.
@@ -107,6 +109,21 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
     super.dispose();
   }
 
+  // ---- The sea -----------------------------------------------------------------
+
+  /// Asks how the sea flows at [at], where that is shown.
+  void _askSea(LatLng at, {required bool isLand}) {
+    final isShown = _model.feed.currents != null && !context.read<AppSettings>().globeOff.contains('currents');
+    _model.spot = isLand || patrolling || !isShown ? null : at;
+  }
+
+  /// What to say of the place in the sea that was asked about.
+  ({String title, String detail})? _sea(WorldModel model, AppSettings settings) {
+    final at = model.spot, currents = model.feed.currents, layer = model.feed.layer(WorldLayer.seaCurrents);
+    if (at == null || currents == null || layer == null || settings.globeOff.contains('currents')) return null;
+    return seaStatement(currents, layer.day, at.longitude, at.latitude);
+  }
+
   // ---- Going places ------------------------------------------------------------
 
   static double _closeness(WorldEvent event) => switch (event.kind) {
@@ -144,7 +161,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   void stepBack() {
     if (patrolling) return endPatrol();
     if (playing) return playPause();
-    if (_model.chosen != null) return _model.chosen = null;
+    if (_model.chosen != null || _model.spot != null) return _model.chosen = null;
     if (!_model.isLive) return _model.at = null;
     wholeWorld();
   }
@@ -274,13 +291,14 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 
   Widget _pocket(BuildContext context, PocketWay way, List<WorldEvent> strong, WorldEvent? lead) {
     final model = context.watch<WorldModel>(), settings = context.watch<AppSettings>();
+    final sea = _sea(model, settings);
     final globe = widget.globe, event = patrolling ? _stops[_stop] : model.chosen ?? lead;
     return Scaffold(
       backgroundColor: GlobeLook.of(context).stage,
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () =>
-              patrolling || _week || model.chosen != null ? stepBack() : way.onBack(),
+              patrolling || _week || model.chosen != null || model.spot != null ? stepBack() : way.onBack(),
         },
         child: Focus(
           focusNode: widget.keys,
@@ -293,12 +311,17 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
               events: model.events,
               time: model.time,
               layers: GlobeLayers.without(settings.globeOff),
-              ice: model.feed.picturesOf(WorldLayer.seaIce),
+              ice: model.feed.ice,
+              currents: model.feed.currents,
+              spot: sea == null ? null : model.spot,
               selected: model.chosen?.id,
               onDive: (at) => widget.onMap(at, 6),
               onSelect: (event) => patrolling ? null : model.chosen = event,
+              onPlace: _askSea,
             ),
             event: event,
+            sea: sea,
+            onSeaDone: () => model.chosen = null,
             isChosen: event != null && event == model.chosen,
             isFlat: globe.isFlat,
             touring: patrolling,
@@ -336,7 +359,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
     final model = context.watch<WorldModel>(), settings = context.watch<AppSettings>();
     final look = CentreLook.of(context), globeLook = GlobeLook.of(context), globe = widget.globe;
     final events = model.events, moving = Motion.enabled(context);
-    final chosen = model.chosen, tour = patrolling;
+    final chosen = model.chosen, tour = patrolling, sea = _sea(model, settings);
     final strong = [for (final e in events) if (!e.isMinor) e];
     _lead = strong.isEmpty ? 0 : _lead % strong.length;
     final lead = strong.elementAtOrNull(_lead);
@@ -449,7 +472,9 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                                     events: events,
                                     time: model.time,
                                     layers: GlobeLayers.without(settings.globeOff),
-                                    ice: model.feed.picturesOf(WorldLayer.seaIce),
+                                    ice: model.feed.ice,
+                                    currents: model.feed.currents,
+                                    spot: sea == null ? null : model.spot,
                                     selected: chosen?.id,
                                     covered: tour ? 0 : 58,
                                     onDive: (at) => widget.onMap(at, 6),
@@ -458,6 +483,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                                       if (tour) return;
                                       model.chosen = event;
                                     },
+                                    onPlace: _askSea,
                                   ),
                                 ),
                               ),
@@ -498,7 +524,9 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                   SingleChildScrollView(
                     child: Column(
                       children: [
-                        if (chosen != null)
+                        if (sea != null)
+                          SeaPanel(says: sea, onClose: () => model.chosen = null)
+                        else if (chosen != null)
                           DetailPanel(
                             event: chosen,
                             onClose: () => model.chosen = null,
@@ -521,16 +549,23 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 List<Widget> _layerButtons(BuildContext context) {
   final settings = context.watch<AppSettings>(), look = CentreLook.of(context), off = settings.globeOff;
   final ice = context.select<WorldModel, WorldLayer?>((m) => m.feed.layer(WorldLayer.seaIce));
+  final currents = context.select<WorldModel, WorldLayer?>((m) => m.feed.layer(WorldLayer.seaCurrents));
   return [
-    // Ice is as it was on one day, whatever moment is looked at.
+    // The sea is as it was on one day, whatever moment is looked at.
     for (final (id, name) in [
       for (final MapEntry(:key, :value) in _layers.entries)
-        if (key != 'ice') (key, value) else if (ice != null) (key, '$value, ${dayAndMonth(ice.day)}'),
+        if (switch (key) {'ice' => ice, 'currents' => currents, _ => null} case final layer?)
+          (key, '$value, ${dayAndMonth(layer.day)}')
+        else if (key != 'ice' && key != 'currents')
+          (key, value),
     ])
       CheckboxMenuButton(
         closeOnActivate: false,
         value: !off.contains(id),
-        onChanged: (on) => settings.globeOff = on! ? ({...off}..remove(id)) : {...off, id},
+        onChanged: (on) {
+          settings.globeOff = on! ? ({...off}..remove(id)) : {...off, id};
+          if (id == 'currents') context.read<WorldModel>().spot = null;
+        },
         child: Padding(
           padding: const EdgeInsets.only(right: 12),
           child: Text(name, style: TextStyle(fontSize: 15, color: look.ink)),

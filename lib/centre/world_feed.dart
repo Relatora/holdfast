@@ -15,6 +15,7 @@ import '../config.dart';
 import '../net/network_gate.dart';
 import '../terrain/height_shelf.dart';
 import 'world_event.dart';
+import 'sea_currents.dart';
 import 'world_layer.dart';
 
 /// One place the picture is put together from.
@@ -144,12 +145,13 @@ class WorldFeed extends ChangeNotifier {
   // ---- Layers --------------------------------------------------------------------
 
   /// What is in memory, by the layer's name.
-  final _layers = <String, ({WorldLayer layer, ui.Image image})>{};
+  final _layers = <String, ({WorldLayer layer, ui.Image? image, SeaCurrents? currents})>{};
   bool _loading = false;
 
   /// The one that is there to be shown, and its picture.
   WorldLayer? layer(String id) => _layers[id]?.layer;
-  ui.Image? picturesOf(String id) => _layers[id]?.image;
+  ui.Image? get ice => _layers[WorldLayer.seaIce]?.image;
+  SeaCurrents? get currents => _layers[WorldLayer.seaCurrents]?.currents;
 
   /// Gets what the picture speaks of, from the device or else the server.
   Future<void> _loadLayers() async {
@@ -157,7 +159,9 @@ class WorldFeed extends ChangeNotifier {
     _loading = true;
     try {
       for (final layer in picture?.layers ?? const <WorldLayer>[]) {
-        if (layer.id != WorldLayer.seaIce || layer.file == _layers[layer.id]?.layer.file) continue;
+        // One from a server that knows more than this app.
+        if (layer.id != WorldLayer.seaIce && layer.id != WorldLayer.seaCurrents) continue;
+        if (layer.file == _layers[layer.id]?.layer.file) continue;
         if (layer.isWorthless(DateTime.now())) continue;
         try {
           var bytes = await _shelf.read(layer.file);
@@ -172,8 +176,12 @@ class WorldFeed extends ChangeNotifier {
           final codec = await ui.instantiateImageCodec(bytes);
           final image = (await codec.getNextFrame()).image;
           codec.dispose();
-          if (!_centre || _gone) return image.dispose();
-          _layers[layer.id] = (layer: layer, image: image);
+          // Of the currents only the numbers in the picture are wanted.
+          final isIce = layer.id == WorldLayer.seaIce, currents = isIce ? null : await SeaCurrents.read(image);
+          if (!isIce || !_centre || _gone) image.dispose();
+          if (!_centre || _gone) return;
+          if (!isIce && currents == null) continue;
+          _layers[layer.id] = (layer: layer, image: isIce ? image : null, currents: currents);
           notifyListeners();
         } on Object catch (error) {
           debugPrint('World layer ${layer.id}: $error');

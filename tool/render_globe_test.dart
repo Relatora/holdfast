@@ -1,11 +1,11 @@
 /// Draws the command centre's globe, to look at.
 ///
-///     flutter test tool/render_globe_test.dart --dart-define=WORLD=world.json --dart-define=ICE=ice.png
+///     flutter test tool/render_globe_test.dart --dart-define=WORLD=world.json --dart-define=ICE=ice.png --dart-define=SEA=currents.png
 ///
 /// Writes build/globe-*.png: each look from a few sides, over a pole, half
 /// way to a flat map, and flat. WORLD is a saved answer of /v1/world;
 /// without it there are a few made-up events. ICE is the file of its layer
-/// of sea ice.
+/// of sea ice, and SEA that of the currents.
 library;
 
 import 'dart:convert';
@@ -18,11 +18,12 @@ import 'package:holdfast/centre/globe/globe_look.dart';
 import 'package:holdfast/centre/globe/globe_painter.dart';
 import 'package:holdfast/centre/globe/globe_view.dart';
 import 'package:holdfast/centre/globe/world_outline.dart';
+import 'package:holdfast/centre/sea_currents.dart';
 import 'package:holdfast/centre/world_event.dart';
 import 'package:holdfast/centre/world_feed.dart';
 import 'package:material_ui/material_ui.dart' show Canvas, Paint;
 
-const _world = String.fromEnvironment('WORLD'), _ice = String.fromEnvironment('ICE');
+const _world = String.fromEnvironment('WORLD'), _ice = String.fromEnvironment('ICE'), _sea = String.fromEnvironment('SEA');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,9 +45,11 @@ void main() {
     }
     all.sort((a, b) => b.rank(now).compareTo(a.rank(now)));
 
-    final ice = _ice.isEmpty
+    Future<ui.Image?> read(String file) async => file.isEmpty
         ? null
-        : (await (await ui.instantiateImageCodec(File(_ice).readAsBytesSync())).getNextFrame()).image;
+        : (await (await ui.instantiateImageCodec(File(file).readAsBytesSync())).getNextFrame()).image;
+    final ice = await read(_ice), flowing = await read(_sea);
+    final currents = flowing == null ? null : await SeaCurrents.read(flowing);
 
     const size = Size(780, 700);
     final views = [
@@ -69,6 +72,7 @@ void main() {
         look: look,
         layers: const GlobeLayers(),
         ice: ice,
+        currents: currents,
         events: all,
         time: now,
         seconds: 4.2,

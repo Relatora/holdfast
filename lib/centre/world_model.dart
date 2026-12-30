@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../arrange/arrange.dart';
 import '../hazards/hazard.dart';
@@ -92,8 +93,19 @@ class WorldModel extends ChangeNotifier {
   /// The one looked at closely. It goes when it is no longer going on.
   WorldEvent? get chosen => _events.where((e) => e.id == _chosen).firstOrNull;
   set chosen(WorldEvent? event) {
-    if (event?.id == _chosen) return;
+    if (event?.id == _chosen && _spot == null) return;
     _chosen = event?.id;
+    _spot = null;
+    notifyListeners();
+  }
+
+  /// The place in the sea that was asked about, in place of an event.
+  LatLng? get spot => _spot;
+  LatLng? _spot;
+  set spot(LatLng? at) {
+    if (at == _spot) return;
+    _spot = at;
+    if (at != null) _chosen = null;
     notifyListeners();
   }
 

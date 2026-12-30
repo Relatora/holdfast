@@ -10,9 +10,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show Matrix4;
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../weather/solar_storm.dart' show StormLevel;
+import '../sea_currents.dart';
 import '../world_event.dart';
+import 'globe_currents.dart';
 import 'globe_look.dart';
 import 'globe_marks.dart';
 import 'globe_paths.dart';
@@ -25,7 +28,7 @@ const _tau = 2 * math.pi;
 
 /// What to leave on or off the globe.
 class GlobeLayers {
-  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true, this.ice = true});
+  const GlobeLayers({this.night = true, this.borders = true, this.names = true, this.minor = true, this.ice = true, this.currents = true});
 
   /// All but what is named in [off].
   GlobeLayers.without(Set<String> off)
@@ -35,8 +38,9 @@ class GlobeLayers {
         names: !off.contains('names'),
         minor: !off.contains('minor'),
         ice: !off.contains('ice'),
+        currents: !off.contains('currents'),
       );
-  final bool night, borders, names, minor, ice;
+  final bool night, borders, names, minor, ice, currents;
 }
 
 /// An event as it was last drawn, to find what is under the pointer.
@@ -71,6 +75,8 @@ class GlobeFrame {
     required this.time,
     required this.seconds,
     this.ice,
+    this.currents,
+    this.spot,
     this.moving = true,
     this.pixelRatio = 1,
     this.selected,
@@ -85,6 +91,12 @@ class GlobeFrame {
 
   /// Where the sea is ice: the whole world as a flat picture, white for ice.
   final ui.Image? ice;
+
+  /// How the sea flows.
+  final SeaCurrents? currents;
+
+  /// The place in the sea that was asked about.
+  final LatLng? spot;
 
   /// The most important first.
   final List<WorldEvent> events;
@@ -166,9 +178,35 @@ class GlobeArtist {
       ..clipRect(Offset.zero & f.view.size);
     _paintWorld(canvas, f);
     if (f.layers.night) _paintNight(canvas, f);
+    if (f.currents case final sea? when f.layers.currents && f.view.grown > 0.95) {
+      paintCurrents(canvas, sea, f.view, color: f.look.current, seconds: f.seconds, moving: f.moving);
+    }
+    if (f.spot case final spot?) _paintSpot(canvas, f, spot);
     _paintEvents(canvas, f);
     if (f.view.grown > 0.95) _paintNames(canvas, f);
     canvas.restore();
+  }
+
+  /// A ring around what was asked about.
+  void _paintSpot(Canvas canvas, GlobeFrame f, LatLng spot) {
+    final (at, turned) = f.view.project(spot.longitude, spot.latitude);
+    if (turned < 0.05) return;
+    final paint = Paint()..style = PaintingStyle.stroke;
+    canvas
+      ..drawCircle(
+        at,
+        11,
+        paint
+          ..strokeWidth = 5
+          ..color = f.look.halo,
+      )
+      ..drawCircle(
+        at,
+        11,
+        paint
+          ..strokeWidth = 2.4
+          ..color = f.look.ink,
+      );
   }
 
   // ---- The world -------------------------------------------------------------
