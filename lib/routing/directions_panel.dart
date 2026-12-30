@@ -139,6 +139,9 @@ class DirectionsPanel extends StatefulWidget {
 class _DirectionsPanelState extends State<DirectionsPanel> {
   bool _steps = false, _stops = false;
 
+  /// The quickest order still ends where the trip does.
+  bool _keepLast = true;
+
   /// When to leave by, worked out once per route, set of hazards and
   /// minute: dragging the dial only reads it.
   LeaveBy _leave = LeaveBy.never;
@@ -216,14 +219,29 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                 : null,
           ),
           StopList(
-            places: d.places,
-            busy: d.busy,
+            points: d.points,
+            live: d.fromMyLocation,
             saved: d.saved,
-            onPlaces: d.setPlaces,
-            onQuickest: d.parkedAt != null ? null : (keepLast) => d.findQuickestOrder(keepLast: keepLast),
-            onAdd: d.isFull ? null : widget.onAddStop,
-            onDone: () => setState(() => _stops = false),
+            onPoints: d.setPoints,
+            keepLast: _keepLast,
+            onKeepLast: d.parkedAt != null ? null : (keep) => setState(() => _keepLast = keep),
           ),
+          // Last in the panel, where they stay in sight below a long list.
+          DeckActions([
+            DeckButton(
+              icon: Icons.add_location_alt_rounded,
+              tooltip: 'Add a stop',
+              onPressed: d.busy || d.isFull ? null : widget.onAddStop,
+            ),
+            if (d.parkedAt == null)
+              DeckButton(
+                label: 'Best order',
+                tooltip: 'Find the quickest order',
+                // Between two places there is only one that ends at the last.
+                onPressed: d.busy ? null : () => d.findQuickestOrder(keepLast: _keepLast && d.places.length > 2),
+              ),
+            DeckButton(label: 'Done', main: true, onPressed: () => setState(() => _stops = false)),
+          ]),
         ],
       );
     }
@@ -329,6 +347,9 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                   final start? => DeckNote(
                     icon: Icons.trip_origin_rounded,
                     text: atStart ? 'From ${start.label}' : 'From ${start.label}. Go works once you are there.',
+                    // While you are in the trip yourself, that is moved instead.
+                    action: d.goesHome ? null : 'Use my location',
+                    onAction: d.goesHome ? null : () => d.useMyLocation(true),
                   ),
                   null => DeckNote(
                     icon: d.fromMyLocation ? Icons.my_location_rounded : Icons.center_focus_strong_rounded,
@@ -342,7 +363,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                 const SizedBox(width: 10),
                 DeckButton(
                   icon: Icons.swap_vert_rounded,
-                  tooltip: d.start == null ? 'Swap start and destination' : 'Swap them back',
+                  tooltip: d.swapsBack ? 'Swap them back' : 'Swap start and destination',
                   onPressed: d.busy ? null : d.swapEnds,
                 ),
               ],

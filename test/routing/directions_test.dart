@@ -280,6 +280,127 @@ void main() {
     });
   });
 
+  group('the whole trip in another order', () {
+    late LatLng? here;
+    const dam = TripStop(sw, 'The dam'), mill = TripStop(ne, 'The mill');
+    Future<Directions> trip({TravelMode by = TravelMode.walk, bool parksFirst = false}) async {
+      here = se;
+      final d = Directions(
+        loadPack: (_) async => town().build(),
+        mapCenter: () => nw,
+        locate: () async => here,
+        parkingNear: (at) => [
+          if (at == ne) Poi(id: 'lot', category: PoiCategory.parking, name: 'Lot', latitude: 45.0, longitude: -74.9883),
+        ],
+        parksFirst: (_) => parksFirst,
+      );
+      await d.open(to: ne, label: 'The mill', regionId: 'town', avoid: const [], by: by);
+      await d.setPlaces([dam, d.places.last]);
+      return d;
+    }
+
+    String order(Directions d) => d.points.map((p) => p.label).join(', ');
+    Future<void> move(Directions d, int from, int to) {
+      final points = [...d.points];
+      points.insert(to, points.removeAt(from));
+      return d.setPoints(points);
+    }
+
+    test('a place becomes the start, and where you are a stop', () async {
+      final d = await trip();
+      expect(order(d), 'My location, The dam, The mill');
+      await move(d, 0, 1);
+      expect(order(d), 'The dam, My location, The mill');
+      expect((d.start, d.fromMyLocation, d.startsAt(se)), (dam, false, false));
+      expect(d.plan!.points.first.longitude, closeTo(sw.longitude, 1e-5));
+      expect(d.plan!.stops.single.label, 'My location');
+    });
+
+    test('back at the top it is where you are now', () async {
+      final d = await trip();
+      await move(d, 0, 2);
+      expect(order(d), 'The dam, The mill, My location');
+      here = nw;
+      await move(d, 2, 0);
+      expect((d.start, d.fromMyLocation, d.origin), (null, true, nw));
+      expect(order(d), 'My location, The dam, The mill');
+      expect(d.startsAt(null), isTrue);
+    });
+
+    test('setting off from elsewhere, the spot in the middle is not your location any more', () async {
+      final d = await trip();
+      await move(d, 0, 1);
+      expect(d.goesHome, isTrue);
+      here = nw;
+      await d.useMyLocation(true);
+      expect(order(d), 'My location, Where you set out, The mill');
+      expect(d.goesHome, isFalse);
+    });
+
+    test('any of them can be taken out, the start too', () async {
+      final d = await trip();
+      await move(d, 0, 1);
+      await d.setPoints(d.points.sublist(1));
+      expect((order(d), d.fromMyLocation), ('My location, The mill', true));
+      await d.setPoints(d.points.sublist(1));
+      expect(d.isOpen, isFalse, reason: 'one place is no trip');
+    });
+
+    test('its ends still swap, as they are on the screen', () async {
+      final d = await trip();
+      await move(d, 0, 1);
+      expect(d.swapsBack, isFalse);
+      await d.swapEnds();
+      expect(order(d), 'The mill, My location, The dam');
+      await d.swapEnds();
+      expect(order(d), 'The dam, My location, The mill');
+
+      await move(d, 1, 2);
+      expect(d.swapsBack, isTrue);
+      await d.swapEnds();
+      expect((order(d), d.fromMyLocation), ('My location, The mill, The dam', true));
+    });
+
+    test('swapped first and moved after, it does not go back to an old car park', () async {
+      final d = await trip(by: TravelMode.car, parksFirst: true);
+      expect(d.parkedAt?.lot.id, 'lot');
+      await d.swapEnds();
+      expect(order(d), 'The mill, The dam, My location');
+      await move(d, 0, 1);
+      expect(order(d), 'The dam, The mill, My location');
+      await d.swapEnds();
+      expect((order(d), d.parkedAt), ('My location, The mill, The dam', null));
+    });
+
+    test('a car park is where a drive ends, and never a stop or a start', () async {
+      final d = await trip(by: TravelMode.car, parksFirst: true);
+      expect(order(d), endsWith(', Parking for The mill'));
+      await move(d, 0, 1);
+      expect(d.parkedAt?.lot.id, 'lot', reason: 'the end is still the same');
+      await move(d, 2, 0);
+      expect(d.start, mill);
+      expect(order(d), 'The mill, The dam, My location');
+      expect(d.parkedAt, isNull);
+    });
+
+    test('from the map centre it is the same', () async {
+      final d = await trip();
+      await d.useMyLocation(false);
+      await move(d, 0, 1);
+      expect((order(d), d.goesHome), ('The dam, The map centre, The mill', false));
+      await move(d, 1, 0);
+      expect((d.start, d.fromMyLocation, d.origin), (null, false, nw));
+    });
+
+    test('a round trip has one place twice', () async {
+      final d = await trip();
+      await d.setPoints([dam, mill, dam]);
+      expect((order(d), d.plan!.stops.length), ('The dam, The mill, The dam', 1));
+      await move(d, 1, 2);
+      expect(d.error, isNull);
+    });
+  });
+
   test('switching mode replans, and explains a mode that cannot work here', () async {
     final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => sw);
     await d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []);
