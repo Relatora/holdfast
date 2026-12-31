@@ -8,6 +8,8 @@ import '../theme/app_theme_mode.dart';
 import 'basemap_style.dart';
 import 'drawn_tiles.dart';
 import 'map_files.dart';
+import 'map_names_layer.dart';
+import 'map_palette.dart';
 import 'open_maps.dart';
 import 'resilient_tile_provider.dart';
 
@@ -168,7 +170,7 @@ class _BasemapLayerState extends State<BasemapLayer> {
       builder: (context, snapshot) {
         final provider = snapshot.data;
         if (provider == null) return const SizedBox.shrink();
-        return VectorTileLayer(
+        final ground = VectorTileLayer(
           // The layer keeps its tile providers and rendered tiles for its
           // whole life, so a new provider *or* a new style needs a new key;
           // otherwise old-coloured tiles linger after a theme switch.
@@ -194,6 +196,17 @@ class _BasemapLayerState extends State<BasemapLayer> {
           // own folder per provider is what keeps other maps' tiles out.
           fileCacheTtl: Duration.zero,
           cacheFolder: _drawnFrom(provider).folder,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ground,
+            MapNamesLayer(
+              key: ValueKey((provider, _recoveries)),
+              provider: provider,
+              palette: MapPalette.of(widget.mode),
+            ),
+          ],
         );
       },
     );

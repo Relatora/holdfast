@@ -1,17 +1,15 @@
-/// Holdfast's own map style, over Protomaps tiles: quiet land, roads graded
-/// by how far they'll take you, and names that stay readable over both.
+/// Holdfast's own map style, over Protomaps tiles: quiet land, and roads graded
+/// by how far they'll take you.
 ///
 /// It is written here rather than taken from a package for two reasons. The
 /// map has to sit under coloured hazard clouds and stay readable, which
-/// asks for few colours. And the ready-made styles write their names with a
-/// rule the renderer can't evaluate, so no street name ever appeared (#26);
-/// a plain "use the name" works.
+/// asks for few colours. And names drawn into the map turn with it: they are a
+/// layer of their own, see map_names_layer.dart.
 library;
 
 import 'package:material_ui/material_ui.dart' show Color;
 import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
-import '../theme/app_theme.dart';
 import '../theme/app_theme_mode.dart';
 import 'map_palette.dart';
 
@@ -26,12 +24,12 @@ const basemapSource = 'protomaps';
 vtr.Theme basemapStyleFor(AppThemeMode resolved) => _styles.putIfAbsent(resolved, () {
   final palette = MapPalette.of(resolved);
   return vtr.ThemeReader().read({
-    'id': 'holdfast-3-${resolved.name}',
+    'id': 'holdfast-4-${resolved.name}',
     'version': 8,
     'sources': {
       basemapSource: {'type': 'vector'},
     },
-    'layers': [...groundLayers(palette), ...nameLayers(palette)],
+    'layers': groundLayers(palette),
   });
 });
 
@@ -155,67 +153,5 @@ List<Map<String, Object>> groundLayers(MapPalette p) {
     for (final road in _roadClasses)
       line('road-${road.id}', 'roads', p.roads[road.level], _width(road.width), filter: road.filter),
     line('border', 'boundaries', p.text, 1.2, dash: [4, 3], opacity: 0.45),
-  ];
-}
-
-/// Names of streets, water and places.
-List<Map<String, Object>> nameLayers(MapPalette p) {
-  Map<String, Object> names(
-    String id,
-    String layer,
-    Object filter, {
-    required Object size,
-    bool alongLine = false,
-    bool display = false,
-    num? from,
-  }) => {
-    'id': id,
-    'type': 'symbol',
-    'source': basemapSource,
-    'source-layer': layer,
-    'filter': filter,
-    'minzoom': ?from,
-    'layout': {
-      'text-field': ['get', 'name'],
-      // The renderer takes the first name as a font family, as is.
-      'text-font': [display ? AppTheme.displayFamily : AppTheme.bodyFamily],
-      'text-size': size,
-      'text-max-width': 9,
-      if (alongLine) 'symbol-placement': 'line',
-    },
-    'paint': {'text-color': _hex(p.text), 'text-halo-color': _hex(p.halo), 'text-halo-width': 1.6},
-  };
-
-  // Listed most important first: the first to claim a space keeps it.
-  return [
-    names(
-      'towns',
-      'places',
-      ['==', 'kind', 'locality'],
-      size: [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        4,
-        13,
-        9,
-        19,
-        13,
-        26,
-      ],
-      display: true,
-    ),
-    names('highways', 'roads', ['==', 'kind', 'highway'], size: 14, alongLine: true, from: 11),
-    names('main-roads', 'roads', ['==', 'kind', 'major_road'], size: 14, alongLine: true, from: 12),
-    names('districts', 'places', ['in', 'kind', 'neighbourhood', 'macrohood'], size: 17, display: true, from: 12),
-    names(
-      'water',
-      'water',
-      ['in', 'kind', 'ocean', 'sea', 'bay', 'strait', 'lake', 'water', 'river'],
-      size: 17,
-      display: true,
-    ),
-    names('streets', 'roads', ['==', 'kind', 'minor_road'], size: 13, alongLine: true, from: 15),
-    names('regions', 'places', ['in', 'kind', 'region', 'country'], size: 17, display: true),
   ];
 }

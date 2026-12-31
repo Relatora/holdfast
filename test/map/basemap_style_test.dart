@@ -4,13 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/map/basemap_style.dart';
 import 'package:holdfast/map/map_palette.dart';
 import 'package:holdfast/theme/app_theme_mode.dart';
+import 'package:material_ui/material_ui.dart' show Color;
+import 'package:vector_tile_renderer/vector_tile_renderer.dart' show ThemeLayerType;
 
 void main() {
   const modes = [AppThemeMode.light, AppThemeMode.dark, AppThemeMode.nightVision];
 
   test('every colour of the night-vision map is a red', () {
-    final layers = jsonEncode([...groundLayers(MapPalette.night), ...nameLayers(MapPalette.night)]);
-    final colours = RegExp('#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})').allMatches(layers).toList();
+    final layers = jsonEncode(groundLayers(MapPalette.night));
+    String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    final names = '${hex(MapPalette.night.text)} ${hex(MapPalette.night.halo)}';
+    final colours = RegExp('#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})').allMatches('$layers $names').toList();
     expect(colours, isNotEmpty);
     for (final c in colours) {
       final [red, green, blue] = [for (var i = 1; i <= 3; i++) int.parse(c[i]!, radix: 16)];
@@ -25,15 +29,9 @@ void main() {
     expect({for (final mode in modes) basemapStyleFor(mode).id}, hasLength(3));
   });
 
-  test('streets, towns and water have names the renderer can read (#26)', () {
-    // The renderer drops a text layer whose rule it can't evaluate, with
-    // nothing but a log line: that is how the map had no names for months.
+  test('no names are drawn into the map, where they would turn with it (#366)', () {
     for (final mode in modes) {
-      final drawn = basemapStyleFor(mode).layers.map((l) => l.id).toSet();
-      for (final layer in nameLayers(MapPalette.of(mode))) {
-        expect(drawn, contains(layer['id']));
-        expect((layer['layout']! as Map)['text-field'], ['get', 'name']);
-      }
+      expect(basemapStyleFor(mode).layers.where((l) => l.type == ThemeLayerType.symbol), isEmpty);
     }
   });
 

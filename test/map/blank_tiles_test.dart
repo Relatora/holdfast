@@ -121,7 +121,7 @@ void main() {
     }
     final map = _Map(null);
     await tester.pumpWidget(app(map));
-    await wait(tester, () => map.given > 0);
+    await wait(tester, () => drawn(tester) > 0);
     expect(pictures().where((f) => f.path.endsWith('old.png')), isEmpty);
     await leave(tester);
   });
