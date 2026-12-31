@@ -52,6 +52,7 @@ class AppSettings extends ChangeNotifier {
   static const _kVehicleColor = 'vehicleColor';
   static const _kSawVehicleHint = 'sawVehicleHint';
   static const _kCarTheme = 'carTheme';
+  static const _kCarLight = 'carLight';
   static const _kTouchFeedback = 'touchFeedback';
   static const _kSpokenDirections = 'spokenDirections', _kDriveSound = 'driveSound';
   static const _kZoomButtons = 'zoomButtons';
@@ -164,6 +165,13 @@ class AppSettings extends ChangeNotifier {
   CarTheme get carTheme => CarTheme.values.asNameMap()[_prefs.getString(_kCarTheme)] ?? CarTheme.sunny;
   set carTheme(CarTheme value) {
     _prefs.setString(_kCarTheme, value.name);
+    notifyListeners();
+  }
+
+  /// Whether they are light or dark with the car, or always the same.
+  CarLight get carLight => CarLight.values.asNameMap()[_prefs.getString(_kCarLight)] ?? CarLight.car;
+  set carLight(CarLight value) {
+    _prefs.setString(_kCarLight, value.name);
     notifyListeners();
   }
 

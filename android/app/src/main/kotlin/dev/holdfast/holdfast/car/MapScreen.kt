@@ -103,7 +103,7 @@ class MapScreen(
         if (!locationAllowed()) return "ask"
         if (!CarLink.phoneOpen || now == null) return "starting" to stuck
         return listOf(
-            busy, now.mode, now.state, now.headline, now.detail, now.nightVision, now.theme,
+            busy, now.mode, now.state, now.headline, now.detail, now.nightVision, now.theme, now.light,
             now.next?.kind, now.next?.text, now.next?.let { CarFormat.rounded(it.meters) }, now.then?.text,
             CarFormat.rounded(now.leftMeters), CarFormat.minutes(now.leftSeconds), now.arrives / 60_000,
         )
@@ -534,7 +534,7 @@ class MapScreen(
 internal fun Action.Builder.mainButton(car: CarContext) {
     if (car.carAppApiLevel < CarAppApiLevels.LEVEL_4) return
     setFlags(Action.FLAG_PRIMARY)
-    setBackgroundColor(CarColor.createCustom(CarTheme.now(dark = false).button, CarTheme.now(dark = true).button))
+    setBackgroundColor(CarColor.createCustom(CarTheme.withCar(dark = false).button, CarTheme.withCar(dark = true).button))
 }
 
 /** Distances and times the way the phone writes them. */

@@ -18,6 +18,8 @@ class PlacesScreen(carContext: CarContext, private val main: MapScreen) : Screen
     override fun onGetTemplate(): Template {
         val panel = CarPanel("Places", grid = true)
         panel.button("Search", "search", first = true) { search(SearchScreen.For.GOING) }
+        val colours = { screenManager.push(LookScreen(carContext, main)) }
+        if (CarPanel.beside(carContext)) panel.button("Colours", "palette", press = colours)
         val places = places ?: return panel.apply { loading = true }.build(this, main.map)
         val signs = CarIcons.Signs(CarTheme.now(carContext.isDarkMode))
         fun tile(place: CarPlace) = panel.add(
@@ -38,6 +40,8 @@ class PlacesScreen(carContext: CarContext, private val main: MapScreen) : Screen
             CarPanel.Item("Set work", icon = signs.quiet("work")) { search(SearchScreen.For.WORK) },
         )
         places.filter { it !== home && it !== work }.forEach(::tile)
+        // After your places, which may take all the room that an older car has.
+        if (!CarPanel.beside(carContext)) panel.add(CarPanel.Item("Colours", icon = signs.quiet("palette"), press = colours))
         return panel.build(this, main.map)
     }
 

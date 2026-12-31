@@ -26,6 +26,7 @@ import '../vehicle/vehicle.dart';
 import '../voice/cues.dart' show DriveSound;
 import 'car_frame.dart';
 import 'car_places.dart';
+import 'car_theme.dart';
 import 'car_vehicle.dart';
 import 'car_voice.dart';
 import 'car_water.dart';
@@ -82,6 +83,9 @@ abstract interface class CarHost {
   /// Tells the directions that way from now on; without [how], the next one
   /// round.
   Future<String?> sound([DriveSound? how]);
+
+  /// Gives the car's map those colours, or has it light or dark, from now on.
+  Future<String?> setLook({CarTheme? theme, CarLight? light});
 
   /// What can be reported, for something seen here and now, and one of them
   /// reported there.
@@ -326,6 +330,8 @@ class CarLink {
         ),
       ),
       'recent' => _list((places: await host.recent(), problem: null)),
+      'theme' => host.setLook(theme: CarTheme.values.asNameMap()[call.arguments]),
+      'light' => host.setLook(light: CarLight.values.asNameMap()[call.arguments]),
       'forget' => host.forget(call.arguments as String?),
       'saveAs' => host.saveAs((call.arguments as Map)['kind'] as String, (call.arguments as Map)['id'] as String),
       'plan' => host.plan(call.arguments as String),

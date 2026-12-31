@@ -11,6 +11,8 @@ import androidx.car.app.model.GridItem
 import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.OnClickListener
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapController
@@ -44,8 +46,13 @@ class CarPanel(private val title: String, private val grid: Boolean = false) {
         val icon: CarIcon? = null,
         /** The car shows that a tap opens something. */
         val opens: Boolean = false,
+        /** Only while the car stands: it says so itself when it doesn't. */
+        val parked: Boolean = false,
         val press: (() -> Unit)? = null,
-    )
+    ) {
+        internal val listener: OnClickListener?
+            get() = press?.let { if (parked) ParkedOnlyOnClickListener.create { it() } else OnClickListener { it() } }
+    }
 
     private class Button(val title: String, val icon: String, val first: Boolean, val press: () -> Unit)
 
@@ -65,7 +72,7 @@ class CarPanel(private val title: String, private val grid: Boolean = false) {
 
     fun build(screen: Screen, map: CarMap): Template {
         val car = screen.carContext
-        val beside = car.carAppApiLevel >= CarAppApiLevels.LEVEL_7
+        val beside = beside(car)
         val signs = CarIcons.Signs(CarTheme.now(car.isDarkMode))
         val all = if (beside) {
             items
@@ -112,7 +119,7 @@ class CarPanel(private val title: String, private val grid: Boolean = false) {
                     .setImage(item.icon!!, GridItem.IMAGE_TYPE_LARGE)
                     .apply {
                         if (item.detail.isNotEmpty()) setText(item.detail)
-                        item.press?.let { press -> setOnClickListener { press() } }
+                        item.listener?.let(::setOnClickListener)
                     }
                     .build(),
             )
@@ -121,13 +128,16 @@ class CarPanel(private val title: String, private val grid: Boolean = false) {
     }
 
     companion object {
+        /** Whether the list stands beside the map, with buttons over that. */
+        fun beside(car: CarContext) = car.carAppApiLevel >= CarAppApiLevels.LEVEL_7
+
         fun row(item: Item): Row = Row.Builder()
             .setTitle(item.title)
             .apply {
                 if (item.detail.isNotEmpty()) addText(item.detail)
                 item.icon?.let { setImage(it, Row.IMAGE_TYPE_LARGE) }
                 if (item.opens) setBrowsable(true)
-                item.press?.let { press -> setOnClickListener { press() } }
+                item.listener?.let(::setOnClickListener)
             }
             .build()
     }

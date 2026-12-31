@@ -8,6 +8,8 @@ import 'package:holdfast/car/car_places.dart';
 import 'package:holdfast/borders/border_watch.dart';
 import 'package:holdfast/car/car_frame.dart';
 import 'package:holdfast/car/car_link.dart';
+import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/car/car_theme.dart';
 import 'package:holdfast/car/car_vehicle.dart';
 import 'package:holdfast/car/car_reports.dart';
 import 'package:holdfast/car/phone_trip.dart';
@@ -105,9 +107,11 @@ void main() {
   late _Road road;
   late CarLink link;
   late (Vehicle, VehicleColor) vehicle;
+  late AppSettings settings;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    settings = await AppSettings.load();
     saved = SavedPlaces.from(await SharedPreferences.getInstance());
     hazards = [];
     votes = [];
@@ -139,6 +143,12 @@ void main() {
       clock: (t) => '${t.hour}:${t.minute}',
       nightVision: () => false,
       vehicle: () => vehicle,
+      look: () => (settings.carTheme, settings.carLight),
+      pickLook: (theme, light) {
+        if (theme != null) settings.carTheme = theme;
+        if (light != null) settings.carLight = light;
+      },
+      settings: settings,
       loadStreets: () => directions.streets('town'),
       loadBasemap: () async => basemap,
       borders: BorderWatch(() async => borderMap),
@@ -468,6 +478,28 @@ void main() {
     hazardChanges.value++;
     await _tick();
     expect(car.sent('vehicle').last, carVehicle(Vehicle.camper, VehicleColor.red.color));
+  });
+
+  test('colours picked in the car are the phone\'s, and the other way round, while nothing else moves', () async {
+    final car = _Car();
+    addTearDown(car.dispose);
+    await link.attach(trip);
+    expect((car.now['theme'], car.now['light']), ('sunny', 'car'));
+    await car.press('theme', 'forest');
+    await car.press('light', 'dark');
+    await _tick();
+    expect((car.now['theme'], car.now['light']), ('forest', 'dark'));
+    final kept = await AppSettings.load();
+    expect((kept.carTheme, kept.carLight), (CarTheme.forest, CarLight.dark));
+
+    settings.carLight = CarLight.light;
+    await _tick();
+    expect((car.now['theme'], car.now['light']), ('forest', 'light'));
+
+    await car.press('theme', 'one of a newer version');
+    await car.press('light', null);
+    await _tick();
+    expect((car.now['theme'], car.now['light']), ('forest', 'light'), reason: 'left as it was');
   });
 
   group('a trip put together in the car', () {

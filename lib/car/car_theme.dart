@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../platform/feel.dart';
 import '../settings/app_settings.dart';
+import '../theme/choice_row.dart';
 
 /// The colours a preview needs, the same as the car's (CarColors.kt, which has
 /// the rest too). `road` is your own road.
@@ -362,6 +363,18 @@ enum CarTheme {
   final CarLook day, dusk;
 }
 
+/// Whether the car's map is light or dark as the car says, or always the same.
+enum CarLight {
+  car('With the car', Icons.directions_car_rounded),
+  light('Light', Icons.light_mode_rounded),
+  dark('Dark', Icons.dark_mode_rounded);
+
+  const CarLight(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 /// Picks the car's theme. A connected car changes at once.
 Future<void> showCarThemeSheet(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -387,7 +400,25 @@ class CarThemeSheet extends StatelessWidget {
             Text('Colours in the car', style: text.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Your car says when it is dark. The card turns red in every theme when a hazard is on your road.',
+              'The card turns red in every theme when a hazard is on your road.',
+              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            ChoiceRow<CarLight>(
+              options: {for (final light in CarLight.values) light: (light.label, light.icon)},
+              selected: settings.carLight,
+              onSelected: (light) {
+                Feel.tick();
+                settings.carLight = light;
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              switch (settings.carLight) {
+                CarLight.car => 'Light by day, and dark when your car says that it is.',
+                CarLight.light => 'The map stays light after dark too. The car\'s own lists still go dark.',
+                CarLight.dark => 'The map stays dark by day too. The car\'s own lists still go light.',
+              },
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),

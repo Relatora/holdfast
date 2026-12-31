@@ -62,6 +62,7 @@ class CarScene {
     this.preview = false,
     this.nightVision = false,
     this.theme = CarTheme.sunny,
+    this.light = CarLight.car,
     this.trip,
     this.vehicle = Vehicle.car,
     this.paint = VehicleColor.amber,
@@ -104,6 +105,7 @@ class CarScene {
   final bool preview;
   final bool nightVision;
   final CarTheme theme;
+  final CarLight light;
 
   /// Where the trip goes, as [carTrip] tells it.
   final Map<String, Object?>? trip;
@@ -168,6 +170,7 @@ Map<String, Object?> carNow(CarScene s) {
     'preview': s.preview,
     'nightVision': s.nightVision,
     'theme': s.theme.name,
+    'light': s.light.name,
     if (progress != null) ...{
       'along': progress.alongMeters,
       'leftMeters': progress.remainingMeters,

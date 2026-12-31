@@ -480,10 +480,115 @@ class CarScreensTest {
         press("Places")
         show()
         assertEquals(listOf("Nearest", "Set home", "Work", "Sam's house", "g"), tiles().map { it.title.toString() })
-        assertEquals(listOf("Search"), buttons().map { it.title.toString() })
+        assertEquals(listOf("Search", "Colours"), buttons().map { it.title.toString() })
         tap("Sam's house")
         assertEquals("plan" to "s", asked.last { it.first == "plan" })
         assertTrue(screens.top is TripScreen)
+    }
+
+    /** The phone keeps what is picked, and says so with the next position. */
+    private fun phoneKeepsLooks(vararg change: Pair<String, Any?>) {
+        var kept = change.toMap()
+        lateinit var now: Map<Any?, Any?>
+        Recording.play("looking") { method, map ->
+            if (method == "now") {
+                map += kept
+                now = map
+            }
+        }
+        CarLink.ask = { what, arguments, done ->
+            asked += what to arguments
+            if (what == "theme" || what == "light") kept = kept + (what to arguments)
+            done(null)
+            CarLink.receive("now", now + kept)
+        }
+    }
+
+    /** What a press on [title] would do, and whether only a parked car lets it. */
+    private fun parkedOnly(title: String) = tiles().first { it.title.toString() == title }.onClickDelegate!!.isParkedOnly
+
+    private fun picture(title: String) = tiles().first { it.title.toString() == title }.image!!
+
+    private val themes = listOf("Sunny", "Gold", "Slate", "Sand", "Graphite", "Forest", "Sunset", "Copper", "Road")
+
+    /** The button that has the theme's colour. */
+    private fun marked() = buttons().single { it.flags and Action.FLAG_PRIMARY != 0 }.title.toString()
+
+    @Test
+    fun `the colours are picked in the car, and show at once`() {
+        phoneKeepsLooks()
+        press("Places")
+        show()
+        button("Colours")
+        assertTrue(screens.top is LookScreen)
+        val seen = mutableListOf<String>()
+        // As many pages as this car needs for all of them.
+        while (true) {
+            val here = tiles().map { it.title.toString() }
+            seen += here - "More"
+            if ("More" !in here) break
+            tap("More")
+        }
+        assertEquals(themes, seen)
+        assertTrue("comparing pictures is for a parked car", parkedOnly("Road"))
+        val before = tiles().map { it.title.toString() }
+        val (unpicked, other) = picture("Road") to picture("Copper")
+        tap("Road")
+        assertEquals("theme" to "road", asked.last())
+        assertTrue("you can try another", screens.top is LookScreen)
+        assertEquals(CarTheme.ROAD.day, CarTheme.now(dark = false))
+        assertEquals("a car closes an app that shows too many pages, and new titles make a new page", before, tiles().map { it.title.toString() })
+        assertTrue("the tick is on it now", unpicked !== picture("Road"))
+        assertTrue("and the others are as they were", other === picture("Copper"))
+    }
+
+    @Test
+    fun `light or dark is one press on the road too`() {
+        phoneKeepsLooks()
+        press("Places")
+        show()
+        button("Colours")
+        assertEquals(listOf("With the car", "Light", "Dark"), buttons().map { it.title.toString() })
+        assertEquals("With the car", marked())
+        assertFalse(buttons().any { it.onClickDelegate!!.isParkedOnly })
+        button("Dark")
+        assertEquals("light" to "dark", asked.last())
+        assertEquals("Dark", marked())
+        for (dark in listOf(true, false)) assertEquals(CarTheme.SUNNY.dusk, CarTheme.now(dark))
+        assertEquals("the car's own buttons stay with the car", CarTheme.SUNNY.day, CarTheme.withCar(dark = false))
+        button("Light")
+        for (dark in listOf(true, false)) assertEquals(CarTheme.SUNNY.day, CarTheme.now(dark))
+        button("With the car")
+        assertEquals(CarTheme.SUNNY.dusk, CarTheme.now(dark = true))
+        assertEquals(CarTheme.SUNNY.day, CarTheme.now(dark = false))
+    }
+
+    @Test
+    fun `night vision has its own colours, and says so`() {
+        phoneKeepsLooks("nightVision" to true, "light" to "light")
+        assertEquals("it wins over all of it", CarTheme.nightVision, CarTheme.now(dark = false))
+        press("Places")
+        show()
+        button("Colours")
+        assertTrue(tiles().isEmpty())
+        assertTrue((content() as GridTemplate).singleList!!.noItemsMessage.toString().startsWith("Night vision is on"))
+    }
+
+    @Test
+    fun `an older car has all the colours on two pages`() {
+        car.updateHandshakeInfo(androidx.car.app.HandshakeInfo("test", 6))
+        phoneKeepsLooks("light" to "dark")
+        press("Places")
+        show()
+        tap("Colours")
+        val first = tiles().map { it.title.toString() }
+        assertEquals("More", first.last())
+        tap("More")
+        val all = first.dropLast(1) + tiles().map { it.title.toString() }
+        assertEquals("a third page would be the fifth, which can't be a list", themes + listOf("With the car", "Light"), all)
+        tap("Light")
+        assertEquals("light" to "light", asked.last())
+        assertTrue("back to the map, to see it", template() is NavigationTemplate)
     }
 
     @Test
@@ -649,7 +754,7 @@ class CarScreensTest {
         Recording.play("guiding")
         press("Trip")
         show()
-        assertEquals(listOf("Add stop", "Voice"), buttons().map { it.title.toString() })
+        assertEquals(listOf("Add stop", "Voice", "Colours"), buttons().map { it.title.toString() })
         button("Voice")
         assertEquals("sound" to null, asked.last())
         screens.pop()

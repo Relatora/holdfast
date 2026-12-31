@@ -30,6 +30,32 @@ void main() {
     expect((await AppSettings.load()).carTheme, CarTheme.sunny);
   });
 
+  test('the map goes light and dark with the car until told otherwise', () async {
+    SharedPreferences.setMockInitialValues({'carLight': 'dim'});
+    expect((await AppSettings.load()).carLight, CarLight.car);
+  });
+
+  testWidgets('light or dark can be kept, and it says what that means', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: settings,
+        child: const MaterialApp(home: Scaffold(body: CarThemeSheet())),
+      ),
+    );
+    for (final (light, says) in [
+      (CarLight.dark, 'The map stays dark by day too.'),
+      (CarLight.light, 'The map stays light after dark too.'),
+      (CarLight.car, 'dark when your car says that it is.'),
+    ]) {
+      await tester.tap(find.text(light.label));
+      await tester.pump();
+      expect(settings.carLight, light);
+      expect(find.textContaining(says), findsOneWidget);
+    }
+  });
+
   test('no two cards look the same', () {
     expect({for (final theme in CarTheme.values) theme.day}, hasLength(CarTheme.values.length));
     expect({for (final theme in CarTheme.values) theme.dusk}, hasLength(CarTheme.values.length));

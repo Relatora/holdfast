@@ -2,6 +2,7 @@ package dev.holdfast.holdfast.car
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.Color
 import android.graphics.Rect
@@ -85,6 +86,32 @@ class CarMapTest {
         File("../../build/car-$name.png").apply { parentFile!!.mkdirs() }.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+
+    /** The tiles of the Colours page: on a light list and a dark one, by day, after dark and kept the other way. */
+    @Test
+    fun `every theme has a picture of its own, and a tick when it is picked`() {
+        val pictures = LookPictures()
+        val rows = listOf(0xFFF1F3F4.toInt() to false, 0xFF1C1F22.toInt() to true, 0xFFF1F3F4.toInt() to true, 0xFF1C1F22.toInt() to false)
+        val sheet = Bitmap.createBitmap(150 * CarTheme.entries.size, 300 * rows.size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        rows.forEachIndexed { i, (list, dark) ->
+            val top = 300f * i
+            canvas.drawRect(0f, top, sheet.width.toFloat(), top + 300, Paint().apply { color = list })
+            CarTheme.entries.forEachIndexed { x, theme ->
+                val look = if (dark) theme.dusk else theme.day
+                canvas.drawBitmap(pictures.draw(look, picked = false), 150f * x + 11, top + 11, null)
+                canvas.drawBitmap(pictures.draw(look, picked = true), 150f * x + 11, top + 161, null)
+            }
+        }
+        save("looks", sheet)
+        for (looks in listOf(CarTheme.entries.map { it.day }, CarTheme.entries.map { it.dusk })) {
+            for (picked in listOf(false, true)) {
+                val drawn = looks.map { pictures.draw(it, picked) }
+                for (i in drawn.indices) for (j in 0 until i) assertFalse("$i and $j", drawn[i].sameAs(drawn[j]))
+            }
+            for (look in looks) assertFalse(pictures.draw(look, false).sameAs(pictures.draw(look, true)))
+        }
+    }
 
     /** Every tile of the Report page, as on the car's dark panel. */
     @Test
