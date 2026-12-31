@@ -185,9 +185,9 @@ const _civil = {'Civil Emergency Message', 'Local Area Emergency', '911 Telephon
 /// higher than a thunderstorm, so Holdfast decides their grade itself.
 ///
 /// They reach this feed only where the authority sends them through the
-/// National Weather Service, which is the United States. Canada's own
-/// warnings of this kind (Alert Ready) go to the phone itself, not to any
-/// feed an app may read, and the sheet says so.
+/// National Weather Service, which is the United States. Canada has its own
+/// system, Alert Ready, which reaches the phone itself and is also carried
+/// on Pelmorex's NAAD feeds; Holdfast doesn't read those yet (#440).
 const graveAlerts = {
   'Nuclear Power Plant Warning',
   'Radiological Hazard Warning',
@@ -211,6 +211,10 @@ WeatherAlert? _nws(Map<String, dynamic> feature) {
   final until = _time(p['ends']) ?? _time(p['expires']);
   if (event == null || from == null || until == null) return null;
   if (p['urgency'] == 'Past' || p['messageType'] == 'Cancel' || p['response'] == 'AllClear') return null;
+  // A drill is not a warning. The feed is asked for actual messages only
+  // (weather_service.dart), and this makes sure of it: nuclear plants and
+  // emergency offices run exercises, and one must never turn the panel red.
+  if (p['status'] case final String status when status != 'Actual') return null;
 
   final parameters = p['parameters'] is Map ? p['parameters'] as Map : const {};
   String first(String name) => switch (parameters[name]) {
