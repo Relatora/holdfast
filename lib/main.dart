@@ -104,13 +104,13 @@ Future<void> main() async {
       return;
     }
     // The panel on the map is what a weather warning is about.
-    if (kind == NoticeKind.weather) return state.popUntil((route) => route.isFirst);
+    if (kind.isWarning) return state.popUntil((route) => route.isFirst);
     state.push(
       MaterialPageRoute<void>(
         builder: (_) => switch (kind) {
           NoticeKind.mapUpdates => const RegionsScreen(),
           NoticeKind.thanks => const MyReportingScreen(),
-          NoticeKind.weather => throw StateError('handled above'),
+          NoticeKind.weather || NoticeKind.nuclear => throw StateError('handled above'),
         },
       ),
     );

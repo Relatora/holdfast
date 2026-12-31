@@ -46,6 +46,14 @@
 "ok": "2026-12-26T04:20:06.8295134Z"
 },
 {
+"id": "nuclear",
+"name": "U.S. National Weather Service, for the authorities around each plant",
+"kinds": [
+"nuclear"
+],
+"ok": "2026-12-26T04:19:30Z"
+},
+{
 "id": "alerts",
 "name": "U.S. National Weather Service, and Environment and Climate Change Canada",
 "kinds": [
@@ -2000,6 +2008,22 @@
 "facts": {
 "sinceYear": 1270
 }
+},
+{
+"id": "nuclear:nuclear-power-plant-warning:OHC123",
+"kind": "nuclear",
+"name": "Ohio",
+"lat": 41.5,
+"lon": -83.2,
+"level": 3,
+"from": "2026-12-26T03:40:00Z",
+"at": "2026-12-26T04:19:30Z",
+"facts": {
+"area": "Ottawa, OH",
+"until": "2026-12-26T12:00:00Z",
+"what": "Nuclear power plant warning"
+},
+"url": "https://www.weather.gov/alerts"
 }
 ]
 }

@@ -25,6 +25,7 @@ enum MarkScene {
   fire(_fire),
   quake(_quake),
   tsunami(_tsunami),
+  nuclear(_nuclear),
   storm(_storm),
 
   /// South of the equator they turn the other way.
@@ -52,6 +53,7 @@ enum MarkScene {
     WorldKind.fire => fire,
     WorldKind.quake => quake,
     WorldKind.tsunami => tsunami,
+    WorldKind.nuclear => nuclear,
     WorldKind.storm => event.lat < 0 ? stormSouth : storm,
     WorldKind.flood => flood,
     WorldKind.drought => drought,
@@ -554,6 +556,40 @@ void _outage(Canvas c, double t) {
     final f = (t - 0.52) / 0.48, q = i * _tau / 8 + 0.3;
     c.dot(math.cos(q) * f * 0.8, -1.15 + math.sin(q) * f * 0.5 + f * f * 0.7, 0.055, 0xFFE27A, 1 - f);
   }
+}
+
+/// Two cooling towers, and the sign for radiation pulsing in front of them.
+void _nuclear(Canvas c, double t) {
+  c.shadow(0.9);
+  for (final (i, x) in const [(0, -0.42), (1, 0.46)]) {
+    for (var k = 0; k < 4; k++) {
+      final f = _run(t, k * 2 + i, 8, 2);
+      c.dot(x + f * 0.3, -1.05 - f * 0.75, 0.16 + f * 0.17, 0xF2F6F8, 0.85 * (1 - f));
+    }
+    // Wide at the foot, narrow above the middle, and a little wider at the top.
+    Path tower(double more) => Path()
+      ..moveTo(x - 0.44 - more, 0.24)
+      ..quadraticBezierTo(x - 0.2 - more, -0.5, x - 0.29 - more, -1.02 - more)
+      ..lineTo(x + 0.29 + more, -1.02 - more)
+      ..quadraticBezierTo(x + 0.2 + more, -0.5, x + 0.44 + more, 0.24)
+      ..close();
+    c
+      ..area(tower(0.05), 0x2B3942)
+      ..area(tower(0), i == 0 ? 0xCBD6DB : 0xB4C2C9)
+      ..oval(x, -1.02, 0.29, 0.07, 0x55656E);
+  }
+  final beat = 0.5 - 0.5 * math.cos(_tau * t * 2);
+  c
+    ..glow(0.02, -0.28, 0.95 + beat * 0.35, 0xFFE93D, 0.35 + beat * 0.5)
+    ..dot(0.02, -0.28, 0.47, 0x141A1D)
+    ..dot(0.02, -0.28, 0.42, 0xFFE93D);
+  final sign = Rect.fromCircle(center: const Offset(0.02, -0.28), radius: 0.35);
+  for (var i = 0; i < 3; i++) {
+    c.drawArc(sign, i * _tau / 3, _tau / 6, true, Paint()..color = _c(0x141A1D));
+  }
+  c
+    ..dot(0.02, -0.28, 0.12, 0xFFE93D)
+    ..dot(0.02, -0.28, 0.075, 0x141A1D);
 }
 
 /// Curtains of northern lights.

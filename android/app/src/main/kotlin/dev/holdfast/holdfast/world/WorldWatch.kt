@@ -203,6 +203,7 @@ internal class WorldFace(
         "quake" -> R.drawable.world_quake
         "eruption" -> R.drawable.world_eruption
         "tsunami" -> R.drawable.world_tsunami
+        "nuclear" -> R.drawable.world_nuclear
         "storm" -> R.drawable.world_storm
         "flood" -> R.drawable.world_flood
         "fire" -> R.drawable.world_fire
@@ -224,7 +225,7 @@ internal class WorldFace(
      */
     fun since(event: WorldEvent): String = when (event.kind) {
         "quake" -> clock(event.from)
-        "tsunami", "outage" -> "Since ${clock(event.from)}"
+        "tsunami", "outage", "nuclear" -> "Since ${clock(event.from)}"
         "iceberg" -> "Last seen ${dayAndMonth(event.at)}"
         "eruption" -> if (event.sinceYear != null) "Last confirmed ${dayAndMonth(event.at)}" else if (Duration.between(event.from, now).toDays() >= 6) "For a week or longer" else "Since ${dayAndMonth(event.from)}"
         else -> "Since ${dayAndMonth(event.from)}"

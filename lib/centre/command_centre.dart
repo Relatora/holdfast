@@ -276,7 +276,7 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
           ),
           Finding(
             icon: Icons.thunderstorm_rounded,
-            title: 'Official alerts',
+            title: 'Weather alerts',
             detail: 'Official warnings for your area',
             run: () => _act(HomeAction.weather),
           ),

@@ -8,6 +8,14 @@
   "lon": -175.2
  },
  {
+  "id": "nuclear:nuclear-power-plant-warning:OHC123",
+  "kind": "nuclear",
+  "title": "Nuclear power plant warning, Ohio",
+  "detail": "For Ottawa, OH, until 26 Dec 12:00 UTC, or longer",
+  "lat": 41.5,
+  "lon": -83.2
+ },
+ {
   "id": "t:2",
   "kind": "tsunami",
   "title": "Possible tsunami, Alaska",
@@ -360,20 +368,20 @@
   "lon": -77.4
  },
  {
-  "id": "g:0",
-  "kind": "solar",
-  "title": "Solar storm",
-  "detail": "Northern and southern lights, further from the poles than usual",
-  "lat": 65.0,
-  "lon": -90.0
- },
- {
   "id": "usgs:us7000u7ci",
   "kind": "quake",
   "title": "Magnitude 5.8",
   "detail": "South Sandwich Islands region, 10 km deep",
   "lat": -60.9289,
   "lon": -23.2279
+ },
+ {
+  "id": "g:0",
+  "kind": "solar",
+  "title": "Solar storm",
+  "detail": "Northern and southern lights, further from the poles than usual",
+  "lat": 65.0,
+  "lon": -90.0
  },
  {
   "id": "usgs:us7000u7bn",

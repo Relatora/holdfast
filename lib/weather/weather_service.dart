@@ -45,6 +45,9 @@ class WeatherService {
         source,
   };
 
+  /// Of those, who passes on warnings about nuclear power stations.
+  static Set<AlertSource> stationSourcesFor(LatLng p) => sourcesFor(p).intersection(const {AlertSource.nws});
+
   /// The alerts at [place], or null when that couldn't be found out: never
   /// an empty list, which would read as "no alerts".
   Future<List<WeatherAlert>?> fetch(AlertSource source, LatLng place) async {
@@ -169,11 +172,18 @@ class WeatherAlerts extends ChangeNotifier {
   ];
 
   /// Everything official that holds at [place] now or later, gravest first.
-  List<WeatherAlert> at(LatLng place) => [...weatherAt(place), ...?solar?.at(place)]..sort(_gravestFirst);
+  List<WeatherAlert> at(LatLng place) =>
+      [...nuclearAt(place), ...weatherAt(place), ...?solar?.at(place)]..sort(_gravestFirst);
 
   /// The part of it about the weather.
-  List<WeatherAlert> weatherAt(LatLng place) {
-    if (!settings.weatherAlerts) return const [];
+  List<WeatherAlert> weatherAt(LatLng place) =>
+      settings.weatherAlerts ? [..._heldAt(place).where((a) => !a.nuclear)] : const [];
+
+  /// The part of it about nuclear power stations.
+  List<WeatherAlert> nuclearAt(LatLng place) =>
+      settings.nuclearAlerts ? [..._heldAt(place).where((a) => a.nuclear)] : const [];
+
+  List<WeatherAlert> _heldAt(LatLng place) {
     final now = _clock();
     // Two forecast offices, or two updates, can say the same thing.
     final seen = <String>{};
@@ -193,10 +203,16 @@ class WeatherAlerts extends ChangeNotifier {
 
   /// Whether the weather alerts at [place] are known, and since when. With two
   /// services to ask, both have to have answered.
-  ({AlertCheck check, DateTime? at}) checkedAt(LatLng place) {
-    final sources = WeatherService.sourcesFor(place);
+  ///
+  /// With [nuclear], the same about nuclear power stations. Only the American
+  /// service speaks of those, so its answer alone will do.
+  ({AlertCheck check, DateTime? at}) checkedAt(LatLng place, {bool nuclear = false}) {
+    final sources = nuclear ? WeatherService.stationSourcesFor(place) : WeatherService.sourcesFor(place);
     if (sources.isEmpty) return (check: AlertCheck.outside, at: null);
-    final answers = _answersFor(place).toList();
+    final answers = [
+      for (final source in sources)
+        if (_answers[source] case final a? when _apart(a.place, place) <= _reachMeters) a,
+    ];
     if (answers.length < sources.length) return (check: AlertCheck.unknown, at: null);
     final oldest = answers.map((a) => a.at).reduce((a, b) => a.isBefore(b) ? a : b);
     final recent = _clock().difference(oldest) < const Duration(minutes: 30);
@@ -220,7 +236,7 @@ class WeatherAlerts extends ChangeNotifier {
   }
 
   Set<AlertSource> _due(LatLng place) {
-    if (!settings.weatherAlerts || !gate.online) return const {};
+    if (!settings.weatherAlerts && !settings.nuclearAlerts || !gate.online) return const {};
     final now = _clock();
     bool due(AlertSource source) {
       if (_tried[source] case final tried? when now.difference(tried.when) < _retry) {
@@ -232,7 +248,9 @@ class WeatherAlerts extends ChangeNotifier {
     }
 
     return {
-      for (final source in WeatherService.sourcesFor(place))
+      // With the weather switched off, only whoever knows about the plants.
+      for (final source
+          in settings.weatherAlerts ? WeatherService.sourcesFor(place) : WeatherService.stationSourcesFor(place))
         if (due(source)) source,
     };
   }

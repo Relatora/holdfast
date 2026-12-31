@@ -31,7 +31,7 @@ void tellAboutWeather({
   }
   final advice = firstSentences(news.advice.isNotEmpty ? news.advice : news.text);
   notifications.show(
-    NoticeKind.weather,
+    news.nuclear ? NoticeKind.nuclear : NoticeKind.weather,
     title: '${news.name} where you are',
     body: '${sentenceCase(alertHours(news, now, clock))}. $advice'.trim(),
   );

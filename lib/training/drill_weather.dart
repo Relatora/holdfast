@@ -27,10 +27,13 @@ class DrillWeather extends ChangeNotifier implements WeatherAlerts {
   List<WeatherAlert> at(LatLng place) => _alerts.value;
 
   @override
-  List<WeatherAlert> weatherAt(LatLng place) => [..._alerts.value.where((a) => !a.solar)];
+  List<WeatherAlert> weatherAt(LatLng place) => [..._alerts.value.where((a) => !a.solar && !a.nuclear)];
 
   @override
-  ({DateTime? at, AlertCheck check}) checkedAt(LatLng place) => (check: AlertCheck.known, at: DateTime.now());
+  List<WeatherAlert> nuclearAt(LatLng place) => [..._alerts.value.where((a) => a.nuclear)];
+
+  @override
+  ({DateTime? at, AlertCheck check}) checkedAt(LatLng place, {bool nuclear = false}) => (check: AlertCheck.known, at: DateTime.now());
 
   @override
   void want(LatLng place) {}

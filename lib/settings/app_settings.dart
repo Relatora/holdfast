@@ -70,6 +70,7 @@ class AppSettings extends ChangeNotifier {
   static const _kFetchAir = 'fetchAir';
   static const _kWeatherAlerts = 'weatherAlertsOn';
   static const _kSolarAlerts = 'solarAlertsOn';
+  static const _kNuclearAlerts = 'nuclearAlertsOn';
   static const _kOfflineMode = 'offlineMode';
   static const _kStreamWorld = 'streamWorld';
   static const _kUpdateNotices = 'updateNotices';
@@ -424,6 +425,16 @@ class AppSettings extends ChangeNotifier {
   bool get weatherAlerts => _prefs.getBool(_kWeatherAlerts) ?? true;
   set weatherAlerts(bool value) {
     _prefs.setBool(_kWeatherAlerts, value);
+    notifyListeners();
+  }
+
+  /// Whether to ask about nuclear power stations in trouble. It goes with the
+  /// same question to the same service as the weather, so until somebody
+  /// chooses, it is on for whoever has that on, and nobody is asked about a
+  /// place they had switched off.
+  bool get nuclearAlerts => _prefs.getBool(_kNuclearAlerts) ?? weatherAlerts;
+  set nuclearAlerts(bool value) {
+    _prefs.setBool(_kNuclearAlerts, value);
     notifyListeners();
   }
 
