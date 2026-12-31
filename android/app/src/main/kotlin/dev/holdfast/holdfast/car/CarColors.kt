@@ -385,6 +385,11 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         ),
     );
 
+    /** As the phone calls it. */
+    val title = name.lowercase().replaceFirstChar(Char::uppercase)
+
+    private fun at(dark: Boolean) = if (dark) dusk else day
+
     companion object {
         /** Night vision, chosen on the phone. Reds only, whatever the theme. */
         val nightVision = CarColors(
@@ -416,13 +421,32 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         )
 
         /** What the phone has chosen, as it looks by day or after dark. */
-        fun now(dark: Boolean): CarColors {
-            val now = CarLink.now
-            if (now?.nightVision == true) return nightVision
-            return of(now?.theme).let { if (dark) it.dusk else it.day }
-        }
+        fun now(dark: Boolean): CarColors = if (CarLink.now?.nightVision == true) nightVision else look(of(CarLink.now?.theme), dark)
+
+        /**
+         * [theme] as the map would show it in a car that is [dark] or not: the
+         * phone may have said to keep it light or dark.
+         */
+        fun look(theme: CarTheme, dark: Boolean): CarColors = theme.at(CarLight.of(CarLink.now?.light).dark ?: dark)
+
+        /**
+         * For the buttons that the car draws. They stand among its own, which
+         * stay light or dark with the car whatever was picked for the map.
+         */
+        fun withCar(dark: Boolean): CarColors = if (CarLink.now?.nightVision == true) nightVision else of(CarLink.now?.theme).at(dark)
 
         /** The theme the phone names; one this car app doesn't know is the first. */
         fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SUNNY
+    }
+}
+
+/** Which of a theme's two looks the map has: [dark] or not, or null for what the car says. */
+enum class CarLight(val title: String, val icon: String, val dark: Boolean?) {
+    CAR("With the car", "car", null),
+    LIGHT("Light", "sun", false),
+    DARK("Dark", "moon", true);
+
+    companion object {
+        fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: CAR
     }
 }

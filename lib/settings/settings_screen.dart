@@ -340,11 +340,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.palette_rounded),
               title: const Text('Colours in the car'),
-              subtitle: Text('${settings.carTheme.label}, on Android Auto'),
+              subtitle: Text(switch (settings.carLight) {
+                CarLight.car => '${settings.carTheme.label}, on Android Auto',
+                CarLight.light => '${settings.carTheme.label}, always light, on Android Auto',
+                CarLight.dark => '${settings.carTheme.label}, always dark, on Android Auto',
+              }),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => showCarThemeSheet(context),
             ),
-            also: 'android auto theme colors sunny gold dark',
+            also: 'android auto theme colors sunny gold dark light night day mode',
           ),
         Setting(
           Column(

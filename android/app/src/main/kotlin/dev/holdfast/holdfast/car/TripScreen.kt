@@ -109,6 +109,10 @@ class TripScreen(carContext: CarContext, private val main: MapScreen, private va
         if (trip.places.size > 2) panel.button("Best order", "order") { change("quickestOrder", null) }
         // It says how it is now, and a press goes on to the next way.
         panel.button(trip.sound.title, trip.sound.name.lowercase()) { CarLink.ask("sound", null) {} }
+        // The sun gets low on the road too. Where there are more buttons than fit, this one goes.
+        if (driving && CarPanel.beside(carContext)) {
+            panel.button("Colours", "palette") { screenManager.push(LookScreen(carContext, main)) }
+        }
         return panel.build(this, main.map)
     }
 

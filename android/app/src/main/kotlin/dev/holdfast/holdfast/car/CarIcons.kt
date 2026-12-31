@@ -145,6 +145,10 @@ object CarIcons {
     /** Named as lib/car/car_places.dart names them: kinds of places, by their category. */
     private val glyphs = mapOf(
         "home" to "M3 11 12 3.5 21 11M5.5 9.5V20h13V9.5M10 20v-6h4v6",
+        "palette" to "M12 3A9 9 0 1 0 12 21C13.7 21 14 19.8 13.6 18.7C13.1 17.2 14 16 15.6 16H18A3 3 0 0 0 21 13C21 7.5 17 3 12 3ZM7 12.5h.1M9.5 7.8h.1M15 7.8h.1",
+        "sun" to "M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4 -1.4M17.3 6.7l1.4 -1.4",
+        "moon" to "M20 14.5A8.5 8.5 0 0 1 9.5 4A8.5 8.5 0 1 0 20 14.5Z",
+        "car" to "M4 17v-5l2 -6h12l2 6v5ZM4 12h16M7 14.7h.1M17 14.7h.1M6 17v2.5M18 17v2.5",
         "work" to "M3 8h18v11H3ZM9 8V5h6v3M3 13h18",
         "other" to "M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c.6-4 3.7-6 7.5-6s6.9 2 7.5 6",
         "address" to "M12 21.5c-4.5-5-7-8.3-7-11.8a7 7 0 0 1 14 0c0 3.5-2.5 6.8-7 11.8ZM12 7.2a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z",

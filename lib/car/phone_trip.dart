@@ -72,7 +72,9 @@ class PhoneTrip implements CarHost {
     required this.vote,
     this.weather = _noWeather,
     this.hasMap = _always,
-    this.theme = _usual,
+    this.look = _usual,
+    this.pickLook,
+    Listenable? settings,
     this.vehicle = _car,
     this.driveSound = _spoken,
     this.setDriveSound,
@@ -84,7 +86,7 @@ class PhoneTrip implements CarHost {
     this.detours,
     this.closings,
     this.traffic,
-  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours, closings, traffic]),
+  }) : changes = Listenable.merge([drive, directions, drive.locator, hazardChanges, ways, detours, closings, traffic, settings]),
        list = list ?? CarPlaces(pois: pois),
        _say = say ?? _silent;
 
@@ -140,7 +142,13 @@ class PhoneTrip implements CarHost {
     traffic: trip.traffic,
     vote: trip.answer,
     hasMap: () => trip.carMap != null,
-    theme: () => trip.settings.carTheme,
+    look: () => (trip.settings.carTheme, trip.settings.carLight),
+    pickLook: (theme, light) {
+      if (theme != null) trip.settings.carTheme = theme;
+      if (light != null) trip.settings.carLight = light;
+    },
+    // What is picked on the phone shows in the car at once.
+    settings: trip.settings,
     vehicle: () => (trip.settings.vehicle, trip.settings.vehicleColor),
     onCar: trip.carConnected,
     reports: CarReports(
@@ -179,8 +187,10 @@ class PhoneTrip implements CarHost {
   static bool _always() => true;
   static DriveSound _spoken() => DriveSound.voice;
 
-  final CarTheme Function() theme;
-  static CarTheme _usual() => CarTheme.sunny;
+  /// The colours of the car's map, as picked here or there.
+  final (CarTheme, CarLight) Function() look;
+  static (CarTheme, CarLight) _usual() => (CarTheme.sunny, CarLight.car);
+  final void Function(CarTheme?, CarLight?)? pickLook;
 
   /// What you drive, as picked on the phone.
   final (Vehicle, VehicleColor) Function() vehicle;
@@ -374,7 +384,8 @@ class PhoneTrip implements CarHost {
       destination: directions.destinationLabel,
       preview: drive.preview,
       nightVision: nightVision(),
-      theme: theme(),
+      theme: look().$1,
+      light: look().$2,
       vehicle: Vehicle.on(track?.kindAt(progress?.alongMeters ?? 0) ?? LegKind.car, chosen),
       paint: paint,
       trip: _trip(track, progress, now),
@@ -625,6 +636,12 @@ class PhoneTrip implements CarHost {
   @override
   Future<String?> sound([DriveSound? how]) async {
     setDriveSound?.call(how ?? driveSound().next);
+    return null;
+  }
+
+  @override
+  Future<String?> setLook({CarTheme? theme, CarLight? light}) async {
+    pickLook?.call(theme, light);
     return null;
   }
 
