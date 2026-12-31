@@ -7,6 +7,7 @@ import 'package:holdfast/routing/road_signs.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../routing/router_test.dart' show ne, routerFor, se, sw, town;
+
 import 'package:holdfast/routing/directions.dart' show avoidAreas;
 import 'package:holdfast/outlook/outlook.dart';
 
@@ -230,25 +231,33 @@ void main() {
     expect(se.latitude, 45.0);
   });
 
-  /// Where the lights are told on a straight road with lights this far along it.
-  List<int> lightsAt(List<int> along) => [
-    for (final sign in RouteTrack(
-      RoutePlan(
-        mode: TravelMode.car,
-        legs: [
-          RouteLeg(
-            kind: LegKind.car,
-            points: [for (final m in [0, ...along, 1000]) LatLng(0, m / 111195)],
-            meters: 1000,
-            duration: const Duration(seconds: 80),
-            steps: const [],
-            signs: [for (var i = 1; i <= along.length; i++) (i, RoadSign.light)],
-          ),
-        ],
-      ),
-    ).signs)
-      sign.alongMeters.round(),
-  ];
+  /// A straight road with lights this far along it.
+  RouteTrack roadWith(List<int> along, {int meters = 1000}) => RouteTrack(
+    RoutePlan(
+      mode: TravelMode.car,
+      legs: [
+        RouteLeg(
+          kind: LegKind.car,
+          points: [
+            for (final m in [0, ...along, meters]) LatLng(0, m / 111195),
+          ],
+          meters: meters.toDouble(),
+          duration: const Duration(seconds: 80),
+          steps: const [],
+          signs: [for (var i = 1; i <= along.length; i++) (i, RoadSign.light)],
+        ),
+      ],
+    ),
+  );
+
+  /// Where its lights are told.
+  List<int> lightsAt(List<int> along) => [for (final sign in roadWith(along).signs) sign.alongMeters.round()];
+
+  test('all the lights still to come are there, however many and however far', () {
+    final along = [for (var m = 400; m <= 4800; m += 400) m];
+    final ahead = roadWith(along, meters: 5000).signsAhead(1000);
+    expect([for (final sign in ahead) sign.alongMeters.round()], along.skip(2));
+  });
 
   test('the crossings around a wide junction and the junction itself are one set of lights', () {
     // Before, on and after it, 56 metres in all; then the next junction.
@@ -257,6 +266,11 @@ void main() {
 
   test('junctions on short blocks stay apart, though their crossings are close', () {
     // Junctions every 84 metres, each with a crossing 20 metres on either side.
-    expect(lightsAt([for (var m = 100; m < 500; m += 84) ...[m - 20, m, m + 20]]), [80, 164, 248, 332, 416]);
+    expect(
+      lightsAt([
+        for (var m = 100; m < 500; m += 84) ...[m - 20, m, m + 20],
+      ]),
+      [80, 164, 248, 332, 416],
+    );
   });
 }
