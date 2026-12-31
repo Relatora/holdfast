@@ -37,7 +37,7 @@ class CarMapTest {
         /** Every category of place in lib/pois/poi.dart, and what the car names itself. */
         val ICONS = listOf(
             "bigbox", "grocery", "hardware", "outdoor", "medical", "water", "fuel", "shelter", "airport", "parking",
-            "home", "work", "other", "street", "nearest", "search", "go", "add", "order", "voice", "tones", "off", "end", "up", "bin",
+            "home", "work", "other", "street", "nearest", "recent", "search", "go", "add", "order", "voice", "tones", "off", "end", "up", "bin",
             // What is reported on the road (lib/placement/place_flow.dart), and what stands for the rest.
             "trafficJam", "police", "crash", "roadObject", "stoppedVehicle", "roadBlocked", "roadworks", "roadWeather",
             "fire", "flood", "powerLines", "gasLeak", "peopleHurt", "chemicalSpill", "hazard",

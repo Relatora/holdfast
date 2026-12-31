@@ -11,6 +11,7 @@ import '../placement/address_finder.dart';
 import '../placement/typed_address.dart';
 import '../placement/address_search.dart';
 import '../placement/business_book.dart';
+import '../places/recent_places.dart';
 import '../places/saved_places.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
@@ -21,10 +22,11 @@ import '../routing/trip_stops.dart';
 typedef CarPlace = ({String id, String title, String detail, String icon});
 
 class CarPlaces {
-  CarPlaces({required this.pois, this.saved, this.favorites, this.finder, this.map = _none});
+  CarPlaces({required this.pois, this.saved, this.recent, this.favorites, this.finder, this.map = _none});
 
   final PoiIndex Function() pois;
   final SavedPlaces? saved;
+  final RecentPlaces? recent;
   final FavoritesStore? favorites;
   final AddressFinder? finder;
 
@@ -70,6 +72,30 @@ class CarPlaces {
     return [if (what.isNotEmpty) what, if (isAcross) 'across the border', formatDistance(meters)].join(', ');
   }
 
+  static const _recentId = 'recent:';
+
+  CarPlace _lately(TripStop place, LatLng near) => offer(
+    '$_recentId${place.at.latitude},${place.at.longitude}',
+    place,
+    detail: _with('', place.at, near),
+    icon: 'recent',
+  );
+
+  /// Where you navigated to lately, newest first.
+  List<CarPlace> lately(LatLng near) => [
+    for (final place in recent?.besides(saved).take(_most) ?? const <TripStop>[]) _lately(place, near),
+  ];
+
+  /// So many of them start the search. A car may list no more than six, and
+  /// home and work belong among those.
+  static const _fewRecent = 4;
+
+  /// Takes the place [id] of [lately] off that list, or without one all of them.
+  void forget(String? id) {
+    if (id == null) return recent?.clear();
+    if (_offered[id] case final place? when id.startsWith(_recentId)) recent?.remove(place);
+  }
+
   /// Home, work, the places you gave a name, then those you starred.
   List<CarPlace> shortcuts(LatLng near) => [
     for (final place in saved?.all ?? const <SavedPlace>[]) _saved(place, near),
@@ -88,7 +114,8 @@ class CarPlaces {
   Future<List<CarPlace>?> search(String query, {required LatLng near, LatLng? from, bool finished = false}) async {
     final you = from ?? near;
     final words = oneLine(query);
-    if (words.isEmpty) return shortcuts(you);
+    if (words.isEmpty) return [...lately(you).take(_fewRecent), ...shortcuts(you)].take(_most).toList();
+    final again = recent?.matching(words, saved: saved).take(3).toList() ?? const <TripStop>[];
     final mine = [for (final place in saved?.matching(words) ?? const <SavedPlace>[]) _saved(place, you)];
     final onList = pois().search(words, near: near, limit: _most * 4);
     final finder = this.finder, on = map();
@@ -130,6 +157,7 @@ class CarPlaces {
     final exact = AddressFinder.looksLikeAddress(words) || addresses.any((hit) => hit.source == AddressSource.door);
     final asksStreet = soundsLikeStreet(words);
     final all = [
+      for (final place in again) _lately(place, you),
       ...mine,
       if (exact) ...addresses.map(found),
       // Two or three streets of a name are enough; there is a shop to find too.
@@ -140,10 +168,16 @@ class CarPlaces {
       ...others,
     ];
     if (all.isEmpty && failed) return null;
+    // Somewhere you went lately, found a second time.
+    bool isAgain(CarPlace place) => !place.id.startsWith(_recentId) && again.any((old) => switch (_offered[place.id]) {
+      final stop? => stop.label == old.label &&
+          distanceMeters(stop.at.latitude, stop.at.longitude, old.at.latitude, old.at.longitude) < 150,
+      null => false,
+    });
     final seen = <String>{};
     return [
       for (final place in all)
-        if (seen.add(place.id)) place,
+        if (seen.add(place.id) && !isAgain(place)) place,
     ].take(_most).toList();
   }
 

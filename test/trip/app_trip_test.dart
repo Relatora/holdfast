@@ -20,6 +20,7 @@ import 'package:holdfast/navigation/drive_controller.dart';
 import 'package:holdfast/navigation/route_track.dart' show NavState, RouteTrack;
 import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/parking/parked_car.dart';
+import 'package:holdfast/places/recent_places.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/platform/somebody_looking.dart';
 import 'package:holdfast/pois/opening_hours.dart';
@@ -61,6 +62,7 @@ void main() {
   /// The app as a car starts it: a saved area with one road, or with a way
   /// round the middle of it, and no screen.
   late SavedPlaces savedPlaces;
+  late RecentPlaces recent;
 
   Future<void> start(
     WidgetTester tester, {
@@ -126,6 +128,7 @@ void main() {
       locator: locator ?? DeviceLocator(),
       parked: parked,
       saved: savedPlaces = SavedPlaces.from(await SharedPreferences.getInstance()),
+      recent: recent = RecentPlaces.from(await SharedPreferences.getInstance()),
       speeds: speeds,
     );
     addTearDown(() {
@@ -392,6 +395,7 @@ void main() {
 
     trip.start(DriveSource.device);
     expect(car.scene().trip!['parking'], isNull, reason: 'on the road it is settled');
+    expect(recent.all, [const TripStop(shop, 'The shop')], reason: 'not the parking for it');
     for (var lat = 35.62; lat < 35.698; lat += 0.002) {
       road.go(LatLng(lat, 139.69), speed: 14);
       await tester.pump();
@@ -939,6 +943,96 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     FlutterError.onError = report;
   });
+
+  testWidgets('a trip is remembered once it sets off, and what is added on the road', (tester) async {
+    final road = _Road()..here = const LatLng(35.61, 139.69);
+    await start(tester, locator: road);
+    const shop = TripStop(LatLng(35.75, 139.69), 'The shop'), fuel = TripStop(LatLng(35.70, 139.69), 'Fuel');
+    await tester.runAsync(() => trip.openDirections(shop.at, shop.label));
+    await work(tester);
+    expect(recent.all, isEmpty, reason: 'looking at the way is not going');
+    trip.start(DriveSource.preview);
+    trip.end();
+    expect(recent.all, isEmpty, reason: 'nor is a preview');
+    trip.start(DriveSource.device, toDoor: true);
+    trip.end();
+    expect(recent.all, isEmpty, reason: 'nor the last steps from the parking');
+    trip.start(DriveSource.device);
+    expect(recent.all, [shop]);
+    road.go(const LatLng(35.62, 139.69));
+    await tester.pump();
+    await tester.runAsync(() => trip.addStop(fuel));
+    await tester.pump();
+    expect(recent.all, [shop, fuel]);
+    trip.end();
+
+    // The car has them too, and can take one off.
+    final car = PhoneTrip.of(trip);
+    final [first, _] = (await tester.runAsync(car.recent))!;
+    expect(first.title, 'The shop');
+    await car.forget(first.id);
+    expect(recent.all, [fuel]);
+  });
+
+  for (final (name, size, letters, theme) in [
+    ('phone', const Size(400, 860), 1.0, AppTheme.light()),
+    ('small', const Size(360, 640), 1.3, AppTheme.dark()),
+    ('wide', const Size(1280, 760), 1.0, AppTheme.dark()),
+  ]) {
+    testWidgets('going again is two taps from the map ($name)', (tester) async {
+      final report = FlutterError.onError;
+      FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+      await start(tester, locator: _Road()..here = const LatLng(35.61, 139.69));
+      recent.remember(const [
+        TripStop(LatLng(35.66, 139.69), 'Garden'),
+        TripStop(LatLng(35.68, 139.69), 'The hardware store on the corner of Long Road and Side Road'),
+        TripStop(LatLng(35.70, 139.69), 'Library'),
+        TripStop(LatLng(35.75, 139.69), 'The shop'),
+      ]);
+      savedPlaces.save(const SavedPlace(kind: PlaceKind.home, name: 'Home', at: LatLng(35.64, 139.69), address: 'Long Road'));
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await ownLetters(tester);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppSettings>.value(value: settings),
+            ChangeNotifierProvider<HazardRepository>.value(value: hazards),
+            ChangeNotifierProvider<RegionStore>.value(value: regions),
+            ChangeNotifierProvider<FavoritesStore>.value(value: await FavoritesStore.load()),
+            ChangeNotifierProvider<SavedPlaces?>.value(value: savedPlaces),
+            ChangeNotifierProvider<RecentPlaces?>.value(value: recent),
+            Provider<AppTrip?>.value(value: trip),
+          ],
+          child: MaterialApp(theme: theme, home: const HomeScreen()),
+        ),
+      );
+      await work(tester);
+      await tester.tap(find.byType(SearchBar));
+      await work(tester);
+      await photo(tester, 'recent-$name');
+      expect(find.text('Recent trips'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove Library'));
+      await work(tester);
+      await photo(tester, 'recent-$name-sure');
+      await tester.tap(find.text('Keep'));
+      await work(tester);
+      await tester.enterText(find.byType(TextField).last, 'lib');
+      await work(tester);
+      await photo(tester, 'recent-$name-typed');
+      await tester.tap(find.text('Library'));
+      await work(tester);
+      expect(trip.directions.destinationLabel, 'Library');
+      expect(trip.directions.plan, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+      FlutterError.onError = report;
+    });
+  }
 
   testWidgets('home is set once, and is then two taps away', (tester) async {
     final report = FlutterError.onError;

@@ -14,6 +14,7 @@ import '../favorites/favorites_store.dart';
 import '../navigation/drive_view.dart' show formatClock;
 import '../places/place_finder.dart';
 import '../placement/typed_address.dart';
+import '../places/recent_list.dart';
 import '../places/saved_places.dart';
 import '../placement/address_search.dart';
 import '../platform/pointer.dart';
@@ -27,6 +28,7 @@ import '../pois/opening_hours.dart';
 import '../pois/poi.dart';
 import '../pois/poi_index.dart';
 import '../regions/region.dart';
+import '../routing/trip_stops.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/night_filter.dart';
 
@@ -37,12 +39,15 @@ import '../theme/night_filter.dart';
 /// there). While typing, the first row saves the query and every result
 /// carries a star.
 class PlaceSearchBar extends StatelessWidget {
-  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onAddress, this.onSetPlace, this.parked, this.onParked, this.calendar, this.onAppointment});
+  const PlaceSearchBar({super.key, required this.index, required this.onSelected, required this.menu, this.controller, this.acrossBorder, this.near, this.ground, this.onSaved, this.onRecent, this.onAddress, this.onSetPlace, this.parked, this.onParked, this.calendar, this.onAppointment});
 
   /// Where to look for streets and addresses, and what to do with one, or
   /// with a saved place. Without them the search is over the map's places.
   final SearchGround Function()? ground;
   final ValueChanged<SavedPlace>? onSaved;
+
+  /// Going again to somewhere from lately. Without it they aren't offered.
+  final ValueChanged<TripStop>? onRecent;
   final ValueChanged<AddressResult>? onAddress;
 
   /// Says where home or work is.
@@ -119,6 +124,11 @@ class PlaceSearchBar extends StatelessWidget {
         final query = oneLine(controller.text);
         if (query.isEmpty) {
           return [
+            if (onRecent case final onRecent?)
+              RecentPlacesList(
+                near: ground?.call().near ?? near?.call(),
+                onSelected: (place) => leave(() => onRecent(place)),
+              ),
             if ((calendar, onAppointment) case (final calendar?, final onAppointment?))
               NextAppointments(calendar: calendar, onOpen: (trip) => leave(() => onAppointment(trip))),
             if (onSaved case final onSaved?)
@@ -171,6 +181,7 @@ class PlaceSearchBar extends StatelessWidget {
               placeTile: tile,
               onSaved: (place) => leave(() => onSaved(place)),
               onAddress: (hit) => leave(() => onAddress(hit)),
+              onRecent: onRecent == null ? null : (place) => leave(() => onRecent!(place)),
             )
           else if (matches.isEmpty)
             const ListTile(leading: Icon(Icons.search_off_rounded), title: Text('No places match in this map'))

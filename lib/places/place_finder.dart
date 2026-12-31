@@ -21,6 +21,8 @@ import '../regions/region.dart';
 import '../routing/trip_stops.dart';
 import '../theme/night_filter.dart';
 import 'business_icon.dart';
+import 'recent_list.dart';
+import 'recent_places.dart';
 import 'saved_places.dart';
 
 /// What a search counts distances from.
@@ -72,6 +74,7 @@ class AddressMatches extends StatefulWidget {
     required this.ground,
     required this.onSaved,
     required this.onAddress,
+    this.onRecent,
     this.places = const [],
     this.placeTile,
   });
@@ -80,6 +83,9 @@ class AddressMatches extends StatefulWidget {
   final SearchGround ground;
   final ValueChanged<SavedPlace> onSaved;
   final ValueChanged<AddressResult> onAddress;
+
+  /// Without it, where you went lately isn't offered.
+  final ValueChanged<TripStop>? onRecent;
 
   /// What the map's own list of places has, and how to show one of them.
   final List<Poi> places;
@@ -203,13 +209,16 @@ class _AddressMatchesState extends State<AddressMatches> {
   Widget build(BuildContext context) {
     final saved = context.read<SavedPlaces?>()?.matching(widget.query) ?? const <SavedPlace>[];
     final asked = _askedFor == widget.query;
+    final recent = widget.onRecent == null
+        ? const <TripStop>[]
+        : context.watch<RecentPlaces?>()?.matching(widget.query) ?? const <TripStop>[];
     // Doors the map knows, in one list with those found online.
     final addresses = asked && _addresses.isNotEmpty
         ? [
             for (final hit in withKnownDoors(widget.query, _addresses, _streets, near: widget.ground.near))
-              if (!_businesses.any((b) => _isSame(b, hit)) && !widget.places.any((p) => _isPoi(p, hit))) hit,
+              if (!_businesses.any((b) => _isSame(b, hit)) && !widget.places.any((p) => _isPoi(p, hit)) && !_isRecent(recent, hit)) hit,
           ]
-        : [for (final hit in _streets) if (hit.source == AddressSource.door) hit];
+        : [for (final hit in _streets) if (hit.source == AddressSource.door && !_isRecent(recent, hit)) hit];
     final streets = [for (final hit in _streets) if (hit.source != AddressSource.door) hit];
     final online = widget.ground.canGoOnline;
     final number = TypedAddress(widget.query).number;
@@ -221,7 +230,7 @@ class _AddressMatchesState extends State<AddressMatches> {
     bool isOnline(AddressResult street) => asked && _addresses.any((hit) =>
         hit.isStreet && called(hit) == called(street) && const Distance().distance(hit.point, street.point) < 20000);
     // Still the words of a moment ago, but only if they are the start of these.
-    final businesses = widget.query.startsWith(_businessesFor) ? _businesses : const <AddressResult>[];
+    final businesses = widget.query.startsWith(_businessesFor) ? [for (final hit in _businesses) if (!_isRecent(recent, hit)) hit] : const <AddressResult>[];
     final places = withBusinesses(widget.query, widget.places, businesses, near: widget.ground.near, across: _across);
     // What is across a border goes under all that isn't, found online too.
     final own = [for (final place in places) if (!isPlaceAcross(place, _across)) place].take(_most);
@@ -234,10 +243,12 @@ class _AddressMatchesState extends State<AddressMatches> {
       (poi: _, :final business?, meters: _) => _tile(business),
       _ => const SizedBox.shrink(),
     };
-    final nothing = places.isEmpty && saved.isEmpty && _streets.isEmpty && !_looking && (!asked || _addresses.isEmpty);
+    final nothing = recent.isEmpty && places.isEmpty && saved.isEmpty && _streets.isEmpty && !_looking && (!asked || _addresses.isEmpty);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (widget.onRecent case final onRecent?)
+          RecentPlacesList(query: widget.query, near: widget.ground.near, onSelected: onRecent),
         ...own.take(above).map(row),
         for (final place in saved)
           ListTile(
@@ -304,6 +315,11 @@ class _AddressMatchesState extends State<AddressMatches> {
   static bool _isSame(AddressResult a, AddressResult b) =>
       const Distance().distance(a.point, b.point) < 150 &&
       normalizeWords(a.title).join() == normalizeWords(b.title).join();
+
+  /// Somewhere you went lately stands above already.
+  static bool _isRecent(List<TripStop> recent, AddressResult hit) => recent.any((place) =>
+      const Distance().distance(place.at, hit.point) < 150 &&
+      normalizeWords(place.label).join() == normalizeWords(hit.title).join());
 
   static bool _isPoi(Poi poi, AddressResult hit) =>
       const Distance().distance(LatLng(poi.latitude, poi.longitude), hit.point) < 150 &&
@@ -533,6 +549,7 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
               ),
               if (query.isEmpty) ...[
                 if (widget.saved) ...[
+                  if (widget.ground.online) RecentPlacesList(near: near, onSelected: (place) => _pick(place.at, place.label)),
                   SavedPlacesList(onSelected: (place) => _pick(place.at, place.name)),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -555,6 +572,7 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
                   placeTile: poiTile,
                   onSaved: (place) => _pick(place.at, place.name),
                   onAddress: (hit) => _pick(hit.point, hit.title),
+                  onRecent: widget.ground.online ? (place) => _pick(place.at, place.label) : null,
                 ),
               ],
             ],
