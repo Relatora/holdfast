@@ -211,7 +211,8 @@ class WeatherSheet extends StatelessWidget {
             'An alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
             'while it is open, so your phone\'s own emergency alerts are faster: leave them on. In the United States '
             'the gravest warnings of all come through here too, such as an accident at a nuclear plant or an order to '
-            'get inside. In Canada those go to the phone itself, through Alert Ready, and not to any app.',
+            'get inside. In Canada warnings of that kind come through Alert Ready, which reaches your phone '
+            'directly; Holdfast does not read them yet.',
             style: quiet,
           ),
         ),
