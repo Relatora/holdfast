@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../photo.dart';
+
 /// The app's own letters: the test font's are far wider.
 Future<void> _loadBarlow() async {
   final loader = FontLoader('Barlow');
@@ -181,10 +183,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('it says it is simulating until the rings are there', (tester) async {
+    await tester.runAsync(_loadBarlow);
+    await show(tester, moving: true);
+    final saying = find.text('Simulating…');
+    await tester.pump(); // The frame that follows the tap shows it.
+    expect(saying, findsOneWidget, reason: 'from the moment the page opens');
+    await photo(tester, 'simulating');
+    expect(rings, findsNothing);
+    expect(
+      tester
+          .widgetList<Semantics>(find.ancestor(of: saying, matching: find.byType(Semantics)))
+          .any((s) => s.properties.liveRegion ?? false),
+      isTrue,
+      reason: 'a screen reader hears it',
+    );
+    await watch(tester);
+    expect(saying, findsNothing);
+    expect(rings, findsOneWidget);
+
+    // And again from the tap that moves the bomb, before anything is drawn.
+    final spot = tester.getRect(find.byType(FlutterMap)).topCenter + const Offset(40, 220);
+    await tester.tapAt(spot);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(goingOff(tester), isTrue);
+    expect(saying, findsOneWidget);
+    await watch(tester);
+    expect(saying, findsNothing);
+
+    // Leaving in the middle of it leaves nothing running.
+    await tester.tapAt(spot + const Offset(0, 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('with the battery saver the rings and the cloud are just there', (tester) async {
     await show(tester);
     expect(goingOff(tester), isFalse);
     expect(rings, findsOneWidget);
+    expect(find.text('Simulating…'), findsNothing, reason: 'there is nothing to wait for');
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'nothing moves');

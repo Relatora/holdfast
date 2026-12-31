@@ -65,6 +65,10 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   /// Both of you are on the map, and the bomb may go off.
   bool _ready = false;
   final _busy = ValueNotifier(false);
+
+  /// The blast is playing out: the rings and the distances are not all
+  /// there yet.
+  final _working = ValueNotifier(false);
   late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   VoidCallback? _flying;
 
@@ -116,6 +120,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   void dispose() {
     _flight.dispose();
     _busy.dispose();
+    _working.dispose();
     _fold.dispose();
     _deckHeight.dispose();
     _map.dispose();
@@ -293,6 +298,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
                 ready: _ready,
                 moves: Motion.enabled(context),
                 busy: _busy,
+                working: _working,
                 room: _roomOn(box.biggest, folded: _wasFolded),
                 marker: _markerOn(box.biggest),
                 child: PolylineLayer(
@@ -326,41 +332,18 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
           top: 12,
           left: isWideLayout(context) ? deckWideWidth + 44 : 12,
           right: 12,
-          // Out of the way while the first cloud climbs, and back when it has.
-          child: ValueListenableBuilder(
-            valueListenable: _busy,
-            builder: (context, busy, child) => IgnorePointer(
-              ignoring: busy,
-              child: AnimatedOpacity(opacity: busy ? 0 : 1, duration: const Duration(milliseconds: 250), child: child),
-            ),
-            child: Center(
-              child: Material(
-                color: colors.chrome,
-                elevation: 3,
-                borderRadius: BorderRadius.circular(26),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    children: [
-                      Text(isDesktop ? 'Click to move' : 'Tap to move', style: TextStyle(color: colors.onChrome)),
-                      ChoiceRow(
-                        style: SegmentedButton.styleFrom(
-                          foregroundColor: colors.onChrome,
-                          selectedForegroundColor: colors.chrome,
-                          selectedBackgroundColor: colors.onChrome,
-                          side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
-                        ),
-                        options: const {false: ('the bomb', null), true: ('you', null)},
-                        selected: _movesYou,
-                        onSelected: (you) => setState(() => _movesYou = you),
-                      ),
-                    ],
-                  ),
-                ),
+          child: Column(
+            children: [
+              _moveBar(context, colors),
+              const SizedBox(height: 8),
+              // Only while it works: a turning wheel that nobody sees would
+              // still have the screen drawn again and again.
+              ValueListenableBuilder(
+                valueListenable: _working,
+                builder: (context, working, _) =>
+                    working ? IgnorePointer(child: _Simulating(colors: colors)) : const SizedBox.shrink(),
               ),
-            ),
+            ],
           ),
         ),
         // Rides on top of the card, down to its button and up again.
@@ -387,6 +370,44 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
       ],
     );
   }
+
+  /// Whether a tap on the map moves the bomb or you. Out of the way while
+  /// the first cloud climbs, and back when it has.
+  Widget _moveBar(BuildContext context, HoldfastColors colors) => ValueListenableBuilder(
+    valueListenable: _busy,
+    builder: (context, busy, child) => IgnorePointer(
+      ignoring: busy,
+      child: AnimatedOpacity(opacity: busy ? 0 : 1, duration: const Duration(milliseconds: 250), child: child),
+    ),
+    child: Center(
+      child: Material(
+        color: colors.chrome,
+        elevation: 3,
+        borderRadius: BorderRadius.circular(26),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            children: [
+              Text(isDesktop ? 'Click to move' : 'Tap to move', style: TextStyle(color: colors.onChrome)),
+              ChoiceRow(
+                style: SegmentedButton.styleFrom(
+                  foregroundColor: colors.onChrome,
+                  selectedForegroundColor: colors.chrome,
+                  selectedBackgroundColor: colors.onChrome,
+                  side: BorderSide(color: colors.onChrome.withValues(alpha: 0.5)),
+                ),
+                options: const {false: ('the bomb', null), true: ('you', null)},
+                selected: _movesYou,
+                onSelected: (you) => setState(() => _movesYou = you),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Marker _pin(LatLng at, IconData icon, String label, HoldfastColors colors) => Marker(
     point: at,
@@ -510,6 +531,36 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     final step = math.pow(10, (math.log(kt) / math.ln10).floor() - 1);
     return (kt / step).round() * step.toDouble();
   }
+}
+
+/// Says that the blast is being worked out, where a tap on the map would
+/// otherwise look as if nothing had happened. A screen reader hears it as
+/// soon as it appears.
+class _Simulating extends StatelessWidget {
+  const _Simulating({required this.colors});
+
+  final HoldfastColors colors;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Material(
+      color: colors.chrome,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(26),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2.2, color: colors.onChrome)),
+            const SizedBox(width: 11),
+            Text('Simulating\u2026', style: TextStyle(color: colors.onChrome)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// One place to be, and how many of a hundred people there live.

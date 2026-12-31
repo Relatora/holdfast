@@ -27,6 +27,7 @@ class BlastLayer extends StatefulWidget {
     required this.ready,
     required this.moves,
     required this.busy,
+    required this.working,
     required this.room,
     required this.marker,
     required this.child,
@@ -44,6 +45,9 @@ class BlastLayer extends StatefulWidget {
   /// Told whether the first cloud is climbing and has the map to itself. A
   /// later one stays below what is on top of the map, which is in use by then.
   final ValueNotifier<bool> busy;
+
+  /// Told while the blast is playing out: the rings are not all there yet.
+  final ValueNotifier<bool> working;
 
   /// The part of the map that can be seen, with nothing on top of it.
   final Rect room;
@@ -107,6 +111,7 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
       // Switched off, perhaps in the middle of one.
       _due = false;
       _boom.stop();
+      widget.working.value = false;
       if (widget.busy.value) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) widget.busy.value = false;
@@ -114,6 +119,10 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
       }
     } else if (widget.ready && (!oldWidget.ready || widget.at != oldWidget.at)) {
       _due = true;
+      // From the tap, not from the first frame of it: the page says so at once.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (_due || _boom.isAnimating)) widget.working.value = true;
+      });
       // It tells [BlastLayer.busy], which nothing may do in a build.
       WidgetsBinding.instance.addPostFrameCallback((_) => _go());
     }
@@ -126,10 +135,12 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
       _due = false;
       _times++;
     });
+    widget.working.value = true;
     _boom.forward(from: again ? _flashed / BlastTimes.end : 0);
   }
 
   void _onBoom() {
+    widget.working.value = _boom.isAnimating;
     widget.busy.value = _times == 1 && _boom.isAnimating && _boom.value * BlastTimes.end < BlastTimes.grown;
     if (_boom.isCompleted) setState(() => _since = SceneClock.instance.elapsed);
   }
@@ -196,7 +207,8 @@ class BlastLayerState extends State<BlastLayer> with SingleTickerProviderStateMi
   double _grown(Offset ground) {
     final power = math.log(widget.bomb.yieldKt.clamp(0.01, 1e5)) / math.ln10;
     final top = _times > 1 ? widget.room.top : 0.0;
-    final room = math.min(widget.room.size.shortestSide * 0.86, ground.dy - top - 8) * 1.06; // The cap ends a little lower.
+    final room =
+        math.min(widget.room.size.shortestSide * 0.86, ground.dy - top - 8) * 1.06; // The cap ends a little lower.
     return math.max(widget.marker * 1.3, room) * (0.82 + 0.18 * (power + 2) / 7);
   }
 }
