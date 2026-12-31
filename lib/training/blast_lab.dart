@@ -9,13 +9,18 @@ import '../deck/answer_deck.dart';
 import '../deck/deck_fold.dart';
 import '../placement/place_deck.dart';
 import '../hazards/effects/nuclear_effects.dart';
+import '../hazards/effects/spread.dart';
+import '../hazards/effects/spread_view.dart';
 import '../hazards/effects/survival_odds.dart';
 import '../hazards/hazard_details.dart';
+import '../hazards/wind_service.dart';
 import '../location/locator.dart';
 import '../map/basemap_layer.dart';
 import '../map/map_files.dart';
 import '../net/network_gate.dart';
 import '../outlook/outlook.dart';
+import '../outlook/outlook_text.dart';
+import '../placement/wind_ring.dart';
 import '../platform/feel.dart';
 import '../platform/pointer.dart';
 import '../regions/region_store.dart';
@@ -25,8 +30,10 @@ import '../theme/choice_row.dart';
 import '../theme/switch_theme.dart';
 import '../theme/holdfast_colors.dart';
 import '../theme/motion.dart';
+import '../theme/night_filter.dart';
 import '../pois/poi.dart';
 import 'blast_layer.dart';
+import 'fallout.dart';
 
 /// Opens the page over everything, so leaving it is back to where you were.
 void openBlastLab(BuildContext context, {LatLng? blast, NuclearDetails? bomb}) {
@@ -39,20 +46,23 @@ void openBlastLab(BuildContext context, {LatLng? blast, NuclearDetails? bomb}) {
 
 /// What a bomb of any size would do to you, from anywhere on the map.
 ///
-/// Only a calculator: nothing on it is a report, and nothing is saved or
-/// sent.
+/// Only a calculator: nothing on it is a report, and nothing is saved. For
+/// the fallout it asks for the wind where the bomb is, if it may.
 class BlastLab extends StatefulWidget {
-  const BlastLab({super.key, this.blast, this.bomb});
+  const BlastLab({super.key, this.blast, this.bomb, this.windAt});
 
   /// Where it starts out; a few kilometres from you when not given.
   final LatLng? blast;
   final NuclearDetails? bomb;
 
+  /// Looks up the wind somewhere; null for the app's own way.
+  final Future<Wind?> Function(LatLng at)? windAt;
+
   @override
   State<BlastLab> createState() => _BlastLabState();
 }
 
-class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin {
+class _BlastLabState extends State<BlastLab> with TickerProviderStateMixin {
   final _map = MapController();
   late NuclearDetails _bomb =
       widget.bomb ?? NuclearDetails(yieldKt: NuclearPreset.hiroshima.yieldKt, preset: NuclearPreset.hiroshima);
@@ -71,6 +81,28 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   final _working = ValueNotifier(false);
   late final _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   VoidCallback? _flying;
+
+  /// The fallout is being played, instead of the odds.
+  bool _falling = false;
+
+  /// The bomb as it was before it was put on the ground for that.
+  NuclearDetails? _inTheAir;
+
+  /// How far into it, as a share of [falloutHours]: two seconds an hour.
+  late final _time = AnimationController(
+    vsync: this,
+    duration: Duration(seconds: (falloutHours * 2).round()),
+  )..addStatusListener((_) => setState(() {}));
+  Wind _wind = madeUpWind;
+  WindFrom _windFrom = WindFrom.madeUp;
+
+  /// Where a wind that was looked up blows.
+  LatLng? _windAt;
+
+  /// The wind is being asked for, and which time that is: an answer to an
+  /// earlier question is about another place.
+  final _asking = ValueNotifier(false);
+  int _asked = 0;
 
   /// The card folding into its button, and how tall it is when open.
   final _fold = FoldProgress();
@@ -121,6 +153,8 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     _flight.dispose();
     _busy.dispose();
     _working.dispose();
+    _asking.dispose();
+    _time.dispose();
     _fold.dispose();
     _deckHeight.dispose();
     _map.dispose();
@@ -134,8 +168,100 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
     if (frame) _frame();
   }
 
-  /// Both of you, and the ring where homes come down.
+  // ---- The fallout --------------------------------------------------------------
+
+  /// A wind that was looked up this near is the wind here: the forecast is
+  /// no finer.
+  static const _windHolds = 11000.0;
+
+  bool get _mayAsk => context.read<AppSettings>().fetchWind && (context.read<NetworkGate?>()?.online ?? true);
+
+  bool get _windIsHere =>
+      _windFrom == WindFrom.forecast && _windAt != null && const Distance()(_windAt!, _blast) < _windHolds;
+
+  /// Only a bomb on the ground throws up fallout that comes down nearby.
+  void _openFallout() {
+    setState(() {
+      _falling = true;
+      if (_bomb.burst != BurstType.surface) {
+        _inTheAir = _bomb;
+        _bomb = NuclearDetails(yieldKt: _bomb.yieldKt, preset: _bomb.preset, burst: BurstType.surface);
+      }
+    });
+    _fallAgain();
+  }
+
+  void _closeFallout() {
+    _asked++;
+    _asking.value = false;
+    _time.stop();
+    setState(() {
+      _falling = false;
+      _bomb = _inTheAir ?? _bomb;
+      _inTheAir = null;
+    });
+    _afterLayout(_frame);
+  }
+
+  /// From the blast on, in the wind that is set, or else in the one that
+  /// blows there. [ask] gives up the one that is set.
+  Future<void> _fallAgain({bool ask = false}) async {
+    final asked = ++_asked;
+    _time
+      ..stop()
+      ..value = 0;
+    if ((ask || _windFrom != WindFrom.set) && !_windIsHere) {
+      Wind? found;
+      final at = _blast;
+      if (_mayAsk) {
+        setState(() => _asking.value = true);
+        found = await (widget.windAt ?? (at) => windFor(context.read<NetworkGate?>(), at, null))(at);
+        if (!mounted || asked != _asked) return;
+      }
+      setState(() {
+        _asking.value = false;
+        if (found == null && _windFrom == WindFrom.set) return; // Better the one you set than none.
+        _wind = found ?? madeUpWind;
+        _windFrom = found == null ? WindFrom.madeUp : WindFrom.forecast;
+        _windAt = found == null ? null : at;
+      });
+    } else {
+      _asking.value = false;
+    }
+    _afterLayout(() {
+      if (!_falling || asked != _asked) return;
+      _frame();
+      _play();
+    });
+  }
+
+  /// Once the panel has its new height.
+  void _afterLayout(VoidCallback then) => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (mounted) then();
+    })
+    ..scheduleFrame();
+
+  /// All of it at once where nothing may move by itself.
+  void _play() {
+    if (Motion.enabledNow(context)) {
+      _time.forward(from: _time.value == 1 ? 0 : null);
+    } else {
+      _time.value = 1;
+    }
+  }
+
+  void _turnWind(double from, double kmh) => setState(() {
+    _wind = Wind(fromDegrees: from, speedKmh: kmh);
+    _windFrom = WindFrom.set;
+  });
+
+  /// Both of you and all of the cloud, or the ring where homes come down.
   LatLngBounds get _view {
+    if (_falling) {
+      final cloud = plumeAfter(falloutOf(_bomb, _blast, _wind), falloutHours);
+      return LatLngBounds.fromPoints([_you, _blast, ...?cloud?.outline]);
+    }
     final rings = nuclearEffects(_bomb);
     final reach = rings.firstWhere((r) => r.kind == RingKind.moderateBlast).radiusMeters * 1.25;
     const distance = Distance();
@@ -163,9 +289,32 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   /// The same whether the card is open or not, or the cloud would jump.
   double _markerOn(Size map) => BlastLayer.markerHeight(_roomOn(map, folded: false).bottom);
 
+  /// The wind's ring around the bomb, no larger than there is room for.
+  RingScale _ringOn(Size map) {
+    final room = _roomOn(map, folded: _fold.folded);
+    return RingScale.within(math.min(room.width, room.height) * 0.26);
+  }
+
   /// With room for the cloud on the bomb.
   CameraFit get _fit {
     final map = _map.camera.nonRotatedSize, room = _roomOn(map, folded: _fold.folded);
+    if (_falling) {
+      // The bomb is at the upwind end, with the ring around it: that end
+      // needs the room for its handle.
+      final ring = _ringOn(map), toward = _wind.towardDegrees * math.pi / 180;
+      double pad(double upwind, double most) => math.min(24 + ring.outer * math.max(0, upwind), most * 0.4);
+      final right = math.sin(toward), down = -math.cos(toward);
+      return CameraFit.bounds(
+        bounds: _view,
+        padding: EdgeInsets.fromLTRB(
+          room.left + pad(right, room.width),
+          room.top + pad(down, room.height),
+          pad(-right, room.width),
+          map.height - room.bottom + pad(-down, room.height),
+        ),
+        maxZoom: 13,
+      );
+    }
     final top = math.min(room.bottom * 0.64, room.top + 8 + _markerOn(map) * 0.8);
     return CameraFit.bounds(
       bounds: _view,
@@ -222,47 +371,119 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
   void _move(LatLng to) {
     Feel.tick();
     setState(() => _movesYou ? _you = to : _blast = to);
+    if (_falling && !_movesYou) _fallAgain();
   }
 
   @override
   Widget build(BuildContext context) {
     final wide = isWideLayout(context);
     final map = _mapView(context);
-    final deck = _deck(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Would you survive?')),
-      body: LayoutBuilder(
-        builder: (context, box) => Stack(
-          children: [
-            Positioned.fill(child: map),
-            Positioned(
-              left: 0,
-              right: wide ? null : 0,
-              bottom: 0,
-              child: HeightReporter(
-                height: _deckHeight,
-                child: Padding(
-                  padding: wide
-                      ? EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.paddingOf(context).bottom)
-                      : EdgeInsets.zero,
-                  child: ConstrainedBox(
-                    // On a phone on its side too, some map shows above it.
-                    constraints: BoxConstraints(
-                      maxWidth: wide ? deckWideWidth : double.infinity,
-                      maxHeight: math.max(120, box.maxHeight - (wide ? 40 : 24)),
+    final deck = _falling ? _falloutDeck(context) : _deck(context);
+    // Back from the fallout is to the blast, not off the page.
+    return PopScope(
+      canPop: !_falling,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) _closeFallout();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Would you survive?')),
+        body: LayoutBuilder(
+          builder: (context, box) => Stack(
+            children: [
+              Positioned.fill(child: map),
+              Positioned(
+                left: 0,
+                right: wide ? null : 0,
+                bottom: 0,
+                child: HeightReporter(
+                  height: _deckHeight,
+                  child: Padding(
+                    padding: wide
+                        ? EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.paddingOf(context).bottom)
+                        : EdgeInsets.zero,
+                    child: ConstrainedBox(
+                      // On a phone on its side too, some map shows above it.
+                      constraints: BoxConstraints(
+                        maxWidth: wide ? deckWideWidth : double.infinity,
+                        maxHeight: math.max(120, box.maxHeight - (wide ? 40 : 24)),
+                      ),
+                      // It only works something out: folded, it stays folded
+                      // wherever the bomb goes, and its colour tells.
+                      child: DeckFold(progress: _fold, icon: Icons.monitor_heart_rounded, stays: true, child: deck),
                     ),
-                    // It only works something out: folded, it stays folded
-                    // wherever the bomb goes, and its colour tells.
-                    child: DeckFold(progress: _fold, icon: Icons.monitor_heart_rounded, stays: true, child: deck),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _falloutDeck(BuildContext context) {
+    final mayAsk = context.watch<AppSettings>().fetchWind && (context.watch<NetworkGate?>()?.online ?? true);
+    return FalloutDeck(
+      key: const ValueKey('fallout'),
+      time: _time,
+      asking: _asking.value,
+      reaches: plumeReachesAfter(falloutOf(_bomb, _blast, _wind), _you),
+      wind: _wind,
+      from: _windFrom,
+      onBack: _closeFallout,
+      onPlay: Motion.enabled(context) ? () => _time.isAnimating ? _time.stop() : _play() : null,
+      onHours: (hours) => _time.value = hours / falloutHours,
+      onUseWind: mayAsk && !_windIsHere ? () => _fallAgain(ask: true) : null,
+    );
+  }
+
+  /// The cloud at the hour that is shown, with dotted edges where it is
+  /// going, each with how long after the blast that is.
+  Widget _cloud(BuildContext context) {
+    final fallout = falloutOf(_bomb, _blast, _wind), map = HoldfastColors.of(context).map;
+    return NightFilter(
+      on: isNightVision(context),
+      child: AnimatedBuilder(
+        animation: _time,
+        builder: (context, _) => Stack(
+          children: spreadLayers(
+            [fallout],
+            map: map,
+            now: falloutStart,
+            ahead: Duration(seconds: (_time.value * falloutHours * 3600).round()),
+            clock: (t) => formatAhead(t.difference(falloutStart)),
+            // The first quarter of an hour is under the bomb and you.
+            edges: [for (final h in plumeHours) Duration(hours: h)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Turned by hand, it stays with the bomb while the map moves.
+  Widget _ring(HoldfastColors colors) => StreamBuilder(
+    stream: _map.mapEventStream,
+    builder: (context, _) {
+      final scale = _ringOn(_map.camera.nonRotatedSize), box = WindRing.boxFor(scale);
+      final at = _map.camera.latLngToScreenOffset(_blast);
+      return Stack(
+        children: [
+          Positioned(
+            left: at.dx - box / 2,
+            top: at.dy - box / 2,
+            child: WindRing(
+              wind: _wind,
+              scale: scale,
+              onTurn: _turnWind,
+              ink: colors.map.ink,
+              onInk: colors.map.halo,
+              halo: colors.map.halo,
+            ),
+          ),
+        ],
+      );
+    },
+  );
 
   Widget _mapView(BuildContext context) {
     final colors = HoldfastColors.of(context);
@@ -291,6 +512,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
           ),
           children: [
             if (!_maps.isEmpty || planet != null) BasemapLayer(local: _maps, remote: planet, mode: mode),
+            if (_falling && !_asking.value) _cloud(context),
             LayoutBuilder(
               builder: (context, box) => BlastLayer(
                 at: _blast,
@@ -328,6 +550,7 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
             ),
           ],
         ),
+        if (_falling && _ready && !_asking.value) Positioned.fill(child: _ring(colors)),
         Positioned(
           top: 12,
           left: isWideLayout(context) ? deckWideWidth + 44 : 12,
@@ -338,10 +561,11 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
               const SizedBox(height: 8),
               // Only while it works: a turning wheel that nobody sees would
               // still have the screen drawn again and again.
-              ValueListenableBuilder(
-                valueListenable: _working,
-                builder: (context, working, _) =>
-                    working ? IgnorePointer(child: _Simulating(colors: colors)) : const SizedBox.shrink(),
+              ListenableBuilder(
+                listenable: Listenable.merge([_working, _asking]),
+                builder: (context, _) => _working.value || _asking.value
+                    ? IgnorePointer(child: _Simulating(colors: colors))
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -444,6 +668,8 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
         const SizedBox(height: 12),
         for (final s in Shelter.values) _OddsRow(shelter: s, odds: odds[s]!),
         const SizedBox(height: 14),
+        ..._afterwards(),
+        const SizedBox(height: 14),
         // Under the panel, where its colours are known.
         Builder(
           builder: (context) => Theme(
@@ -453,12 +679,32 @@ class _BlastLabState extends State<BlastLab> with SingleTickerProviderStateMixin
         ),
         const SizedBox(height: 10),
         const Text(
-          'A rough estimate of who lives through the blast, the heat and the first radiation. It leaves out fires and '
-          'the fallout that comes later. From Glasstone & Dolan (1977) and the US OTA (1979).',
+          'A rough estimate of who lives through the blast, the heat and the first radiation. The odds leave out fires '
+          'and the fallout that comes later. From Glasstone & Dolan (1977) and the US OTA (1979).',
           style: TextStyle(fontSize: 13.5, height: 1.3),
         ),
       ],
     );
+  }
+
+  /// The way to the fallout. From the air there is hardly any near by.
+  List<Widget> _afterwards() {
+    final ground = _bomb.burst == BurstType.surface;
+    return [
+      if (!ground) ...[
+        const Text(
+          'In the air the fireball doesn’t touch the ground, so little fallout comes down near by. On the ground it is '
+          'another story.',
+          style: TextStyle(fontSize: 16, height: 1.3),
+        ),
+        const SizedBox(height: 8),
+      ],
+      DeckButton(
+        label: ground ? 'Play the fallout' : 'Play the fallout from the ground',
+        icon: Icons.air_rounded,
+        onPressed: _openFallout,
+      ),
+    ];
   }
 
   String _whatHappens(double meters) {

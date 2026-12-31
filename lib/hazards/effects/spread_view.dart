@@ -16,6 +16,8 @@ const _edges = [Duration(minutes: 15), Duration(hours: 1), Duration(hours: 3), D
 /// thought to reach [ahead] of [now], with dotted edges where it is going,
 /// each labelled with the time it gets there.
 ///
+/// [edges] are the times that get one.
+///
 /// It is the cloud the panel's sentence and the directions work from, so
 /// what is drawn is what is said.
 List<Widget> spreadLayers(
@@ -24,6 +26,7 @@ List<Widget> spreadLayers(
   required DateTime now,
   required Duration ahead,
   required String Function(DateTime) clock,
+  List<Duration> edges = _edges,
 }) {
   final polygons = <Polygon>[];
   final labels = <Marker>[];
@@ -34,7 +37,7 @@ List<Widget> spreadLayers(
     final start = hazardStart(hazard);
     final base = start.isAfter(now) ? start : now;
     double? length;
-    for (final edge in _edges.reversed) {
+    for (final edge in edges.reversed) {
       final hours = hoursSinceStart(hazard, base.add(edge));
       final plume = hours > plumeHours.last ? null : plumeAfter(hazard, hours);
       // It stops growing once it has thinned out: one edge there, not three.
