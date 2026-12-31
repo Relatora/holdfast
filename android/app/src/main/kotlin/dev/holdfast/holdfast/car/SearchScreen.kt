@@ -7,6 +7,7 @@ import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
@@ -39,11 +40,15 @@ class SearchScreen(
     private var question = 0
     private val soon = Handler(Looper.getMainLooper())
 
+    /** What stands in the box, for when the list has changed under it. */
+    private var typed = words
+
     init {
         look(words, finished = words.isNotEmpty())
     }
 
     private fun look(words: String, finished: Boolean) {
+        typed = words
         val asked = ++question
         CarLink.ask("search", mapOf("words" to words, "finished" to finished)) { answer ->
             if (asked != question) return@ask
@@ -82,6 +87,7 @@ class SearchScreen(
             .setShowKeyboardByDefault(false)
         val places = places
         if (places == null || busy) return template.setLoading(true).build()
+        if (purpose == For.GOING && places.any { it.icon == "recent" }) template.setActionStrip(editing())
         val signs = CarIcons.Signs(CarTheme.now(carContext.isDarkMode))
         val list = ItemList.Builder().setNoItemsMessage(none)
         for (place in places.take(carContext.room(ConstraintManager.CONTENT_LIMIT_TYPE_LIST))) {
@@ -89,6 +95,15 @@ class SearchScreen(
         }
         return template.setItemList(list.build()).build()
     }
+
+    /** A row of a search has no room for a button of its own. */
+    private fun editing() = ActionStrip.Builder().addAction(
+        Action.Builder().setTitle("Edit recent").setOnClickListener {
+            screenManager.pushForResult(RecentScreen(carContext, main)) { changed ->
+                if (changed == true) look(typed, finished = false)
+            }
+        }.build(),
+    ).build()
 
     private fun pick(place: CarPlace) {
         when (purpose) {

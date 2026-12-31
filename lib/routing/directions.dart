@@ -122,6 +122,10 @@ class Directions extends ChangeNotifier {
   /// The place itself, and its name, while the route leads to parking.
   LatLng? _door;
   String _doorLabel = '';
+  /// [places] as they were asked for: the place itself, also while the route
+  /// leads to parking for it.
+  List<TripStop> get placesMeant => parkedAt == null ? places : [..._stops, TripStop(_door!, _doorLabel)];
+
   String get doorLabel => _door == null ? destinationLabel : _doorLabel;
   LatLng? get door => _door ?? destination;
 
@@ -323,7 +327,7 @@ class Directions extends ChangeNotifier {
   /// Also calls at [stop], where that makes for the smallest detour.
   Future<void> addStop(TripStop stop, {LatLng? from}) {
     if (!isOpen || isFull || places.any((p) => p.at == stop.at)) return Future.value();
-    final to = parkedAt == null ? places : [..._stops, TripStop(_door!, _doorLabel)];
+    final to = placesMeant;
     return setPlaces([...to]..insert(smallestDetour(stop.at, from ?? origin, to), stop), from: from);
   }
 

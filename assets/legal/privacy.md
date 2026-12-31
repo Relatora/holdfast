@@ -3,7 +3,7 @@ Holdfast knows very little about you, because most of it happens on your own dev
 ## What stays on your device
 
 - Where you are, second by second, and every trip you take.
-- Your home, work and other places you saved, and where you parked.
+- Your home, work and other places you saved, where you navigated to lately, and where you parked. You can remove recent trips from the search, one by one or all at once.
 - Your calendar, if you let Holdfast read it to say when to leave. If you also let it look up places online, the address of an event that none of your maps has is searched for as described below.
 - Your maps, the places on them, and the way there.
 - How you did in the drills.

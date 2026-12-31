@@ -45,6 +45,7 @@ import '../parking/parked_car.dart';
 import '../placement/address_finder.dart';
 import '../placement/business_book.dart' show samePlaceMeters;
 import '../placement/search_order.dart';
+import '../places/recent_places.dart';
 import '../places/saved_places.dart';
 import '../pois/nearby.dart';
 import '../pois/opening_hours.dart';
@@ -85,6 +86,7 @@ class AppTrip {
     this.network,
     this.weather,
     this.saved,
+    this.recent,
     this.favorites,
     this.parked,
     this.speeds,
@@ -127,6 +129,9 @@ class AppTrip {
   /// Home, work and the like, and starred places: for the car, which can be
   /// running with no screen to ask.
   final SavedPlaces? saved;
+
+  /// Where trips went lately. Those of a drill aren't among them.
+  final RecentPlaces? recent;
   final FavoritesStore? favorites;
 
   /// Made-up trips, of the practice scenarios.
@@ -727,10 +732,17 @@ class AppTrip {
     void go() {
       final plan = directions.plan;
       if (source == DriveSource.device) directions.settleParking();
-      if (plan != null) drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
+      if (plan == null) return;
+      // The last bit on foot goes to a place that is in the list already.
+      if (source == DriveSource.device && !toDoor) _remember();
+      drive.start(plan, source: source, speedUp: _previewSpeedUp(plan.mode));
     }
 
     source == DriveSource.preview || toDoor ? go() : closings.setOff(go);
+  }
+
+  void _remember() {
+    if (!isDrill) recent?.remember(directions.placesMeant);
   }
 
   /// Goes over to [plan], a way from the road you are on to the same places.
@@ -780,6 +792,7 @@ class AppTrip {
     if (_changing && !directions.busy) {
       if (directions.plan case final plan?) {
         _changing = false;
+        _remember();
         drive.change(plan);
       }
     }

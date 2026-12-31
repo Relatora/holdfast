@@ -3,10 +3,12 @@ import 'package:holdfast/car/car_places.dart';
 import 'package:holdfast/favorites/favorites_store.dart';
 import 'package:holdfast/placement/address_finder.dart';
 import 'package:holdfast/placement/address_search.dart';
+import 'package:holdfast/places/recent_places.dart';
 import 'package:holdfast/places/saved_places.dart';
 import 'package:holdfast/pois/poi.dart';
 import 'package:holdfast/pois/poi_index.dart';
 import 'package:holdfast/regions/region.dart';
+import 'package:holdfast/routing/trip_stops.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -88,10 +90,12 @@ void main() {
   late SavedPlaces saved;
   late _Finder finder;
   late CarPlaces list;
+  late RecentPlaces recent;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     saved = SavedPlaces.from(await SharedPreferences.getInstance());
+    recent = RecentPlaces.from(await SharedPreferences.getInstance());
     finder = _Finder();
     final favorites = await FavoritesStore.load();
     final gas = _poi('Main Gas', PoiCategory.fuel, 45.03);
@@ -99,6 +103,7 @@ void main() {
     list = CarPlaces(
       pois: () => PoiIndex([gas, _poi('12 Oaks Market', PoiCategory.grocery, 45.001)]),
       saved: saved,
+      recent: recent,
       favorites: favorites,
       finder: finder,
     );
@@ -115,6 +120,44 @@ void main() {
     expect(places.first.detail, startsWith('5 King Street, '));
     expect(places.map((p) => p.icon), ['work', 'other', 'fuel']);
     expect(list.find(places[1].id)!.at, const LatLng(45.1, -75));
+  });
+
+  test('the search starts with where you went lately, and leaves room for home', () async {
+    saved.save(const SavedPlace(kind: PlaceKind.home, name: 'Home', at: LatLng(45.1, -75)));
+    recent.remember([
+      const TripStop(LatLng(45.1, -75), 'Home'),
+      for (var i = 6; i > 0; i--) TripStop(LatLng(45 + i / 100, -75.1), 'Trip $i'),
+    ]);
+    final found = (await list.search('', near: near))!;
+    expect(titles(found), ['Trip 1', 'Trip 2', 'Trip 3', 'Trip 4', 'Home', 'Main Gas']);
+    expect(found.first.icon, 'recent');
+    expect(list.find(found.first.id)!.label, 'Trip 1');
+    expect(titles(list.shortcuts(near)), ['Home', 'Main Gas'], reason: 'the page of places is as it was');
+    expect(list.lately(near), hasLength(6));
+  });
+
+  test('where you went lately comes first among what matches, and once', () async {
+    recent.remember([
+      const TripStop(LatLng(45.0301, -75), 'Main Gas'),
+      const TripStop(LatLng(45.0201, -75), '7 Main Street'),
+    ]);
+    final typed = (await list.search('main', near: near))!;
+    expect(titles(typed).take(2), ['7 Main Street', 'Main Gas']);
+    expect(titles(typed).where((t) => t == 'Main Gas'), hasLength(1));
+    expect(titles(await list.search('7 Main Street', near: near)), ['7 Main Street']);
+  });
+
+  test('one is forgotten, or all, and nothing else is', () async {
+    recent.remember([const TripStop(LatLng(45.3, -75), 'Museum'), const TripStop(LatLng(45.4, -75), 'Library')]);
+    final [library, museum] = list.lately(near);
+    list.forget(list.shortcuts(near).single.id);
+    list.forget('recent:1,2');
+    expect(recent.all, hasLength(2));
+    list.forget(library.id);
+    expect(titles(list.lately(near)), [museum.title]);
+    list.forget(null);
+    expect(list.lately(near), isEmpty);
+    expect(titles(list.shortcuts(near)), ['Main Gas']);
   });
 
   test('what is being typed never leaves the phone', () async {

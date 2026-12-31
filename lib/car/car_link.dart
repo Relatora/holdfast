@@ -54,6 +54,11 @@ abstract interface class CarHost {
   Future<({List<CarPlace> places, String? problem})> shortcuts();
   Future<({List<CarPlace> places, String? problem})> search(String query, {required bool finished, LatLng? near});
 
+  /// Where you navigated to lately. [forget] takes one of them off that list,
+  /// or without an id all of them.
+  Future<List<CarPlace>> recent();
+  Future<String?> forget(String? placeId);
+
   /// Makes a place out of a list your home or work.
   Future<String?> saveAs(String kind, String placeId);
 
@@ -320,6 +325,8 @@ class CarLink {
           finished: (call.arguments as Map)['finished'] as bool,
         ),
       ),
+      'recent' => _list((places: await host.recent(), problem: null)),
+      'forget' => host.forget(call.arguments as String?),
       'saveAs' => host.saveAs((call.arguments as Map)['kind'] as String, (call.arguments as Map)['id'] as String),
       'plan' => host.plan(call.arguments as String),
       'start' => host.start(),

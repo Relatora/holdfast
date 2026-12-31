@@ -122,6 +122,7 @@ class PhoneTrip implements CarHost {
     list: CarPlaces(
       pois: () => trip.placesOf(trip.carMap) ?? PoiIndex.empty,
       saved: trip.saved,
+      recent: trip.recent,
       favorites: trip.favorites,
       finder: trip.finder,
       map: () => trip.carMap,
@@ -489,6 +490,15 @@ class PhoneTrip implements CarHost {
   ({String words, LatLng near})? _asked;
 
   static const _gone = 'That place is no longer on your map.';
+
+  @override
+  Future<List<CarPlace>> recent() async => list.lately(await _near());
+
+  @override
+  Future<String?> forget(String? placeId) async {
+    list.forget(placeId);
+    return null;
+  }
 
   @override
   Future<String?> saveAs(String kind, String placeId) async {

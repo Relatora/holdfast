@@ -520,6 +520,40 @@ class CarScreensTest {
     }
 
     @Test
+    fun `a recent trip is removed after a yes, and the search is asked again`() {
+        Recording.play("looking")
+        val library = place("recent:1", "recent", "Library")
+        answers("search" to listOf(library, place("home", "home", "Home")), "recent" to listOf(library))
+        press("Search")
+        show()
+        assertEquals(listOf("Library", "Home"), rows().map { it.title.toString() })
+        val edit = (template() as SearchTemplate).actionStrip!!.actions.single()
+        assertEquals("Edit recent", edit.title.toString())
+        click(edit.onClickDelegate!!)
+        show()
+        fun answer(title: String) {
+            tap("Library")
+            show()
+            val question = template() as MessageTemplate
+            assertTrue(question.message.toString().contains("Library"))
+            click(question.actions.first { it.title.toString() == title }.onClickDelegate!!)
+            show()
+        }
+        answer("Keep")
+        assertTrue(asked("forget").isEmpty())
+        answers("recent" to emptyList<Any>())
+        answer("Remove")
+        assertEquals("recent:1", asked("forget").single())
+        assertTrue("the list was read again", rows().isEmpty())
+        val before = asked("search").size
+        answers("search" to listOf(place("home", "home", "Home")))
+        screens.pop()
+        show()
+        assertEquals(before + 1, asked("search").size)
+        assertNull("nothing is left to edit", (template() as SearchTemplate).actionStrip)
+    }
+
+    @Test
     fun `an answer to older words is not shown`() {
         Recording.play("looking")
         val waiting = mutableListOf<(Any?) -> Unit>()

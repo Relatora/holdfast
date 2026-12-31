@@ -91,6 +91,7 @@ import '../parking/parked_car_view.dart';
 import '../parking/parking_choice.dart';
 import '../places/place_finder.dart';
 import '../places/save_place_sheet.dart';
+import '../places/recent_places.dart';
 import '../places/saved_places.dart';
 import '../placement/address_search.dart';
 import '../placement/place_deck.dart';
@@ -2169,7 +2170,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted || _onTrip()) return;
     if (link.at case final at?) {
       if (_draft != null) _stopPlacing();
-      await _openDirections(at, link.words.isEmpty ? 'The place you opened' : link.words, by: link.by);
+      await _openDirections(at, link.words.isEmpty ? Nameless.opened : link.words, by: link.by);
     } else {
       if (link.near case final near?) _flyTo(near, 14);
       _openSearch(link.words);
@@ -2584,7 +2585,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted) return;
     switch (choice) {
       case ParkedCarChoice.walk:
-        _openDirections(spot.at, 'your car', by: TravelMode.walk);
+        _openDirections(spot.at, Nameless.parkedCar, by: TravelMode.walk);
       case ParkedCarChoice.here:
         await _saveParkedHere();
       case ParkedCarChoice.forget:
@@ -2788,9 +2789,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (!mounted) return;
     switch (choice) {
       case SpotAction.directions:
-        _openDirections(point, title ?? 'the marked spot');
+        _openDirections(point, title ?? Nameless.marked);
       case SpotAction.stop:
-        _addStop(TripStop(point, title ?? 'the marked spot'));
+        _addStop(TripStop(point, title ?? Nameless.marked));
       case SpotAction.parked:
         _saveParked(point);
       case SpotAction.keep:
@@ -3536,6 +3537,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               onSelected: _focusPoi,
                               ground: _searchGround,
                               onSaved: widget.training ? null : (place) => _openDirections(place.at, place.name),
+                              onRecent: widget.training ? null : (place) => _openDirections(place.at, place.label),
                               onAddress: _openAddress,
                               onSetPlace: widget.training ? null : _setPlace,
                               parked: widget.training ? null : _parked,

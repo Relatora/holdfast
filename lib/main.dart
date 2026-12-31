@@ -42,6 +42,7 @@ import 'reputation/my_reporting_screen.dart';
 import 'settings/app_settings.dart';
 import 'sync/sync_client.dart';
 import 'parking/parked_car.dart';
+import 'places/recent_places.dart';
 import 'places/saved_places.dart';
 import 'platform/frame_log.dart';
 import 'platform/somebody_looking.dart';
@@ -60,6 +61,7 @@ Future<void> main() async {
   final favorites = await FavoritesStore.load();
   final prefs = await SharedPreferences.getInstance();
   final places = SavedPlaces.from(prefs);
+  final recent = RecentPlaces.from(prefs);
   startFrameLog(() => settings.tiltedDriving && !settings.batterySaver ? 'tilted' : 'flat');
 
   // Every HTTP client goes through the gate, so offline mode really means
@@ -184,6 +186,7 @@ Future<void> main() async {
     network: network,
     weather: weather,
     saved: places,
+    recent: recent,
     parked: ParkedCar.from(prefs),
     favorites: favorites,
     speeds: SharedSpeeds(gate: network),
@@ -230,6 +233,7 @@ Future<void> main() async {
         Provider<Notifications>.value(value: notifications),
         Provider<AppTrip?>.value(value: trip),
         ChangeNotifierProvider<SavedPlaces?>.value(value: places),
+        ChangeNotifierProvider<RecentPlaces?>.value(value: recent),
         ChangeNotifierProvider<CalendarTrips?>.value(value: calendar),
       ],
       child: HoldfastApp(navigatorKey: navigator, showIntro: settings.showIntro && !trip.drive.active),
