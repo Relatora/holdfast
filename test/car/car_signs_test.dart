@@ -86,13 +86,49 @@ void main() {
     expect(again.says, contains('has it already'));
   });
 
-  test('off a trip, or away from junctions, nothing is put anywhere', () async {
-    along = 250;
-    expect((await reports.addSign('light')).done, isFalse);
+  List<(String, String)> asked(SignAnswer answer) => [for (final c in answer.which) (c.junction.title, c.where)];
+
+  test('parked before the first junction, it asks for which one it is', () async {
+    along = 420;
+    final answer = await reports.addSign('stop');
+    expect(answer.done, isFalse);
+    expect(repo.signs, isEmpty, reason: 'nothing is put anywhere until you say where');
+    expect(asked(answer), [('Chuo-dori and Edo-dori', '80 m ahead')]);
+    expect((await reports.addSignAt(0)).says, startsWith('Stop sign added at Chuo-dori and Edo-dori.'));
+    expect(repo.signs.single.way, closeTo(90, 1), reason: 'for the way you come to it');
+    await reports.undo();
+    expect(repo.signs, isEmpty);
+  });
+
+  test('far past one and far before the next, both are offered, the nearer first', () async {
+    along = 720;
+    expect(asked(await reports.addSign('light')), [
+      ('Chuo-dori and Edo-dori', '220 m back'),
+      ('Chuo-dori and Kaji-dori', '280 m ahead'),
+    ]);
+    await reports.addSignAt(1);
+    expect(repo.signs.single.at.longitude, closeTo(_at(1000).longitude, 1e-5));
+  });
+
+  test('off a trip too: lights by where they are, a stop sign also by its road', () async {
     along = null;
-    expect(reports.missingSigns(), isEmpty);
+    expect(reports.missingSigns(), hasLength(2));
+    final here = _at(560, 60);
+    expect(asked(await reports.addSign('light', here: here)), [('Chuo-dori and Edo-dori', '80 m south-west')]);
+    final stop = asked(await reports.addSign('stop', here: here));
+    expect(stop, contains(('Chuo-dori and Edo-dori', 'Going south on Edo-dori, 80 m south-west')));
+    final way = [for (final (_, where) in stop) where].indexWhere((w) => w.contains('Edo-dori'));
+    await reports.addSignAt(way);
+    expect(repo.signs.single.way, closeTo(180, 1));
+    expect(asked(await reports.addSign('stop', here: here)).where((c) => c.$2.contains('Edo-dori')), isEmpty);
+  });
+
+  test('with no junction around, or for what is no such sign, nothing is put anywhere', () async {
+    along = null;
+    expect((await reports.addSign('light', here: _at(0, 3000))).says, 'There is no junction near here.');
     expect((await reports.addSign('light')).done, isFalse);
-    expect((await reports.addSign('rail')).done, isFalse);
+    expect((await reports.addSign('rail', here: _at(500))).done, isFalse);
+    expect((await reports.addSignAt(0)).done, isFalse, reason: 'nothing was asked');
     expect(repo.signs, isEmpty);
   });
 }

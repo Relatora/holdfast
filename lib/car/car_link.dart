@@ -84,9 +84,11 @@ abstract interface class CarHost {
   Future<String?> report(String kind);
 
   /// The road signs that can be added there, and one of them added: what came
-  /// of it, and whether it can be taken back.
+  /// of it, and whether it can be taken back. It may ask which junction: then
+  /// [addSignAt] is told.
   Future<List<CarPlace>> missingSigns();
   Future<SignAnswer> addSign(String kind);
+  Future<SignAnswer> addSignAt(int which);
 
   /// Takes back the report made just now, or [id], one of [yourReports].
   Future<String?> takeBack([String? id]);
@@ -334,10 +336,8 @@ class CarLink {
       'reportKinds' => _list(await host.reportKinds()),
       'report' => host.report(call.arguments as String),
       'missingSigns' => _list((places: await host.missingSigns(), problem: null)),
-      'addSign' => switch (await host.addSign(call.arguments as String)) {
-        SignAnswer(:final what, :final whoSees, done: true) => {'what': what, 'whoSees': ?whoSees},
-        SignAnswer(:final says) => says,
-      },
+      'addSign' => _sign(await host.addSign(call.arguments as String)),
+      'addSignAt' => _sign(await host.addSignAt(int.parse(call.arguments as String))),
       'takeBack' => host.takeBack(call.arguments as String?),
       'yourReports' => _list((places: await host.yourReports(), problem: null)),
       'wayOut' => host.wayOut(),
@@ -355,6 +355,20 @@ class CarLink {
       _ => throw MissingPluginException(call.method),
     };
   }
+
+  static Object _sign(SignAnswer answer) => switch (answer) {
+    SignAnswer(:final what, :final whoSees, done: true) => {'what': what, 'whoSees': ?whoSees},
+    SignAnswer(:final which) when which.isNotEmpty => {
+      'which': _list((
+        places: [
+          for (final (i, choice) in which.indexed)
+            (id: '$i', title: choice.junction.title, detail: choice.where, icon: 'address'),
+        ],
+        problem: null,
+      )),
+    },
+    SignAnswer(:final says) => says,
+  };
 
   static Object _list(({List<CarPlace> places, String? problem}) found) =>
       found.problem ??
