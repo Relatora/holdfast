@@ -8,12 +8,22 @@ import '../settings/app_settings.dart';
 /// themselves can't: a map that hides a fire is a trap.
 enum MapLayer {
   places('Places', 'Shops, water, medical help and the rest', Icons.place_rounded),
-  parking('All parking', 'Every parking lot, once you are close. Those near where you go show by themselves', Icons.local_parking_rounded, atFirst: false),
+  parking(
+    'All parking',
+    'Every parking lot, once you are close. Those near where you go show by themselves',
+    Icons.local_parking_rounded,
+    atFirst: false,
+  ),
   reach('How far hazards reach', 'Clouds, rings and waves, with the times they arrive', Icons.blur_on_rounded),
-  alertAreas('Weather alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
+  alertAreas('Official alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
   readings('Readings', 'Soil and radiation measurements people took', Icons.science_rounded),
   savedAreas('Edges of your maps', 'Where the maps on this device end', Icons.crop_free_rounded),
-  terrain('Hills and height lines', 'Shaded slopes, and lines with their metres above the sea', Icons.terrain_rounded, atFirst: false);
+  terrain(
+    'Hills and height lines',
+    'Shaded slopes, and lines with their metres above the sea',
+    Icons.terrain_rounded,
+    atFirst: false,
+  );
 
   const MapLayer(this.label, this.description, this.icon, {this.atFirst = true});
   final String label, description;

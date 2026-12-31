@@ -53,6 +53,48 @@ void main() {
     expect(levels['Special weather statement'], AlertLevel.note);
   });
 
+  test('a nuclear plant, radiation or an order to get inside outranks every storm', () {
+    // What the US service sends when an authority asks: these are graded
+    // no higher than "Severe", and some carry no instruction at all.
+    List<WeatherAlert> grave(String event, {String severity = 'Severe', String urgency = 'Expected'}) => parseNws({
+      'features': [
+        {
+          'properties': {
+            'event': event,
+            'onset': '2026-12-23T08:00:00-05:00',
+            'expires': '2026-12-23T14:00:00-05:00',
+            'severity': severity,
+            'urgency': urgency,
+            'areaDesc': 'Lambton',
+            'description': 'A general emergency has been declared.',
+          },
+          'geometry': null,
+        },
+      ],
+    });
+
+    for (final event in graveAlerts) {
+      expect(grave(event).single.level, AlertLevel.act, reason: event);
+      expect(
+        grave(event, severity: 'Moderate', urgency: 'Future').single.level,
+        AlertLevel.act,
+        reason: '$event, graded milder',
+      );
+    }
+    expect(graveAlerts, contains('Nuclear Power Plant Warning'));
+
+    // Over, cancelled or all clear still goes, whatever it is about.
+    expect(grave('Nuclear Power Plant Warning', urgency: 'Past'), isEmpty);
+
+    // And it leads, before a storm that the service calls extreme.
+    final storm = _alert(name: 'Severe thunderstorm warning', level: AlertLevel.act);
+    final plant = grave('Nuclear Power Plant Warning').single;
+    expect(
+      leadingAlert([storm, plant], plant.from.add(const Duration(minutes: 30)))?.name,
+      'Nuclear power plant warning',
+    );
+  });
+
   test('leaves out what is over', () {
     final raw = (_samples['nws']['features'] as List).length;
     expect(_nws, hasLength(raw - 1));

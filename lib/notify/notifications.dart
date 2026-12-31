@@ -7,7 +7,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 enum NoticeKind {
   mapUpdates(1, 'map_updates', 'Map updates', 'Newer maps for regions on this device.'),
   thanks(2, 'report_thanks', 'Thanks for reports', 'When someone confirms a hazard you reported.'),
-  weather(3, 'weather_alerts', 'Weather alerts', 'Dangerous official warnings that come in while Holdfast guides you with the screen off.');
+  weather(
+    3,
+    'weather_alerts',
+    'Official alerts',
+    'Dangerous official warnings that come in while Holdfast guides you with the screen off.',
+  );
 
   const NoticeKind(this.id, this.channelId, this.channelName, this.channelDescription);
 
@@ -132,8 +137,7 @@ class SystemNotifications implements Notifications {
   @override
   Future<bool> requestPermission() async {
     try {
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) return await android.requestNotificationsPermission() ?? false;
       final mac = _plugin.resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>();
       if (mac != null) return await mac.requestPermissions(alert: true, sound: true) ?? false;

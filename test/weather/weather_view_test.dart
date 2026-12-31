@@ -21,6 +21,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../photo.dart';
+
 final _samples = jsonDecode(File('test/weather/samples.json').readAsStringSync()) as Map<String, dynamic>;
 const _here = LatLng(30.62, -85.66);
 final _now = DateTime(2026, 12, 23, 9);
@@ -106,6 +108,18 @@ void main() {
     expect(find.text('Way out'), findsNothing);
     await tester.tap(find.text('Tornado warning where you are'));
     expect(opened, 1);
+  });
+
+  testWidgets('a nuclear plant warning leads, over a storm of the same colour', (tester) async {
+    await ownLetters(tester);
+    await deck(tester, [
+      _alert('Severe thunderstorm warning', level: AlertLevel.act),
+      _alert('Nuclear power plant warning', level: AlertLevel.act, from: 0),
+      _alert('Wind advisory'),
+    ]);
+    expect(find.text('Nuclear power plant warning where you are'), findsOneWidget);
+    expect(find.textContaining('Severe thunderstorm warning until'), findsOneWidget, reason: 'the storm is still said');
+    await photo(tester, 'grave-alert');
   });
 
   testWidgets('a hazard here keeps the headline, its way out and the weather line', (tester) async {

@@ -208,8 +208,10 @@ class WeatherSheet extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Text(
-            'A weather alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
-            'while it is open: leave your phone\'s own emergency alerts on.',
+            'An alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
+            'while it is open, so your phone\'s own emergency alerts are faster: leave them on. In the United States '
+            'the gravest warnings of all come through here too, such as an accident at a nuclear plant or an order to '
+            'get inside. In Canada those go to the phone itself, through Alert Ready, and not to any app.',
             style: quiet,
           ),
         ),
