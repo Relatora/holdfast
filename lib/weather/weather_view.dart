@@ -16,7 +16,8 @@ import 'weather_alert.dart';
 import 'weather_service.dart';
 
 IconData alertIcon(WeatherAlert alert) {
-  final name = alert.name.toLowerCase();
+  // There is "ice" in "911 service" too.
+  final name = alert.name.toLowerCase().replaceAll('service', '');
   bool about(List<String> words) => words.any(name.contains);
   return switch (null) {
     _ when alert.solar => Icons.flare_rounded,
@@ -85,7 +86,7 @@ class WeatherNotes extends StatelessWidget {
               icon: Icons.campaign_rounded,
               text:
                   '${rest.length - listed.length} more '
-                  '${rest.skip(listed.length).any((a) => a.solar || a.nuclear) ? '' : 'weather '}alerts',
+                  '${rest.skip(listed.length).any((a) => a.solar || a.nuclear || a.emergency) ? '' : 'weather '}alerts',
               action: 'See all',
               onAction: onOpen,
             ),
@@ -132,38 +133,41 @@ Widget alertAreaLayer(BuildContext context, List<WeatherAlert> alerts) {
 String weatherStatus(WeatherAlerts weather, LatLng place, DateTime now) {
   if (!weather.settings.weatherAlerts) return 'Off in Settings.';
   if (weather.checkedAt(place).check == AlertCheck.outside) return 'Only for Canada and the United States so far.';
-  return _status(weather, weather.weatherAt(place), place, now);
+  return _status(weather, weather.weatherAt(place), weather.checkedAt(place), now);
 }
 
-/// The same about nuclear power stations, which only the American service
-/// passes warnings on for.
-///
-/// Near the border both services are asked about the weather, and which
-/// country the place is in isn't known. The American one never has anything
-/// for the Canadian side, so its "none" is only told as its own.
+/// The same about nuclear power stations: from the American weather service
+/// for its side of the border, and from Alert Ready for Canada's. Near the
+/// border it takes both to say that there is nothing.
 String nuclearStatus(WeatherAlerts weather, LatLng place, DateTime now) {
   if (!weather.settings.nuclearAlerts) return 'Off in Settings.';
-  if (weather.checkedAt(place, nuclear: true).check == AlertCheck.outside) return 'Only for the United States so far.';
+  final checked = weather.checkedAt(place, nuclear: true);
+  if (checked.check == AlertCheck.outside) return 'Only for Canada and the United States so far.';
+  return _status(weather, weather.nuclearAt(place), checked, now);
+}
+
+/// The same about Canada's other emergencies.
+String emergencyStatus(WeatherAlerts weather, LatLng place, DateTime now) {
+  if (!weather.settings.weatherAlerts) return 'Off in Settings, with the weather alerts.';
+  // Which side of the border this is isn't known.
   final border = WeatherService.sourcesFor(place).length > 1;
   return _status(
     weather,
-    weather.nuclearAt(place),
-    place,
+    weather.emergenciesAt(place),
+    weather.emergenciesCheckedAt(place),
     now,
-    nuclear: true,
-    none: border ? 'None from the United States. Holdfast can’t read Canada’s yet.' : 'None here.',
+    none: border ? 'None here from Canada.' : 'None here.',
   );
 }
 
 String _status(
   WeatherAlerts weather,
   List<WeatherAlert> found,
-  LatLng place,
+  ({AlertCheck check, DateTime? at}) checked,
   DateTime now, {
-  bool nuclear = false,
   String none = 'None here.',
 }) {
-  final (:check, :at) = weather.checkedAt(place, nuclear: nuclear);
+  final (:check, :at) = checked;
   final what = switch (found.length) {
     0 when check == AlertCheck.known => none,
     0 => null,
@@ -205,7 +209,8 @@ Future<void> showWeatherSheet(BuildContext context, WeatherAlerts weather, LatLn
 );
 
 /// Every alert at a place, in the words of whoever issued it: a part for the
-/// weather, one for nuclear power stations and one for the sun.
+/// weather, one for nuclear power stations, one for Canada's other emergencies
+/// and one for the sun.
 class WeatherSheet extends StatelessWidget {
   const WeatherSheet({super.key, required this.weather, required this.place, required this.now});
 
@@ -239,13 +244,23 @@ class WeatherSheet extends StatelessWidget {
     ];
     final inPlants = alerts.where((a) => a.nuclear);
     final nuclear = part('Nuclear power stations', nuclearStatus(weather, place, now), inPlants);
+    final emergencies = alerts.where((a) => a.emergency);
+    final emergency = weather.emergenciesCheckedAt(place).check == AlertCheck.outside && emergencies.isEmpty
+        ? const <Widget>[]
+        : part('Emergency alerts', emergencyStatus(weather, place, now), emergencies);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         // Before the rain when there is one, and after it on every other day.
         if (inPlants.isNotEmpty) ...nuclear,
-        ...part('Weather alerts', weatherStatus(weather, place, now), alerts.where((a) => !a.nuclear && !a.solar)),
+        if (emergencies.isNotEmpty) ...emergency,
+        ...part(
+          'Weather alerts',
+          weatherStatus(weather, place, now),
+          alerts.where((a) => !a.nuclear && !a.solar && !a.emergency),
+        ),
+        if (emergencies.isEmpty) ...emergency,
         if (inPlants.isEmpty) ...nuclear,
         if (weather.solar case final solar?)
           ...part('Solar storms', sunStatus(solar, place, now), alerts.where((a) => a.solar)),
@@ -253,9 +268,8 @@ class WeatherSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Text(
             'An alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
-            'while it is open, so your phone\'s own emergency alerts are faster: leave them on. In the United States '
-            'warnings about nuclear plants and orders to get inside come through here too. In Canada those come '
-            'through Alert Ready, which reaches your phone directly; Holdfast does not read them yet.',
+            'while it is open, once every five minutes, so your phone\'s own emergency alerts are faster: leave '
+            'them on.',
             style: quiet,
           ),
         ),

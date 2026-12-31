@@ -38,6 +38,8 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   # Opens a report's cited source in the browser.
   url_launcher: ^6.3.3
+  # Canada's emergency alerts are XML.
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:

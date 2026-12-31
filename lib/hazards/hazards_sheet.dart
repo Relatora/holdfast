@@ -211,6 +211,23 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       onTap: alerts.weatherAt(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
                     ),
                   ),
+                if (widget.weather case (final alerts, final place)
+                    when alerts.emergenciesCheckedAt(place).check != AlertCheck.outside)
+                  ListenableBuilder(
+                    listenable: alerts,
+                    builder: (context, _) {
+                      final open = alerts.emergenciesAt(place).isEmpty
+                          ? null
+                          : () => showWeatherSheet(context, alerts, place);
+                      return ListTile(
+                        leading: const Icon(Icons.campaign_rounded),
+                        title: const Text('Emergency alerts'),
+                        subtitle: Text(emergencyStatus(alerts, place, DateTime.now())),
+                        trailing: open == null ? null : const Icon(Icons.chevron_right_rounded),
+                        onTap: open,
+                      );
+                    },
+                  ),
                 if (widget.weather case (final alerts, final place))
                   StationsTile(weather: alerts, place: place, elsewhere: !repo.isSandbox),
                 if (widget.weather case (WeatherAlerts(:final solar?) && final alerts, final place))

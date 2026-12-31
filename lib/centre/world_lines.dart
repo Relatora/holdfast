@@ -300,10 +300,11 @@ class WorldSheet extends StatelessWidget {
           'Ocean, the Mediterranean and the North-East Atlantic have centres of their own, and are not here. Holdfast '
           'only checks while it is open, so sirens and your phone’s own alerts come first.',
     WorldKind.nuclear =>
-      '${kind.advice}\n\nOnly the United States puts these warnings where Holdfast can read them. About every other '
-          'country this page knows nothing, so go by sirens, the radio and your phone’s own alerts. They come from the '
-          'authorities around a plant, through the National Weather Service. Warnings of radiation are here too. On '
-          'the globe the mark is in the middle of the warned area, not on the plant.',
+      '${kind.advice}\n\nThis page and the globe only have the United States. Canada’s warnings are read as well, for '
+          'where you are and where you look on the map. About every other country Holdfast knows nothing, so go by '
+          'sirens, the radio and your phone’s own alerts. The American ones come from the authorities around a plant, '
+          'through the National Weather Service. Warnings of radiation are here too. On the globe the mark is in the '
+          'middle of the warned area, not on the plant.',
     WorldKind.eruption =>
       '${kind.advice}\n\nNew eruptions are here within the hour, from the ash warnings to aircraft. Those that have gone '
           'on for months or years come from the Smithsonian, which confirms them by hand some weeks later.',
