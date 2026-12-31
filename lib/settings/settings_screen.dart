@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -35,8 +36,9 @@ import '../theme/app_theme_mode.dart';
 import '../theme/choice_row.dart';
 import '../theme/switch_theme.dart';
 import 'app_settings.dart';
+import 'settings_search.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.mapCenter, required this.openMap, required this.onShowWelcome});
 
   /// Where demo hazards are placed, and the map that says where they can be.
@@ -45,15 +47,38 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onShowWelcome;
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _search = TextEditingController();
+  final _field = FocusNode(debugLabel: 'Search settings'),
+      _page = FocusNode(debugLabel: 'Settings', skipTraversal: true);
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _field.dispose();
+    _page.dispose();
+    super.dispose();
+  }
+
+  void _find() {
+    _field.requestFocus();
+    _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+  }
+
+  void _showAll() {
+    _search.clear();
+    _page.requestFocus();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettings>();
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          const _Header('Appearance'),
+    final sections = [
+      SettingsSection('Appearance', [
+        Setting(
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
@@ -65,8 +90,12 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (WorldWidget.supported) ...const [
-            _Header('Home screen widgets'),
+          also: 'dark light mode night vision red theme colours colors look',
+        ),
+      ]),
+      if (WorldWidget.supported)
+        SettingsSection('Home screen widgets', [
+          Setting(
             _WidgetTile(
               HomeWidget.world,
               icon: Icons.public_rounded,
@@ -75,23 +104,32 @@ class SettingsScreen extends StatelessWidget {
                   'A globe that turns to the biggest events in the world. It checks about every half hour, so it can\'t '
                   'replace a warning.',
             ),
+            also: 'android home screen add world watch',
+          ),
+          Setting(
             _WidgetTile(
               HomeWidget.report,
               icon: Icons.add_alert_rounded,
               title: 'Quick report',
               about: 'What you report most, one tap away. It is sent when you press Report.',
             ),
+            also: 'android home screen add quick report',
+          ),
+          Setting(
             _WidgetTile(
               HomeWidget.nearest,
               icon: Icons.radar_rounded,
               title: 'Nearest help',
               about: 'The nearest medical help, water, shelter and more on your maps, with no signal.',
             ),
-          ],
-          // The web preview streams every map from the server, so it has
-          // nothing to offer offline.
-          if (!kIsWeb) ...[
-            const _Header('Connection'),
+            also: 'android home screen add nearest help',
+          ),
+        ]),
+      // The web preview streams every map from the server, so it has
+      // nothing to offer offline.
+      if (!kIsWeb)
+        SettingsSection('Connection', [
+          Setting(
             FeltSwitchTile(
               secondary: Icon(settings.offlineMode ? Icons.airplanemode_active_rounded : Icons.wifi_rounded),
               title: const Text('Offline mode'),
@@ -105,6 +143,9 @@ class SettingsScreen extends StatelessWidget {
               value: settings.offlineMode,
               onChanged: (value) => settings.offlineMode = value,
             ),
+            also: 'airplane internet network data',
+          ),
+          Setting(
             FeltSwitchTile(
               secondary: const Icon(Icons.public_rounded),
               title: const Text('Show the world beyond your maps'),
@@ -116,6 +157,9 @@ class SettingsScreen extends StatelessWidget {
               // Offline mode streams nothing, whatever this says.
               onChanged: settings.offlineMode ? null : (value) => settings.streamWorld = value,
             ),
+            also: 'online streaming protomaps',
+          ),
+          Setting(
             FeltSwitchTile(
               secondary: const Icon(Icons.system_update_alt_rounded),
               title: const Text('Update maps on Wi-Fi'),
@@ -128,6 +172,9 @@ class SettingsScreen extends StatelessWidget {
               value: settings.updateMapsOnWifi,
               onChanged: settings.offlineMode ? null : (value) => settings.updateMapsOnWifi = value,
             ),
+            also: 'automatic download wifi',
+          ),
+          Setting(
             ListTile(
               leading: Icon(
                 settings.updateNotices == UpdateNoticeFrequency.never
@@ -142,12 +189,18 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _chooseUpdateNotices(context, settings),
             ),
-          ],
-          if (context.read<CalendarTrips?>() case final calendar? when CalendarTrips.supported) ...[
-            const _Header('Calendar'),
+            also: 'notices alerts',
+          ),
+        ]),
+      if (context.read<CalendarTrips?>() case final calendar? when CalendarTrips.supported)
+        SettingsSection('Calendar', [
+          Setting(
             CalendarSettings(calendar: calendar),
-          ],
-          const _Header('How you travel'),
+            also: 'tell me when to leave appointments events reminders look up places online exact',
+          ),
+        ]),
+      SettingsSection('How you travel', [
+        Setting(
           RadioGroup<UsualWay>(
             groupValue: settings.usualWay,
             onChanged: (way) => settings.usualWay = way ?? UsualWay.automatic,
@@ -158,6 +211,12 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          also: [
+            for (final way in UsualWay.values) '${way.label} ${way.description}',
+            'default mode car walk bike train transport',
+          ].join(' '),
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.local_parking_rounded),
             title: const Text('Pick the closest parking first'),
@@ -168,7 +227,11 @@ class SettingsScreen extends StatelessWidget {
             value: settings.parkFirst,
             onChanged: (value) => settings.parkFirst = value,
           ),
-          const _Header('Search'),
+          also: 'car park lot',
+        ),
+      ]),
+      SettingsSection('Search', [
+        Setting(
           RadioGroup<SearchOrder>(
             groupValue: settings.searchOrder,
             onChanged: (order) => settings.searchOrder = order ?? SearchOrder.myCountry,
@@ -179,7 +242,14 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          const _Header('Borders'),
+          also: [
+            for (final order in SearchOrder.values) '${order.label} ${order.description}',
+            'country closest first distance results',
+          ].join(' '),
+        ),
+      ]),
+      SettingsSection('Borders', [
+        Setting(
           RadioGroup<BorderChoice>(
             groupValue: settings.borders,
             onChanged: (choice) => settings.borders = choice ?? BorderChoice.ask,
@@ -190,7 +260,14 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          const _Header('The world'),
+          also: [
+            for (final choice in BorderChoice.values) '${choice.label} ${choice.description}',
+            'cross border country hospital',
+          ].join(' '),
+        ),
+      ]),
+      SettingsSection('The world', [
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.waves_rounded),
             title: const Text('Ocean currents'),
@@ -201,7 +278,10 @@ class SettingsScreen extends StatelessWidget {
             value: settings.oceanCurrents ?? true,
             onChanged: (value) => settings.oceanCurrents = value,
           ),
-          if (isDesktop)
+          also: 'sea sailing globe',
+        ),
+        if (isDesktop)
+          Setting(
             FeltSwitchTile(
               secondary: const Icon(Icons.public_rounded),
               title: const Text('Start with the whole world'),
@@ -209,7 +289,11 @@ class SettingsScreen extends StatelessWidget {
               value: settings.startWithWorld,
               onChanged: (value) => settings.startWithWorld = value,
             ),
-          const _Header('Power & motion'),
+            also: 'globe command centre startup',
+          ),
+      ]),
+      SettingsSection('Power & motion', [
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.battery_saver_rounded),
             title: const Text('Battery saver'),
@@ -217,13 +301,21 @@ class SettingsScreen extends StatelessWidget {
             value: settings.batterySaver,
             onChanged: (value) => settings.batterySaver = value,
           ),
+          also: 'animation motion power',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.wb_twilight_rounded),
             title: const Text('Show the intro on start'),
-            subtitle: const Text('What Holdfast is for, and the tour until you have taken it. It stays until you continue.'),
+            subtitle: const Text(
+              'What Holdfast is for, and the tour until you have taken it. It stays until you continue.',
+            ),
             value: settings.showIntro,
             onChanged: (value) => settings.showIntro = value,
           ),
+          also: 'welcome splash start tour',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.threed_rotation_rounded),
             title: const Text('Tilt the map while driving'),
@@ -231,6 +323,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.tiltedDriving && !settings.batterySaver,
             onChanged: settings.batterySaver ? null : (value) => settings.tiltedDriving = value,
           ),
+          also: '3d perspective flat driving',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.directions_car_filled_rounded),
             title: const Text('Your vehicle'),
@@ -238,7 +333,10 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showVehicleSheet(context),
           ),
-          if (CarLink.supported)
+          also: 'car truck van motorbike arrow colour color',
+        ),
+        if (CarLink.supported)
+          Setting(
             ListTile(
               leading: const Icon(Icons.palette_rounded),
               title: const Text('Colours in the car'),
@@ -246,35 +344,48 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => showCarThemeSheet(context),
             ),
-          ListTile(
-            leading: Icon(soundIcon(settings.driveSound)),
-            title: const Text('Directions out loud'),
-            subtitle: Text(switch (settings.driveSound) {
-              DriveSound.voice => 'Turns, stop signs and hazards ahead, in the voice of this device. Works offline.',
-              DriveSound.tones => 'A few notes instead of words: down for left, up for right, two knocks for a stop sign.',
-              DriveSound.off => 'Nothing is heard. The screen still shows it all.',
-            }),
+            also: 'android auto theme colors sunny gold dark',
           ),
-          Padding(
-            // Under the words where there is room, and from the edge on a
-            // phone, where three answers need all of its width.
-            padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 500 ? 16 : 56, 2, 16, 10),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ChoiceRow(
-                options: {
-                  for (final (sound, label) in const [
-                    (DriveSound.voice, 'Voice'),
-                    (DriveSound.tones, 'Sounds'),
-                    (DriveSound.off, 'Silent'),
-                  ])
-                    sound: (label, soundIcon(sound)),
-                },
-                selected: settings.driveSound,
-                onSelected: (sound) => settings.driveSound = sound,
+        Setting(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                leading: Icon(soundIcon(settings.driveSound)),
+                title: const Text('Directions out loud'),
+                subtitle: Text(switch (settings.driveSound) {
+                  DriveSound.voice =>
+                    'Turns, stop signs and hazards ahead, in the voice of this device. Works offline.',
+                  DriveSound.tones =>
+                    'A few notes instead of words: down for left, up for right, two knocks for a stop sign.',
+                  DriveSound.off => 'Nothing is heard. The screen still shows it all.',
+                }),
               ),
-            ),
+              Padding(
+                // Under the words where there is room, and from the edge on a
+                // phone, where three answers need all of its width.
+                padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 500 ? 16 : 56, 2, 16, 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ChoiceRow(
+                    options: {
+                      for (final (sound, label) in const [
+                        (DriveSound.voice, 'Voice'),
+                        (DriveSound.tones, 'Sounds'),
+                        (DriveSound.off, 'Silent'),
+                      ])
+                        sound: (label, soundIcon(sound)),
+                    },
+                    selected: settings.driveSound,
+                    onSelected: (sound) => settings.driveSound = sound,
+                  ),
+                ),
+              ),
+            ],
           ),
+          also: 'directions out loud voice sound sounds silent mute quiet volume speech spoken navigation',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.traffic_rounded),
             title: const Text('Nudge before traffic lights'),
@@ -282,6 +393,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.nudgeAtLights,
             onChanged: (value) => settings.nudgeAtLights = value,
           ),
+          also: 'stop signs warning sound',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.speed_rounded),
             title: const Text('Share how fast the road is'),
@@ -291,6 +405,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.shareSpeed ?? false,
             onChanged: (value) => settings.shareSpeed = value,
           ),
+          also: 'traffic speed privacy',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.zoom_in_rounded),
             title: const Text('Zoom buttons on the map'),
@@ -298,7 +415,10 @@ class SettingsScreen extends StatelessWidget {
             value: settings.zoomButtons,
             onChanged: (value) => settings.zoomButtons = value,
           ),
-          if (!isDesktop)
+          also: 'plus minus gloves',
+        ),
+        if (!isDesktop)
+          Setting(
             FeltSwitchTile(
               secondary: const Icon(Icons.vibration_rounded),
               title: const Text('Touch feedback'),
@@ -306,7 +426,11 @@ class SettingsScreen extends StatelessWidget {
               value: settings.touchFeedback,
               onChanged: (value) => settings.touchFeedback = value,
             ),
-          const _Header('Hazards'),
+            also: 'vibration vibrate haptic',
+          ),
+      ]),
+      SettingsSection('Hazards', [
+        Setting(
           ListTile(
             leading: const Icon(Icons.school_rounded),
             title: const Text('Training'),
@@ -314,6 +438,9 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrainingScreen())),
           ),
+          also: 'drill drills practice scenarios',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.military_tech_rounded),
             title: const Text('My reporting'),
@@ -321,6 +448,9 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyReportingScreen())),
           ),
+          also: 'achievements rank points reputation',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.air_rounded),
             title: const Text('Fetch wind for hazards'),
@@ -332,6 +462,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.fetchWind,
             onChanged: (value) => settings.fetchWind = value,
           ),
+          also: 'smoke weather',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.masks_rounded),
             title: const Text('Show air quality'),
@@ -342,6 +475,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.fetchAir,
             onChanged: (value) => settings.fetchAir = value,
           ),
+          also: 'smoke pollution aqi weather',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.thunderstorm_rounded),
             title: const Text('Weather alerts'),
@@ -353,6 +489,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.weatherAlerts,
             onChanged: (value) => settings.weatherAlerts = value,
           ),
+          also: 'warnings storm tornado notifications',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.flare_rounded),
             title: const Text('Solar storms'),
@@ -363,6 +502,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.solarAlerts,
             onChanged: (value) => settings.solarAlerts = value,
           ),
+          also: 'cme geomagnetic space weather sun',
+        ),
+        Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.hourglass_top_rounded),
             title: const Text('Show unconfirmed reports'),
@@ -370,6 +512,9 @@ class SettingsScreen extends StatelessWidget {
             value: settings.showUnverifiedHazards,
             onChanged: (value) => settings.showUnverifiedHazards = value,
           ),
+          also: 'unverified filter',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.dashboard_customize_rounded),
             title: const Text('Report buttons'),
@@ -377,6 +522,9 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const ArrangeReportsScreen()),
           ),
+          also: 'arrange order quick',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.swap_vert_rounded),
             title: const Text('Order of hazards'),
@@ -384,6 +532,9 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const ArrangeHazardsScreen()),
           ),
+          also: 'arrange sort list',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.person_off_rounded),
             title: const Text('Blocked people'),
@@ -395,17 +546,28 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const BlockedPeopleScreen()),
           ),
-          DemoHazardTiles(mapCenter: mapCenter, openMap: openMap),
-          const _Header('Help'),
+          also: 'block users unblock',
+        ),
+        Setting(
+          DemoHazardTiles(mapCenter: widget.mapCenter, openMap: widget.openMap),
+          also: 'add remove demo hazards pretend test example',
+        ),
+      ]),
+      SettingsSection('Help', [
+        Setting(
           ListTile(
             leading: const Icon(Icons.style_rounded),
             title: const Text('Take the tour'),
             onTap: () {
               Navigator.pop(context);
-              onShowWelcome();
+              widget.onShowWelcome();
             },
           ),
-          const _Header('About'),
+          also: 'welcome guide how to intro',
+        ),
+      ]),
+      SettingsSection('About', [
+        Setting(
           ListTile(
             leading: const Icon(Icons.handshake_rounded),
             title: const Text('Terms of use'),
@@ -416,6 +578,9 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const LegalScreen(LegalDocument.terms)),
           ),
+          also: 'legal agreement',
+        ),
+        Setting(
           ListTile(
             leading: const Icon(Icons.lock_rounded),
             title: const Text('Privacy'),
@@ -423,7 +588,10 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openScreen(context, const LegalScreen(LegalDocument.privacy)),
           ),
-          if (context.read<AccountService?>() case final service?)
+          also: 'data location legal',
+        ),
+        if (context.read<AccountService?>() case final service?)
+          Setting(
             ListTile(
               leading: const Icon(Icons.person_remove_rounded),
               title: const Text('Delete your account'),
@@ -431,17 +599,121 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openScreen(context, DeleteAccountPage(service: service)),
             ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              'Holdfast is an emergency map. © 2026 Amr Abdallah, all rights reserved. Map data © OpenStreetMap '
-              'contributors (ODbL). Basemaps by Protomaps. Hazard reports come from '
-              'people like you and can be wrong: always follow local authorities.',
-              style: theme.textTheme.bodySmall,
+            also: 'remove sign in login',
+          ),
+      ]),
+    ];
+
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): _find,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            _search.text.isEmpty ? Navigator.maybePop(context) : _showAll(),
+      },
+      child: Focus(
+        focusNode: _page,
+        autofocus: true,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: 'Settings',
+          child: Scaffold(
+            appBar: AppBar(
+              // The field is no heading; the page has its name from [Semantics].
+              excludeHeaderSemantics: true,
+              // Room for large letters.
+              toolbarHeight: 40 + MediaQuery.textScalerOf(context).scale(24),
+              titleSpacing: 0,
+              title: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(
+                  children: [
+                    if (wide) const Padding(padding: EdgeInsets.only(right: 24), child: Text('Settings')),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: SettingsSearchField(controller: _search, focus: _field),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            body: ValueListenableBuilder(
+              valueListenable: _search,
+              builder: (context, typed, _) {
+                final found = SettingsFound.of(typed.text, sections);
+                return ListView(
+                  // From the top again for each search, and back where you were after it.
+                  key: PageStorageKey(found == null ? 'all' : typed.text),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: found == null ? [..._parts(sections), const _About()] : _results(found, typed.text.trim()),
+                );
+              },
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _parts(List<SettingsSection> sections) => [
+    for (final section in sections) ...[_Header(section.title), for (final setting in section.settings) setting.child],
+  ];
+
+  List<Widget> _results(SettingsFound found, String typed) {
+    final text = Theme.of(context).textTheme;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+        // A screen reader says it as you type.
+        child: Semantics(
+          liveRegion: true,
+          child: Text(switch (found.count) {
+            0 => 'No setting has to do with “$typed”.',
+            1 => '1 setting found',
+            final n => '$n settings found',
+          }, style: found.count == 0 ? text.titleMedium : text.bodyMedium),
+        ),
+      ),
+      ..._parts(found.named),
+      if (found.mentioned.isNotEmpty && found.named.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+          child: Text('These mention it too', style: text.titleMedium),
+        ),
+      ..._parts(found.mentioned),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(onPressed: _showAll, child: const Text('Show all settings')),
+        ),
+      ),
+    ];
+  }
+}
+
+/// Whose it is, and what it is made of.
+class _About extends StatelessWidget {
+  const _About();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Text(
+          'Holdfast is an emergency map. © 2026 Amr Abdallah, all rights reserved. Map data © OpenStreetMap '
+          'contributors (ODbL). Basemaps by Protomaps. Hazard reports come from '
+          'people like you and can be wrong: always follow local authorities.',
+          style: theme.textTheme.bodySmall,
+        ),
       ),
     );
   }
