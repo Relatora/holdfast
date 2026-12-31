@@ -41,13 +41,26 @@ class HazardScenes(private val context: Context) {
         canvas.drawBitmap(sheet, from, to, paint)
     }
 
+    /** The one still moment of [kind], or null for a kind without a scene. */
+    fun still(kind: String): Bitmap? = open("car/stills/$kind.webp")
+
+    /** Draws [picture], from [still], as [draw] does. */
+    fun draw(canvas: Canvas, picture: Bitmap, x: Float, y: Float, radius: Float, night: Boolean) {
+        to.set(x - radius, y - radius, x + radius, y + radius)
+        paint.colorFilter = if (night) RED else null
+        paint.alpha = 255
+        canvas.drawBitmap(picture, null, to, paint)
+    }
+
     /** Lets go of the films of all but [kinds]. */
     fun keep(kinds: Set<String>) {
         sheets.keys.retainAll(kinds)
     }
 
-    private fun load(kind: String): Bitmap? = try {
-        context.assets.open("car/signs/$kind.webp").use(BitmapFactory::decodeStream)
+    private fun load(kind: String): Bitmap? = open("car/signs/$kind.webp")
+
+    private fun open(file: String): Bitmap? = try {
+        context.assets.open(file).use(BitmapFactory::decodeStream)
     } catch (_: IOException) {
         null
     }

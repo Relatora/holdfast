@@ -62,6 +62,9 @@ class Junction {
     };
   }
 
+  /// The same, to stand by itself in a list.
+  String get title => approaches.any((a) => a.road != null) ? '${name[0].toUpperCase()}${name.substring(1)}' : 'A junction';
+
   /// Whether the map has [sign] here already, for those going [way]. Lights
   /// are for everybody.
   bool has(RoadSign sign, {num? way}) => _signs.any(

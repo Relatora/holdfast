@@ -2,6 +2,7 @@ package dev.holdfast.holdfast.car
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
@@ -9,6 +10,7 @@ import android.os.SystemClock
 import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -81,6 +83,28 @@ class CarMapTest {
         File("../../build/car-$name.png").apply { parentFile!!.mkdirs() }.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+
+    /** Every tile of the Report page, as on the car's dark panel. */
+    @Test
+    fun `the Report page has a picture in colour for each kind`() {
+        val app = RuntimeEnvironment.getApplication()
+        val films = app.assets.list("car/signs")!!.map { it.removeSuffix(".webp") }
+        assertTrue(films.size >= 28)
+        for ((look, palette) in listOf("day" to CarTheme.GRAPHITE.day, "night" to CarTheme.nightVision)) {
+            val pictures = ReportPictures(app)
+            val names = listOf("light", "stop") + films
+            val sheet = Bitmap.createBitmap(1120, 700, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(sheet).apply { drawColor(0xFF232528.toInt()) }
+            for ((i, name) in names.withIndex()) {
+                val icon = pictures.of(name, palette)
+                assertSame("$look $name is made once", icon, pictures.of(name, palette))
+                val picture = (icon.icon!!.loadDrawable(app) as BitmapDrawable).bitmap
+                assertTrue("$look $name has only ${colors(picture).size} colours", colors(picture).size > 40)
+                canvas.drawBitmap(picture, 6f + i % 8 * 140, 6f + i / 8 * 140, null)
+            }
+            save("report-$look", sheet)
+        }
+    }
 
     private fun colors(bitmap: Bitmap): Set<Int> {
         val pixels = IntArray(bitmap.width * bitmap.height)

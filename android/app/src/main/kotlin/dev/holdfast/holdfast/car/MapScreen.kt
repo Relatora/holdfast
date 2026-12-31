@@ -281,15 +281,22 @@ class MapScreen(
      * Adds a road sign that the map lacks. The phone says at which junction, so
      * that the wrong one can be taken back at once.
      */
-    internal fun addSign(kind: String) {
+    internal fun addSign(kind: String) = addSign(kind, "addSign", kind)
+
+    /** Adds it at the junction that was picked, when the phone wasn't sure. */
+    internal fun addSignAt(kind: String, junction: String) = addSign(kind, "addSignAt", junction)
+
+    private fun addSign(kind: String, how: String, argument: String) {
         if (busy) return
         busy = true
         refresh()
-        CarLink.ask("addSign", kind) { answer ->
+        CarLink.ask(how, argument) { answer ->
             busy = false
             refresh()
             val what = (answer as? Map<*, *>)?.get("what") as? String
+            val which = CarPlace.list((answer as? Map<*, *>)?.get("which"))
             when {
+                which.isNotEmpty() -> screenManager.push(WhichJunctionScreen(carContext, this, kind, which))
                 what == null -> say(answer as? String ?: "That could not be added.")
                 carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5 -> say(what)
                 else -> {

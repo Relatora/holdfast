@@ -416,12 +416,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         strokeJoin = Paint.Join.ROUND
     }
 
-    /** The app's own face, out of the phone app's files. */
-    private fun font(name: String): Typeface = try {
-        Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/$name.ttf")
-    } catch (_: RuntimeException) {
-        Typeface.DEFAULT_BOLD
-    }
+    private fun font(name: String): Typeface = appFont(context, name)
 
     /** What nothing may be drawn over: you, the sign you come to, your speed. For the tests. */
     internal var kept = emptyList<RectF>()
@@ -792,9 +787,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     /** Whether everything has to be red, for eyes used to the dark. */
     private val red get() = colors.sky == Sky.RED
-    private val signWhite get() = if (red) colors.halo else 0xFFFFFFFF.toInt()
-    private val signBlack get() = if (red) colors.text else 0xFF14171A.toInt()
-    private val signRed get() = if (red) colors.danger else 0xFFC4122F.toInt()
+    private val signWhite get() = RoadSignFaces.white(colors)
+    private val signBlack get() = RoadSignFaces.black(colors)
+    private val signRed get() = RoadSignFaces.red(colors)
+    private val faces = RoadSignFaces(label.typeface)
 
     /**
      * A sign on its post, unless something nearer is
@@ -820,50 +816,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
     }
 
     /** The sign itself, around [x], [middle]. */
-    private fun face(canvas: Canvas, sign: RoadSign, x: Float, middle: Float, dp: Float) = when (sign) {
-        RoadSign.LIGHT -> {
-            for ((color, more) in listOf(signWhite to 1.8f * dp, signBlack to 0f)) {
-                fill.color = color
-                val case = RectF(x - 10 * dp - more, middle - 20 * dp - more, x + 10 * dp + more, middle + 20 * dp + more)
-                canvas.drawRoundRect(case, 6 * dp + more, 6 * dp + more, fill)
-            }
-            // All three lit: which one is, nobody has told us.
-            LAMPS.forEachIndexed { i, lamp ->
-                fill.color = if (red) colors.halo else lamp
-                canvas.drawCircle(x, middle + (i - 1) * 12.5f * dp, 4.8f * dp, fill)
-            }
-        }
-        RoadSign.STOP -> {
-            for ((color, radius) in listOf(signBlack to 19f, signWhite to 17.4f, signRed to 15.2f)) {
-                shape.rewind()
-                for (i in 0 until 8) {
-                    val turn = (Math.PI / 8 + i * Math.PI / 4).toFloat()
-                    val out = radius * dp / cos(Math.PI / 8).toFloat()
-                    if (i == 0) shape.moveTo(x + out * cos(turn), middle + out * sin(turn))
-                    else shape.lineTo(x + out * cos(turn), middle + out * sin(turn))
-                }
-                shape.close()
-                fill.color = color
-                canvas.drawPath(shape, fill)
-            }
-            label.textSize = 14.5f * dp
-            label.color = signWhite
-            canvas.drawText("STOP", x, middle + 5 * dp, label)
-        }
-        // The crossed boards that stand at a railway nearly everywhere.
-        RoadSign.RAIL -> {
-            val boards = listOf(Triple(signBlack, 13f, 18.2f), Triple(signWhite, 10.6f, 17f), Triple(signRed, 8.4f, 15.8f), Triple(signWhite, 4.6f, 13.6f))
-            for ((color, width, length) in boards) {
-                line.color = color
-                line.strokeWidth = width * dp
-                for (slope in listOf(0.62f, -0.62f)) {
-                    val dx = cos(slope) * length * dp
-                    val dy = sin(slope) * length * dp
-                    canvas.drawLine(x - dx, middle - dy, x + dx, middle + dy, line)
-                }
-            }
-        }
-    }
+    private fun face(canvas: Canvas, sign: RoadSign, x: Float, middle: Float, dp: Float) = faces.draw(canvas, sign, x, middle, dp, colors)
 
     /** Where the warning for [sign] goes: the corner across from your speed. */
     private fun warning(sign: CarNow.SignAhead, area: Rect, dp: Float): RectF {
@@ -1220,7 +1173,6 @@ class CarMap(private val context: Context) : SurfaceCallback {
         const val MAX_SIGNS = 5
 
         const val CHEER_MILLIS = 1500f
-        val LAMPS = intArrayOf(0xFFFF4B3E.toInt(), 0xFFFFC02E.toInt(), 0xFF3DDC74.toInt())
 
         /** Widths of a line to size 1; the last band is for what is nearer than you. */
         const val BANDS = 4f

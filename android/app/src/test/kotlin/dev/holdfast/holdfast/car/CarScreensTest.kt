@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.car.app.AppManager
 import androidx.car.app.ScreenManager
+import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.GridItem
@@ -706,10 +707,7 @@ class CarScreensTest {
         )
         press("Report")
         show()
-        val strip = (template() as MapWithContentTemplate).actionStrip!!
-        click(strip.actions.single { it.title.toString() == "Missing sign" }.onClickDelegate!!)
-        show()
-        assertEquals(listOf("Traffic light", "Stop sign"), tiles().map { it.title.toString() })
+        assertEquals(listOf("Crash", "Traffic light", "Stop sign"), tiles().map { it.title.toString() })
         tap("Traffic light")
         assertEquals("addSign" to "light", asked.last())
         assertTrue(template() is NavigationTemplate)
@@ -725,18 +723,68 @@ class CarScreensTest {
     }
 
     @Test
-    fun `off a trip there is no sign to add, and an older car keeps its kinds`() {
+    fun `when it could be more than one junction, the car asks which`() {
+        Recording.play("looking")
+        val added = "Stop sign added at Chuo-dori and Edo-dori"
+        answers(
+            "reportKinds" to listOf(place("crash", "crash", "Crash")),
+            "missingSigns" to listOf(place("stop", "stop", "Stop sign")),
+            "addSign" to mapOf(
+                "which" to listOf(
+                    mapOf("id" to "0", "title" to "Chuo-dori and Edo-dori", "detail" to "80 m ahead", "icon" to "address"),
+                    mapOf("id" to "1", "title" to "Chuo-dori and Kaji-dori", "detail" to "300 m ahead", "icon" to "address"),
+                ),
+            ),
+            "addSignAt" to mapOf("what" to added),
+        )
+        press("Report")
+        show()
+        tap("Stop sign")
+        show()
+        assertTrue(screens.top is WhichJunctionScreen)
+        tap("Chuo-dori and Kaji-dori")
+        assertEquals("addSignAt" to "1", asked.last())
+        assertTrue(screens.top is MapScreen)
+    }
+
+    @Test
+    fun `the two signs are in sight, and push no hazard off the page`() {
+        Recording.play("guiding")
+        val many = (1..9).map { place("k$it", "crash", "Kind $it") }
+        val signs = listOf(place("light", "light", "Traffic light"), place("stop", "stop", "Stop sign"))
+        answers("reportKinds" to many, "missingSigns" to signs)
+        press("Report")
+        show()
+        val room = (screens.top as ReportScreen).carContext.room(ConstraintManager.CONTENT_LIMIT_TYPE_GRID)
+        val titles = tiles().map { it.title.toString() }
+        if (room >= 11) {
+            assertEquals(listOf("Kind 6", "Traffic light", "Stop sign", "Kind 7"), titles.subList(5, 9))
+        } else {
+            assertEquals(many.take(room).map { "Kind ${it["id"].toString().drop(1)}" }, titles)
+            val strip = (template() as MapWithContentTemplate).actionStrip!!
+            click(strip.actions.single { it.title.toString() == "Light or stop sign" }.onClickDelegate!!)
+            show()
+            assertEquals(listOf("Traffic light", "Stop sign"), tiles().map { it.title.toString() })
+        }
+    }
+
+    @Test
+    fun `without signs to add there are none, and an older car keeps its kinds`() {
         Recording.play("guiding")
         answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "missingSigns" to emptyList<Any>())
         press("Report")
         show()
         assertNull((template() as MapWithContentTemplate).actionStrip)
         level(1)
-        answers("reportKinds" to listOf(place("crash", "crash", "Crash")), "missingSigns" to listOf(place("light", "light", "Traffic light")))
-        screens.popToRoot()
-        press("Report")
-        show()
-        assertEquals(listOf("Crash"), tiles().map { it.title.toString() })
+        val kinds = (1..5).map { place("k$it", "crash", "Kind $it") }
+        for ((some, shown) in listOf(kinds to 5, kinds.take(4) to 6)) {
+            answers("reportKinds" to some, "missingSigns" to listOf(place("light", "light", "Traffic light"), place("stop", "stop", "Stop sign")))
+            screens.popToRoot()
+            press("Report")
+            show()
+            assertEquals(shown, tiles().size)
+            assertEquals(shown == 6, tiles().any { it.title.toString() == "Stop sign" })
+        }
     }
 
     @Test

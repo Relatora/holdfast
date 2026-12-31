@@ -591,7 +591,11 @@ class PhoneTrip implements CarHost {
 
   @override
   Future<SignAnswer> addSign(String kind) async =>
-      await reports?.addSign(kind) ?? const SignAnswer('That could not be added.');
+      await reports?.addSign(kind, here: await _here()) ?? const SignAnswer('That could not be added.');
+
+  @override
+  Future<SignAnswer> addSignAt(int which) async =>
+      await reports?.addSignAt(which) ?? const SignAnswer('That could not be added.');
 
   @override
   Future<String?> takeBack([String? id]) async {

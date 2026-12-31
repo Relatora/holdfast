@@ -9,6 +9,7 @@ import '../home/home_deck.dart' show compassTo;
 import '../navigation/route_track.dart' show RouteTrack;
 import '../placement/place_flow.dart';
 import '../pois/poi.dart' show distanceMeters, formatDistance;
+import '../routing/road_signs.dart';
 import '../signs/added_sign.dart';
 import '../signs/sign_reports.dart';
 import 'car_places.dart';
@@ -60,22 +61,40 @@ class CarReports {
     ];
   }
 
-  /// The signs that can be added, for where the page of [kinds] was opened:
-  /// none when that isn't on the road of a trip, as nothing would say which
-  /// way you came from.
-  List<CarPlace> missingSigns() => signs == null || (_seen?.road ?? road()) == null
+  /// The junctions the car was last asked to choose from, and what for.
+  ({RoadSign sign, List<SignChoice> which})? _asked;
+
+  /// The signs that can be added, on a trip or off it.
+  List<CarPlace> missingSigns() => signs == null
       ? const []
       : [for (final sign in AddedSign.kinds) (id: sign.name, title: sign.label, detail: '', icon: sign.name)];
 
-  /// Adds [kind] at the junction just passed. Says what came of it.
-  Future<SignAnswer> addSign(String kind, {DateTime? now}) async {
+  /// Adds [kind] at the junction just passed. Says what came of it, or which
+  /// junctions to choose from: [addSignAt] takes the answer. You are [here].
+  Future<SignAnswer> addSign(String kind, {LatLng? here, DateTime? now}) async {
     final sign = AddedSign.kinds.where((s) => s.name == kind).firstOrNull;
     final seen = _seen, reports = signs;
     _seen = null;
     final fresh = seen != null && (now ?? DateTime.now()).difference(seen.when) < _fresh;
-    final at = (fresh ? seen.road : null) ?? road();
-    if (sign == null || reports == null || at == null) return const SignAnswer('That can only be added on a trip.');
-    final answer = await reports.addOnTheWay(sign, at.track, at.along);
+    final on = fresh ? seen.road : road();
+    final at = (fresh ? seen.at : here) ?? on?.track.pointAt(on.along);
+    if (sign == null || reports == null || at == null) return const SignAnswer('That could not be added.');
+    final answer = await reports.addNear(sign, at, track: on?.track, along: on?.along ?? 0);
+    _asked = answer.which.isEmpty ? null : (sign: sign, which: answer.which);
+    return _added(answer);
+  }
+
+  /// Adds it at the junction that was picked: [which] of those that [addSign]
+  /// asked about.
+  Future<SignAnswer> addSignAt(int which) async {
+    final asked = _asked, reports = signs;
+    _asked = null;
+    final choice = asked?.which.elementAtOrNull(which);
+    if (reports == null || choice == null) return const SignAnswer('That could not be added.');
+    return _added(await reports.add(asked!.sign, choice.junction, ways: [?choice.way]));
+  }
+
+  SignAnswer _added(SignAnswer answer) {
     if (answer.done) {
       _last = null;
       _lastSigns = answer.added;
