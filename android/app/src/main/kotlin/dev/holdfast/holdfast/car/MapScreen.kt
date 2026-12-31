@@ -198,25 +198,33 @@ class MapScreen(
     }
 
     private fun actions(now: CarNow): ActionStrip {
-        fun button(title: String, first: Boolean = false, press: () -> Unit) = Action.Builder()
+        // The car hides its buttons after a few seconds, and the next press only
+        // brings them back. What can't wait for a second press stays in sight.
+        fun button(title: String, first: Boolean = false, stays: Boolean = false, press: () -> Unit) = Action.Builder()
             .setTitle(title)
             .setOnClickListener(press)
-            .apply { if (first) mainButton(carContext) }
+            .apply {
+                if (first) mainButton(carContext)
+                if (stays && carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5) setFlags(Action.FLAG_IS_PERSISTENT)
+            }
             .build()
         val strip = ActionStrip.Builder()
         val safe = now.state == CarNow.State.CLEAR
         when (now.mode) {
-            CarNow.Mode.LOOKING -> strip
+            CarNow.Mode.LOOKING -> {
+                val wayOut = button("Way out", first = !safe, stays = !safe) { request("wayOut") }
+                val search = button("Search", first = safe) { open(SearchScreen(carContext, this, SearchScreen.For.GOING)) }
+                val places = button("Places") { open(PlacesScreen(carContext, this)) }
+                val report = button("Report", stays = true) { open(ReportScreen(carContext, this)) }
                 // With something here or coming, the way out matters most.
-                .addAction(button("Search", first = safe) { open(SearchScreen(carContext, this, SearchScreen.For.GOING)) })
-                .addAction(button("Places") { open(PlacesScreen(carContext, this)) })
-                .addAction(button("Report") { open(ReportScreen(carContext, this)) })
-                .addAction(button("Way out", first = !safe) { request("wayOut") })
+                // Beside the music only the first three have room.
+                for (one in if (safe) listOf(search, places, report, wayOut) else listOf(wayOut, search, report, places)) strip.addAction(one)
+            }
             CarNow.Mode.ARRIVED -> strip.addAction(button("Done", first = true) { request("end") })
             else -> strip
                 .addAction(button("Trip", first = true) { open(TripScreen(carContext, this)) })
-                .addAction(button("Report") { open(ReportScreen(carContext, this)) })
-                .addAction(button("Way out") { request("wayOut") })
+                .addAction(button("Report", stays = true) { open(ReportScreen(carContext, this)) })
+                .addAction(button("Way out", stays = !safe) { request("wayOut") })
                 .addAction(button("End") { request("end") })
         }
         return strip.build()
