@@ -149,11 +149,7 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
   }
 
   if (outlook.pulse(now) case final threat?) {
-    return Statement(
-      'Electromagnetic pulse',
-      _fit([carAdviceFor(HazardType.emp), ...unsure(threat)]),
-      state,
-    );
+    return Statement('Electromagnetic pulse', _fit([carAdviceFor(HazardType.emp), ...unsure(threat)]), state);
   }
 
   if (outlook.quake(now) case final threat?) {
@@ -161,7 +157,10 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
     return Statement(
       near ? 'Earthquake here' : 'Earthquake ${formatDistance(threat.metersAway)} away',
       _fit([
-        if (threat.hazard.quake?.mayRaiseTsunami ?? false) 'By the coast? Go high.' else carAdviceFor(threat.hazard.type),
+        if (threat.hazard.quake?.mayRaiseTsunami ?? false)
+          'By the coast? Go high.'
+        else
+          carAdviceFor(threat.hazard.type),
         ...unsure(threat),
         'Expect aftershocks.',
       ]),
@@ -202,12 +201,14 @@ Statement describeForCar(Outlook outlook, {required String Function(DateTime) cl
 /// paragraphs, most of it for people at home.
 String _carAdviceForWeather(WeatherAlert alert) {
   final name = alert.name.toLowerCase();
-  bool about(List<String> words) => words.any(name.contains);
+  // The start of a word: there is "ice" in "911 service" too.
+  bool about(List<String> words) => name.contains(RegExp('\\b(?:${words.join('|')})'));
   return switch (null) {
     _ when alert.solar => 'GPS may be off. Trust the signs.',
     _ when about(['tsunami', 'surge']) => 'Get to high ground.',
     _ when about(['evacuation']) => 'Leave the area now.',
-    _ when about(['flood']) => 'Don\'t drive into water.',
+    _ when about(['chemical', 'biological', 'hazardous materials', 'radiolog', 'nuclear']) => 'Windows up, fan off.',
+    _ when about(['flood', 'dam ', 'overland']) => 'Don\'t drive into water.',
     _ when about(['tornado', 'extreme wind', 'thunderstorm']) => 'Get into a solid building.',
     _ when about(['snow', 'winter', 'blizzard', 'ice', 'freezing', 'squall']) => 'Get off the road if you can.',
     _ when about(['wind', 'hurricane', 'tropical']) => 'Slow down. Watch for debris.',
@@ -248,18 +249,10 @@ Statement arrivedForCar(String destination, {HazardType? clearOf, required Outlo
   state,
 );
 
-const lostForCar = Statement(
-  'Lost your position',
-  'Check your phone once you have stopped.',
-  OutlookState.soon,
-);
+const lostForCar = Statement('Lost your position', 'Check your phone once you have stopped.', OutlookState.soon);
 
 /// Nothing is saved on the phone yet, so there is no road to draw.
-const noMapForCar = Statement(
-  'No map here yet',
-  'Once stopped, save this area on your phone.',
-  OutlookState.soon,
-);
+const noMapForCar = Statement('No map here yet', 'Once stopped, save this area on your phone.', OutlookState.soon);
 
 /// Before the first position. The phone answers for the middle of its map
 /// until then, which in a car would be about somewhere else.

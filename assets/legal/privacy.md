@@ -27,6 +27,7 @@ Whom you block stays on your device.
 
 - **For the wind and the air**, roughly where you are, to about ten kilometres, to [Open-Meteo](https://open-meteo.com/en/terms).
 - **For official weather warnings**, where you are to about a kilometre, to the U.S. National Weather Service or Environment and Climate Change Canada.
+- **For emergency alerts in Canada**, nothing about you: the list for the whole country, from Pelmorex, who run Alert Ready. It is only asked for when you are, or look, in or near Canada.
 - **When your maps don't have what you look for**, or you ask to search online: the words, and where you are (or your home, if that isn't known) to about a kilometre, to [Photon](https://photon.komoot.io), a search of OpenStreetMap by Komoot.
 - **For hills**, which piece of the map you look at, to a public collection of elevation data at Amazon.
 - **For solar storms**, nothing about you: the forecast for the whole Earth, from NOAA.

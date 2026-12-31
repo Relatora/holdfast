@@ -256,6 +256,11 @@ void main() {
       'severe thunderstorm warning',
       'Extreme Heat Warning',
       'Hydrologic Outlook',
+      // Canada's own, from Alert Ready.
+      'Nuclear power station alert',
+      'Radiological hazard',
+      'Hazardous materials',
+      'Landline phone service disrupted in the county',
     };
     const clear = Statement('All clear around you', '', OutlookState.clear);
     for (final name in names) {
@@ -276,6 +281,38 @@ void main() {
     );
     expect(says.headline, 'Severe thunderstorm');
     expect(says.detail, 'Warning until 11:00. Get into a solid building.');
+    String advice(String name) => withWeatherForCar(
+      clear,
+      _alert(name, level: AlertLevel.act),
+      now: _now,
+      clock: _clock,
+    ).detail;
+    expect(advice('Chemical hazard'), contains('Windows up, fan off.'));
+    expect(advice('911 service'), contains('Take care on the road.'), reason: 'no ice in it');
+    expect(alertIcon(_alert('911 service')), Icons.campaign_rounded);
+    expect(alertIcon(_alert('Ice storm warning')), Icons.ac_unit_rounded);
+  });
+
+  testWidgets('an emergency that is not the weather leads the panel, and is not called the weather', (tester) async {
+    await ownLetters(tester);
+    WeatherAlert canadian(String name, AlertLevel level) => WeatherAlert(
+      key: name,
+      source: AlertSource.alertReady,
+      name: name,
+      level: level,
+      from: _now.subtract(const Duration(hours: 1)),
+      until: _now.add(const Duration(hours: 5)),
+      advice: 'Get inside. Shut the windows and turn off the air conditioning.',
+    );
+    await deck(tester, [
+      canadian('Chemical hazard', AlertLevel.act),
+      canadian('Silver alert', AlertLevel.note),
+      canadian('AMBER alert', AlertLevel.note),
+      canadian('Missing person', AlertLevel.note),
+    ]);
+    expect(find.textContaining('Chemical hazard'), findsWidgets);
+    expect(find.text('2 more alerts'), findsOneWidget);
+    await photo(tester, 'ready-panel');
   });
 
   test('on the road only "take shelter" is said', () {

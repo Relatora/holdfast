@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../net/network_gate.dart';
 import '../settings/app_settings.dart';
+import 'alert_ready.dart';
 import 'solar_service.dart';
 import 'weather_alert.dart';
 
@@ -45,6 +46,9 @@ class WeatherService {
         source,
   };
 
+  /// Whether [p] is in Canada, or near enough for its alerts to matter.
+  static bool nearCanada(LatLng p) => sourcesFor(p).contains(AlertSource.canada);
+
   /// Of those, who passes on warnings about nuclear power stations.
   static Set<AlertSource> stationSourcesFor(LatLng p) => sourcesFor(p).intersection(const {AlertSource.nws});
 
@@ -55,8 +59,9 @@ class WeatherService {
     final lat = at.latitude.toStringAsFixed(2), lon = at.longitude.toStringAsFixed(2);
     String off(double v, double by) => (v + by).toStringAsFixed(2);
     final url = switch (source) {
-      // The sun has its own service: solar_service.dart.
-      AlertSource.swpc => throw ArgumentError.value(source),
+      // The sun and Canada's emergencies have their own: solar_service.dart and
+      // alert_ready.dart.
+      AlertSource.swpc || AlertSource.alertReady => throw ArgumentError.value(source),
       AlertSource.nws => Uri.https('api.weather.gov', '/alerts/active', {'status': 'actual', 'point': '$lat,$lon'}),
       AlertSource.canada => Uri.https('api.weather.gc.ca', '/collections/weather-alerts/items', {
         'f': 'json',
@@ -116,11 +121,13 @@ class WeatherAlerts extends ChangeNotifier {
     required this.settings,
     required this.gate,
     this.solar,
+    this.alertReady,
     WeatherService? service,
     DateTime Function()? clock,
   }) : _service = service ?? WeatherService(client: GatedClient(gate)),
        _clock = clock ?? DateTime.now {
     solar?.addListener(notifyListeners);
+    alertReady?.addListener(notifyListeners);
     try {
       if (_prefs.getString(_key) case final saved?) {
         for (final MapEntry(:key, :value) in (jsonDecode(saved) as Map<String, dynamic>).entries) {
@@ -154,6 +161,9 @@ class WeatherAlerts extends ChangeNotifier {
 
   /// The storms from the sun, told of along with those from the sky.
   final SolarStorms? solar;
+
+  /// Canada's emergencies, told of along with the weather.
+  final AlertReady? alertReady;
   final WeatherService _service;
   final DateTime Function() _clock;
 
@@ -173,15 +183,24 @@ class WeatherAlerts extends ChangeNotifier {
 
   /// Everything official that holds at [place] now or later, gravest first.
   List<WeatherAlert> at(LatLng place) =>
-      [...nuclearAt(place), ...weatherAt(place), ...?solar?.at(place)]..sort(_gravestFirst);
+      [...nuclearAt(place), ...weatherAt(place), ...emergenciesAt(place), ...?solar?.at(place)]..sort(_gravestFirst);
 
   /// The part of it about the weather.
   List<WeatherAlert> weatherAt(LatLng place) =>
       settings.weatherAlerts ? [..._heldAt(place).where((a) => !a.nuclear)] : const [];
 
   /// The part of it about nuclear power stations.
-  List<WeatherAlert> nuclearAt(LatLng place) =>
-      settings.nuclearAlerts ? [..._heldAt(place).where((a) => a.nuclear)] : const [];
+  List<WeatherAlert> nuclearAt(LatLng place) => settings.nuclearAlerts
+      ? ([..._heldAt(place), ...?alertReady?.at(place)].where((a) => a.nuclear).toList()..sort(_gravestFirst))
+      : const [];
+
+  /// Canada's emergencies that are neither. They go with the weather's switch,
+  /// as the American ones do.
+  List<WeatherAlert> emergenciesAt(LatLng place) => settings.weatherAlerts
+      ? ([...?alertReady?.at(place)]
+          ..removeWhere((a) => !a.emergency)
+          ..sort(_gravestFirst))
+      : const [];
 
   List<WeatherAlert> _heldAt(LatLng place) {
     final now = _clock();
@@ -204,17 +223,30 @@ class WeatherAlerts extends ChangeNotifier {
   /// Whether the weather alerts at [place] are known, and since when. With two
   /// services to ask, both have to have answered.
   ///
-  /// With [nuclear], the same about nuclear power stations. Only the American
-  /// service speaks of those, so its answer alone will do.
+  /// With [nuclear], the same about nuclear power stations: the American
+  /// weather service passes on its country's, and Alert Ready has Canada's.
   ({AlertCheck check, DateTime? at}) checkedAt(LatLng place, {bool nuclear = false}) {
     final sources = nuclear ? WeatherService.stationSourcesFor(place) : WeatherService.sourcesFor(place);
-    if (sources.isEmpty) return (check: AlertCheck.outside, at: null);
-    final answers = [
+    return _known([
       for (final source in sources)
-        if (_answers[source] case final a? when _apart(a.place, place) <= _reachMeters) a,
-    ];
-    if (answers.length < sources.length) return (check: AlertCheck.unknown, at: null);
-    final oldest = answers.map((a) => a.at).reduce((a, b) => a.isBefore(b) ? a : b);
+        switch (_answers[source]) {
+          final a? when _apart(a.place, place) <= _reachMeters => a.at,
+          _ => null,
+        },
+      if (nuclear && alertReady != null && WeatherService.nearCanada(place)) alertReady!.checkedAt,
+    ]);
+  }
+
+  /// The same about Canada's emergencies. On its own, so that a list that
+  /// can't be had says nothing about the weather.
+  ({AlertCheck check, DateTime? at}) emergenciesCheckedAt(LatLng place) =>
+      _known([if (alertReady != null && WeatherService.nearCanada(place)) alertReady!.checkedAt]);
+
+  /// From when each of those asked last answered; null for never.
+  ({AlertCheck check, DateTime? at}) _known(List<DateTime?> answers) {
+    if (answers.isEmpty) return (check: AlertCheck.outside, at: null);
+    if (answers.contains(null)) return (check: AlertCheck.unknown, at: null);
+    final oldest = answers.nonNulls.reduce((a, b) => a.isBefore(b) ? a : b);
     final recent = _clock().difference(oldest) < const Duration(minutes: 30);
     return (check: recent ? AlertCheck.known : AlertCheck.unknown, at: oldest);
   }
@@ -223,6 +255,7 @@ class WeatherAlerts extends ChangeNotifier {
   /// rest, then asks if what is known is old or about somewhere else.
   void want(LatLng place) {
     unawaited(solar?.want());
+    if (WeatherService.nearCanada(place)) unawaited(alertReady?.want());
     if (_busy || _due(place).isEmpty) return;
     // On the road every call is about a new place. Restarting the wait each
     // time would mean never asking.
@@ -321,6 +354,7 @@ class WeatherAlerts extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     solar?.removeListener(notifyListeners);
+    alertReady?.removeListener(notifyListeners);
     _settle?.cancel();
     super.dispose();
   }

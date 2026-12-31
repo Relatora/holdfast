@@ -10,6 +10,7 @@ import 'package:holdfast/centre/world_lines.dart';
 import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:holdfast/weather/alert_ready.dart';
 import 'package:holdfast/weather/weather_service.dart';
 import 'package:holdfast/weather/weather_view.dart';
 import 'package:http/http.dart' as http;
@@ -98,13 +99,21 @@ void main() {
     late List<Map<String, Object?>> alerts;
     late List<Uri> asked;
 
-    Future<void> start(WidgetTester tester, {LatLng at = _ohio}) async {
+    Future<void> start(WidgetTester tester, {LatLng at = _ohio, bool canada = false}) async {
       asked = [];
       final gate = NetworkGate();
       weather = WeatherAlerts(
         prefs: await SharedPreferences.getInstance(),
         settings: settings,
         gate: gate,
+        alertReady: canada
+            ? AlertReady(
+                prefs: await SharedPreferences.getInstance(),
+                settings: settings,
+                gate: gate,
+                service: AlertReadyService(client: MockClient((_) async => http.Response('', 503))),
+              )
+            : null,
         service: WeatherService(
           client: MockClient((r) async {
             asked.add(r.url);
@@ -132,8 +141,7 @@ void main() {
       final now = DateTime.now();
       expect(nuclearStatus(weather, _ohio, now), startsWith('Nuclear power plant warning. Checked'));
       expect(weatherStatus(weather, _ohio, now), startsWith('Winter storm warning. Checked'));
-      expect(nuclearStatus(weather, _edmonton, now), 'Only for the United States so far.');
-      expect(nuclearStatus(weather, _london, now), 'Only for the United States so far.');
+      expect(nuclearStatus(weather, _london, now), 'Only for Canada and the United States so far.');
     });
 
     testWidgets('each has a switch, and the new one follows the old until it is chosen', (tester) async {
@@ -155,10 +163,10 @@ void main() {
 
     testWidgets('by the border the American "none" is not one for Canada', (tester) async {
       alerts = [];
-      for (final place in [_sarnia, _ottawa]) {
-        await start(tester, at: place);
-        final says = nuclearStatus(weather, place, DateTime.now());
-        expect(says, 'None from the United States. Holdfast can’t read Canada’s yet. Checked just now.');
+      for (final place in [_sarnia, _ottawa, _edmonton]) {
+        // Canada's list hasn't answered (see alert_ready_test.dart for when it does).
+        await start(tester, at: place, canada: true);
+        expect(nuclearStatus(weather, place, DateTime.now()), 'Not checked yet.');
       }
       await start(tester);
       expect(nuclearStatus(weather, _ohio, DateTime.now()), 'None here. Checked just now.');
@@ -224,7 +232,7 @@ void main() {
             ),
           ),
         );
-        expect(find.textContaining('this page knows nothing', skipOffstage: false), findsOneWidget);
+        expect(find.textContaining('Holdfast knows nothing', skipOffstage: false), findsOneWidget);
         expect(tester.takeException(), isNull);
         await photo(tester, 'stations-world-$name');
       });

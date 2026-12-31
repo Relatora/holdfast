@@ -47,6 +47,23 @@ List<Warning> _warnings(List<Hazard> hazards, [List<WeatherAlert> alerts = const
     );
 
 void main() {
+  test('a missing person in Canada is a line on the panel, and a chemical cloud a warning', () {
+    WeatherAlert canadian(String name, AlertLevel level) => WeatherAlert(
+      key: name,
+      source: AlertSource.alertReady,
+      name: name,
+      level: level,
+      from: _now,
+      until: _now.add(const Duration(hours: 5)),
+    );
+    final warnings = _warnings(const [], [
+      canadian('Chemical hazard', AlertLevel.act),
+      canadian('Silver alert', AlertLevel.note),
+    ]);
+    expect(warnings.single.headline, 'Chemical hazard');
+    expect(warnings.single.level, WarningLevel.now);
+  });
+
   const west = Wind(fromDegrees: 270, speedKmh: 12), east = Wind(fromDegrees: 90, speedKmh: 12);
 
   test('every weather alert is worth one, a mere statement too', () {

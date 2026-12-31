@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'weather/alert_ready.dart';
 import 'weather/solar_service.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -175,6 +176,7 @@ Future<void> main() async {
     settings: settings,
     gate: network,
     solar: SolarStorms(prefs: prefs, settings: settings, gate: network),
+    alertReady: AlertReady(prefs: prefs, settings: settings, gate: network),
   );
   // One trip for the phone and the car. The car gets it before there is a
   // screen: it may be all that was started (see lib/trip/app_trip.dart).

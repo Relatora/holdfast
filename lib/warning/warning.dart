@@ -96,8 +96,10 @@ List<Warning> warningsFor(
     for (final threat in outlook.threats)
       if (!isMine(threat.hazard)) ?_aboutHazard(threat, now, direction, clock),
     for (final alert in alerts)
-      // A weak solar storm is a nice evening for the northern lights.
-      if (alert.until.isAfter(now) && !(alert.solar && !alert.level.turnsPanel)) _aboutWeather(alert, now, clock),
+      // A weak solar storm is a nice evening for the northern lights, and a
+      // missing person is somebody to look out for: a line on the panel.
+      if (alert.until.isAfter(now) && !((alert.solar || alert.emergency) && !alert.level.turnsPanel))
+        _aboutWeather(alert, now, clock),
   ];
   // The threats came soonest first and the alerts gravest first. Keep that
   // within a level, which sort() doesn't promise to.
@@ -135,7 +137,9 @@ Warning? _aboutHazard(Threat threat, DateTime now, String Function(Threat) direc
       OutlookState.now => WarningLevel.now,
     },
     headline: hazard.isDemo && !headline.startsWith('Demo') ? 'Demo: $headline' : headline,
-    detail: threat.confirmed || hazard.isDemo || detail.contains('not confirmed') ? detail : '$detail Not confirmed yet.'.trim(),
+    detail: threat.confirmed || hazard.isDemo || detail.contains('not confirmed')
+        ? detail
+        : '$detail Not confirmed yet.'.trim(),
     forgetAfter: now.add(const Duration(days: 2)),
     hazard: hazard,
   );

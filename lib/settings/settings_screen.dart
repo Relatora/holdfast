@@ -487,14 +487,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Weather alerts'),
             subtitle: const Text(
               'Official alerts for Canada and the United States, checked every five minutes while Holdfast is open. '
-              'In the United States also a chemical cloud, and orders to get inside or get out. When online, asks '
-              'Environment Canada or the US National Weather Service about where you are, or where you are looking, '
-              'rounded to about 1 km.',
+              'Also emergencies that aren\'t the weather: a chemical cloud, or an order to get inside or get out. When '
+              'online, asks Environment Canada or the US National Weather Service about where you are, or where you '
+              'are looking, rounded to about 1 km. Canada\'s emergencies come from Alert Ready, which isn\'t told where '
+              'you are.',
             ),
             value: settings.weatherAlerts,
             onChanged: (value) => settings.weatherAlerts = value,
           ),
-          also: 'warnings storm tornado notifications',
+          also: 'warnings storm tornado notifications emergency alert ready naad civil amber',
         ),
         Setting(
           FeltSwitchTile(
@@ -514,8 +515,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             secondary: const Icon(Icons.factory_rounded),
             title: const Text('Nuclear power stations'),
             subtitle: const Text(
-              'Official warnings about a plant in trouble, or radiation. Only for the United States so far. Asks the '
-              'US National Weather Service, in the same way as the weather alerts.',
+              'Official warnings about a plant in trouble, or radiation, for Canada and the United States. Asks the '
+              'US National Weather Service in the same way as the weather alerts, and Canada\'s Alert Ready.',
             ),
             value: settings.nuclearAlerts,
             onChanged: (value) => settings.nuclearAlerts = value,

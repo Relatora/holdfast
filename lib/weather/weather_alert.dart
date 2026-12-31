@@ -2,8 +2,9 @@
 /// what it makes of the panel's answer.
 ///
 /// Plain Dart. The alerts come from the US National Weather Service and from
-/// Environment Canada (weather_service.dart), who grade them in different
-/// ways; [AlertLevel] is the one scale the app uses. Two things it never
+/// Environment Canada (weather_service.dart), and from Canada's authorities
+/// (alert_ready.dart), who grade them in different ways; [AlertLevel] is the
+/// one scale the app uses. Two things it never
 /// does: block a route, because an alert covers a county and not a street,
 /// and stay quiet about its age, because an old alert is no all-clear.
 library;
@@ -36,6 +37,13 @@ enum AlertLevel {
 enum AlertSource {
   nws('the US National Weather Service', 'weather.gov', 'https://www.weather.gov/alerts'),
   canada('Environment and Climate Change Canada', 'weather.gc.ca', 'https://weather.gc.ca/index_e.html'),
+
+  /// Canada's emergencies that aren't the weather (alert_ready.dart).
+  alertReady(
+    'Canada’s authorities, through the NAAD System of Pelmorex (Alert Ready)',
+    'alertready.ca',
+    'https://www.alertready.ca/',
+  ),
 
   /// Storms from the sun (solar_storm.dart), for the whole planet.
   swpc(
@@ -94,6 +102,25 @@ class WeatherAlert {
 
   /// A nuclear plant in trouble, or radiation: a category of its own.
   bool get nuclear => _isOneOf(nuclearAlerts, name);
+
+  /// An emergency in Canada that is neither the weather nor a nuclear plant.
+  /// The American ones come with the weather, from one service.
+  bool get emergency => source == AlertSource.alertReady && !nuclear;
+
+  /// The same alert, known by [key].
+  WeatherAlert named(String key) => WeatherAlert(
+    key: key,
+    source: source,
+    name: name,
+    level: level,
+    from: from,
+    until: until,
+    openEnded: openEnded,
+    area: area,
+    advice: advice,
+    text: text,
+    rings: rings,
+  );
 
   bool activeAt(DateTime at) => !from.isAfter(at) && until.isAfter(at);
 
@@ -188,20 +215,31 @@ const _civil = {'Civil Emergency Message', 'Local Area Emergency', '911 Telephon
 /// higher than a thunderstorm, so Holdfast decides their grade itself.
 ///
 /// They reach this feed only where the authority sends them through the
-/// National Weather Service, which is the United States. Canada has its own
-/// system, Alert Ready, which reaches the phone itself and is also carried
-/// on Pelmorex's NAAD feeds; Holdfast doesn't read those yet (#440).
+/// National Weather Service, which is the United States. The last ones are
+/// Canada's words for the same, and Canada's grades: see alert_ready.dart.
 const graveAlerts = {
   ...nuclearAlerts,
   'Hazardous Materials Warning',
   'Civil Danger Warning',
   'Shelter In Place Warning',
   'Evacuation Immediate',
+  'Chemical hazard',
+  'Biological hazard',
+  'Explosive hazard',
+  'Terrorism',
 };
 
 /// Those of them about a nuclear power station. Radiation is among them: that
 /// may be the only name what comes out of one is given.
-const nuclearAlerts = {'Nuclear Power Plant Warning', 'Radiological Hazard Warning'};
+const nuclearAlerts = {
+  'Nuclear Power Plant Warning',
+  'Radiological Hazard Warning',
+  nuclearStation,
+  radiologicalHazard,
+};
+
+/// What Holdfast calls the two in Canada, which has a code for the second only.
+const nuclearStation = 'Nuclear power station alert', radiologicalHazard = 'Radiological hazard';
 
 /// Whether [events] has [name], as the service writes it or as the app does.
 bool _isOneOf(Set<String> events, String name) => events.any((e) => e.toLowerCase() == name.toLowerCase());
