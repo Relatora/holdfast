@@ -137,7 +137,7 @@ class TiltedMap extends StatelessWidget {
 
 /// Something standing upright on the tilted map.
 class StandingSign {
-  const StandingSign({required this.at, required this.size, required this.child, this.onGround = false});
+  const StandingSign({required this.at, required this.size, required this.child, this.onGround = false, this.yields = false});
 
   final LatLng at;
   final Size size;
@@ -145,6 +145,10 @@ class StandingSign {
 
   /// Centred on its spot (your arrow) rather than standing on it.
   final bool onGround;
+
+  /// One of many alike: left out where it can't be seen, or where a nearer
+  /// one of them stands in front of it.
+  final bool yields;
 }
 
 /// Draws [signs] over the tilted map: nearest in front, each shrinking with
@@ -158,10 +162,10 @@ class StandingSigns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placed = [
+    final placed = _withRoom([
       for (final sign in signs)
         if (geometry.project(camera.latLngToScreenOffset(sign.at)) case final spot?) (sign: sign, spot: spot),
-    ]..sort((a, b) => a.spot.scale.compareTo(b.spot.scale));
+    ]..sort((a, b) => b.spot.scale.compareTo(a.spot.scale)), Offset.zero & geometry.viewport);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -172,7 +176,7 @@ class StandingSigns extends StatelessWidget {
             width: sign.size.width,
             height: sign.size.height,
             child: Transform.scale(
-              scale: spot.scale.clamp(0.55, 1.15),
+              scale: _scale(spot),
               alignment: sign.onGround ? Alignment.center : Alignment.bottomCenter,
               child: sign.child,
             ),
@@ -180,6 +184,30 @@ class StandingSigns extends StatelessWidget {
       ],
     );
   }
+}
+
+typedef _Spot = ({Offset at, double scale});
+
+double _scale(_Spot spot) => spot.scale.clamp(0.55, 1.15);
+
+/// [placed], nearest first, without those that yield; the furthest first,
+/// which is the order to draw them in.
+Iterable<({StandingSign sign, _Spot spot})> _withRoom(List<({StandingSign sign, _Spot spot})> placed, Rect screen) {
+  final taken = <Rect>[];
+  bool hasRoom(StandingSign sign, _Spot spot) {
+    if (!sign.yields) return true;
+    final size = sign.size * _scale(spot);
+    final box = Rect.fromLTWH(spot.at.dx - size.width / 2, spot.at.dy - size.height, size.width, size.height);
+    if (!box.overlaps(screen)) return false;
+    for (final other in taken) {
+      final both = box.intersect(other);
+      if (both.width > 0 && both.height > 0 && both.width * both.height > 0.3 * size.width * size.height) return false;
+    }
+    taken.add(box);
+    return true;
+  }
+
+  return [for (final one in placed) if (hasRoom(one.sign, one.spot)) one].reversed;
 }
 
 /// The far end of the road melting into the sky.

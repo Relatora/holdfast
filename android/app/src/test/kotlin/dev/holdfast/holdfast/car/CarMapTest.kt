@@ -63,6 +63,7 @@ class CarMapTest {
         colors: CarColors,
         overview: Boolean = false,
         time: Long = SUNSET,
+        zoom: Float = 1f,
         change: (String, MutableMap<Any?, Any?>) -> Unit = { _, _ -> },
     ): Bitmap {
         val map = CarMap(RuntimeEnvironment.getApplication())
@@ -73,6 +74,7 @@ class CarMapTest {
         CarLink.listen(listener)
         Recording.play(scene, change)
         CarLink.unlisten(listener)
+        if (zoom != 1f) map.zoomBy(zoom)
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         map.draw(Canvas(bitmap), AREA, 1.33f)
         save(name, bitmap)
@@ -199,9 +201,10 @@ class CarMapTest {
                     sent["plate"] = plate
                 }
                 if (method == "route") {
-                    // At the corner ahead; the one after it is behind the sign of the turn.
+                    // At the corner ahead.
                     sent[if (over) "stop" else "light"] = doubleArrayOf(1130.0)
-                    sent[if (over) "light" else "stop"] = doubleArrayOf(1100.0 + 350)
+                    sent.remove(if (over) "light" else "stop")
+                    sent.remove("rail") // Red too.
                 }
             }
         /** Where your speed is written, and the limit's sign. */
@@ -217,6 +220,30 @@ class CarMapTest {
         for (color in colors(driving("night", CarTheme.nightVision, limit = 40, over = true, plate = false))) {
             assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
         }
+    }
+
+    @Test
+    fun `the lights go on for as long as the road can be seen`() {
+        /** The map with a green lamp on each of these places along the road, and how many it shows. */
+        fun lamps(name: String, zoom: Float, vararg along: Double): Int {
+            val picture = picture("lights-$name", "guiding", CarTheme.VIVID.day, zoom = zoom) { method, sent ->
+                if (method == "route") {
+                    sent["light"] = along
+                    sent.remove("stop")
+                }
+            }
+            val lamp = 0xFF3DDC74.toInt()
+            var found = 0
+            for (x in 1 until picture.width) for (y in 1 until picture.height) {
+                if (picture.getPixel(x, y) == lamp && picture.getPixel(x - 1, y) != lamp && picture.getPixel(x, y - 1) != lamp) found++
+            }
+            return found
+        }
+        val none = lamps("none", 0.2f)
+        assertTrue("further than the next few streets", lamps("far", 0.2f, 2900.0) > none)
+        val some = lamps("some", 0.2f, 700.0, 1100.0)
+        assertTrue("and more than a few", lamps("many", 0.2f, 700.0, 1100.0, 1500.0, 1900.0, 2300.0, 2700.0, 3100.0) > some)
+        assertEquals("those behind you are gone", none, lamps("behind", 0.2f, 0.0))
     }
 
     @Test

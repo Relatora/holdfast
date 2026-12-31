@@ -261,9 +261,9 @@ class RouteTrack {
     return signs;
   }
 
-  /// Those from [along] on for [ahead] metres, the nearest [most].
-  Iterable<TrackSign> signsAhead(double along, {double ahead = 1500, int most = 6}) =>
-      signs.where((s) => s.alongMeters >= along - 5 && s.alongMeters <= along + ahead).take(most);
+  /// Those from [along] on, the nearest first. All of them: how far the map
+  /// can see is for whoever draws it to say.
+  Iterable<TrackSign> signsAhead(double along) => signs.skipWhile((s) => s.alongMeters < along - 5);
 
   /// The limit posted for the road [along] metres down the route; null when
   /// it isn't known. Never a guess from the kind of road.

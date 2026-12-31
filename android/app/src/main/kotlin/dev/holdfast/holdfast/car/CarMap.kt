@@ -563,8 +563,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         }
         if (now.mode == CarNow.Mode.GUIDING && guiding) {
             val road = route
-            val ahead = signs.filter { it.first >= you.along - 5 && it.first <= you.along + SIGNS_AHEAD }.take(MAX_SIGNS)
-            if (road != null) for ((along, sign) in ahead) {
+            // All of them that can be seen, the nearest first: a road drawn
+            // without its lights looks like a road that has none.
+            if (road != null) for ((along, sign) in signs) {
+                if (along < you.along - 5) continue
                 val at = spot(road.x(along), road.y(along))?.takeIf { it.size > TOO_FAR } ?: continue
                 val unit = dp * at.upright()
                 // Beside the road: on it stands the sign of the next turn.
@@ -1212,10 +1214,6 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
         /** How far down another way its tag may stand, best first. */
         val TAG_METERS = listOf(180f, 120f, 260f, 360f, 70f, 500f, 700f, 1000f)
-
-        /** How far down the road its signs show, and how many. */
-        const val SIGNS_AHEAD = 1200f
-        const val MAX_SIGNS = 5
 
         const val CHEER_MILLIS = 1500f
 

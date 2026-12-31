@@ -1,5 +1,7 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/navigation/tilt.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -79,6 +81,64 @@ void main() {
     final g = at(1);
     expect(g.project(g.pivotInBox + const Offset(0, 900)), isNull);
     expect(g.project(g.pivotInBox - const Offset(0, 5000)), isNull);
+  });
+
+  testWidgets('of many signs down the road all are there that can be seen, the nearest in front', (tester) async {
+    const you = LatLng(45, -75);
+    Future<List<int>> shown(double zoom, double tilt, List<double> kilometres) async {
+      final g = at(tilt);
+      final camera = MapCamera(
+        crs: const Epsg3857(),
+        center: you,
+        zoom: zoom,
+        rotation: 0,
+        nonRotatedSize: g.boxSize,
+      );
+      // You stand on the pivot, which is not the middle of the map.
+      final behind = camera.screenOffsetToLatLng(g.pivotInBox);
+      final moved = MapCamera(
+        crs: const Epsg3857(),
+        center: LatLng(you.latitude * 2 - behind.latitude, you.longitude),
+        zoom: zoom,
+        rotation: 0,
+        nonRotatedSize: g.boxSize,
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox.fromSize(
+              size: phone,
+              child: StandingSigns(
+                camera: moved,
+                geometry: g,
+                signs: [
+                  for (final (i, km) in kilometres.indexed)
+                    StandingSign(
+                      at: LatLng(you.latitude + km / 111.2, you.longitude),
+                      size: const Size(36, 60),
+                      yields: true,
+                      child: SizedBox.expand(key: ValueKey(i)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return [
+        for (final box in tester.widgetList<SizedBox>(find.byType(SizedBox)))
+          if (box.key case ValueKey<int>(:final value)) value,
+      ];
+    }
+
+    // Looking at five kilometres of road: the last ones too, drawn from far to near.
+    expect(await shown(13, 0, [0.5, 1.8, 3.2, 4.6]), [3, 2, 1, 0]);
+    // Two on one spot are one, and it is the nearer.
+    expect(await shown(13, 0, [0.5, 0.55, 3.2]), [2, 0]);
+    // Close by, the far ones are out of sight.
+    expect(await shown(17, 0, [0.1, 3.2]), [0]);
+    expect(await shown(14, 1, [0.2, 2.4]), [1, 0]);
   });
 
   testWidgets('a tap on the tilted map lands on what is drawn there', (tester) async {
