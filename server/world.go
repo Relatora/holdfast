@@ -89,6 +89,7 @@ func NewWorld(outages *OutageFeed, eruptions *EruptionFeed) *World {
 		{ID: "gdacs", Name: "GDACS, the UN and EU disaster alert service", Kinds: []string{"storm", "flood", "drought", "fire"}, Every: time.Hour, read: gdacsEvents(client, gdacsURL)},
 		{ID: "swpc", Name: "NOAA Space Weather Prediction Center", Kinds: []string{"solar"}, Every: 10 * time.Minute, read: solarStorms(client, solarURL)},
 		{ID: "tsunami", Name: "U.S. Tsunami Warning Centers", Kinds: []string{"tsunami"}, Every: 2 * time.Minute, read: newTsunamiSource(client, tsunamiURL).read},
+		{ID: "nuclear", Name: nuclearSourceName, Kinds: []string{"nuclear"}, Every: 2 * time.Minute, read: newNuclearSource(client).read},
 		// Floods as well, but that kind has its main source above. Each says for
 		// itself whose word it is.
 		{ID: "alerts", Name: alertsSource, Kinds: []string{"weather"}, Every: 10 * time.Minute, read: newWeatherSource(client).read},

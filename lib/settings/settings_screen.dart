@@ -484,12 +484,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.thunderstorm_rounded),
-            title: const Text('Official alerts'),
+            title: const Text('Weather alerts'),
             subtitle: const Text(
-              'Warnings for Canada and the United States, checked every five minutes while Holdfast is open. '
-              'Weather, and in the United States the gravest of all: a nuclear plant, radiation, a chemical cloud, '
-              'get inside or get out. When online, asks Environment Canada or the US National Weather Service about '
-              'where you are, or where you are looking, rounded to about 1 km.',
+              'Official alerts for Canada and the United States, checked every five minutes while Holdfast is open. '
+              'In the United States also a chemical cloud, and orders to get inside or get out. When online, asks '
+              'Environment Canada or the US National Weather Service about where you are, or where you are looking, '
+              'rounded to about 1 km.',
             ),
             value: settings.weatherAlerts,
             onChanged: (value) => settings.weatherAlerts = value,
@@ -508,6 +508,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (value) => settings.solarAlerts = value,
           ),
           also: 'cme geomagnetic space weather sun',
+        ),
+        Setting(
+          FeltSwitchTile(
+            secondary: const Icon(Icons.factory_rounded),
+            title: const Text('Nuclear power stations'),
+            subtitle: const Text(
+              'Official warnings about a plant in trouble, or radiation. Only for the United States so far. Asks the '
+              'US National Weather Service, in the same way as the weather alerts.',
+            ),
+            value: settings.nuclearAlerts,
+            onChanged: (value) => settings.nuclearAlerts = value,
+          ),
+          also: 'radiation radioactive reactor plant meltdown fallout warnings notifications',
         ),
         Setting(
           FeltSwitchTile(

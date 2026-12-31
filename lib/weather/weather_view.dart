@@ -20,6 +20,7 @@ IconData alertIcon(WeatherAlert alert) {
   bool about(List<String> words) => words.any(name.contains);
   return switch (null) {
     _ when alert.solar => Icons.flare_rounded,
+    _ when alert.nuclear => Icons.factory_rounded,
     _ when about(['civil', 'emergency', 'evacuation', 'shelter in place', 'nuclear', 'radiolog', 'outage']) =>
       Icons.campaign_rounded,
     _ when about(['tornado', 'hurricane', 'tropical']) => Icons.tornado_rounded,
@@ -82,13 +83,15 @@ class WeatherNotes extends StatelessWidget {
             on: warned != null && listed.every((a) => a.key != warned?.key),
             child: DeckNote(
               icon: Icons.campaign_rounded,
-              text: '${rest.length - listed.length} more official alerts',
+              text:
+                  '${rest.length - listed.length} more '
+                  '${rest.skip(listed.length).any((a) => a.solar || a.nuclear) ? '' : 'weather '}alerts',
               action: 'See all',
               onAction: onOpen,
             ),
           ),
         if (age case final age? when alerts.isNotEmpty)
-          DeckNote(icon: Icons.history_rounded, text: 'Official alerts last checked ${formatSince(age)}'),
+          DeckNote(icon: Icons.history_rounded, text: 'Weather alerts last checked ${formatSince(age)}'),
       ],
     );
   }
@@ -128,11 +131,41 @@ Widget alertAreaLayer(BuildContext context, List<WeatherAlert> alerts) {
 /// No alerts and no answer look the same on the map, and are not.
 String weatherStatus(WeatherAlerts weather, LatLng place, DateTime now) {
   if (!weather.settings.weatherAlerts) return 'Off in Settings.';
-  final (:check, :at) = weather.checkedAt(place);
-  if (check == AlertCheck.outside) return 'Only for Canada and the United States so far.';
-  final found = weather.weatherAt(place);
+  if (weather.checkedAt(place).check == AlertCheck.outside) return 'Only for Canada and the United States so far.';
+  return _status(weather, weather.weatherAt(place), place, now);
+}
+
+/// The same about nuclear power stations, which only the American service
+/// passes warnings on for.
+///
+/// Near the border both services are asked about the weather, and which
+/// country the place is in isn't known. The American one never has anything
+/// for the Canadian side, so its "none" is only told as its own.
+String nuclearStatus(WeatherAlerts weather, LatLng place, DateTime now) {
+  if (!weather.settings.nuclearAlerts) return 'Off in Settings.';
+  if (weather.checkedAt(place, nuclear: true).check == AlertCheck.outside) return 'Only for the United States so far.';
+  final border = WeatherService.sourcesFor(place).length > 1;
+  return _status(
+    weather,
+    weather.nuclearAt(place),
+    place,
+    now,
+    nuclear: true,
+    none: border ? 'None from the United States. Holdfast can’t read Canada’s yet.' : 'None here.',
+  );
+}
+
+String _status(
+  WeatherAlerts weather,
+  List<WeatherAlert> found,
+  LatLng place,
+  DateTime now, {
+  bool nuclear = false,
+  String none = 'None here.',
+}) {
+  final (:check, :at) = weather.checkedAt(place, nuclear: nuclear);
   final what = switch (found.length) {
-    0 when check == AlertCheck.known => 'None here.',
+    0 when check == AlertCheck.known => none,
     0 => null,
     1 => '${found.first.name}.',
     final n => '${found.first.name}, and ${n - 1} more.',
@@ -171,7 +204,8 @@ Future<void> showWeatherSheet(BuildContext context, WeatherAlerts weather, LatLn
   ),
 );
 
-/// Every alert at a place, in the words of whoever issued it.
+/// Every alert at a place, in the words of whoever issued it: a part for the
+/// weather, one for nuclear power stations and one for the sun.
 class WeatherSheet extends StatelessWidget {
   const WeatherSheet({super.key, required this.weather, required this.place, required this.now});
 
@@ -185,34 +219,43 @@ class WeatherSheet extends StatelessWidget {
     final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final alerts = weather.at(place);
     final sources = {for (final a in alerts) a.source};
+    List<Widget> part(String title, String status, Iterable<WeatherAlert> its) => [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
+        child: Text(title, style: theme.textTheme.titleLarge),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        child: Text(status, style: quiet),
+      ),
+      for (final alert in its)
+        _AlertTile(
+          key: ValueKey('${alert.key}${alert.from}'),
+          alert: alert,
+          now: now,
+          // The gravest of all, whichever part it is in.
+          open: identical(alert, alerts.first),
+        ),
+    ];
+    final inPlants = alerts.where((a) => a.nuclear);
+    final nuclear = part('Nuclear power stations', nuclearStatus(weather, place, now), inPlants);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text('Official alerts', style: theme.textTheme.titleLarge),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(
-            [
-              'Weather: ${weatherStatus(weather, place, now)}',
-              if (weather.solar case final solar?) 'Solar storms: ${sunStatus(solar, place, now)}',
-            ].join('\n'),
-            style: quiet,
-          ),
-        ),
-        for (final (i, alert) in alerts.indexed)
-          _AlertTile(key: ValueKey('${alert.key}${alert.from}'), alert: alert, now: now, open: i == 0),
+        // Before the rain when there is one, and after it on every other day.
+        if (inPlants.isNotEmpty) ...nuclear,
+        ...part('Weather alerts', weatherStatus(weather, place, now), alerts.where((a) => !a.nuclear && !a.solar)),
+        if (inPlants.isEmpty) ...nuclear,
+        if (weather.solar case final solar?)
+          ...part('Solar storms', sunStatus(solar, place, now), alerts.where((a) => a.solar)),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Text(
             'An alert covers a whole county or zone, so it can be worse or milder where you are. Holdfast only checks '
             'while it is open, so your phone\'s own emergency alerts are faster: leave them on. In the United States '
-            'the gravest warnings of all come through here too, such as an accident at a nuclear plant or an order to '
-            'get inside. In Canada warnings of that kind come through Alert Ready, which reaches your phone '
-            'directly; Holdfast does not read them yet.',
+            'warnings about nuclear plants and orders to get inside come through here too. In Canada those come '
+            'through Alert Ready, which reaches your phone directly; Holdfast does not read them yet.',
             style: quiet,
           ),
         ),

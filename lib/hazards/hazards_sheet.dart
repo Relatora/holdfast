@@ -33,7 +33,7 @@ import 'hazard_repository.dart';
 /// sheets fighting over the same moment.
 ///
 /// [about] is the place the panel speaks of: what reaches it is listed
-/// whatever the filter. [weather] adds a line on the official alerts at that place: whether there
+/// whatever the filter. [weather] adds a line on the weather alerts at that place: whether there
 /// are any, and whether anybody has looked.
 Future<Hazard?> showHazardsSheet(
   BuildContext context, {
@@ -205,12 +205,14 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     listenable: alerts,
                     builder: (context, _) => ListTile(
                       leading: const Icon(Icons.thunderstorm_rounded),
-                      title: const Text('Official alerts'),
+                      title: const Text('Weather alerts'),
                       subtitle: Text(weatherStatus(alerts, place, DateTime.now())),
                       trailing: alerts.weatherAt(place).isEmpty ? null : const Icon(Icons.chevron_right_rounded),
                       onTap: alerts.weatherAt(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
                     ),
                   ),
+                if (widget.weather case (final alerts, final place))
+                  StationsTile(weather: alerts, place: place, elsewhere: !repo.isSandbox),
                 if (widget.weather case (WeatherAlerts(:final solar?) && final alerts, final place))
                   ListenableBuilder(
                     listenable: alerts,

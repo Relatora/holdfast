@@ -25,6 +25,9 @@ enum WorldKind {
   tsunami('Tsunamis', Icons.tsunami_rounded, Color(0xFF35D9E0), Color(0xFF006F78),
       'On that coast, do what local officials say. Waves can keep coming for hours, and the first is often not the '
       'largest.'),
+  nuclear('Nuclear power stations', Icons.factory_rounded, Color(0xFFFFE93D), Color(0xFF6E6200),
+      'If you are there, get inside, shut the doors and windows, and do what local officials say. They may tell some '
+      'areas to leave.'),
   storm('Storms', Icons.cyclone_rounded, Color(0xFF9FDCFF), Color(0xFF0F6A99),
       'Finish getting ready before the wind rises, and stay away from the coast.'),
   flood('Floods', Icons.flood_rounded, Color(0xFF5AB4FF), Color(0xFF1160B0),
@@ -163,10 +166,12 @@ class WorldEvent {
   bool get official => kind != WorldKind.people;
 
   /// Whether it is somewhere. A solar storm is all around both poles, a mark
-  /// for fifty weather alerts is only in the middle of them, and an iceberg
-  /// has drifted on: none has a spot on a street map to open. The alerts for
-  /// the place looked at are there anyway.
-  bool get isPlace => kind != WorldKind.solar && kind != WorldKind.iceberg && alerts == 0;
+  /// for fifty weather alerts is only in the middle of them, one for a nuclear
+  /// plant in the middle of a county, and an iceberg has drifted on: none has
+  /// a spot on a street map to open. The alerts for the place looked at are
+  /// there anyway.
+  bool get isPlace =>
+      kind != WorldKind.solar && kind != WorldKind.iceberg && kind != WorldKind.nuclear && alerts == 0;
 
   /// Of a volcano that has been erupting for months or years, with pauses:
   /// the year it began. It is no news, and its [at] is the last day somebody
@@ -205,6 +210,7 @@ class WorldEvent {
       'warning' || 'threat' || 'advisory' || 'watch' => 'Tsunami $_state, $name',
       _ => 'Possible tsunami, $name',
     },
+    WorldKind.nuclear => [_what ?? 'Nuclear power station in trouble', if (name.isNotEmpty) name].join(', '),
     WorldKind.quake => 'Magnitude ${magnitude?.toStringAsFixed(1) ?? 'unknown'}',
     WorldKind.eruption => name.ifEmpty('A volcano'),
     WorldKind.iceberg => 'Iceberg $name'.trim(),
@@ -224,9 +230,12 @@ class WorldEvent {
   /// How many official weather alerts it stands for.
   int get alerts => _number('alerts')?.toInt() ?? 0;
 
+  /// The name its agency gives it.
+  String? get _what => switch (facts['what']) { final String w => w, _ => null };
+
   /// "High wind warnings, Oregon and 2 more".
   String get _alerts {
-    final what = switch (facts['what']) { final String w => w, _ => 'Weather alert' };
+    final what = _what ?? 'Weather alert';
     final places = [for (final p in name.split(', ')) if (p.isNotEmpty) p];
     final where = switch (places) {
       [] => '',
@@ -289,6 +298,12 @@ class WorldEvent {
         return alerts > 0 ? _alertsDetail : 'Flooding reported';
       case WorldKind.weather:
         return _alertsDetail;
+      case WorldKind.nuclear:
+        final until = switch (facts['until']) { final String t => DateTime.tryParse(t), _ => null };
+        return [
+          if (facts['area'] case final String area when area.isNotEmpty) 'For $area' else 'An official warning',
+          if (until != null) 'until ${dayAndMonth(until)} ${utcClock(until)} UTC, or longer',
+        ].join(', ');
       case WorldKind.drought:
         final area = _number('areaKm2'), places = name.split(', ');
         return [
@@ -339,7 +354,7 @@ class WorldEvent {
   String when(DateTime now) => switch (kind) {
     WorldKind.quake || WorldKind.people => ago(now.difference(from)),
     // Most last hours, so the day alone says little.
-    WorldKind.tsunami || WorldKind.outage => 'Began ${ago(now.difference(from)).toLowerCase()}',
+    WorldKind.tsunami || WorldKind.outage || WorldKind.nuclear => 'Began ${ago(now.difference(from)).toLowerCase()}',
     WorldKind.iceberg => 'Last seen ${dayAndMonth(at)}',
     WorldKind.eruption when sinceYear != null => 'Last confirmed ${dayAndMonth(at)}',
     // Since the picture begins, for all it can say.
@@ -353,6 +368,7 @@ class WorldEvent {
     WorldKind.quake =>
       (magnitude ?? 0) * 13 + (level - 1) * 4 - math.max(0, now.difference(from).inMinutes) / 1440 * 8,
     WorldKind.tsunami => 85 + level * 12,
+    WorldKind.nuclear => 80 + level * 12,
     WorldKind.storm => 70 + level * 8,
     WorldKind.eruption => sinceYear != null ? 36 : 50 + level * 10,
     WorldKind.drought => 40 + level * 5,

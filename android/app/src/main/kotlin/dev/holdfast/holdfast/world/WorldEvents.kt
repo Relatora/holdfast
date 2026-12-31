@@ -60,6 +60,7 @@ open class WorldEvent(
                 "warning", "threat", "advisory", "watch" -> "Tsunami $state, $name"
                 else -> "Possible tsunami, $name"
             }
+            "nuclear" -> listOf(text("what") ?: "Nuclear power station in trouble", name).filter { it.isNotEmpty() }.joinToString()
             "quake" -> "Magnitude ${magnitude?.let(::oneDecimal) ?: "unknown"}"
             "eruption" -> name.ifEmpty { "A volcano" }
             "iceberg" -> "Iceberg $name".trim()
@@ -102,6 +103,10 @@ open class WorldEvent(
             }
             "flood" -> if (alerts > 0) alertsDetail else "Flooding reported"
             "weather" -> alertsDetail
+            "nuclear" -> listOfNotNull(
+                text("area")?.takeIf { it.isNotEmpty() }?.let { "For $it" } ?: "An official warning",
+                until?.let { "until $it, or longer" },
+            ).joinToString()
             "drought" -> {
                 val area = number("areaKm2") ?: 0.0
                 val places = name.split(", ")
@@ -151,16 +156,19 @@ open class WorldEvent(
             return "$what${if (alerts < 2) "" else if (what.endsWith("ch")) "es" else "s"}$where" // watches, warnings
         }
 
+    /** When a warning runs out: "27 Dec 07:00 UTC". */
+    private val until: String?
+        get() = text("until")?.let(::instant)?.let {
+            val clock = it.atOffset(ZoneOffset.UTC)
+            "${dayAndMonth(it)} ${String.format(Locale.ROOT, "%02d:%02d", clock.hour, clock.minute)} UTC"
+        }
+
     private val alertsDetail: String
         get() {
             val places = name.split(", ")
             return listOfNotNull(
                 if (alerts < 2) "One official alert" else "$alerts official alerts",
-                text("until")?.let(::instant)?.let {
-                    val clock = it.atOffset(ZoneOffset.UTC)
-                    val time = String.format(Locale.ROOT, "%02d:%02d", clock.hour, clock.minute)
-                    "${if (alerts < 2) "" else "the last "}until ${dayAndMonth(it)} $time UTC"
-                },
+                until?.let { "${if (alerts < 2) "" else "the last "}until $it" },
                 if (places.size > 2) "for ${places.dropLast(1).joinToString()} and ${places.last()}" else null,
             ).joinToString()
         }
@@ -172,6 +180,7 @@ open class WorldEvent(
             (magnitude ?: 0.0) * 13 + (level - 1) * 4 - minutes / 1440.0 * 8
         }
         "tsunami" -> 85.0 + level * 12
+        "nuclear" -> 80.0 + level * 12
         "storm" -> 70.0 + level * 8
         "eruption" -> if (sinceYear != null) 36.0 else 50.0 + level * 10
         "drought" -> 40.0 + level * 5
@@ -187,7 +196,8 @@ open class WorldEvent(
     companion object {
         /** What the app knows, in the order it starts in. */
         val KINDS = listOf(
-            "quake", "eruption", "tsunami", "storm", "flood", "fire", "drought", "outage", "weather", "iceberg", "solar", "people",
+            "quake", "eruption", "tsunami", "nuclear", "storm", "flood", "fire", "drought", "outage", "weather", "iceberg", "solar",
+            "people",
         )
         private val STORM_WORDS = listOf("Minor", "Moderate", "Strong", "Severe", "Extreme")
         private val COMPASS = mapOf(

@@ -10,8 +10,14 @@ enum NoticeKind {
   weather(
     3,
     'weather_alerts',
-    'Official alerts',
+    'Weather alerts',
     'Dangerous official warnings that come in while Holdfast guides you with the screen off.',
+  ),
+  nuclear(
+    4,
+    'nuclear_alerts',
+    'Nuclear power stations',
+    'Official warnings about a plant in trouble or radiation, while Holdfast guides you with the screen off.',
   );
 
   const NoticeKind(this.id, this.channelId, this.channelName, this.channelDescription);
@@ -20,6 +26,9 @@ enum NoticeKind {
   final String channelId;
   final String channelName;
   final String channelDescription;
+
+  /// Official word of a danger: loud, and it opens the map.
+  bool get isWarning => this == weather || this == nuclear;
 }
 
 /// What the app asks of the system's notification centre. An interface so
@@ -114,8 +123,8 @@ class SystemNotifications implements Notifications {
             channelDescription: kind.channelDescription,
             styleInformation: BigTextStyleInformation(body),
             // A warning drops down over whatever is on the screen.
-            importance: kind == NoticeKind.weather ? Importance.high : Importance.defaultImportance,
-            priority: kind == NoticeKind.weather ? Priority.high : Priority.defaultPriority,
+            importance: kind.isWarning ? Importance.high : Importance.defaultImportance,
+            priority: kind.isWarning ? Priority.high : Priority.defaultPriority,
           ),
           // Desktop notices are silent (#76): a newer map can wait until
           // morning, and the default chime woke someone at night. Weather

@@ -379,6 +379,7 @@ enum class WorldLook(
             "quake" to (c(0xFFFFB627) to c(0xFFA86400)),
             "eruption" to (c(0xFFFF6F52) to c(0xFFC3371A)),
             "tsunami" to (c(0xFF35D9E0) to c(0xFF006F78)),
+            "nuclear" to (c(0xFFFFE93D) to c(0xFF6E6200)),
             "storm" to (c(0xFF9FDCFF) to c(0xFF0F6A99)),
             "flood" to (c(0xFF5AB4FF) to c(0xFF1160B0)),
             "fire" to (c(0xFFFF9548) to c(0xFFB54A00)),

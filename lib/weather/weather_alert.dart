@@ -92,6 +92,9 @@ class WeatherAlert {
   /// From the sun, and not about the weather.
   bool get solar => source == AlertSource.swpc;
 
+  /// A nuclear plant in trouble, or radiation: a category of its own.
+  bool get nuclear => _isOneOf(nuclearAlerts, name);
+
   bool activeAt(DateTime at) => !from.isAfter(at) && until.isAfter(at);
 
   /// Whether it holds at [place], or so near its edge that it may as well:
@@ -189,13 +192,19 @@ const _civil = {'Civil Emergency Message', 'Local Area Emergency', '911 Telephon
 /// system, Alert Ready, which reaches the phone itself and is also carried
 /// on Pelmorex's NAAD feeds; Holdfast doesn't read those yet (#440).
 const graveAlerts = {
-  'Nuclear Power Plant Warning',
-  'Radiological Hazard Warning',
+  ...nuclearAlerts,
   'Hazardous Materials Warning',
   'Civil Danger Warning',
   'Shelter In Place Warning',
   'Evacuation Immediate',
 };
+
+/// Those of them about a nuclear power station. Radiation is among them: that
+/// may be the only name what comes out of one is given.
+const nuclearAlerts = {'Nuclear Power Plant Warning', 'Radiological Hazard Warning'};
+
+/// Whether [events] has [name], as the service writes it or as the app does.
+bool _isOneOf(Set<String> events, String name) => events.any((e) => e.toLowerCase() == name.toLowerCase());
 
 /// The alerts in an answer of the US service, leaving out what is over.
 List<WeatherAlert> parseNws(Map<String, dynamic> body) => [
@@ -389,7 +398,7 @@ WeatherAlert? leadingAlert(Iterable<WeatherAlert> alerts, DateTime at) {
 }
 
 /// Whether this is one of [graveAlerts], by the name the app gives it.
-int _grave(WeatherAlert alert) => graveAlerts.any((e) => e.toLowerCase() == alert.name.toLowerCase()) ? 1 : 0;
+int _grave(WeatherAlert alert) => _isOneOf(graveAlerts, alert.name) ? 1 : 0;
 
 /// The alert that says to take shelter or leave at [now], if there is one.
 WeatherAlert? shelterNow(Iterable<WeatherAlert> alerts, DateTime now) =>

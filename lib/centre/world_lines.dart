@@ -5,9 +5,12 @@
 /// directions come from; this is for looking at, and says whose word it is.
 library;
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../weather/weather_service.dart';
+import '../weather/weather_view.dart' show showWeatherSheet;
 import 'world_event.dart';
 import 'world_feed.dart';
 
@@ -76,6 +79,65 @@ String elsewhereStatus(WorldPicture? picture, DateTime now) {
 List<WorldEvent> weatherElsewhere(WorldPicture? picture) =>
     [...eventsOf(picture, WorldKind.weather), ...eventsOf(picture, WorldKind.flood).where((e) => e.alerts > 0)]
       ..sort((a, b) => b.level != a.level ? b.level - a.level : b.alerts - a.alerts);
+
+/// "No warnings out in the United States. Checked 2 minutes ago", or what
+/// there is. Which country that is about always goes with it: for all others
+/// nobody has looked.
+String stationsStatus(WorldPicture? picture, DateTime now) {
+  final checked = picture?.sources.where((s) => s.kinds.contains(WorldKind.nuclear)).firstOrNull?.ok;
+  if (checked == null) return 'Not known yet. Only for the United States so far';
+  final on = eventsOf(picture, WorldKind.nuclear);
+  final age = now.difference(checked), fresh = age < const Duration(minutes: 20);
+  return [
+    switch (on) {
+      [] => fresh ? 'No warnings out in the United States' : 'There were no warnings out in the United States',
+      [final only] => only.title,
+      _ => '${on.first.title}, and ${on.length - 1} more',
+    },
+    '${fresh ? 'Checked' : 'Last checked'} ${ago(age).toLowerCase()}',
+  ].join('. ');
+}
+
+/// Nuclear power stations in trouble, in the Hazards list: one whose warning
+/// holds at [place] first, and else those elsewhere, which a drill has none
+/// of.
+class StationsTile extends StatelessWidget {
+  const StationsTile({super.key, required this.weather, required this.place, this.elsewhere = true});
+
+  final WeatherAlerts weather;
+  final LatLng place;
+  final bool elsewhere;
+
+  @override
+  Widget build(BuildContext context) => WithWorld(
+    builder: (context, feed) => ListenableBuilder(
+      listenable: weather,
+      builder: (context, _) {
+        final picture = elsewhere ? feed?.picture : null, now = DateTime.now();
+        final here = weather.nuclearAt(place).firstOrNull;
+        final known = hasLooked(picture, WorldKind.nuclear);
+        final on = here != null || eventsOf(picture, WorldKind.nuclear).isNotEmpty;
+        return ListTile(
+          leading: Icon(WorldKind.nuclear.icon, color: on ? Theme.of(context).colorScheme.error : null),
+          title: Text(WorldKind.nuclear.plural),
+          subtitle: Text(
+            here != null
+                ? '${here.name} for this place'
+                : elsewhere
+                ? stationsStatus(picture, now)
+                : 'None here',
+          ),
+          trailing: here != null || known ? const Icon(Icons.chevron_right_rounded) : null,
+          onTap: here != null
+              ? () => showWeatherSheet(context, weather, place)
+              : known
+              ? () => showWorldSheet(context, feed!, WorldKind.nuclear)
+              : null,
+        );
+      },
+    ),
+  );
+}
 
 /// Severe weather away from here, in the Hazards list.
 class WeatherElsewhereTile extends StatelessWidget {
@@ -218,6 +280,7 @@ class WorldSheet extends StatelessWidget {
     WorldKind.solar => 'No solar storm in the past week.',
     WorldKind.tsunami => 'No warnings in the past week.',
     WorldKind.weather => 'No alerts for severe weather right now.',
+    WorldKind.nuclear => 'No warnings in the United States right now. Nobody has looked anywhere else.',
     WorldKind.iceberg => 'No word on any right now.',
     _ => 'None in the past week, as far as we know.',
   };
@@ -230,12 +293,17 @@ class WorldSheet extends StatelessWidget {
     WorldKind.weather =>
       'Official warnings of severe weather from the national weather services, with those close together counted as '
           'one. Not every country shares its warnings, so no mark doesn’t mean no danger. For Canada and the United '
-          'States, the alerts for where you are, in full, are under Official alerts.',
+          'States, the alerts for where you are, in full, are under Weather alerts.',
     WorldKind.tsunami =>
       'Strong or long shaking by the sea is the warning: go to high ground at once, and don’t wait for a message.\n\n'
           'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '
           'Ocean, the Mediterranean and the North-East Atlantic have centres of their own, and are not here. Holdfast '
           'only checks while it is open, so sirens and your phone’s own alerts come first.',
+    WorldKind.nuclear =>
+      '${kind.advice}\n\nOnly the United States puts these warnings where Holdfast can read them. About every other '
+          'country this page knows nothing, so go by sirens, the radio and your phone’s own alerts. They come from the '
+          'authorities around a plant, through the National Weather Service. Warnings of radiation are here too. On '
+          'the globe the mark is in the middle of the warned area, not on the plant.',
     WorldKind.eruption =>
       '${kind.advice}\n\nNew eruptions are here within the hour, from the ash warnings to aircraft. Those that have gone '
           'on for months or years come from the Smithsonian, which confirms them by hand some weeks later.',

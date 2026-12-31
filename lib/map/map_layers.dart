@@ -15,7 +15,7 @@ enum MapLayer {
     atFirst: false,
   ),
   reach('How far hazards reach', 'Clouds, rings and waves, with the times they arrive', Icons.blur_on_rounded),
-  alertAreas('Official alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
+  alertAreas('Weather alert areas', 'Outlines of where an alert is in force', Icons.thunderstorm_rounded),
   readings('Readings', 'Soil and radiation measurements people took', Icons.science_rounded),
   savedAreas('Edges of your maps', 'Where the maps on this device end', Icons.crop_free_rounded),
   terrain(
