@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pmtiles/pmtiles.dart';
@@ -191,9 +192,47 @@ class ResilientTileProvider extends VectorTileProvider {
   @override
   TileOffset get tileOffset => TileOffset.DEFAULT;
 
+  /// Tiles that one of the map and its names has read, for the other: the
+  /// bytes, or why there are none.
+  final _shared = <(int, int, int), Future<(Uint8List?, ProviderException?)>>{};
+  static const _mostShared = 24;
+
+  /// The same tile for the names on the map (map_names_layer.dart), which are
+  /// drawn apart from it. Whoever comes second gets what the first one read, so
+  /// a streamed tile is only fetched once.
+  Future<Uint8List> shared(int z, int x, int y) => _once(TileIdentity(z, x, y));
+
+  Future<Uint8List> _once(TileIdentity tile) async {
+    final key = (tile.z, tile.x, tile.y);
+    var read = _shared.remove(key);
+    if (read == null) {
+      while (_shared.length >= _mostShared) {
+        _shared.remove(_shared.keys.first);
+      }
+      read = _shared[key] = _outcome(tile);
+    }
+    final (bytes, error) = await read;
+    if (bytes != null) return bytes;
+    // It is worth another try, by whoever asks next.
+    if (identical(_shared[key], read)) unawaited(_shared.remove(key));
+    throw error!;
+  }
+
+  Future<(Uint8List?, ProviderException?)> _outcome(TileIdentity tile) async {
+    try {
+      return (await _read(tile), null);
+    } on ProviderException catch (error) {
+      return (null, error);
+    }
+  }
+
   @override
-  Future<Uint8List> provide(TileIdentity tile) async {
+  Future<Uint8List> provide(TileIdentity tile) {
     requestCount++;
+    return _once(tile);
+  }
+
+  Future<Uint8List> _read(TileIdentity tile) async {
     for (var attempt = 0;; attempt++) {
       final archive = _archive;
       try {
