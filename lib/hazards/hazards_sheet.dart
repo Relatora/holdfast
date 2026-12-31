@@ -205,7 +205,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                     listenable: alerts,
                     builder: (context, _) => ListTile(
                       leading: const Icon(Icons.thunderstorm_rounded),
-                      title: const Text('Weather alerts'),
+                      title: const Text('Official alerts'),
                       subtitle: Text(weatherStatus(alerts, place, DateTime.now())),
                       trailing: alerts.weatherAt(place).isEmpty ? null : const Icon(Icons.chevron_right_rounded),
                       onTap: alerts.weatherAt(place).isEmpty ? null : () => showWeatherSheet(context, alerts, place),
@@ -265,18 +265,17 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                         Positioned(right: -4, top: -4, child: HazardStatusBadge(repo.assess(hazard).status, size: 20)),
                       ],
                     ),
-                    title: Text(
-                      [
-                        hazard.label,
-                        ?hazard.quake?.label.toLowerCase(),
-                      ].join(', '),
-                    ),
+                    title: Text([hazard.label, ?hazard.quake?.label.toLowerCase()].join(', ')),
                     subtitle: Text(
                       [
                         ?hazard.wildfire?.size,
                         ?hazard.wildfire?.control,
-                        ?switch (hazard.eruption?.ash) { final ash? => sentenceCase(ash), _ => null },
-                        if (hazard.wildfire == null && hazard.eruption?.ash == null) '${hazard.severity.label} severity',
+                        ?switch (hazard.eruption?.ash) {
+                          final ash? => sentenceCase(ash),
+                          _ => null,
+                        },
+                        if (hazard.wildfire == null && hazard.eruption?.ash == null)
+                          '${hazard.severity.label} severity',
                         switch (repo.assess(hazard).status) {
                           HazardStatus.verified => hazard.official ? 'official' : 'confirmed',
                           HazardStatus.disputed => 'disputed',
@@ -287,9 +286,7 @@ class _HazardsSheetState extends State<_HazardsSheet> {
                       ].join(' · '),
                     ),
                     trailing: Text(
-                      formatDistance(
-                        metersToNearest(hazard, widget.from.latitude, widget.from.longitude),
-                      ),
+                      formatDistance(metersToNearest(hazard, widget.from.latitude, widget.from.longitude)),
                     ),
                     onTap: () => Navigator.pop(context, hazard),
                   ),

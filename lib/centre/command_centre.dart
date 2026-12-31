@@ -68,16 +68,13 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
   void initState() {
     super.initState();
     _world = context.read<AppSettings>().startWithWorld;
-    _front = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 520),
-      value: _world ? 1 : 0,
-    )..addStatusListener((status) {
-      setState(() {});
-      // Out of sight, the map goes back to the person's own area: that is
-      // what "Near you" and the next look at it are about.
-      if (status.isCompleted) _link.side?.comeHome();
-    });
+    _front = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), value: _world ? 1 : 0)
+      ..addStatusListener((status) {
+        setState(() {});
+        // Out of sight, the map goes back to the person's own area: that is
+        // what "Near you" and the next look at it are about.
+        if (status.isCompleted) _link.side?.comeHome();
+      });
     _pocketFront = AnimationController(vsync: this, duration: const Duration(milliseconds: 620))
       ..addStatusListener((_) => setState(() {}));
   }
@@ -118,9 +115,7 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
     if (Motion.enabledNow(context)) {
       // animateTo would count the map as arrived at the globe's end.
       unawaited(
-        world
-            ? front.animateTo(1, curve: Curves.easeInOutCubic)
-            : front.animateBack(0, curve: Curves.easeInOutCubic),
+        world ? front.animateTo(1, curve: Curves.easeInOutCubic) : front.animateBack(0, curve: Curves.easeInOutCubic),
       );
     } else {
       front.value = world ? 1 : 0;
@@ -281,7 +276,7 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
           ),
           Finding(
             icon: Icons.thunderstorm_rounded,
-            title: 'Weather alerts',
+            title: 'Official alerts',
             detail: 'Official warnings for your area',
             run: () => _act(HomeAction.weather),
           ),
@@ -367,7 +362,10 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
                           offstage: covered,
                           child: TickerMode(
                             enabled: !covered,
-                            child: ExcludeFocus(excluding: _world, child: _OwnSize(child: home)),
+                            child: ExcludeFocus(
+                              excluding: _world,
+                              child: _OwnSize(child: home),
+                            ),
                           ),
                         ),
                         if (!_front.isDismissed)
@@ -417,7 +415,10 @@ class _CommandCentreState extends State<CommandCentre> with TickerProviderStateM
             enabled: !covered,
             child: ExcludeFocus(
               excluding: _pocket,
-              child: IgnorePointer(ignoring: _pocket, child: _Shrinking(into: _pocketFront, child: home)),
+              child: IgnorePointer(
+                ignoring: _pocket,
+                child: _Shrinking(into: _pocketFront, child: home),
+              ),
             ),
           ),
         ),

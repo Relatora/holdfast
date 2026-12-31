@@ -484,11 +484,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Setting(
           FeltSwitchTile(
             secondary: const Icon(Icons.thunderstorm_rounded),
-            title: const Text('Weather alerts'),
+            title: const Text('Official alerts'),
             subtitle: const Text(
-              'Official alerts for Canada and the United States, checked every five minutes while Holdfast is open. '
-              'When online, asks Environment Canada or the US National Weather Service about where you are, or '
-              'where you are looking, rounded to about 1 km.',
+              'Warnings for Canada and the United States, checked every five minutes while Holdfast is open. '
+              'Weather, and in the United States the gravest of all: a nuclear plant, radiation, a chemical cloud, '
+              'get inside or get out. When online, asks Environment Canada or the US National Weather Service about '
+              'where you are, or where you are looking, rounded to about 1 km.',
             ),
             value: settings.weatherAlerts,
             onChanged: (value) => settings.weatherAlerts = value,

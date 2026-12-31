@@ -178,6 +178,25 @@ const _aboutCrops = {'Freeze Warning', 'Frost Advisory', 'Hard Freeze Warning'};
 
 const _civil = {'Civil Emergency Message', 'Local Area Emergency', '911 Telephone Outage'};
 
+/// The warnings nothing outranks, by the names the US service gives them
+/// (api.weather.gov/alerts/types). An authority asks for these when people
+/// have to get inside or get out: an accident at a nuclear plant, radiation
+/// loose, a chemical cloud, an attack. The service grades some of them no
+/// higher than a thunderstorm, so Holdfast decides their grade itself.
+///
+/// They reach this feed only where the authority sends them through the
+/// National Weather Service, which is the United States. Canada's own
+/// warnings of this kind (Alert Ready) go to the phone itself, not to any
+/// feed an app may read, and the sheet says so.
+const graveAlerts = {
+  'Nuclear Power Plant Warning',
+  'Radiological Hazard Warning',
+  'Hazardous Materials Warning',
+  'Civil Danger Warning',
+  'Shelter In Place Warning',
+  'Evacuation Immediate',
+};
+
 /// The alerts in an answer of the US service, leaving out what is over.
 List<WeatherAlert> parseNws(Map<String, dynamic> body) => [
   for (final feature in body['features'] as List) ?_nws(feature as Map<String, dynamic>),
@@ -202,6 +221,8 @@ WeatherAlert? _nws(Map<String, dynamic> feature) {
   final warning = RegExp(r'(Warning|Emergency|Immediate)$').hasMatch(event);
   final flood = first('flashFloodDamageThreat');
   final level = switch (null) {
+    // Before everything: these are the few that nothing outranks.
+    _ when graveAlerts.contains(event) => AlertLevel.act,
     _
         when warning &&
             immediate &&
@@ -340,8 +361,9 @@ String firstSentences(String text, {int room = 170}) {
   return out.toString();
 }
 
-/// The alert to lead with at [at]: the gravest, then the one that starts
-/// first. Null when none of [alerts] is grave enough to turn the panel.
+/// The alert to lead with at [at]: the gravest, then the few that nothing
+/// outranks ([graveAlerts]), then the one that starts first. Null when none
+/// of [alerts] is grave enough to turn the panel.
 ///
 /// One that starts later, within the six hours the dial covers, counts as
 /// well: that is the time to get ready in.
@@ -354,11 +376,16 @@ WeatherAlert? leadingAlert(Iterable<WeatherAlert> alerts, DateTime at) {
       lead = a;
       continue;
     }
-    final graver = alertState(a, at).index.compareTo(alertState(lead, at).index);
+    var graver = alertState(a, at).index.compareTo(alertState(lead, at).index);
+    // Of two red ones, radiation or an attack comes before a thunderstorm.
+    if (graver == 0) graver = _grave(a).compareTo(_grave(lead));
     if (graver > 0 || (graver == 0 && a.from.isBefore(lead.from))) lead = a;
   }
   return lead;
 }
+
+/// Whether this is one of [graveAlerts], by the name the app gives it.
+int _grave(WeatherAlert alert) => graveAlerts.any((e) => e.toLowerCase() == alert.name.toLowerCase()) ? 1 : 0;
 
 /// The alert that says to take shelter or leave at [now], if there is one.
 WeatherAlert? shelterNow(Iterable<WeatherAlert> alerts, DateTime now) =>

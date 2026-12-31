@@ -36,7 +36,10 @@ bool hasLooked(WorldPicture? picture, WorldKind kind) =>
 String tsunamiStatus(WorldPicture? picture, DateTime now) {
   final checked = picture?.sources.where((s) => s.kinds.contains(WorldKind.tsunami)).firstOrNull?.ok;
   if (checked == null) return 'Not known yet';
-  final on = [for (final e in eventsOf(picture, WorldKind.tsunami)) if (e.till == null) e];
+  final on = [
+    for (final e in eventsOf(picture, WorldKind.tsunami))
+      if (e.till == null) e,
+  ];
   final age = now.difference(checked), fresh = age < const Duration(minutes: 20);
   return [
     switch (on) {
@@ -70,10 +73,9 @@ String elsewhereStatus(WorldPicture? picture, DateTime now) {
 }
 
 /// Every mark made of official weather alerts, the floods as well.
-List<WorldEvent> weatherElsewhere(WorldPicture? picture) => [
-  ...eventsOf(picture, WorldKind.weather),
-  ...eventsOf(picture, WorldKind.flood).where((e) => e.alerts > 0),
-]..sort((a, b) => b.level != a.level ? b.level - a.level : b.alerts - a.alerts);
+List<WorldEvent> weatherElsewhere(WorldPicture? picture) =>
+    [...eventsOf(picture, WorldKind.weather), ...eventsOf(picture, WorldKind.flood).where((e) => e.alerts > 0)]
+      ..sort((a, b) => b.level != a.level ? b.level - a.level : b.alerts - a.alerts);
 
 /// Severe weather away from here, in the Hazards list.
 class WeatherElsewhereTile extends StatelessWidget {
@@ -228,7 +230,7 @@ class WorldSheet extends StatelessWidget {
     WorldKind.weather =>
       'Official warnings of severe weather from the national weather services, with those close together counted as '
           'one. Not every country shares its warnings, so no mark doesn’t mean no danger. For Canada and the United '
-          'States, the alerts for where you are, in full, are under Weather alerts.',
+          'States, the alerts for where you are, in full, are under Official alerts.',
     WorldKind.tsunami =>
       'Strong or long shaking by the sea is the warning: go to high ground at once, and don’t wait for a message.\n\n'
           'These come from the two US centres, which watch the Pacific, the Caribbean and North America. The Indian '
