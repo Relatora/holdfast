@@ -460,8 +460,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Fetch wind for hazards'),
             subtitle: const Text(
               'When online, Holdfast asks Open-Meteo for the wind where fires and leaks are, so their smoke has a '
-              'cloud on the map. A day of it is kept for when you are offline. Only the place, rounded to about '
-              '11 km, is sent.',
+              'cloud on the map, and for the bomb you play with in Training. A day of it is kept for when you are '
+              'offline. Only the place, rounded to about 11 km, is sent.',
             ),
             value: settings.fetchWind,
             onChanged: (value) => settings.fetchWind = value,
