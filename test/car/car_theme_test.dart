@@ -25,7 +25,7 @@ void main() {
   testWidgets('a tap picks a theme, and it stays picked', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = await AppSettings.load();
-    expect(settings.carTheme, CarTheme.graphite);
+    expect(settings.carTheme, CarTheme.vivid);
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: settings,

@@ -161,7 +161,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   /// The colours of the car's own screen.
-  CarTheme get carTheme => CarTheme.values.asNameMap()[_prefs.getString(_kCarTheme)] ?? CarTheme.graphite;
+  CarTheme get carTheme => CarTheme.values.asNameMap()[_prefs.getString(_kCarTheme)] ?? CarTheme.vivid;
   set carTheme(CarTheme value) {
     _prefs.setString(_kCarTheme, value.name);
     notifyListeners();

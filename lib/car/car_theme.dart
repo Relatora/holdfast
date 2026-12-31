@@ -1,6 +1,8 @@
 /// The looks to choose from for the car's screen.
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -9,17 +11,63 @@ import '../settings/app_settings.dart';
 
 /// The colours a preview needs. The car has the rest, under the same names
 /// (CarColors.kt).
-typedef CarLook = ({Color land, Color street, Color road, Color edge, Color card, Color button, Color onButton});
+typedef CarLook = ({
+  Color land,
+  Color green,
+  Color water,
+  Color street,
+  Color streetEdge,
+  Color road,
+  Color roadFar,
+  Color edge,
+  Color card,
+  Color button,
+  Color onButton,
+});
 
 /// Each has one bright colour, and that is always your road.
 enum CarTheme {
+  vivid(
+    'Vivid',
+    'Everything in colour',
+    day: (
+      land: Color(0xFFF2F0EA),
+      green: Color(0xFFC3E2B0),
+      water: Color(0xFF79C3EA),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFC4BFB2),
+      road: Color(0xFF00796D),
+      roadFar: Color(0xFF0B5C7A),
+      edge: Color(0xFFFFFFFF),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0B6E78),
+      onButton: Color(0xFFFFFFFF),
+    ),
+    dusk: (
+      land: Color(0xFF1B2631),
+      green: Color(0xFF1F3D35),
+      water: Color(0xFF1F5377),
+      street: Color(0xFF3E4E60),
+      streetEdge: Color(0xFF101820),
+      road: Color(0xFF2FE3C6),
+      roadFar: Color(0xFF5CC4F0),
+      edge: Color(0xFF07222E),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0F7680),
+      onButton: Color(0xFFFFFFFF),
+    ),
+  ),
   graphite(
     'Graphite',
     'Quiet greys and a bold road',
     day: (
-      land: Color(0xFFF1F2F3),
-      street: Color(0xFFBCC2C7),
+      land: Color(0xFFECEEEF),
+      green: Color(0xFFCFE0C8),
+      water: Color(0xFF93C6E2),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFB9C0C5),
       road: Color(0xFF13202A),
+      roadFar: Color(0xFF13202A),
       edge: Color(0xFFFFFFFF),
       card: Color(0xFF1E272E),
       button: Color(0xFF13202A),
@@ -27,8 +75,12 @@ enum CarTheme {
     ),
     dusk: (
       land: Color(0xFF20272D),
-      street: Color(0xFF525D66),
+      green: Color(0xFF26382F),
+      water: Color(0xFF2D5A74),
+      street: Color(0xFF434E57),
+      streetEdge: Color(0xFF12171B),
       road: Color(0xFFF2FBFF),
+      roadFar: Color(0xFFF2FBFF),
       edge: Color(0xFF2B6F8D),
       card: Color(0xFF2D373F),
       button: Color(0xFFF2FBFF),
@@ -39,18 +91,26 @@ enum CarTheme {
     'Forest',
     'Green, with white words',
     day: (
-      land: Color(0xFFF0F3EE),
-      street: Color(0xFFB6C2B9),
+      land: Color(0xFFEEF3E8),
+      green: Color(0xFFBBDDAA),
+      water: Color(0xFF7CC4E3),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFB9C4B4),
       road: Color(0xFF12754A),
+      roadFar: Color(0xFF12754A),
       edge: Color(0xFFFFFFFF),
       card: Color(0xFF125C3C),
       button: Color(0xFF12754A),
       onButton: Color(0xFFFFFFFF),
     ),
     dusk: (
-      land: Color(0xFF182520),
-      street: Color(0xFF475C51),
+      land: Color(0xFF16241E),
+      green: Color(0xFF1F4431),
+      water: Color(0xFF1F5668),
+      street: Color(0xFF37504A),
+      streetEdge: Color(0xFF0C1511),
       road: Color(0xFF188050),
+      roadFar: Color(0xFF188050),
       edge: Color(0xFFF4FFF9),
       card: Color(0xFF145A3B),
       button: Color(0xFF177A4A),
@@ -61,18 +121,26 @@ enum CarTheme {
     'Sunset',
     'Pink and violet',
     day: (
-      land: Color(0xFFF2F2F6),
-      street: Color(0xFFB3B8CA),
+      land: Color(0xFFF3EFF4),
+      green: Color(0xFFCBE2BE),
+      water: Color(0xFF8DBDEB),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFC6BECB),
       road: Color(0xFFC8006F),
+      roadFar: Color(0xFFC8006F),
       edge: Color(0xFFFFFFFF),
       card: Color(0xFF23265C),
       button: Color(0xFFC8006F),
       onButton: Color(0xFFFFFFFF),
     ),
     dusk: (
-      land: Color(0xFF262644),
-      street: Color(0xFF5A5B85),
+      land: Color(0xFF24243F),
+      green: Color(0xFF28433F),
+      water: Color(0xFF36529B),
+      street: Color(0xFF45466C),
+      streetEdge: Color(0xFF14142A),
       road: Color(0xFFFF5FAE),
+      roadFar: Color(0xFFFF5FAE),
       edge: Color(0xFF33112C),
       card: Color(0xFF2B2D63),
       button: Color(0xFFC8006F),
@@ -83,18 +151,26 @@ enum CarTheme {
     'Copper',
     'Your road in warm copper',
     day: (
-      land: Color(0xFFF1F2F3),
-      street: Color(0xFFBCC2C7),
+      land: Color(0xFFF1EFEA),
+      green: Color(0xFFC3E2B0),
+      water: Color(0xFF79C3EA),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFC4BFB2),
       road: Color(0xFFB8480A),
+      roadFar: Color(0xFFB8480A),
       edge: Color(0xFFFFFFFF),
       card: Color(0xFF1E272E),
       button: Color(0xFFB8480A),
       onButton: Color(0xFFFFFFFF),
     ),
     dusk: (
-      land: Color(0xFF20272D),
-      street: Color(0xFF525D66),
+      land: Color(0xFF1B2631),
+      green: Color(0xFF1F3D35),
+      water: Color(0xFF1F5377),
+      street: Color(0xFF3E4E60),
+      streetEdge: Color(0xFF101820),
       road: Color(0xFFFF8A3C),
+      roadFar: Color(0xFFFF8A3C),
       edge: Color(0xFF3A1A06),
       card: Color(0xFF2D373F),
       button: Color(0xFFFF8A3C),
@@ -105,9 +181,13 @@ enum CarTheme {
     'Road',
     'The yellow and black of road signs',
     day: (
-      land: Color(0xFFF1F2F3),
-      street: Color(0xFFBCC2C7),
+      land: Color(0xFFECEEEF),
+      green: Color(0xFFCFE0C8),
+      water: Color(0xFF93C6E2),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFB9C0C5),
       road: Color(0xFFFFC800),
+      roadFar: Color(0xFFFFC800),
       edge: Color(0xFF1D2226),
       card: Color(0xFF1E272E),
       button: Color(0xFFFFC800),
@@ -115,8 +195,12 @@ enum CarTheme {
     ),
     dusk: (
       land: Color(0xFF20272D),
-      street: Color(0xFF525D66),
+      green: Color(0xFF26382F),
+      water: Color(0xFF2D5A74),
+      street: Color(0xFF434E57),
+      streetEdge: Color(0xFF12171B),
       road: Color(0xFFFFD60A),
+      roadFar: Color(0xFFFFD60A),
       edge: Color(0xFF1B1700),
       card: Color(0xFF2D373F),
       button: Color(0xFFFFD60A),
@@ -255,24 +339,26 @@ class _LookPainter extends CustomPainter {
         ..color = color
         ..strokeWidth = width,
     );
-    draw(
-      Path()
-        ..moveTo(0, h * 0.52)
-        ..lineTo(w, h * 0.40)
-        ..moveTo(0, h * 0.86)
-        ..lineTo(w, h * 0.74)
-        ..moveTo(w * 0.24, 0)
-        ..lineTo(w * 0.36, h),
-      look.street,
-      3,
-    );
+    canvas.drawRect(Rect.fromLTRB(0, h * 0.44, w * 0.30, h * 0.86), Paint()..color = look.green);
+    canvas.drawOval(Rect.fromLTRB(w * 0.72, h * 0.56, w * 1.3, h * 1.2), Paint()..color = look.water);
+    final streets = Path()
+      ..moveTo(0, h * 0.52)
+      ..lineTo(w, h * 0.40)
+      ..moveTo(0, h * 0.86)
+      ..lineTo(w, h * 0.74)
+      ..moveTo(w * 0.24, 0)
+      ..lineTo(w * 0.36, h);
+    draw(streets, look.streetEdge, 5);
+    draw(streets, look.street, 3.5);
     final road = Path()
       ..moveTo(w * 0.64, h)
       ..lineTo(w * 0.58, h * 0.60)
       ..quadraticBezierTo(w * 0.56, h * 0.46, w * 0.72, h * 0.43)
       ..lineTo(w, h * 0.38);
-    draw(road, look.edge, 11);
-    draw(road, look.road, 7);
+    draw(road, look.edge, 12);
+    line.shader = ui.Gradient.linear(Offset(0, h), Offset(0, h * 0.38), [look.road, look.roadFar]);
+    draw(road, look.road, 8);
+    line.shader = null;
 
     final card = RRect.fromRectAndRadius(Rect.fromLTWH(6, 6, w - 12, 20), const Radius.circular(6));
     canvas.drawRRect(card, Paint()..color = look.card);

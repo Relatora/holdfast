@@ -1,6 +1,7 @@
-/// The rivers and lakes for the car's map, out of the downloaded basemaps.
+/// The rivers, lakes, parks and woods for the car's map, out of the
+/// downloaded basemaps.
 ///
-/// The directions data the car's streets come from has no water in it. The
+/// The directions data the car's streets come from has none of them in it. The
 /// basemap the phone draws does, so its tiles are read once more here, only
 /// for that. Nothing is fetched: the car's map needs no signal.
 library;
@@ -44,7 +45,7 @@ WaterTiles waterTilesAround(LatLng at) {
 }
 
 /// The water in [area]: `areas` are shores to fill, `lines` are rivers too
-/// narrow to have two banks. In the same form as the streets: points in one
+/// narrow to have two banks, and `green` is parks and woods. In the same form as the streets: points in one
 /// list, and where each shore or line ends.
 Future<Map<String, Object?>> carWater(TileArchive archive, WaterTiles area) async {
   final tiles = <({int x, int y, Uint8List bytes})>[];
@@ -69,10 +70,18 @@ const _ignored = {'swimming_pool', 'fountain', 'reef'};
 /// Narrow water a driver would notice crossing. Streams would only clutter.
 const _drawnAsLines = {'river', 'canal'};
 
+/// What is green on the phone's map as well (see basemap_style.dart).
+const _green = {
+  'national_park', 'park', 'cemetery', 'protected_area', 'nature_reserve', 'forest', //
+  'wood', 'golf_course', 'village_green', 'playground', 'zoo', 'grassland',
+};
+
 Map<String, Object?> _waterIn(List<({int x, int y, Uint8List bytes})> tiles) {
   final areas = (points: <double>[], ends: <int>[]), lines = (points: <double>[], ends: <int>[]);
+  final green = (points: <double>[], ends: <int>[]);
   for (final (:x, :y, :bytes) in tiles) {
-    for (final layer in VectorTile.fromBytes(bytes: bytes).layers.where((l) => l.name == 'water')) {
+    for (final layer in VectorTile.fromBytes(bytes: bytes).layers.where((l) => l.name == 'water' || l.name == 'landuse')) {
+      final wet = layer.name == 'water';
       final across = layer.extent * (1 << carWaterZoom);
       void add(({List<double> points, List<int> ends}) to, Iterable<List<double>> shape) {
         for (final point in shape) {
@@ -86,15 +95,15 @@ Map<String, Object?> _waterIn(List<({int x, int y, Uint8List bytes})> tiles) {
 
       for (final feature in layer.features) {
         final kind = feature.decodeProperties()['kind']?.stringValue;
-        if (_ignored.contains(kind) || (feature.geometryList ?? const []).isEmpty) continue;
+        if ((wet ? _ignored.contains(kind) : !_green.contains(kind)) || (feature.geometryList ?? const []).isEmpty) continue;
         // The rings keep their order and direction: a shore runs one way
         // and an island's the other, which is what keeps islands dry.
         switch (feature.type) {
           case VectorTileGeomType.POLYGON:
             for (final ring in feature.decodePolygon().expand((polygon) => polygon)) {
-              add(areas, ring.map(_toDoubles));
+              add(wet ? areas : green, ring.map(_toDoubles));
             }
-          case VectorTileGeomType.LINESTRING when _drawnAsLines.contains(kind):
+          case VectorTileGeomType.LINESTRING when wet && _drawnAsLines.contains(kind):
             for (final line in feature.decodeLineString()) {
               add(lines, line.map(_toDoubles));
             }
@@ -108,7 +117,7 @@ Map<String, Object?> _waterIn(List<({int x, int y, Uint8List bytes})> tiles) {
     'points': Float64List.fromList(l.points),
     'ends': Int32List.fromList(l.ends),
   };
-  return {'areas': flat(areas), 'lines': flat(lines)};
+  return {'areas': flat(areas), 'lines': flat(lines), 'green': flat(green)};
 }
 
 List<double> _toDoubles(List<int> point) => [point[0].toDouble(), point[1].toDouble()];

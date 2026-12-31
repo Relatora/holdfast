@@ -61,7 +61,7 @@ class CarScene {
     this.destination = '',
     this.preview = false,
     this.nightVision = false,
-    this.theme = CarTheme.graphite,
+    this.theme = CarTheme.vivid,
     this.trip,
     this.vehicle = Vehicle.car,
     this.paint = VehicleColor.amber,

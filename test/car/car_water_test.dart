@@ -28,7 +28,7 @@ class WaterTile implements TileArchive {
     return _tile;
   }
 
-  static const _kinds = ['water', 'river', 'stream', 'swimming_pool'];
+  static const _kinds = ['water', 'river', 'stream', 'swimming_pool', 'park', 'industrial'];
 
   static final Uint8List _tile = raw.VectorTile(
     layers: [
@@ -52,6 +52,19 @@ class WaterTile implements TileArchive {
           _feature('swimming_pool', raw.VectorTile_GeomType.POLYGON, [
             [(5, 5), (9, 5), (9, 9)],
           ]),
+        ],
+      ),
+      raw.VectorTile_Layer(
+        name: 'landuse',
+        version: 2,
+        extent: 4096,
+        keys: ['kind'],
+        values: [for (final kind in _kinds) raw.VectorTile_Value(stringValue: kind)],
+        features: [
+          for (final kind in ['park', 'industrial'])
+            _feature(kind, raw.VectorTile_GeomType.POLYGON, [
+              [(3000, 3000), (3500, 3000), (3500, 3500)],
+            ]),
         ],
       ),
     ],
@@ -120,6 +133,8 @@ void main() {
     expect(areas, hasLength(2), reason: 'the lake and its island, not the pool');
     expect(lines, hasLength(1), reason: 'the river, not the stream');
     expect(_turn(areas[0]).sign, -_turn(areas[1]).sign, reason: 'what keeps the island dry');
+
+    expect(_shapes(water['green']), hasLength(1), reason: 'the park, not the factory');
 
     // The tile's own corners, by the usual web map sums.
     final lake = areas[0];
