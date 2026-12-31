@@ -180,7 +180,7 @@ class PhoneTrip implements CarHost {
   static DriveSound _spoken() => DriveSound.voice;
 
   final CarTheme Function() theme;
-  static CarTheme _usual() => CarTheme.vivid;
+  static CarTheme _usual() => CarTheme.sunny;
 
   /// What you drive, as picked on the phone.
   final (Vehicle, VehicleColor) Function() vehicle;

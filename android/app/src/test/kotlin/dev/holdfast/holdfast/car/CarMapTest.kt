@@ -92,7 +92,7 @@ class CarMapTest {
         val app = RuntimeEnvironment.getApplication()
         val films = app.assets.list("car/signs")!!.map { it.removeSuffix(".webp") }
         assertTrue(films.size >= 28)
-        for ((look, palette) in listOf("day" to CarTheme.VIVID.day, "night" to CarTheme.nightVision)) {
+        for ((look, palette) in listOf("day" to CarTheme.SUNNY.day, "night" to CarTheme.nightVision)) {
             val pictures = ReportPictures(app)
             val names = listOf("light", "stop") + films
             val sheet = Bitmap.createBitmap(1120, 700, Bitmap.Config.ARGB_8888)
@@ -119,7 +119,7 @@ class CarMapTest {
 
     @Test
     fun `draws streets, clouds, the road and you`() {
-        for ((look, palette) in listOf("dusk" to CarTheme.VIVID.dusk, "day" to CarTheme.VIVID.day)) {
+        for ((look, palette) in listOf("dusk" to CarTheme.SUNNY.dusk, "day" to CarTheme.SUNNY.day)) {
             val guiding = colors(picture("guiding-$look", "guiding", palette))
             for (color in listOf(palette.land, palette.street, palette.road, palette.text)) {
                 assertTrue("$look lacks ${Integer.toHexString(color)}", color in guiding)
@@ -135,7 +135,7 @@ class CarMapTest {
 
     @Test
     fun `a planned trip shows whole, with what comes after the stop quieter`() {
-        val palette = CarTheme.VIVID.dusk
+        val palette = CarTheme.SUNNY.dusk
         val whole = colors(picture("planned", "planned", palette, overview = true))
         assertTrue(palette.route in whole)
         assertTrue("the way on from the stop", palette.later in whole)
@@ -144,7 +144,7 @@ class CarMapTest {
 
     @Test
     fun `the road runs to a horizon under the sky of the hour`() {
-        val palette = CarTheme.VIVID.dusk
+        val palette = CarTheme.SUNNY.dusk
         val sunset = picture("guiding-sunset", "guiding", palette)
         val night = picture("guiding-midnight", "guiding", palette, time = MIDNIGHT)
         fun light(color: Int) = (color shr 16 and 0xFF) + (color shr 8 and 0xFF) + (color and 0xFF)
@@ -153,8 +153,8 @@ class CarMapTest {
         assertTrue(light(sunset.getPixel(x, y)) > 2 * light(night.getPixel(x, y)))
         // A day palette at night, as a car can be set to: still a day sky.
         assertEquals(
-            picture("day", "guiding", CarTheme.VIVID.day, time = NOON).getPixel(x, y),
-            picture("day", "guiding", CarTheme.VIVID.day, time = MIDNIGHT).getPixel(x, y),
+            picture("day", "guiding", CarTheme.SUNNY.day, time = NOON).getPixel(x, y),
+            picture("day", "guiding", CarTheme.SUNNY.day, time = MIDNIGHT).getPixel(x, y),
         )
         // Looking around is flat: no sky.
         assertTrue(light(picture("looking-dusk", "looking", palette).getPixel(x, y)) < light(sunset.getPixel(x, y)))
@@ -167,8 +167,8 @@ class CarMapTest {
     @Test
     fun `you are what you picked on the phone, in its colour`() {
         val amber = 0xFFFFB627.toInt()
-        assertTrue(amber in colors(picture("guiding-day", "guiding", CarTheme.VIVID.day)))
-        assertFalse("a dot while looking", amber in colors(picture("looking-day", "looking", CarTheme.VIVID.day)))
+        assertTrue(amber in colors(picture("guiding-day", "guiding", CarTheme.SUNNY.day)))
+        assertFalse("a dot while looking", amber in colors(picture("looking-day", "looking", CarTheme.SUNNY.day)))
     }
 
     @Test
@@ -192,7 +192,7 @@ class CarMapTest {
     fun `shows your speed beside the limit, and the signs down the road`() {
         val stopRed = 0xFFC4122F.toInt()
         val lamp = 0xFF3DDC74.toInt()
-        val palette = CarTheme.VIVID.day
+        val palette = CarTheme.SUNNY.day
         fun driving(name: String, colors: CarColors = palette, limit: Int?, over: Boolean = false, plate: Boolean = true) =
             picture("speed-$name", "guiding", colors) { method, sent ->
                 if (method == "now") {
@@ -226,7 +226,7 @@ class CarMapTest {
     fun `the lights go on for as long as the road can be seen`() {
         /** The map with a green lamp on each of these places along the road, and how many it shows. */
         fun lamps(name: String, zoom: Float, vararg along: Double): Int {
-            val picture = picture("lights-$name", "guiding", CarTheme.VIVID.day, zoom = zoom) { method, sent ->
+            val picture = picture("lights-$name", "guiding", CarTheme.SUNNY.day, zoom = zoom) { method, sent ->
                 if (method == "route") {
                     sent["light"] = along
                     sent.remove("stop")
@@ -248,7 +248,7 @@ class CarMapTest {
 
     @Test
     fun `warns of a stop sign and a railway crossing, large`() {
-        val palette = CarTheme.VIVID.dusk
+        val palette = CarTheme.SUNNY.dusk
         fun near(name: String, kind: String?, colors: CarColors = palette) = picture("ahead-$name", "guiding", colors) { method, sent ->
             if (method == "now" && kind != null) sent["sign"] = mapOf("kind" to kind, "meters" to 84.0)
         }
@@ -273,7 +273,7 @@ class CarMapTest {
 
     @Test
     fun `a railway crossing stands on the road`() {
-        val palette = CarTheme.VIVID.day
+        val palette = CarTheme.SUNNY.day
         val road = picture("crossing", "guiding", palette) { method, sent ->
             if (method == "route") sent["rail"] = doubleArrayOf(1130.0)
         }
@@ -283,7 +283,7 @@ class CarMapTest {
     @Test
     fun `everything has its place on a small map, beside the music or below a card`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
-        map.colors = CarTheme.VIVID.dusk
+        map.colors = CarTheme.SUNNY.dusk
         map.clock = { SUNSET }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
@@ -331,7 +331,7 @@ class CarMapTest {
         for (color in colors(traffic("traffic-night", CarTheme.nightVision))) {
             assertTrue(Integer.toHexString(color), (color shr 8 and 0xFF) <= 0x40 && (color and 0xFF) <= 0x08)
         }
-        traffic("traffic-planned", CarTheme.VIVID.dusk, "planned")
+        traffic("traffic-planned", CarTheme.SUNNY.dusk, "planned")
     }
 
     @Test
@@ -366,7 +366,7 @@ class CarMapTest {
         val map = CarMap(RuntimeEnvironment.getApplication())
         val asked = mutableListOf<Pair<String, Any?>>()
         CarLink.ask = { what, arguments, _ -> asked += what to arguments }
-        map.colors = CarTheme.VIVID.dusk
+        map.colors = CarTheme.SUNNY.dusk
         map.clock = { SUNSET }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
@@ -376,7 +376,7 @@ class CarMapTest {
         map.draw(Canvas(bitmap), AREA, 1.33f)
         save("ways", bitmap)
         assertTrue("recorded with some", CarLink.ways.isNotEmpty())
-        assertTrue(CarTheme.VIVID.dusk.later in colors(bitmap))
+        assertTrue(CarTheme.SUNNY.dusk.later in colors(bitmap))
 
         // The whole map is pressed on: the tags answer, each for its own way.
         for (x in 0 until 1280 step 12) for (y in 0 until 720 step 12) map.onClick(x.toFloat(), y.toFloat())
@@ -396,7 +396,7 @@ class CarMapTest {
     fun `your own mark answers a press, and nobody else's does`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
         CarLink.ask = { _, _, _ -> }
-        map.colors = CarTheme.VIVID.dusk
+        map.colors = CarTheme.SUNNY.dusk
         map.clock = { SUNSET }
         val pressed = mutableListOf<String>()
         map.onMine = { pressed += it.id }
@@ -466,7 +466,7 @@ class CarMapTest {
             save("signs-$name", bitmap)
             return bitmap
         }
-        for ((name, colors) in listOf("dusk" to CarTheme.VIVID.dusk, "day" to CarTheme.VIVID.day, "night" to CarTheme.nightVision)) {
+        for ((name, colors) in listOf("dusk" to CarTheme.SUNNY.dusk, "day" to CarTheme.SUNNY.day, "night" to CarTheme.nightVision)) {
             val solid = draw(name, colors, true)
             val hollow = draw("$name-hollow", colors, false)
             for (kind in kinds) {
@@ -527,7 +527,7 @@ class CarMapTest {
     @Test
     fun `thanks for a report with a bubble that is gone in a moment`() {
         val map = CarMap(RuntimeEnvironment.getApplication())
-        map.colors = CarTheme.VIVID.dusk
+        map.colors = CarTheme.SUNNY.dusk
         map.clock = { SUNSET }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
@@ -572,7 +572,7 @@ class CarMapTest {
         lines: List<List<Pair<Int, Int>>> = emptyList(),
         streets: Boolean = false,
     ): Bitmap {
-        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.VIVID.day }
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.SUNNY.day }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
         Recording.play("looking")
@@ -615,7 +615,7 @@ class CarMapTest {
                 box(450, 200, 1000, 1100), box(450, 500, 700, 800).reversed(),
             ),
         )
-        val (land, water) = CarTheme.VIVID.day.land to CarTheme.VIVID.day.water
+        val (land, water) = CarTheme.SUNNY.day.land to CarTheme.SUNNY.day.water
         assertEquals("the lake", water, picture.at(-400, 650))
         assertEquals("the overlap", water, picture.at(500, 350))
         for (east in listOf(350, 500, 650)) assertEquals("the island at $east", land, picture.at(east, 650))
@@ -625,22 +625,22 @@ class CarMapTest {
     @Test
     fun `a narrow river is a line, and streets cross the water`() {
         val river = wet("river", emptyList(), listOf(listOf(-900 to 600, 900 to 600)))
-        assertEquals(CarTheme.VIVID.day.water, river.at(0, 600))
-        assertEquals(CarTheme.VIVID.day.land, river.at(0, 700))
+        assertEquals(CarTheme.SUNNY.day.water, river.at(0, 600))
+        assertEquals(CarTheme.SUNNY.day.land, river.at(0, 700))
         val picture = wet("bridges", listOf(box(-5000, -5000, 5000, 5000)), streets = true)
         val flood = colors(picture)
-        assertTrue("streets lie on top", CarTheme.VIVID.day.street in flood)
+        assertTrue("streets lie on top", CarTheme.SUNNY.day.street in flood)
         // The edge of a name may blend into the very colour of the land.
         var dry = 0
         for (x in 0 until picture.width) for (y in 0 until picture.height) {
-            if (picture.getPixel(x, y) == CarTheme.VIVID.day.land) dry++
+            if (picture.getPixel(x, y) == CarTheme.SUNNY.day.land) dry++
         }
         assertTrue("all of it is wet, but for $dry pixels", dry < 200)
     }
 
     @Test
     fun `the water stays where it is when the map starts from a new place`() {
-        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.VIVID.day }
+        val map = CarMap(RuntimeEnvironment.getApplication()).apply { colors = CarTheme.SUNNY.day }
         val listener = CarLink.Listener(map::update)
         CarLink.listen(listener)
         var first = true
@@ -658,7 +658,7 @@ class CarMapTest {
         val moved = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         map.draw(Canvas(moved), AREA, 1.33f)
         CarLink.receive("detached", null)
-        assertTrue(moved.sameAs(picture("looking-day", "looking", CarTheme.VIVID.day)))
+        assertTrue(moved.sameAs(picture("looking-day", "looking", CarTheme.SUNNY.day)))
     }
 
     @Test

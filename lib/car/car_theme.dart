@@ -9,14 +9,17 @@ import 'package:provider/provider.dart';
 import '../platform/feel.dart';
 import '../settings/app_settings.dart';
 
-/// The colours a preview needs. The car has the rest, under the same names
-/// (CarColors.kt).
+/// The colours a preview needs, the same as the car's (CarColors.kt, which has
+/// the rest too). `road` is your own road.
 typedef CarLook = ({
   Color land,
   Color green,
   Color water,
   Color street,
   Color streetEdge,
+  Color mainRoad,
+  Color highway,
+  Color highwayEdge,
   Color road,
   Color roadFar,
   Color edge,
@@ -25,17 +28,21 @@ typedef CarLook = ({
   Color onButton,
 });
 
-/// Each has one bright colour, and that is always your road.
+/// Your road stands out in each of them. The first is the usual one, and takes
+/// the place of any that is no longer there.
 enum CarTheme {
-  vivid(
-    'Vivid',
-    'Everything in colour',
+  sunny(
+    'Sunny',
+    'Light yellow roads, orange motorways',
     day: (
       land: Color(0xFFF2F0EA),
       green: Color(0xFFC3E2B0),
       water: Color(0xFF79C3EA),
       street: Color(0xFFFFFFFF),
-      streetEdge: Color(0xFFC4BFB2),
+      streetEdge: Color(0xFFC2BA9C),
+      mainRoad: Color(0xFFFFF3B8),
+      highway: Color(0xFFFFB648),
+      highwayEdge: Color(0xFFB56A0A),
       road: Color(0xFF00796D),
       roadFar: Color(0xFF0B5C7A),
       edge: Color(0xFFFFFFFF),
@@ -49,6 +56,117 @@ enum CarTheme {
       water: Color(0xFF1F5377),
       street: Color(0xFF3E4E60),
       streetEdge: Color(0xFF101820),
+      mainRoad: Color(0xFF605F4C),
+      highway: Color(0xFF96602B),
+      highwayEdge: Color(0xFF241404),
+      road: Color(0xFF2FE3C6),
+      roadFar: Color(0xFF5CC4F0),
+      edge: Color(0xFF07222E),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0F7680),
+      onButton: Color(0xFFFFFFFF),
+    ),
+  ),
+  gold(
+    'Gold',
+    'Main roads and motorways in gold',
+    day: (
+      land: Color(0xFFF2F0EA),
+      green: Color(0xFFC3E2B0),
+      water: Color(0xFF79C3EA),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFC2B98E),
+      mainRoad: Color(0xFFFFE7A0),
+      highway: Color(0xFFFFCB4D),
+      highwayEdge: Color(0xFFA87A0C),
+      road: Color(0xFF00796D),
+      roadFar: Color(0xFF0B5C7A),
+      edge: Color(0xFFFFFFFF),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0B6E78),
+      onButton: Color(0xFFFFFFFF),
+    ),
+    dusk: (
+      land: Color(0xFF1B2631),
+      green: Color(0xFF1F3D35),
+      water: Color(0xFF1F5377),
+      street: Color(0xFF3E4E60),
+      streetEdge: Color(0xFF101820),
+      mainRoad: Color(0xFF6B6038),
+      highway: Color(0xFF86681F),
+      highwayEdge: Color(0xFF1E1604),
+      road: Color(0xFF2FE3C6),
+      roadFar: Color(0xFF5CC4F0),
+      edge: Color(0xFF07222E),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0F7680),
+      onButton: Color(0xFFFFFFFF),
+    ),
+  ),
+  slate(
+    'Slate',
+    'White roads, blue-grey motorways',
+    day: (
+      land: Color(0xFFF2F0EA),
+      green: Color(0xFFC3E2B0),
+      water: Color(0xFF79C3EA),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFB7BDC4),
+      mainRoad: Color(0xFFFFFFFF),
+      highway: Color(0xFFBCCBDB),
+      highwayEdge: Color(0xFF6F869D),
+      road: Color(0xFF00796D),
+      roadFar: Color(0xFF0B5C7A),
+      edge: Color(0xFFFFFFFF),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0B6E78),
+      onButton: Color(0xFFFFFFFF),
+    ),
+    dusk: (
+      land: Color(0xFF1B2631),
+      green: Color(0xFF1F3D35),
+      water: Color(0xFF1F5377),
+      street: Color(0xFF3E4E60),
+      streetEdge: Color(0xFF101820),
+      mainRoad: Color(0xFF4B5D71),
+      highway: Color(0xFF5C7590),
+      highwayEdge: Color(0xFF0E1822),
+      road: Color(0xFF2FE3C6),
+      roadFar: Color(0xFF5CC4F0),
+      edge: Color(0xFF07222E),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0F7680),
+      onButton: Color(0xFFFFFFFF),
+    ),
+  ),
+  sand(
+    'Sand',
+    'White roads, motorways in sand',
+    day: (
+      land: Color(0xFFF2F0EA),
+      green: Color(0xFFC3E2B0),
+      water: Color(0xFF79C3EA),
+      street: Color(0xFFFFFFFF),
+      streetEdge: Color(0xFFBFB9AB),
+      mainRoad: Color(0xFFFFFFFF),
+      highway: Color(0xFFD3CBB8),
+      highwayEdge: Color(0xFF8E8369),
+      road: Color(0xFF00796D),
+      roadFar: Color(0xFF0B5C7A),
+      edge: Color(0xFFFFFFFF),
+      card: Color(0xFF0F4A5A),
+      button: Color(0xFF0B6E78),
+      onButton: Color(0xFFFFFFFF),
+    ),
+    dusk: (
+      land: Color(0xFF1B2631),
+      green: Color(0xFF1F3D35),
+      water: Color(0xFF1F5377),
+      street: Color(0xFF3E4E60),
+      streetEdge: Color(0xFF101820),
+      mainRoad: Color(0xFF55585B),
+      highway: Color(0xFF716A5B),
+      highwayEdge: Color(0xFF17140E),
       road: Color(0xFF2FE3C6),
       roadFar: Color(0xFF5CC4F0),
       edge: Color(0xFF07222E),
@@ -66,6 +184,9 @@ enum CarTheme {
       water: Color(0xFF93C6E2),
       street: Color(0xFFFFFFFF),
       streetEdge: Color(0xFFB9C0C5),
+      mainRoad: Color(0xFFFFFFFF),
+      highway: Color(0xFFD3DAE0),
+      highwayEdge: Color(0xFF87929B),
       road: Color(0xFF13202A),
       roadFar: Color(0xFF13202A),
       edge: Color(0xFFFFFFFF),
@@ -79,6 +200,9 @@ enum CarTheme {
       water: Color(0xFF2D5A74),
       street: Color(0xFF434E57),
       streetEdge: Color(0xFF12171B),
+      mainRoad: Color(0xFF606C76),
+      highway: Color(0xFF75808A),
+      highwayEdge: Color(0xFF1A2025),
       road: Color(0xFFF2FBFF),
       roadFar: Color(0xFFF2FBFF),
       edge: Color(0xFF2B6F8D),
@@ -96,6 +220,9 @@ enum CarTheme {
       water: Color(0xFF7CC4E3),
       street: Color(0xFFFFFFFF),
       streetEdge: Color(0xFFB9C4B4),
+      mainRoad: Color(0xFFF6F1CF),
+      highway: Color(0xFFF2C66E),
+      highwayEdge: Color(0xFFB98A2C),
       road: Color(0xFF12754A),
       roadFar: Color(0xFF12754A),
       edge: Color(0xFFFFFFFF),
@@ -109,6 +236,9 @@ enum CarTheme {
       water: Color(0xFF1F5668),
       street: Color(0xFF37504A),
       streetEdge: Color(0xFF0C1511),
+      mainRoad: Color(0xFF56756A),
+      highway: Color(0xFFAD8A48),
+      highwayEdge: Color(0xFF241B0A),
       road: Color(0xFF188050),
       roadFar: Color(0xFF188050),
       edge: Color(0xFFF4FFF9),
@@ -126,6 +256,9 @@ enum CarTheme {
       water: Color(0xFF8DBDEB),
       street: Color(0xFFFFFFFF),
       streetEdge: Color(0xFFC6BECB),
+      mainRoad: Color(0xFFFFEBDD),
+      highway: Color(0xFFFFBE8A),
+      highwayEdge: Color(0xFFCF7E48),
       road: Color(0xFFC8006F),
       roadFar: Color(0xFFC8006F),
       edge: Color(0xFFFFFFFF),
@@ -139,6 +272,9 @@ enum CarTheme {
       water: Color(0xFF36529B),
       street: Color(0xFF45466C),
       streetEdge: Color(0xFF14142A),
+      mainRoad: Color(0xFF676892),
+      highway: Color(0xFFC08A6A),
+      highwayEdge: Color(0xFF2E1A1A),
       road: Color(0xFFFF5FAE),
       roadFar: Color(0xFFFF5FAE),
       edge: Color(0xFF33112C),
@@ -156,6 +292,9 @@ enum CarTheme {
       water: Color(0xFF79C3EA),
       street: Color(0xFFFFFFFF),
       streetEdge: Color(0xFFC4BFB2),
+      mainRoad: Color(0xFFFFFFFF),
+      highway: Color(0xFFD9DDE0),
+      highwayEdge: Color(0xFF8A9299),
       road: Color(0xFFB8480A),
       roadFar: Color(0xFFB8480A),
       edge: Color(0xFFFFFFFF),
@@ -169,6 +308,9 @@ enum CarTheme {
       water: Color(0xFF1F5377),
       street: Color(0xFF3E4E60),
       streetEdge: Color(0xFF101820),
+      mainRoad: Color(0xFF5C7086),
+      highway: Color(0xFF6F7A84),
+      highwayEdge: Color(0xFF14191D),
       road: Color(0xFFFF8A3C),
       roadFar: Color(0xFFFF8A3C),
       edge: Color(0xFF3A1A06),
@@ -186,6 +328,9 @@ enum CarTheme {
       water: Color(0xFF93C6E2),
       street: Color(0xFFFFFFFF),
       streetEdge: Color(0xFFB9C0C5),
+      mainRoad: Color(0xFFFFFFFF),
+      highway: Color(0xFFD3DAE0),
+      highwayEdge: Color(0xFF87929B),
       road: Color(0xFFFFC800),
       roadFar: Color(0xFFFFC800),
       edge: Color(0xFF1D2226),
@@ -199,6 +344,9 @@ enum CarTheme {
       water: Color(0xFF2D5A74),
       street: Color(0xFF434E57),
       streetEdge: Color(0xFF12171B),
+      mainRoad: Color(0xFF606C76),
+      highway: Color(0xFF8E99A2),
+      highwayEdge: Color(0xFF1A2025),
       road: Color(0xFFFFD60A),
       roadFar: Color(0xFFFFD60A),
       edge: Color(0xFF1B1700),
@@ -294,12 +442,15 @@ class _ThemeCard extends StatelessWidget {
                 CustomPaint(size: const Size(74, 84), painter: _LookPainter(look)),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(theme.label, style: text.titleMedium),
-                    Text(theme.about, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(theme.label, style: text.titleMedium),
+                      Text(theme.about, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
                 ),
               ),
               Padding(
@@ -341,15 +492,35 @@ class _LookPainter extends CustomPainter {
     );
     canvas.drawRect(Rect.fromLTRB(0, h * 0.44, w * 0.30, h * 0.86), Paint()..color = look.green);
     canvas.drawOval(Rect.fromLTRB(w * 0.72, h * 0.56, w * 1.3, h * 1.2), Paint()..color = look.water);
-    final streets = Path()
-      ..moveTo(0, h * 0.52)
-      ..lineTo(w, h * 0.40)
-      ..moveTo(0, h * 0.86)
-      ..lineTo(w, h * 0.74)
-      ..moveTo(w * 0.24, 0)
-      ..lineTo(w * 0.36, h);
-    draw(streets, look.streetEdge, 5);
-    draw(streets, look.street, 3.5);
+    void both(Path path, Color edge, Color color, double width) {
+      draw(path, edge, width + 1.5);
+      draw(path, color, width);
+    }
+
+    both(
+      Path()
+        ..moveTo(0, h * 0.52)
+        ..lineTo(w, h * 0.40),
+      look.streetEdge,
+      look.street,
+      3.5,
+    );
+    both(
+      Path()
+        ..moveTo(0, h * 0.80)
+        ..lineTo(w, h * 0.68),
+      look.streetEdge,
+      look.mainRoad,
+      6,
+    );
+    both(
+      Path()
+        ..moveTo(w * 0.20, 0)
+        ..lineTo(w * 0.32, h),
+      look.highwayEdge,
+      look.highway,
+      8,
+    );
     final road = Path()
       ..moveTo(w * 0.64, h)
       ..lineTo(w * 0.58, h * 0.60)
