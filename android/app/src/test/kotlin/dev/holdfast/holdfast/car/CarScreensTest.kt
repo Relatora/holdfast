@@ -129,7 +129,11 @@ class CarScreensTest {
         Recording.play("looking")
         val card = map().navigationInfo as MessageInfo
         assertEquals(CarLink.now!!.headline, card.title.toString())
-        assertEquals(listOf("Search", "Places", "Report", "Way out"), map().actionStrip!!.actions.map { it.title.toString() })
+        fun buttons() = map().actionStrip!!.actions.map { it.title.toString() }
+        play("looking", "state" to "clear")
+        assertEquals(listOf("Search", "Places", "Report", "Way out"), buttons())
+        play("looking", "state" to "soon")
+        assertEquals(listOf("Way out", "Search", "Report", "Places"), buttons())
         press("Way out")
         assertEquals("wayOut", asked.last().first)
     }
@@ -150,6 +154,26 @@ class CarScreensTest {
         assertEquals("end", asked.last().first)
         Recording.play("looking")
         assertEquals(1, navigation.navigationEndedCount)
+    }
+
+    @Test
+    fun `report stays in sight when the car hides its buttons, and so does the way out in danger`() {
+        fun staying() = map().actionStrip!!.actions
+            .filter { it.flags and Action.FLAG_IS_PERSISTENT != 0 }.map { it.title.toString() }
+        for (scene in listOf("looking", "guiding")) {
+            play(scene, "state" to "clear")
+            assertEquals(listOf("Report"), staying())
+            play(scene, "state" to "now")
+            assertEquals(setOf("Report", "Way out"), staying().toSet())
+            // Beside the music a car has room for the first three.
+            val first = map().actionStrip!!.actions.take(3).map { it.title.toString() }
+            assertTrue("$scene: $first", first.containsAll(staying()))
+        }
+        val wayOut = map().actionStrip!!.actions.first { it.title.toString() == "Way out" }
+        assertEquals("on a trip the trip is the main button", 0, wayOut.flags and Action.FLAG_PRIMARY)
+        // An older car can't keep one, and would refuse the page if asked to.
+        level(4)
+        assertEquals(emptyList<String>(), staying())
     }
 
     /** What the assistant hands over for "Hey Google…". */
