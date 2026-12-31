@@ -51,16 +51,21 @@ class CarColorsTest {
     fun `your road and the names stand out from the ground`() {
         for ((name, look) in looks) {
             assertTrue("$name: the road's edge", contrast(look.route, look.routeCasing) >= 3)
-            val road = max(contrast(look.route, look.land), contrast(look.routeCasing, look.land))
-            assertTrue("$name: the road: $road", road >= 3)
+            assertTrue("$name: the road's edge far away", contrast(look.routeFar, look.routeCasing) >= 3)
+            // It crosses all of these, and either it or its edge has to stand out.
+            val grounds = mapOf("land" to look.land, "parks" to look.green, "streets" to look.street, "roads" to look.road, "motorways" to look.highway)
+            for ((ground, color) in grounds) for (route in listOf(look.route, look.routeFar)) {
+                val road = max(contrast(route, color), contrast(look.routeCasing, color))
+                assertTrue("$name: the road on $ground: $road", road >= 3)
+            }
             assertTrue("$name: names", contrast(look.text, look.halo) >= 7)
         }
     }
 
     @Test
     fun `an unknown theme is the usual one`() {
-        assertEquals(CarTheme.GRAPHITE, CarTheme.of(null))
-        assertEquals(CarTheme.GRAPHITE, CarTheme.of("aurora"))
+        assertEquals(CarTheme.VIVID, CarTheme.of(null))
+        assertEquals(CarTheme.VIVID, CarTheme.of("aurora"))
         assertEquals(CarTheme.FOREST, CarTheme.of("forest"))
     }
 

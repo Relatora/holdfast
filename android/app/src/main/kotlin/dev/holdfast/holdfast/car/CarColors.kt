@@ -6,10 +6,15 @@ package dev.holdfast.holdfast.car
  */
 data class CarColors(
     val land: Int,
+    /** Parks and woods. */
+    val green: Int,
     val water: Int,
     val street: Int,
     val road: Int,
+    /** The edge of both, and the motorways with theirs. */
+    val streetEdge: Int,
     val highway: Int,
+    val highwayEdge: Int,
     val text: Int,
     val halo: Int,
     /** Your road, and its edge. */
@@ -36,6 +41,8 @@ data class CarColors(
     /** Over the road ahead; and what it turns into as the light goes, where it does. */
     val sky: Sky = Sky.DAY,
     val night: Sky? = null,
+    /** What your road turns into on its way to the horizon. */
+    val routeFar: Int = route,
 ) {
     fun card(state: CarNow.State) = when (state) {
         CarNow.State.CLEAR -> card
@@ -52,14 +59,65 @@ data class CarColors(
  * holds every pair to the contrast that road signs are read at.
  */
 enum class CarTheme(val day: CarColors, val dusk: CarColors) {
+    /** Everything in colour, with your road from teal beside you to deep sea far away. */
+    VIVID(
+        day = CarColors(
+            land = 0xFFF2F0EA.toInt(),
+            green = 0xFFC3E2B0.toInt(),
+            water = 0xFF79C3EA.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFFFDFC2.toInt(),
+            streetEdge = 0xFFC4BFB2.toInt(),
+            highway = 0xFFF6BC92.toInt(),
+            highwayEdge = 0xFFC0703E.toInt(),
+            text = 0xFF17242E.toInt(),
+            halo = 0xFFFFFFFF.toInt(),
+            route = 0xFF00796D.toInt(),
+            routeCasing = 0xFFFFFFFF.toInt(),
+            later = 0xFF7FA9C9.toInt(),
+            button = 0xFF0B6E78.toInt(),
+            onButton = 0xFFFFFFFF.toInt(),
+            card = 0xFF0F4A5A.toInt(),
+            warning = 0xFFE08A00.toInt(),
+            danger = 0xFFC4201A.toInt(),
+            routeFar = 0xFF0B5C7A.toInt(),
+        ),
+        dusk = CarColors(
+            land = 0xFF1B2631.toInt(),
+            green = 0xFF1F3D35.toInt(),
+            water = 0xFF1F5377.toInt(),
+            street = 0xFF3E4E60.toInt(),
+            road = 0xFF5C7086.toInt(),
+            streetEdge = 0xFF101820.toInt(),
+            highway = 0xFF8F5E3E.toInt(),
+            highwayEdge = 0xFF2B1D0C.toInt(),
+            text = 0xFFF3F1EC.toInt(),
+            halo = 0xFF0E161D.toInt(),
+            route = 0xFF2FE3C6.toInt(),
+            routeCasing = 0xFF07222E.toInt(),
+            later = 0xFF4F7F9B.toInt(),
+            button = 0xFF0F7680.toInt(),
+            onButton = 0xFFFFFFFF.toInt(),
+            card = 0xFF0F4A5A.toInt(),
+            warning = 0xFFFFB627.toInt(),
+            danger = 0xFFFF4B3A.toInt(),
+            sky = Sky.DUSK,
+            night = Sky.NIGHT,
+            routeFar = 0xFF5CC4F0.toInt(),
+        ),
+    ),
+
     /** Neutral, with your road in ink by day and ice after dark. */
     GRAPHITE(
         day = CarColors(
-            land = 0xFFF1F2F3.toInt(),
-            water = 0xFF9CC6DE.toInt(),
-            street = 0xFFD6D9DC.toInt(),
-            road = 0xFFBCC2C7.toInt(),
-            highway = 0xFF8A939B.toInt(),
+            land = 0xFFECEEEF.toInt(),
+            green = 0xFFCFE0C8.toInt(),
+            water = 0xFF93C6E2.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFFFFFFF.toInt(),
+            streetEdge = 0xFFB9C0C5.toInt(),
+            highway = 0xFFD3DAE0.toInt(),
+            highwayEdge = 0xFF87929B.toInt(),
             text = 0xFF1D252B.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFF13202A.toInt(),
@@ -73,10 +131,13 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         ),
         dusk = CarColors(
             land = 0xFF20272D.toInt(),
-            water = 0xFF3D6076.toInt(),
-            street = 0xFF363F46.toInt(),
-            road = 0xFF525D66.toInt(),
-            highway = 0xFF87929B.toInt(),
+            green = 0xFF26382F.toInt(),
+            water = 0xFF2D5A74.toInt(),
+            street = 0xFF434E57.toInt(),
+            road = 0xFF606C76.toInt(),
+            streetEdge = 0xFF12171B.toInt(),
+            highway = 0xFF75808A.toInt(),
+            highwayEdge = 0xFF1A2025.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF141A1E.toInt(),
             route = 0xFFF2FBFF.toInt(),
@@ -95,11 +156,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
     /** Green, with white on it wherever there are words. */
     FOREST(
         day = CarColors(
-            land = 0xFFF0F3EE.toInt(),
-            water = 0xFF9CC6DE.toInt(),
-            street = 0xFFD3DAD4.toInt(),
-            road = 0xFFB6C2B9.toInt(),
-            highway = 0xFF849489.toInt(),
+            land = 0xFFEEF3E8.toInt(),
+            green = 0xFFBBDDAA.toInt(),
+            water = 0xFF7CC4E3.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFF6F1CF.toInt(),
+            streetEdge = 0xFFB9C4B4.toInt(),
+            highway = 0xFFF2C66E.toInt(),
+            highwayEdge = 0xFFB98A2C.toInt(),
             text = 0xFF16281F.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFF12754A.toInt(),
@@ -112,11 +176,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             danger = 0xFFC4201A.toInt(),
         ),
         dusk = CarColors(
-            land = 0xFF182520.toInt(),
-            water = 0xFF3A6470.toInt(),
-            street = 0xFF2C3D35.toInt(),
-            road = 0xFF475C51.toInt(),
-            highway = 0xFF80948A.toInt(),
+            land = 0xFF16241E.toInt(),
+            green = 0xFF1F4431.toInt(),
+            water = 0xFF1F5668.toInt(),
+            street = 0xFF37504A.toInt(),
+            road = 0xFF56756A.toInt(),
+            streetEdge = 0xFF0C1511.toInt(),
+            highway = 0xFFAD8A48.toInt(),
+            highwayEdge = 0xFF241B0A.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF141A1E.toInt(),
             route = 0xFF188050.toInt(),
@@ -135,11 +202,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
     /** Pink and violet. */
     SUNSET(
         day = CarColors(
-            land = 0xFFF2F2F6.toInt(),
-            water = 0xFF9CC6DE.toInt(),
-            street = 0xFFD2D5E0.toInt(),
-            road = 0xFFB3B8CA.toInt(),
-            highway = 0xFF7A829F.toInt(),
+            land = 0xFFF3EFF4.toInt(),
+            green = 0xFFCBE2BE.toInt(),
+            water = 0xFF8DBDEB.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFFFEBDD.toInt(),
+            streetEdge = 0xFFC6BECB.toInt(),
+            highway = 0xFFFFBE8A.toInt(),
+            highwayEdge = 0xFFCF7E48.toInt(),
             text = 0xFF20243C.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFFC8006F.toInt(),
@@ -152,11 +222,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             danger = 0xFFC4201A.toInt(),
         ),
         dusk = CarColors(
-            land = 0xFF262644.toInt(),
-            water = 0xFF4A5F9C.toInt(),
-            street = 0xFF3B3C60.toInt(),
-            road = 0xFF5A5B85.toInt(),
-            highway = 0xFF9C97BD.toInt(),
+            land = 0xFF24243F.toInt(),
+            green = 0xFF28433F.toInt(),
+            water = 0xFF36529B.toInt(),
+            street = 0xFF45466C.toInt(),
+            road = 0xFF676892.toInt(),
+            streetEdge = 0xFF14142A.toInt(),
+            highway = 0xFFC08A6A.toInt(),
+            highwayEdge = 0xFF2E1A1A.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF1A1A34.toInt(),
             route = 0xFFFF5FAE.toInt(),
@@ -175,11 +248,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
     /** Your road in warm copper. */
     COPPER(
         day = CarColors(
-            land = 0xFFF1F2F3.toInt(),
-            water = 0xFF9CC6DE.toInt(),
-            street = 0xFFD6D9DC.toInt(),
-            road = 0xFFBCC2C7.toInt(),
-            highway = 0xFF8A939B.toInt(),
+            land = 0xFFF1EFEA.toInt(),
+            green = 0xFFC3E2B0.toInt(),
+            water = 0xFF79C3EA.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFFFFFFF.toInt(),
+            streetEdge = 0xFFC4BFB2.toInt(),
+            highway = 0xFFD9DDE0.toInt(),
+            highwayEdge = 0xFF8A9299.toInt(),
             text = 0xFF1D252B.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFFB8480A.toInt(),
@@ -192,11 +268,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             danger = 0xFFC4201A.toInt(),
         ),
         dusk = CarColors(
-            land = 0xFF20272D.toInt(),
-            water = 0xFF3D6076.toInt(),
-            street = 0xFF363F46.toInt(),
-            road = 0xFF525D66.toInt(),
-            highway = 0xFF87929B.toInt(),
+            land = 0xFF1B2631.toInt(),
+            green = 0xFF1F3D35.toInt(),
+            water = 0xFF1F5377.toInt(),
+            street = 0xFF3E4E60.toInt(),
+            road = 0xFF5C7086.toInt(),
+            streetEdge = 0xFF101820.toInt(),
+            highway = 0xFF6F7A84.toInt(),
+            highwayEdge = 0xFF14191D.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF141A1E.toInt(),
             route = 0xFFFF8A3C.toInt(),
@@ -215,11 +294,14 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
     /** The yellow and black of road signs. */
     ROAD(
         day = CarColors(
-            land = 0xFFF1F2F3.toInt(),
-            water = 0xFF9CC6DE.toInt(),
-            street = 0xFFD6D9DC.toInt(),
-            road = 0xFFBCC2C7.toInt(),
-            highway = 0xFF8A939B.toInt(),
+            land = 0xFFECEEEF.toInt(),
+            green = 0xFFCFE0C8.toInt(),
+            water = 0xFF93C6E2.toInt(),
+            street = 0xFFFFFFFF.toInt(),
+            road = 0xFFFFFFFF.toInt(),
+            streetEdge = 0xFFB9C0C5.toInt(),
+            highway = 0xFFD3DAE0.toInt(),
+            highwayEdge = 0xFF87929B.toInt(),
             text = 0xFF1D252B.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFFFFC800.toInt(),
@@ -233,10 +315,13 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         ),
         dusk = CarColors(
             land = 0xFF20272D.toInt(),
-            water = 0xFF3D6076.toInt(),
-            street = 0xFF363F46.toInt(),
-            road = 0xFF525D66.toInt(),
-            highway = 0xFF87929B.toInt(),
+            green = 0xFF26382F.toInt(),
+            water = 0xFF2D5A74.toInt(),
+            street = 0xFF434E57.toInt(),
+            road = 0xFF606C76.toInt(),
+            streetEdge = 0xFF12171B.toInt(),
+            highway = 0xFF8E99A2.toInt(),
+            highwayEdge = 0xFF1A2025.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF141A1E.toInt(),
             route = 0xFFFFD60A.toInt(),
@@ -256,10 +341,13 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         /** Night vision, chosen on the phone. Reds only, whatever the theme. */
         val nightVision = CarColors(
             land = 0xFF000000.toInt(),
-            water = 0xFF170200.toInt(),
+            green = 0xFF0C0100.toInt(),
+            water = 0xFF1F0300.toInt(),
             street = 0xFF420A00.toInt(),
             road = 0xFF5E0E00.toInt(),
+            streetEdge = 0xFF000000.toInt(),
             highway = 0xFF8A1500.toInt(),
+            highwayEdge = 0xFF000000.toInt(),
             text = 0xFFC41C00.toInt(),
             halo = 0xFF000000.toInt(),
             route = 0xFFFF2200.toInt(),
@@ -287,6 +375,6 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
         }
 
         /** The theme the phone names; a name from a newer phone app is the first. */
-        fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: GRAPHITE
+        fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: VIVID
     }
 }

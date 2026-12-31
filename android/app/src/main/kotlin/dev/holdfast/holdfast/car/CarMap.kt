@@ -47,7 +47,7 @@ import kotlin.math.tan
  * they are drawn (see [Ground]), so moving costs no more than standing still.
  */
 class CarMap(private val context: Context) : SurfaceCallback {
-    var colors: CarColors = CarTheme.GRAPHITE.dusk
+    var colors: CarColors = CarTheme.VIVID.dusk
         set(value) {
             field = value
             redraw()
@@ -96,6 +96,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     private class NameAt(val text: String, val x: Float, val y: Float)
 
+    private var green = emptyList<Strand>()
     private var water = emptyList<Strand>()
     private var river = emptyList<Strand>()
     private var street = emptyList<Strand>()
@@ -203,6 +204,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private fun lines(l: CarLines?) = l?.let(::strands).orEmpty().flatMap { it.chopped(PIECE) }
 
     private fun loadWater() {
+        green = CarLink.water?.green?.let(::strands).orEmpty()
         water = CarLink.water?.let { strands(it.areas) }.orEmpty()
         river = lines(CarLink.water?.lines)
     }
@@ -245,7 +247,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
             val east = (line[i * 2 + 1] - line[i * 2 - 1]) * cos(Math.toRadians(line[i * 2]))
             along[i] = along[i - 1] + (hypot(line[i * 2] - line[i * 2 - 2], east) * REAL_METERS_PER_DEGREE).toFloat()
         }
-        return RoadLine(strand(line).points, along)
+        return RoadLine(strand(line).points, along).rounded()
     }
 
     private fun loadWays() {
@@ -451,6 +453,9 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val tilt = if (guiding) Tilt(area, canvas.width, canvas.height, x, y, pose.heading, px) else null
         val ground = tilt ?: Flat(area, canvas.width, canvas.height, x, y, px)
 
+        // The parks lie under the water, as many have a pond.
+        // A city has thousands, most of them too far to make out.
+        fill(canvas, ground, green.filter { it.radius * ground.size(max(ground.ahead(it.x, it.y), ground.near)) > PARK }, colors.green)
         // Neighbouring tiles overlap a little. A path's usual winding rule
         // keeps the overlap wet and, as an island's shore runs the other way
         // round, the islands dry; the even-odd rule would do neither.
@@ -460,9 +465,16 @@ class CarMap(private val context: Context) : SurfaceCallback {
         // Seen from behind, the near ground is close by: lines are broader.
         val broad = if (tilt == null) 1f else 1.9f * sqrt(px / dp).coerceIn(0.6f, 1.2f)
         lines(canvas, ground, river, colors.water, 4 * dp * broad)
-        lines(canvas, ground, street, colors.street, 3 * dp * broad)
-        lines(canvas, ground, road, colors.road, 5 * dp * broad)
-        lines(canvas, ground, highway, colors.highway, 7 * dp * broad)
+        // All the edges first: where streets meet, they run into each other.
+        // Over a whole trip they lie close together, and would fill a town.
+        val wide = dp * broad * (if (whole == null) 1f else 0.55f)
+        val edge = 1.1f * wide
+        lines(canvas, ground, street, colors.streetEdge, STREET * wide, edge)
+        lines(canvas, ground, road, colors.streetEdge, ROAD * wide, edge)
+        lines(canvas, ground, highway, colors.highwayEdge, HIGHWAY * wide, edge)
+        lines(canvas, ground, street, colors.street, STREET * wide)
+        lines(canvas, ground, road, colors.road, ROAD * wide)
+        lines(canvas, ground, highway, colors.highway, HIGHWAY * wide)
 
         for (h in hazards) {
             fill(canvas, ground, h.soon, alpha(colors.warning, 0x2E))
@@ -478,30 +490,32 @@ class CarMap(private val context: Context) : SurfaceCallback {
             if (!guiding && whole == null) return@let // Planned, and not being looked at.
             val from = if (now.mode == CarNow.Mode.LOOKING) 0f else min(you.along, road.length)
             val next = stops.firstOrNull { it > from + 1 }?.toFloat() ?: road.length
+            // A long trip goes on far beyond what can be seen of it.
+            val seen = if (tilt == null) Float.MAX_VALUE else from + Tilt.FAR * tilt.behind
             if (now.mode == CarNow.Mode.GUIDING) for (other in ways) {
-                // Counted from where it turns off, so you are that far before its start.
-                val here = from - other.fork
-                way(canvas, ground, other.road, here, 0f, other.road.length, colors.routeCasing, 11 * dp * broad)
-                way(canvas, ground, other.road, here, 0f, other.road.length, colors.later, 7 * dp * broad)
+                val end = min(other.road.length, seen - other.fork)
+                way(canvas, ground, other.road, 0f, end, colors.routeCasing, 11 * dp * broad)
+                way(canvas, ground, other.road, 0f, end, colors.later, 7 * dp * broad)
             }
-            fun way(start: Float, end: Float, color: Int, width: Float) = way(canvas, ground, road, from, start, end, color, width * dp * broad)
+            fun way(start: Float, end: Float, color: Int, width: Float, far: Int = color) =
+                way(canvas, ground, road, start, min(end, seen), color, width * dp * broad, far)
             // After the next stop it is another drive: there, but quieter.
             if (next < road.length) {
                 way(next, road.length, colors.routeCasing, 11f)
                 way(next, road.length, colors.later, 6f)
             }
-            way(from, next, colors.routeCasing, 14f)
-            way(from, next, colors.route, 9f)
+            way(from, next, colors.routeCasing, 15f)
+            way(from, next, colors.route, 10.5f, colors.routeFar)
             for (jam in CarLink.traffic) {
                 val start = max(from, jam.from)
-                val end = min(jam.to, road.length)
+                val end = min(min(jam.to, road.length), seen)
                 if (end - start < 1) continue
-                val wide = if (start < next) 9f else 6f
+                val wide = if (start < next) 10.5f else 6f
                 val bad = jam.kind >= CarTraffic.Kind.STANDING
                 way(start, end, if (bad) colors.standing else colors.slow, wide)
                 when (jam.kind) {
                     CarTraffic.Kind.WORKS -> {}
-                    CarTraffic.Kind.CLOSED -> barrier(canvas, ground, road, from, start, end, wide * dp * broad)
+                    CarTraffic.Kind.CLOSED -> barrier(canvas, ground, road, start, end, wide * dp * broad)
                     else -> cars(canvas, ground, road, start, end, bad, wide * dp * broad)
                 }
             }
@@ -614,7 +628,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
 
     /** What is being drawn: one path, used again, as every frame has many. */
     private val shape = Path()
-    private val bands = Array(6) { Path() }
+    private val bands = Array(BANDS.toInt() * 3 / 2) { Path() }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /** Fills [areas], and leaves their outline in [shape]. */
@@ -625,49 +639,73 @@ class CarMap(private val context: Context) : SurfaceCallback {
         canvas.drawPath(shape, fill)
     }
 
-    /** Lines [width] pixels wide where you are, and thinner the further away. */
-    private fun lines(canvas: Canvas, ground: Ground, lines: List<Strand>, color: Int, width: Float) {
+    /**
+     * Lines [width] pixels wide where you are, and thinner the further away.
+     * With an [edge] they are that much wider on both sides, and left out
+     * where they are too thin for one: far away it would be all there is.
+     */
+    private fun lines(canvas: Canvas, ground: Ground, lines: List<Strand>, color: Int, width: Float, edge: Float = 0f) {
         for (band in bands) band.rewind()
+        shape.rewind()
         for (one in lines) {
             if (!ground.sees(one)) continue
             val size = ground.size(max(ground.ahead(one.x, one.y), ground.near)) / ground.scale
+            // Close by, a change of width would show as a step.
+            if (ground is Tilt && size > NEARBY) {
+                ground.ribbon(one.points, width + 2 * edge, shape)
+                continue
+            }
             ground.line(one.points, bands[min(bands.size - 1, (size * BANDS).toInt())])
         }
         line.color = color
         bands.forEachIndexed { i, band ->
             if (band.isEmpty) return@forEachIndexed
             // Flat, everything is in the band of size 1, which is [width] wide.
-            line.strokeWidth = max(1f, width * (i + 0.5f) / (BANDS.toInt() + 0.5f))
+            val size = (i + 0.5f) / (BANDS.toInt() + 0.5f)
+            if (edge > 0 && width * size < THIN) return@forEachIndexed
+            line.strokeWidth = max(1f, (width + 2 * edge) * size)
             canvas.drawPath(band, line)
         }
+        if (shape.isEmpty) return
+        fill.color = color
+        canvas.drawPath(shape, fill)
     }
 
     /**
-     * Your road from [start] to [end] metres along it, far pieces first: each
-     * is as wide as it looks from [here].
+     * Your road from [start] to [end] metres along it, as one ribbon that
+     * widens towards you. It may turn from [color] to [far] on its way to the
+     * horizon.
      */
-    private fun way(canvas: Canvas, ground: Ground, road: RoadLine, here: Float, start: Float, end: Float, color: Int, width: Float) {
-        line.color = color
+    private fun way(canvas: Canvas, ground: Ground, road: RoadLine, start: Float, end: Float, color: Int, width: Float, far: Int = color) {
+        if (end <= start) return
+        shape.rewind()
+        val part = road.part(start, end)
         if (ground !is Tilt) {
-            shape.rewind()
-            ground.line(road.part(start, end), shape)
+            ground.line(part, shape)
+            line.color = color
             line.strokeWidth = width
             canvas.drawPath(shape, line)
             return
         }
-        for (i in 0 until CUTS.size - 1) {
-            val a = max(start, here + CUTS[i + 1] * ground.behind)
-            val b = min(end, here + CUTS[i] * ground.behind)
-            if (b <= a) continue
-            val part = road.part(a, b)
-            val middle = (a + b) / 2
-            // The road may turn round: how far away it is, not how far along.
-            val away = max(ground.near * 0.8f, ground.ahead(road.x(middle), road.y(middle)))
-            shape.rewind()
-            ground.line(part, shape)
-            line.strokeWidth = max(2f, width * ground.size(away) / ground.scale)
-            canvas.drawPath(shape, line)
+        ground.ribbon(part, width, shape)
+        fill.color = color
+        if (far != color) fill.shader = blend(ground, color, far)
+        canvas.drawPath(shape, fill)
+        fill.shader = null
+    }
+
+    private var blended: Any? = null
+    private var blend: Shader? = null
+
+    /** From [near] where you are to [far] at the horizon. Made anew only when the view changes. */
+    private fun blend(ground: Tilt, near: Int, far: Int): Shader? {
+        val you = ground.screenY(0f)
+        val key = listOf(ground.horizon, you, near, far)
+        if (blended != key) {
+            blended = key
+            blend = LinearGradient(0f, you, 0f, ground.horizon, near, far, Shader.TileMode.CLAMP)
         }
+        return blend
     }
 
     /**
@@ -699,14 +737,14 @@ class CarMap(private val context: Context) : SurfaceCallback {
     }
 
     /** The stripes of a barrier along a closed stretch of your road. They keep their places as [cars] do. */
-    private fun barrier(canvas: Canvas, ground: Ground, road: RoadLine, from: Float, start: Float, end: Float, width: Float) {
+    private fun barrier(canvas: Canvas, ground: Ground, road: RoadLine, start: Float, end: Float, width: Float) {
         val step = 2f.pow(log2(width * 2.6f / ground.scale).roundToInt())
         var at = ceil(start / step) * step
         while (at < end) {
             val ahead = ground.ahead(road.x(at), road.y(at))
             val right = ground.right(road.x(at), road.y(at))
             if (ahead > ground.near && ground.sees(right, ahead, step) && width * ground.size(ahead) / ground.scale > 2) {
-                way(canvas, ground, road, from, at, min(end, at + step / 2), colors.standingCars, width * 0.6f)
+                way(canvas, ground, road, at, min(end, at + step / 2), colors.standingCars, width * 0.6f)
             }
             at += step
         }
@@ -756,12 +794,19 @@ class CarMap(private val context: Context) : SurfaceCallback {
         }
     }
 
+    /**
+     * The signs of your own road and what is on them: as the buttons are, so
+     * white on green. In red light only the bright red shows.
+     */
+    private val sign get() = if (red) colors.route else colors.button
+    private val onSign get() = if (red) colors.routeCasing else colors.onButton
+
     /** The next turn, standing on the road as a sign you drive up to. */
     private fun gate(canvas: Canvas, turn: String, at: Spot, dp: Float, taken: MutableList<RectF>) {
         val unit = dp * at.upright()
         val r = 24 * unit
         val middle = at.y - 38 * unit
-        for ((color, more) in listOf(colors.routeCasing to 3 * unit, colors.route to 0f)) {
+        for ((color, more) in listOf(colors.routeCasing to 3 * unit, sign to 0f)) {
             line.color = color
             line.strokeWidth = 3.5f * unit + 2 * more
             canvas.drawLine(at.x, at.y, at.x, middle, line)
@@ -780,7 +825,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
         val size = 1.5f * r / CarIcons.ARROW
         canvas.translate(at.x - CarIcons.ARROW * size / 2, middle - CarIcons.ARROW * size / 2)
         canvas.scale(size, size)
-        CarIcons.arrow(canvas, turn, colors.routeCasing)
+        CarIcons.arrow(canvas, turn, onSign)
         canvas.restore()
         taken += RectF(at.x - r, middle - r, at.x + r, at.y)
     }
@@ -1043,7 +1088,7 @@ class CarMap(private val context: Context) : SurfaceCallback {
     private fun pin(canvas: Canvas, number: String?, x: Float, y: Float, dp: Float, taken: MutableList<RectF>) {
         val r = 13 * dp
         val top = y - 34 * dp
-        for ((color, more) in listOf(colors.routeCasing to 2.5f * dp, colors.route to 0f)) {
+        for ((color, more) in listOf(colors.routeCasing to 2.5f * dp, sign to 0f)) {
             line.color = color
             line.strokeWidth = 3 * dp + 2 * more
             canvas.drawLine(x, y, x, top, line)
@@ -1052,10 +1097,10 @@ class CarMap(private val context: Context) : SurfaceCallback {
         }
         if (number != null) {
             label.textSize = 18 * dp
-            label.color = colors.routeCasing
+            label.color = onSign
             canvas.drawText(number, x, top + 6.3f * dp, label)
         } else {
-            fill.color = colors.routeCasing
+            fill.color = onSign
             canvas.drawRect(x - 5 * dp, top - 7 * dp, x - 3.2f * dp, top + 7.5f * dp, fill)
             val flag = Path().apply {
                 moveTo(x - 4 * dp, top - 7 * dp)
@@ -1175,10 +1220,19 @@ class CarMap(private val context: Context) : SurfaceCallback {
         const val CHEER_MILLIS = 1500f
 
         /** Widths of a line to size 1; the last band is for what is nearer than you. */
-        const val BANDS = 4f
+        const val BANDS = 10f
 
-        /** Where your road changes width, in eye's distances from you. */
-        val CUTS = floatArrayOf(Tilt.FAR, 7f, 3.5f, 1.8f, 1f, 0.55f, 0.25f, 0f)
+        /** How wide streets are, in dp; and from how many pixels on they have an edge. */
+        const val STREET = 5f
+        const val ROAD = 7.5f
+        const val HIGHWAY = 9.5f
+        const val THIN = 2.5f
+
+        /** Parks less than this many pixels from middle to edge are left out. */
+        const val PARK = 3f
+
+        /** From this size on, streets are drawn as ribbons. */
+        const val NEARBY = 0.45f
 
         /** Turns that need no sign: the first has been made, the last has a flag. */
         val NO_SIGN = setOf("start", "straight", "arrive")

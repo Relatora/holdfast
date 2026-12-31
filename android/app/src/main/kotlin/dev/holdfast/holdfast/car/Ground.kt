@@ -133,6 +133,95 @@ internal abstract class Ground(
         }
     }
 
+    /**
+     * Adds the line through [p] to [into] as an area to fill: [width] pixels
+     * wide where you are, and narrower the further away. On the screen both the
+     * height of a point and the size of things there change evenly, so a piece
+     * with two straight sides is exactly right, however long it is.
+     *
+     * It is one outline, up the left side and down the right: pieces laid over
+     * each other leave specks where their edges meet.
+     */
+    fun ribbon(p: FloatArray, width: Float, into: Path) {
+        left.clear()
+        right.clear()
+        var r0 = right(p[0], p[1])
+        var a0 = ahead(p[0], p[1])
+        // The way the last piece went. None yet: it starts here.
+        var lastX = 0f
+        var lastY = 0f
+        fun close(x: Float, y: Float, half: Float) {
+            into.addCircle(x, y, half, Path.Direction.CCW)
+            into.moveTo(left.x(0), left.y(0))
+            for (i in 1 until left.size) into.lineTo(left.x(i), left.y(i))
+            for (i in right.size - 1 downTo 0) into.lineTo(right.x(i), right.y(i))
+            into.close()
+            left.clear()
+            right.clear()
+        }
+        for (i in 2 until p.size step 2) {
+            val r1 = right(p[i], p[i + 1])
+            val a1 = ahead(p[i], p[i + 1])
+            if (a0 > near || a1 > near) {
+                val fromA = max(a0, near)
+                val toA = max(a1, near)
+                val x0 = screenX(if (a0 < near) cut(r0, a0, r1, a1) else r0, fromA)
+                val x1 = screenX(if (a1 < near) cut(r0, a0, r1, a1) else r1, toA)
+                val y0 = screenY(fromA)
+                val y1 = screenY(toA)
+                val half0 = max(0.5f, width * size(fromA) / scale / 2)
+                val half1 = max(0.5f, width * size(toA) / scale / 2)
+                val length = hypot(x1 - x0, y1 - y0)
+                if (length > 0.01f) {
+                    val dx = (x1 - x0) / length
+                    val dy = (y1 - y0) / length
+                    if (left.size == 0) {
+                        into.addCircle(x0, y0, half0, Path.Direction.CCW)
+                    } else {
+                        // Round the outside of a sharp bend, and on the inside go
+                        // by the middle: straight across would turn it inside out.
+                        if (lastX * dx + lastY * dy < 0.8f) into.addCircle(x0, y0, half0, Path.Direction.CCW)
+                        (if (lastX * dy - lastY * dx > 0) left else right).add(x0, y0)
+                    }
+                    left.add(x0 - dy * half0, y0 + dx * half0)
+                    left.add(x1 - dy * half1, y1 + dx * half1)
+                    right.add(x0 + dy * half0, y0 - dx * half0)
+                    right.add(x1 + dy * half1, y1 - dx * half1)
+                    lastX = dx
+                    lastY = dy
+                }
+                if (left.size > 0 && (a1 <= near || i == p.size - 2)) close(x1, y1, half1)
+            }
+            r0 = r1
+            a0 = a1
+        }
+    }
+
+    /** The two sides of a ribbon, used again: every frame has many. */
+    private val left = Side()
+    private val right = Side()
+
+    /** Points in one array that only ever grows: a list would make an object of every number. */
+    private class Side {
+        private var points = FloatArray(128)
+        var size = 0
+            private set
+
+        fun x(i: Int) = points[i * 2]
+        fun y(i: Int) = points[i * 2 + 1]
+
+        fun add(x: Float, y: Float) {
+            if (size * 2 == points.size) points = points.copyOf(points.size * 2)
+            points[size * 2] = x
+            points[size * 2 + 1] = y
+            size++
+        }
+
+        fun clear() {
+            size = 0
+        }
+    }
+
     /** Adds the area inside [p] to [into], cut off the same way. */
     fun ring(p: FloatArray, into: Path) {
         if (p.size < 6) return
@@ -237,11 +326,67 @@ internal class RoadLine(val points: FloatArray, private val along: FloatArray) {
 
     /** From [from] to [to] metres along it, as points. */
     fun part(from: Float, to: Float): FloatArray {
-        val part = mutableListOf(x(from), y(from))
-        for (i in before(from) + 1..before(to)) {
-            if (along[i] > from && along[i] < to) part += listOf(points[i * 2], points[i * 2 + 1])
+        var first = before(from) + 1
+        while (first < along.size && along[first] <= from) first++
+        var last = before(to)
+        while (last >= 0 && along[last] >= to) last--
+        val between = max(0, last - first + 1)
+        val part = FloatArray((between + 2) * 2)
+        part[0] = x(from)
+        part[1] = y(from)
+        if (between > 0) points.copyInto(part, 2, first * 2, (last + 1) * 2)
+        part[part.size - 2] = x(to)
+        part[part.size - 1] = y(to)
+        return part
+    }
+
+    /**
+     * The same road with its corners rounded, as they are driven. Each keeps
+     * its place [along] the road, so whatever lies on the road stays there.
+     */
+    fun rounded(): RoadLine {
+        if (along.size < 3) return this
+        val points = mutableListOf(this.points[0], this.points[1])
+        val along = mutableListOf(this.along[0])
+        for (i in 1 until this.along.size - 1) {
+            val here = this.along[i]
+            // Less than half of either side: the next corner needs the rest.
+            val cut = min(CORNER, 0.45f * min(here - this.along[i - 1], this.along[i + 1] - here))
+            val x = this.points[i * 2]
+            val y = this.points[i * 2 + 1]
+            if (cut < 0.5f || straight(i)) {
+                points += listOf(x, y)
+                along += here
+                continue
+            }
+            val fromX = x(here - cut)
+            val fromY = y(here - cut)
+            val toX = x(here + cut)
+            val toY = y(here + cut)
+            for (step in 0..STEPS) {
+                val t = step / STEPS.toFloat()
+                val s = 1 - t
+                points += listOf(s * s * fromX + 2 * s * t * x + t * t * toX, s * s * fromY + 2 * s * t * y + t * t * toY)
+                along += here - cut + 2 * cut * t
+            }
         }
-        part += listOf(x(to), y(to))
-        return part.toFloatArray()
+        points += listOf(this.points[this.points.size - 2], this.points.last())
+        along += this.along.last()
+        return RoadLine(points.toFloatArray(), along.toFloatArray())
+    }
+
+    /** Whether the road hardly bends at its point [i]. */
+    private fun straight(i: Int): Boolean {
+        val inX = points[i * 2] - points[i * 2 - 2]
+        val inY = points[i * 2 + 1] - points[i * 2 - 1]
+        val outX = points[i * 2 + 2] - points[i * 2]
+        val outY = points[i * 2 + 3] - points[i * 2 + 1]
+        return abs(inX * outY - inY * outX) < 0.05f * hypot(inX, inY) * hypot(outX, outY) && inX * outX + inY * outY > 0
+    }
+
+    private companion object {
+        /** How far before a corner the road starts to turn, in metres, and in how many pieces. */
+        const val CORNER = 20f
+        const val STEPS = 8
     }
 }

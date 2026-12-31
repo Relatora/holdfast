@@ -1,5 +1,9 @@
 package dev.holdfast.holdfast.car
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
@@ -14,6 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import kotlin.math.abs
+import kotlin.math.hypot
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -58,6 +63,43 @@ class GroundTest {
         }
         // The near edge of the cut is under the bottom of the screen.
         assertTrue(ground.screenY(ground.near) > 720)
+    }
+
+    @Test
+    fun `a road is a ribbon that narrows evenly, with no step or hole`() {
+        val ground = tilt()
+        val width = 40f
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        // Straight ahead from behind you, then off to the right and back.
+        val road = floatArrayOf(100f, 9000f, 100f, -900f, 400f, -1400f, 100f, -2500f)
+        Canvas(bitmap).drawPath(Path().also { ground.ribbon(road, width, it) }, Paint())
+        fun wide(y: Int) = (0 until 1280).count { Color.alpha(bitmap.getPixel(it, y)) > 127 }
+        assertEquals(width, wide(ground.screenY(0f).toInt()).toFloat(), 2f)
+        val bend = ground.screenY(950f).toInt() + 20
+        var last = wide(719)
+        for (y in 718 downTo bend) {
+            val now = wide(y)
+            assertTrue("at $y: $last then $now", now in last - 2..last) // Both sides at once.
+            last = now
+        }
+        for (i in 3 until road.size - 2 step 2) {
+            val x = ground.screenX(ground.right(road[i - 1], road[i]), ground.ahead(road[i - 1], road[i]))
+            val y = ground.screenY(ground.ahead(road[i - 1], road[i]))
+            assertTrue("a hole in the bend", Color.alpha(bitmap.getPixel(x.toInt(), y.toInt())) > 127)
+        }
+    }
+
+    @Test
+    fun `a rounded corner cuts it a little, and everything keeps its place along the road`() {
+        val road = RoadLine(floatArrayOf(0f, 0f, 100f, 0f, 100f, 100f, 100f, 103f, 0f, 103f), floatArrayOf(0f, 100f, 200f, 203f, 303f))
+        val round = road.rounded()
+        assertEquals(road.length, round.length, 0f)
+        for (at in 0..303) {
+            val off = hypot(road.x(at.toFloat()) - round.x(at.toFloat()), road.y(at.toFloat()) - round.y(at.toFloat()))
+            assertTrue("$at m along: $off m off", off < 8)
+        }
+        assertEquals("far from a corner nothing moves", 50f, round.x(50f), 0.001f)
+        assertTrue("the corner is cut", round.x(100f) < 97f)
     }
 
     @Test

@@ -269,10 +269,10 @@ class CarLines(val points: DoubleArray, val ends: IntArray) {
     }
 }
 
-/** The rivers and lakes around you: shores to fill, and rivers drawn as a line. */
-class CarWater(val areas: CarLines, val lines: CarLines) {
+/** The rivers and lakes around you: shores to fill, and rivers drawn as a line. And the parks and woods. */
+class CarWater(val areas: CarLines, val lines: CarLines, val green: CarLines?) {
     companion object {
-        fun of(m: Map<*, *>) = CarWater(CarLines.of(m["areas"]), CarLines.of(m["lines"]))
+        fun of(m: Map<*, *>) = CarWater(CarLines.of(m["areas"]), CarLines.of(m["lines"]), m["green"]?.let(CarLines::of))
     }
 }
 
