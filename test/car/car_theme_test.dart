@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/car/car_theme.dart';
 import 'package:holdfast/settings/app_settings.dart';
+import 'package:holdfast/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../photo.dart';
 
 /// WCAG's contrast, from 1 to 21.
 double _contrast(Color a, Color b) {
@@ -22,10 +25,50 @@ void main() {
     expect({CarTheme.forest.day.onButton, CarTheme.forest.dusk.onButton}, {const Color(0xFFFFFFFF)});
   });
 
+  test('a theme that is no longer there becomes the usual one', () async {
+    SharedPreferences.setMockInitialValues({'carTheme': 'vivid'});
+    expect((await AppSettings.load()).carTheme, CarTheme.sunny);
+  });
+
+  test('no two cards look the same', () {
+    expect({for (final theme in CarTheme.values) theme.day}, hasLength(CarTheme.values.length));
+    expect({for (final theme in CarTheme.values) theme.dusk}, hasLength(CarTheme.values.length));
+  });
+
+  for (final (name, size, letters, look) in [
+    ('phone', const Size(400, 1160), 1.0, AppTheme.light()),
+    ('small', const Size(360, 640), 1.3, AppTheme.dark()),
+  ]) {
+    testWidgets('every theme can be reached ($name)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = await AppSettings.load();
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await ownLetters(tester);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: settings,
+          child: MaterialApp(theme: look, home: const Scaffold(body: CarThemeSheet())),
+        ),
+      );
+      await photo(tester, 'themes-$name');
+      for (final theme in CarTheme.values) {
+        await tester.ensureVisible(find.text(theme.label));
+        await tester.tap(find.text(theme.label));
+        await tester.pump();
+        expect(settings.carTheme, theme);
+      }
+    });
+  }
+
   testWidgets('a tap picks a theme, and it stays picked', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = await AppSettings.load();
-    expect(settings.carTheme, CarTheme.vivid);
+    expect(settings.carTheme, CarTheme.sunny);
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: settings,

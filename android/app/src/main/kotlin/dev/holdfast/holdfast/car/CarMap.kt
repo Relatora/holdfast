@@ -47,7 +47,7 @@ import kotlin.math.tan
  * they are drawn (see [Ground]), so moving costs no more than standing still.
  */
 class CarMap(private val context: Context) : SurfaceCallback {
-    var colors: CarColors = CarTheme.VIVID.dusk
+    var colors: CarColors = CarTheme.SUNNY.dusk
         set(value) {
             field = value
             redraw()

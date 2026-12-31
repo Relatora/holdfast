@@ -60,16 +60,16 @@ data class CarColors(
  */
 enum class CarTheme(val day: CarColors, val dusk: CarColors) {
     /** Everything in colour, with your road from teal beside you to deep sea far away. */
-    VIVID(
+    SUNNY(
         day = CarColors(
             land = 0xFFF2F0EA.toInt(),
             green = 0xFFC3E2B0.toInt(),
             water = 0xFF79C3EA.toInt(),
             street = 0xFFFFFFFF.toInt(),
-            road = 0xFFFFDFC2.toInt(),
-            streetEdge = 0xFFC4BFB2.toInt(),
-            highway = 0xFFF6BC92.toInt(),
-            highwayEdge = 0xFFC0703E.toInt(),
+            road = 0xFFFFF3B8.toInt(),
+            streetEdge = 0xFFC2BA9C.toInt(),
+            highway = 0xFFFFB648.toInt(),
+            highwayEdge = 0xFFB56A0A.toInt(),
             text = 0xFF17242E.toInt(),
             halo = 0xFFFFFFFF.toInt(),
             route = 0xFF00796D.toInt(),
@@ -87,10 +87,10 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             green = 0xFF1F3D35.toInt(),
             water = 0xFF1F5377.toInt(),
             street = 0xFF3E4E60.toInt(),
-            road = 0xFF5C7086.toInt(),
+            road = 0xFF605F4C.toInt(),
             streetEdge = 0xFF101820.toInt(),
-            highway = 0xFF8F5E3E.toInt(),
-            highwayEdge = 0xFF2B1D0C.toInt(),
+            highway = 0xFF96602B.toInt(),
+            highwayEdge = 0xFF241404.toInt(),
             text = 0xFFF3F1EC.toInt(),
             halo = 0xFF0E161D.toInt(),
             route = 0xFF2FE3C6.toInt(),
@@ -104,6 +104,54 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             sky = Sky.DUSK,
             night = Sky.NIGHT,
             routeFar = 0xFF5CC4F0.toInt(),
+        ),
+    ),
+
+    /** Sunny with its main roads and motorways in gold. */
+    GOLD(
+        day = SUNNY.day.copy(
+            road = 0xFFFFE7A0.toInt(),
+            streetEdge = 0xFFC2B98E.toInt(),
+            highway = 0xFFFFCB4D.toInt(),
+            highwayEdge = 0xFFA87A0C.toInt(),
+        ),
+        dusk = SUNNY.dusk.copy(
+            road = 0xFF6B6038.toInt(),
+            streetEdge = 0xFF101820.toInt(),
+            highway = 0xFF86681F.toInt(),
+            highwayEdge = 0xFF1E1604.toInt(),
+        ),
+    ),
+
+    /** Sunny with white roads, and motorways in blue-grey. */
+    SLATE(
+        day = SUNNY.day.copy(
+            road = 0xFFFFFFFF.toInt(),
+            streetEdge = 0xFFB7BDC4.toInt(),
+            highway = 0xFFBCCBDB.toInt(),
+            highwayEdge = 0xFF6F869D.toInt(),
+        ),
+        dusk = SUNNY.dusk.copy(
+            road = 0xFF4B5D71.toInt(),
+            streetEdge = 0xFF101820.toInt(),
+            highway = 0xFF5C7590.toInt(),
+            highwayEdge = 0xFF0E1822.toInt(),
+        ),
+    ),
+
+    /** Sunny with white roads, and motorways in sand. */
+    SAND(
+        day = SUNNY.day.copy(
+            road = 0xFFFFFFFF.toInt(),
+            streetEdge = 0xFFBFB9AB.toInt(),
+            highway = 0xFFD3CBB8.toInt(),
+            highwayEdge = 0xFF8E8369.toInt(),
+        ),
+        dusk = SUNNY.dusk.copy(
+            road = 0xFF55585B.toInt(),
+            streetEdge = 0xFF101820.toInt(),
+            highway = 0xFF716A5B.toInt(),
+            highwayEdge = 0xFF17140E.toInt(),
         ),
     ),
 
@@ -374,7 +422,7 @@ enum class CarTheme(val day: CarColors, val dusk: CarColors) {
             return of(now?.theme).let { if (dark) it.dusk else it.day }
         }
 
-        /** The theme the phone names; a name from a newer phone app is the first. */
-        fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: VIVID
+        /** The theme the phone names; one this car app doesn't know is the first. */
+        fun of(name: String?) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SUNNY
     }
 }

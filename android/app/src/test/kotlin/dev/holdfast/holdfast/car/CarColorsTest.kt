@@ -3,6 +3,7 @@ package dev.holdfast.holdfast.car
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -64,9 +65,30 @@ class CarColorsTest {
 
     @Test
     fun `an unknown theme is the usual one`() {
-        assertEquals(CarTheme.VIVID, CarTheme.of(null))
-        assertEquals(CarTheme.VIVID, CarTheme.of("aurora"))
+        assertEquals(CarTheme.SUNNY, CarTheme.of(null))
+        assertEquals(CarTheme.SUNNY, CarTheme.of("aurora"))
+        assertEquals("what Sunny took the place of", CarTheme.SUNNY, CarTheme.of("vivid"))
         assertEquals(CarTheme.FOREST, CarTheme.of("forest"))
+    }
+
+    /** The cards to choose from, on the phone, show what the car will. */
+    @Test
+    fun `the phone knows the same themes, in the same colours`() {
+        val phone = File("../../lib/car/car_theme.dart").readText().replace("\r", "")
+        val names = Regex("^  (\\w+)\\(\n    '", RegexOption.MULTILINE).findAll(phone).map { it.groupValues[1] }.toList()
+        assertEquals(CarTheme.entries.map { it.name.lowercase() }, names)
+        for (theme in CarTheme.entries) for ((look, car) in listOf("day" to theme.day, "dusk" to theme.dusk)) {
+            val block = phone.substringAfter("\n  ${theme.name.lowercase()}(\n").substringAfter("    $look: (\n").substringBefore("    ),\n")
+            val card = Regex("(\\w+): Color\\(0x(\\w{8})\\)").findAll(block).associate { it.groupValues[1] to it.groupValues[2].toLong(16).toInt() }
+            val colors = with(car) {
+                mapOf(
+                    "land" to land, "green" to green, "water" to water, "street" to street, "streetEdge" to streetEdge,
+                    "mainRoad" to road, "highway" to highway, "highwayEdge" to highwayEdge, "road" to route, "roadFar" to routeFar,
+                    "edge" to routeCasing, "card" to this.card, "button" to button, "onButton" to onButton,
+                )
+            }
+            assertEquals("$theme, $look", colors, card)
+        }
     }
 
     private companion object {
