@@ -3345,6 +3345,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                                   StandingSign(
                                     at: track.pointAt(sign.alongMeters),
                                     size: RoadSignMarker.size,
+                                    yields: true,
                                     child: IgnorePointer(child: RoadSignMarker(sign.sign)),
                                   ),
                               // One thing at a time: not while a way round something is offered.
