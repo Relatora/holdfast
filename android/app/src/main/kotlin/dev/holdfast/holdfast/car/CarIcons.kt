@@ -8,6 +8,8 @@ import android.graphics.Path
 import android.graphics.Typeface
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
+import androidx.car.app.navigation.model.Lane
+import androidx.car.app.navigation.model.LaneDirection
 import androidx.car.app.navigation.model.Maneuver
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
@@ -47,6 +49,57 @@ object CarIcons {
             else -> Maneuver.TYPE_UNKNOWN
         }
         return Maneuver.Builder(type).setIcon(icon { turn(it, turn) }).build()
+    }
+
+    /** An arrow as it is painted on a lane: its bit in lib/routing/lanes.dart, how it is drawn, and the car's name for it. */
+    private class LaneArrow(val bit: Int, val turn: String, val shape: Int)
+
+    private val laneArrows = listOf(
+        LaneArrow(1, "sharpLeft", LaneDirection.SHAPE_SHARP_LEFT),
+        LaneArrow(2, "left", LaneDirection.SHAPE_NORMAL_LEFT),
+        LaneArrow(4, "slightLeft", LaneDirection.SHAPE_SLIGHT_LEFT),
+        LaneArrow(8, "straight", LaneDirection.SHAPE_STRAIGHT),
+        LaneArrow(16, "slightRight", LaneDirection.SHAPE_SLIGHT_RIGHT),
+        LaneArrow(32, "right", LaneDirection.SHAPE_NORMAL_RIGHT),
+        LaneArrow(64, "sharpRight", LaneDirection.SHAPE_SHARP_RIGHT),
+        LaneArrow(128, "uTurn", LaneDirection.SHAPE_U_TURN_LEFT),
+    )
+
+    fun lane(hint: CarNow.LaneHint): Lane = Lane.Builder().apply {
+        for (arrow in laneArrows) {
+            if (hint.arrows and arrow.bit != 0) addDirection(LaneDirection.create(arrow.shape, hint.take == arrow.bit))
+        }
+    }.build()
+
+    /** The lanes side by side, for the space the car has for them: 294 by 44. */
+    fun lanes(hints: List<CarNow.LaneHint>): CarIcon {
+        val bitmap = Bitmap.createBitmap(882, 132, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val wide = minOf(120f, 882f / hints.size)
+        val dashes = Paint(stroke).apply {
+            strokeWidth = 5f
+            alpha = 115
+            strokeCap = Paint.Cap.BUTT
+        }
+        canvas.translate((882 - wide * hints.size) / 2, 0f)
+        for ((i, hint) in hints.withIndex()) {
+            if (i > 0) for (y in listOf(6f, 50f, 94f)) canvas.drawLine(i * wide, y, i * wide, y + 30, dashes)
+            // The one to follow last, over the others.
+            for (arrow in laneArrows.filter { hint.arrows and it.bit != 0 }.sortedBy { it.bit == hint.take }) {
+                val faint = arrow.bit != hint.take
+                // As one picture: where a faint line crosses its head it would show.
+                val layer = canvas.saveLayerAlpha(null, if (faint) 97 else 255)
+                canvas.translate(i * wide + wide / 2, 66f)
+                val scale = minOf(0.92f, wide / 120f)
+                canvas.scale(scale, scale)
+                canvas.translate(-64f, -64f)
+                // Several on one lane branch off from one line.
+                if (laneArrows.count { hint.arrows and it.bit != 0 } > 1) canvas.translate(64f - stem(arrow.turn), 0f)
+                turn(canvas, arrow.turn)
+                canvas.restoreToCount(layer)
+            }
+        }
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).setTint(CarColor.DEFAULT).build()
     }
 
     /** The same arrow in [color], on a square of [ARROW] across. */
@@ -259,7 +312,7 @@ object CarIcons {
                 val angle = angles[turn] ?: 0
                 val radians = Math.toRadians(angle.toDouble())
                 // Up the road, then off it: the bend sits lower the sharper it is.
-                val bendX = 64f - angle / 90f * 16f
+                val bendX = stem(turn)
                 val bendY = if (angle == 0) 64f else 58f
                 val tipX = bendX + (sin(radians) * 46).toFloat()
                 val tipY = bendY - (cos(radians) * 46).toFloat()
@@ -275,6 +328,9 @@ object CarIcons {
             }
         }
     }
+
+    /** How far across an arrow starts: a turn to the right from the left, to be in the middle as a whole. */
+    private fun stem(turn: String) = if (turn == "uTurn") 92f else 64f - (angles[turn] ?: 0) / 90f * 16f
 
     /** An arrowhead whose tip is at [x], [y], pointing [angle] from up. */
     private fun head(canvas: Canvas, x: Float, y: Float, angle: Int) {

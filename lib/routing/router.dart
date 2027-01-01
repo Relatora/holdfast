@@ -11,6 +11,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../map/distance.dart';
 import '../borders/borders.dart';
+import 'lanes.dart';
+import 'road_kinds.dart';
 import 'road_signs.dart';
 import 'routing_graph.dart';
 import 'steps.dart';
@@ -48,13 +50,22 @@ class Avoid {
 enum Turn { start, straight, slightLeft, left, sharpLeft, slightRight, right, sharpRight, uTurn, arrive }
 
 class RouteStep {
-  const RouteStep({required this.instruction, required this.meters, required this.turn, required this.at});
+  const RouteStep({
+    required this.instruction,
+    required this.meters,
+    required this.turn,
+    required this.at,
+    this.lanes = const [],
+  });
   final String instruction;
   final double meters;
   final Turn turn;
 
   /// Where the step begins, so the UI can show it on the map.
   final LatLng at;
+
+  /// The lanes before it, where it matters which one you are in.
+  final List<LaneHint> lanes;
 }
 
 class RouteLeg {
@@ -68,6 +79,8 @@ class RouteLeg {
     this.signs = const [],
     this.oneWays = const [],
     this.paces = const [],
+    this.kinds = const {},
+    this.boats = const [],
   });
   final LegKind kind;
   final List<LatLng> points;
@@ -90,6 +103,27 @@ class RouteLeg {
   /// one of [points] on, until the next. Empty where it is the same all the
   /// way.
   final List<(int, double)> paces;
+
+  /// How many metres of it are on roads that people like to keep off.
+  final Map<RoadKind, double> kinds;
+
+  /// Where it goes by ferry, each from one of [points] to another.
+  final List<(int, int)> boats;
+
+  /// The same with other steps.
+  RouteLeg withSteps(List<RouteStep> steps) => RouteLeg(
+    kind: kind,
+    points: points,
+    meters: meters,
+    duration: duration,
+    steps: steps,
+    limits: limits,
+    signs: signs,
+    oneWays: oneWays,
+    paces: paces,
+    kinds: kinds,
+    boats: boats,
+  );
 }
 
 /// A place a trip calls at on its way, after so many of its [legs].
@@ -137,6 +171,9 @@ class RoutePlan {
   List<LatLng> get points => [for (final leg in legs) ...leg.points];
   Duration get duration => legs.fold(Duration.zero, (sum, leg) => sum + leg.duration);
   List<RouteStep> get steps => [for (final leg in legs) ...leg.steps];
+
+  /// See [RouteLeg.kinds].
+  Set<RoadKind> get kinds => {for (final leg in legs) ...leg.kinds.keys};
 }
 
 /// Why no route was found, in words for the user.
@@ -186,7 +223,8 @@ class Router {
   /// take is no way out. Only when no road at all stays on this side, or
   /// when [mayCross], does it go over, and [RoutePlan.crossesBorder] says so.
   ///
-  /// With [heading], in degrees, it doesn't begin by turning round.
+  /// With [heading], in degrees, it doesn't begin by turning round. It keeps
+  /// off the kinds of road in [without] as long as there is another way.
   RoutePlan plan(
     LatLng from,
     LatLng to,
@@ -195,14 +233,43 @@ class Router {
     Borders? borders,
     bool mayCross = false,
     double? heading,
+    Set<RoadKind> without = const {},
   }) {
     _heading = heading;
+    _without = RoadKind.bitsOf(without);
+    double unwanted(RoutePlan plan) => plan.legs
+        .expand((leg) => leg.kinds.entries)
+        .fold(0, (meters, kind) => meters + (without.contains(kind.key) ? kind.value : 0));
     try {
-      return _planWithin(from, to, mode, avoid, borders, mayCross);
+      final plan = _planWithin(from, to, mode, avoid, borders, mayCross);
+      final left = unwanted(plan);
+      if (left == 0) return plan;
+      // An island has to be sailed to. Then a long way round to a slightly
+      // shorter crossing helps nobody.
+      final way = _lastWay;
+      _without = 0;
+      final quickest = _planWithin(from, to, mode, avoid, borders, mayCross);
+      if (left > unwanted(quickest) * _worthwhile) return quickest;
+      _lastWay = way;
+      return plan;
     } finally {
       _heading = null;
+      _without = 0;
     }
   }
+
+  /// The [RoadKind]s to keep off in the plan being made.
+  int _without = 0;
+
+  /// How much further somebody would go to keep off such a road: an hour, for
+  /// three minutes of it. Nearly any other way is better, and no way at all
+  /// isn't. Out of danger they go by whatever leads there.
+  static const _unwantedPrice = 20.0;
+
+  /// Going out of the way has to save at least a quarter of such roads.
+  static const _worthwhile = 0.75;
+  double _kindPrice(int edge) =>
+      _without == 0 || _lastResort || graph.kindsOf(edge) & _without == 0 ? 1 : _unwantedPrice;
 
   RoutePlan _planWithin(LatLng from, LatLng to, TravelMode mode, List<Avoid> avoid, Borders? borders, bool mayCross) {
     if (borders == null || borders.isEmpty) return _planAround(from, to, mode, avoid);
@@ -242,6 +309,7 @@ class Router {
     List<Avoid> avoid = const [],
     Borders? borders,
     bool mayCross = false,
+    Set<RoadKind> without = const {},
     int most = 2,
   }) sync* {
     final worn = Uint8List(graph.edgeCount), kept = <Set<int>>[];
@@ -253,7 +321,7 @@ class Router {
       final List<WayPiece> way;
       _worn = tries == 0 ? null : worn;
       try {
-        plan = this.plan(from, to, mode, avoid: avoid, borders: borders, mayCross: mayCross, heading: heading);
+        plan = this.plan(from, to, mode, avoid: avoid, borders: borders, mayCross: mayCross, heading: heading, without: without);
         way = _lastWay;
       } on NoRouteException {
         return;
@@ -263,7 +331,8 @@ class Router {
       for (final piece in way) {
         if (worn[piece.edge] < _wornPrice.length - 1) worn[piece.edge]++;
       }
-      if (best == null || _worthShowing(plan, way, best, kept)) {
+      final unwanted = plan.kinds.intersection(without);
+      if (best == null || best.kinds.containsAll(unwanted) && _worthShowing(plan, way, best, kept)) {
         best ??= plan;
         kept.add({for (final piece in way) piece.edge});
         yield plan;
@@ -322,8 +391,9 @@ class Router {
   /// turns out to have no way there.
   List<double?> walksTo(LatLng to, List<LatLng> from, {required double within, Borders? borders}) {
     const profile = _Profile.walk;
+    // Nobody takes a boat from the car park to the door.
     final closed = borders == null || borders.isEmpty ? null : _overBorder(borders);
-    bool open(int edge) => closed == null || closed[edge] == 0;
+    bool open(int edge) => (closed == null || closed[edge] == 0) && !graph.isFerry(edge);
     // Nearest first. The very nearest may be a path that leads nowhere,
     // inside a building say.
     List<_Spot> spotsBy(LatLng point) =>
@@ -562,6 +632,7 @@ class Router {
         half >> 1,
         graph.shape(half >> 1, backwards: (half & 1) == 1),
         graph.lengthMeters(half >> 1),
+        backwards: (half & 1) == 1,
         sign: graph.signAtEnd(half >> 1, backwards: (half & 1) == 1),
       ),
   ];
@@ -609,6 +680,7 @@ class Router {
       backwards ? points.reversed.toList() : points,
       // The share of the road's own length, which was measured in full.
       (last.along - first.along) * graph.lengthMeters(first.edge),
+      backwards: backwards,
       // Only when it goes all the way to where the sign is.
       sign: b.along == (backwards ? 0 : 1) ? graph.signAtEnd(first.edge, backwards: backwards) : null,
     );
@@ -629,7 +701,7 @@ class Router {
       }
     }
     if (danger != 0 && !_lastResort) return null;
-    return _dangerPrice(danger) * piece.meters / profile.speed(graph, piece.edge);
+    return _dangerPrice(danger) * _kindPrice(piece.edge) * piece.meters / profile.speed(graph, piece.edge);
   }
 
   static double _dangerPrice(int danger) => switch (danger) {
@@ -1010,7 +1082,7 @@ class Router {
     final cost = Float64List(n)..fillRange(0, n, double.infinity);
     final via = Int32List(n)..fillRange(0, n, -1);
     final done = Uint8List(n);
-    double estimate(int v) => _metresV(v, goalPoint) / profile.topSpeed;
+    final estimate = _estimateTo(goalPoint, profile);
 
     final open = _MinHeap();
     for (final start in starts) {
@@ -1057,6 +1129,27 @@ class Router {
     return (path: path.reversed.toList(), from: from, to: goal, cost: least);
   }
 
+  /// The least time it can take from a junction to [goal], in seconds.
+  ///
+  /// By water one can be faster than on foot, so the straight line isn't it
+  /// where there are ferries. Then it is that, or the way to the nearest
+  /// landing and from the nearest one to the goal, whichever is less.
+  double Function(int vertex) _estimateTo(LatLng goal, _Profile profile) {
+    double direct(int v) => _metresV(v, goal) / profile.topSpeed;
+    if (profile != _Profile.walk && profile != _Profile.bike || graph.landings.isEmpty) return direct;
+    final landings = [for (final (lat, lon) in graph.landings) LatLng(lat / 1e6, lon / 1e6)];
+    final after = landings.map((l) => _metres(l, goal)).reduce(math.min) / profile.topSpeed;
+    return (v) {
+      final straight = direct(v);
+      if (straight <= after) return straight;
+      var least = double.infinity;
+      for (final landing in landings) {
+        least = math.min(least, _metresV(v, landing));
+      }
+      return math.min(straight, least / profile.topSpeed + after);
+    };
+  }
+
   /// Whether the search may go along [edge].
   bool _open(int edge, bool backwards, _Profile profile, Uint8List? blocked) =>
       profile.allows(graph, edge, backwards) &&
@@ -1067,6 +1160,7 @@ class Router {
   double _secondsAlong(int edge, _Profile profile, Uint8List? blocked) =>
       _dangerPrice(blocked == null ? 0 : blocked[edge]) *
       (_worn == null ? 1 : _wornPrice[_worn![edge]]) *
+      _kindPrice(edge) *
       graph.lengthMeters(edge) /
       profile.speed(graph, edge);
 
@@ -1205,7 +1299,8 @@ class Router {
   Map<int, List<int>> _streetGrid(_Profile profile) {
     final cells = <int, List<int>>{};
     for (var e = 0; e < graph.edgeCount; e++) {
-      if (graph.edgeModes[e] & profile.bit == 0) continue;
+      // Nobody boards a ferry in the middle of the water.
+      if (graph.edgeModes[e] & profile.bit == 0 || graph.isFerry(e)) continue;
       void through(double lat, double lon) {
         final streets = cells.putIfAbsent(_key(lat, lon), () => []);
         if (streets.isEmpty || streets.last != e) streets.add(e);
@@ -1371,6 +1466,8 @@ class Router {
   RouteLeg _toLeg(List<WayPiece> way, _Profile profile, LatLng from, LatLng to, {Station? boardAt, Station? alightAt}) {
     final points = <LatLng>[from];
     var meters = 0.0, seconds = 0.0;
+    final boats = <(int, int)>[];
+    final kinds = <RoadKind, double>{};
     final limits = <(int, SpeedLimit?)>[], signs = <(int, RoadSign)>[], oneWays = <(int, bool)>[];
     final toRoad = 1 / profile.snapSpeed, paces = [(1, toRoad)];
     void goAt(int point, double pace) {
@@ -1384,6 +1481,16 @@ class Router {
         if (sign != null) signs.add((points.length + shape.length - 1, sign));
         final oneWay = graph.edgeFlags[edge] & EdgeFlags.carOneway != 0;
         if ((oneWays.lastOrNull?.$2 ?? false) != oneWay) oneWays.add((points.length, oneWay));
+      }
+      final bits = graph.kindsOf(edge);
+      for (final kind in RoadKind.values) {
+        // Only who drives pays the toll.
+        if (bits & kind.bit == 0 || profile != _Profile.car && kind != RoadKind.ferry) continue;
+        kinds[kind] = (kinds[kind] ?? 0) + length;
+      }
+      if (graph.isFerry(edge)) {
+        final from = boats.lastOrNull?.$2 == points.length - 1 ? boats.removeLast().$1 : points.length;
+        boats.add((from, points.length + shape.length - 1));
       }
       goAt(points.length + 1, 1 / profile.speed(graph, edge));
       points.addAll(shape);
@@ -1419,7 +1526,7 @@ class Router {
             ),
             RouteStep(instruction: 'Get off at ${alightAt.name}', meters: 0, turn: Turn.arrive, at: alightAt.position),
           ]
-        : stepsFor(graph, way, arrive, allows: (edge, backwards) => profile.allows(graph, edge, backwards));
+        : stepsFor(graph, way, arrive, allows: (edge, backwards) => profile.allows(graph, edge, backwards), lanes: profile == _Profile.car);
 
     var duration = Duration(seconds: seconds.round());
     if (boardAt != null) duration += boardingWait;
@@ -1434,6 +1541,8 @@ class Router {
       oneWays: oneWays,
       // A train's time is an estimate for the whole of its ride.
       paces: boardAt == null ? paces : const [],
+      kinds: kinds,
+      boats: boats,
     );
   }
 
@@ -1484,6 +1593,7 @@ enum _Profile {
 
   /// Metres per second on an edge.
   double speed(RoutingGraph graph, int edge) {
+    if (graph.isFerry(edge)) return graph.ferrySpeed(edge) / 3.6;
     final cls = graph.classOf(edge);
     return switch (this) {
       _Profile.walk => cls == RoadClass.steps ? 0.8 : 1.35, // ~4.9 km/h

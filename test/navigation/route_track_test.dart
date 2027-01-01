@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/hazards/hazard_details.dart';
 import 'package:holdfast/navigation/route_track.dart';
+import 'package:holdfast/routing/lanes.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/road_signs.dart';
 import 'package:latlong2/latlong.dart';
@@ -272,5 +273,87 @@ void main() {
       ]),
       [80, 164, 248, 332, 416],
     );
+  });
+
+  group('by ferry', () {
+    /// A kilometre of road, five of water, and a kilometre more.
+    const a = LatLng(45, -75);
+    LatLng at(double east, [double north = 0]) =>
+        const Distance().offset(const Distance().offset(a, east, 90), north, 0);
+    final track = RouteTrack(
+      RoutePlan(
+        mode: TravelMode.car,
+        legs: [
+          RouteLeg(
+            kind: LegKind.car,
+            points: [a, at(1000), at(6000), at(7000)],
+            meters: 7000,
+            duration: const Duration(minutes: 30),
+            boats: const [(1, 2)],
+            steps: [
+              const RouteStep(instruction: 'Head east on Dock Rd', meters: 1000, turn: Turn.start, at: a),
+              RouteStep(instruction: 'Take the Island Ferry', meters: 5000, turn: Turn.straight, at: at(1000)),
+              RouteStep(instruction: 'Leave the ferry onto Shore Rd', meters: 1000, turn: Turn.straight, at: at(6000)),
+              RouteStep(instruction: 'Arrive at your destination', meters: 0, turn: Turn.arrive, at: at(7000)),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    test('the boat may sail its own way, and you still get there', () {
+      final tracker = NavTracker(track)..update(at(900));
+      NavProgress? p;
+      for (var x = 1500.0; x <= 5500; x += 500) {
+        p = tracker.update(at(x, 700));
+        expect(p.state, NavState.guiding, reason: '$x m along, 700 m to the side');
+        expect(p.at.latitude, greaterThan(45.005), reason: 'drawn on the water where it is');
+      }
+      expect(p!.next!.step.instruction, 'Leave the ferry onto Shore Rd');
+      expect(p.toNextMeters, closeTo(500, 60));
+    });
+
+    test('beside the road on land it is off the route all the same', () {
+      final tracker = NavTracker(track)..update(at(100));
+      for (var i = 0; i < 3; i++) {
+        tracker.update(at(500, 300));
+      }
+      expect(tracker.update(at(500, 300)).state, NavState.offRoute);
+    });
+  });
+
+  test('the lanes show when it is time to change over, and not long before', () {
+    const hints = [LaneHint(LaneArrow.left, LaneArrow.left), LaneHint(LaneArrow.through, 0)];
+    const a = LatLng(45, -75);
+    final turn = const Distance().offset(a, 3000, 90), end = const Distance().offset(a, 3500, 90);
+    NavTracker drive(int seconds) => NavTracker(
+      RouteTrack(
+        RoutePlan(
+          mode: TravelMode.car,
+          legs: [
+            RouteLeg(
+              kind: LegKind.car,
+              points: [a, turn, end],
+              meters: 3500,
+              duration: Duration(seconds: seconds),
+              steps: [
+                const RouteStep(instruction: 'Head east', meters: 3000, turn: Turn.start, at: a),
+                RouteStep(instruction: 'Turn left', meters: 500, turn: Turn.left, at: turn, lanes: hints),
+                RouteStep(instruction: 'Arrive', meters: 0, turn: Turn.arrive, at: end),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    List<LaneHint> at(NavTracker t, double along) => t.update(t.track.pointAt(along)).lanes;
+    // In town, 36 km/h: from 450 m before it.
+    expect(at(drive(350), 2400), isEmpty);
+    expect(at(drive(350), 2600), hints);
+    // On a motorway, 126 km/h: from about 1.5 km.
+    expect(at(drive(100), 1300), isEmpty);
+    expect(at(drive(100), 1600), hints);
+    // Past the turn they are gone.
+    expect(at(drive(100), 3100), isEmpty);
   });
 }

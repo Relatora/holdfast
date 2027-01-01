@@ -13,6 +13,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'lanes.dart';
 import 'routing_graph.dart';
 
 /// When a rule counts: each span on some days of the week (Monday is the lowest
@@ -48,11 +49,12 @@ class TurnNote {
 /// Reads the parts at the end of a pack that not every version has. It passes
 /// over those that are newer than this app.
 extension TurnReader on PackReader {
-  static const _turns = 1;
+  static const _turns = 1, _lanes = 2;
 
-  /// The forbidden rows, given where the junctions are.
-  List<TurnNote> turns(List<int> lat, List<int> lon) {
-    final notes = <TurnNote>[];
+  /// The forbidden rows, given where the junctions are, and the lanes of the
+  /// streets by half-edge, where they are known.
+  (List<TurnNote>, Map<int, Lanes>) extras(List<int> lat, List<int> lon) {
+    final notes = <TurnNote>[], lanes = <int, Lanes>{};
     while (offset < bytes.length) {
       final part = uint(), size = uint(), end = offset + size;
       if (end > bytes.length) throw const RoutingFormatException('Routing pack is truncated');
@@ -69,10 +71,22 @@ extension TurnReader on PackReader {
           final places = [for (var streets = uint(); streets > 0; streets--) (y += sint(), x += sint())];
           notes.add(TurnNote(junction, places, hours == 0 ? null : table[hours - 1]));
         }
+      } else if (part == _lanes) {
+        // Streets with the same arrows share one list.
+        final kinds = [
+          for (var left = uint(); left > 0; left--) [for (var lane = uint(); lane > 0; lane--) uint()],
+        ];
+        var edge = 0;
+        for (var left = uint(); left > 0; left--) {
+          edge += uint();
+          final forward = uint(), backward = uint();
+          if (forward > 0) lanes[edge * 2] = kinds[forward - 1];
+          if (backward > 0) lanes[edge * 2 + 1] = kinds[backward - 1];
+        }
       }
       offset = end;
     }
-    return notes;
+    return (notes, lanes);
   }
 }
 

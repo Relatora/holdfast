@@ -25,6 +25,7 @@ import '../vehicle/vehicle_sheet.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../borders/border_note.dart';
 import '../placement/search_order.dart';
+import '../routing/road_kinds.dart';
 import '../routing/usual_way.dart';
 import '../legal/legal_text.dart';
 import '../legal/legal_view.dart';
@@ -229,6 +230,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           also: 'car park lot',
         ),
+        for (final (kind, icon, about) in const [
+          (RoadKind.toll, Icons.toll_rounded, 'Where the map knows that a road costs money.'),
+          (RoadKind.highway, Icons.add_road_rounded, 'Motorways and freeways. It takes longer.'),
+          (RoadKind.ferry, Icons.directions_boat_rounded, 'By car, by bike and on foot.'),
+        ])
+          Setting(
+            FeltSwitchTile(
+              secondary: Icon(icon),
+              title: Text('Keep off ${kind.label.toLowerCase()}'),
+              subtitle: Text('$about Where there is no other way it is still used, and the directions say so.'),
+              value: settings.keepOff.contains(kind),
+              onChanged: (value) => settings.setKeepOff(kind, value),
+            ),
+            also: 'avoid no tolls motorway freeway boat pay without',
+          ),
       ]),
       SettingsSection('Search', [
         Setting(

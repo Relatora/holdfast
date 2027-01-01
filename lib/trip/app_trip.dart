@@ -319,6 +319,7 @@ class AppTrip {
         locate: locate,
         parkingNear: parkingNear,
         parksFirst: parksFirst,
+        keepsOff: () => settings.keepOff,
       );
 
   void dispose() {

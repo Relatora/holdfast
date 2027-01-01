@@ -42,19 +42,10 @@ RoutePlan joinParts(List<RoutePlan> parts, List<String> calls) {
     legs
       ..addAll(part.legs.take(part.legs.length - 1))
       ..add(
-        RouteLeg(
-          kind: last.kind,
-          points: last.points,
-          meters: last.meters,
-          duration: last.duration,
-          limits: last.limits,
-          signs: last.signs,
-          paces: last.paces,
-          steps: [
-            ...last.steps.take(last.steps.length - 1),
-            RouteStep(instruction: 'Stop at ${calls[i]}', meters: end.meters, turn: end.turn, at: end.at),
-          ],
-        ),
+        last.withSteps([
+          ...last.steps.take(last.steps.length - 1),
+          RouteStep(instruction: 'Stop at ${calls[i]}', meters: end.meters, turn: end.turn, at: end.at),
+        ]),
       );
     stops.add(RouteStop(calls[i], legs.length));
   }

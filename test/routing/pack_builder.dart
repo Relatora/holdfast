@@ -15,6 +15,11 @@ class PackBuilder {
   final _stations = <(String, LatLng)>[];
   final _turns = <({List<LatLng> places, int junction, List<(int, int, int)> hours})>[];
 
+  final _lanes = <int, (List<int>?, List<int>?)>{};
+
+  /// The arrows on the lanes of the [edge]th street put in, each way.
+  void lanes(int edge, {List<int>? forward, List<int>? backward}) => _lanes[edge] = (forward, backward);
+
   /// The vertices that other squares have too, with their number there. With
   /// this set, even empty, the pack is that of a square.
   Map<int, int>? shared;
@@ -160,6 +165,31 @@ class PackBuilder {
       final part = out.takeBytes();
       out.add(before);
       uint(1);
+      uint(part.length);
+      out.add(part);
+    }
+    if (_lanes.isNotEmpty) {
+      final before = out.takeBytes();
+      final kinds = [
+        for (final (forward, backward) in _lanes.values) ...[?forward, ?backward],
+      ];
+      uint(kinds.length);
+      for (final kind in kinds) {
+        uint(kind.length);
+        kind.forEach(uint);
+      }
+      uint(_lanes.length);
+      var edge = 0;
+      for (final e in _lanes.keys.toList()..sort()) {
+        uint(e - edge);
+        edge = e;
+        final (forward, backward) = _lanes[e]!;
+        uint(forward == null ? 0 : kinds.indexOf(forward) + 1);
+        uint(backward == null ? 0 : kinds.indexOf(backward) + 1);
+      }
+      final part = out.takeBytes();
+      out.add(before);
+      uint(2);
       uint(part.length);
       out.add(part);
     }

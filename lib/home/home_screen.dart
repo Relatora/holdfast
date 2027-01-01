@@ -124,6 +124,7 @@ import '../theme/motion.dart';
 import '../theme/switch_theme.dart' show resolveThemeMode;
 import '../training/training_hooks.dart';
 import '../routing/trip_stops.dart';
+import '../routing/road_kinds.dart';
 import '../trip/app_trip.dart';
 import 'home_deck.dart';
 import 'map_menu.dart';
@@ -2517,6 +2518,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     return OldMap(
       parking: packs.isNotEmpty && packs.every((pack) => !pack.index.knowsParking),
       signs: _directions.mapWithoutSigns == _regions.dataKey(map) && OldMap.predatesSigns(_regions.builtAt(map)),
+      tolls:
+          _directions.mode == TravelMode.car &&
+          _directions.without.contains(RoadKind.toll) &&
+          OldMap.predatesTolls(_regions.builtAt(map)),
       newer: NewerMap.of(_regions, map),
     );
   }

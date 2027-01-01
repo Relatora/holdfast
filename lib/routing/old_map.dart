@@ -34,7 +34,7 @@ enum NewerMap {
 }
 
 class OldMap {
-  const OldMap({this.parking = false, this.signs = false, this.hotels = false, required this.newer});
+  const OldMap({this.parking = false, this.signs = false, this.hotels = false, this.tolls = false, required this.newer});
 
   /// Since when the map server puts traffic lights, stop signs and railway
   /// crossings on its maps. One made later that has none is of a place that has
@@ -45,12 +45,22 @@ class OldMap {
   /// have them.
   static bool predatesSigns(DateTime? built) => built != null && built.isBefore(_signsSince);
 
+  /// Since when it puts toll roads, ferries and lanes on them (streetsSince in
+  /// server/prepare.go).
+  static final _tollsSince = DateTime.utc(2027);
+
+  /// Whether a map [built] then takes toll roads for any other.
+  static bool predatesTolls(DateTime? built) => built != null && built.isBefore(_tollsSince);
+
   /// It knows no parking, or no traffic lights, stop signs and railway
   /// crossings. That is not the same as there being none.
   final bool parking, signs;
 
   /// It knows no hotels.
   final bool hotels;
+
+  /// It can't tell which roads have a toll, and somebody wants to keep off them.
+  final bool tolls;
   final NewerMap newer;
 
   /// What to say of it; null when there is nothing to say. [parking] can be
@@ -59,6 +69,8 @@ class OldMap {
     final what = [
       if (parking && this.parking) 'parking',
       if (hotels) 'hotels',
+      // To be told of even where there is no newer one: the bill comes later.
+      if (tolls) 'toll roads',
       // Where the newest map has no lights either, there may well be none.
       if (signs && newer != NewerMap.none) 'traffic lights and stop signs',
     ];

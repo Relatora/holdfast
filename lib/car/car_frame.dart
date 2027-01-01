@@ -177,6 +177,10 @@ Map<String, Object?> carNow(CarScene s) {
       'leftSeconds': progress.remaining.inSeconds,
       'arrives': s.now.add(progress.remaining).millisecondsSinceEpoch,
       'next': step(progress.next, progress.toNextMeters),
+      if (progress.lanes.isNotEmpty)
+        'lanes': [
+          for (final lane in progress.lanes) ...[lane.arrows, lane.take],
+        ],
       'then': step(
         progress.then,
         progress.next == null || progress.then == null ? 0 : progress.then!.alongMeters - progress.next!.alongMeters,

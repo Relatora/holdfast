@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 import '../hazards/hazard.dart';
 import '../navigation/road_watch.dart';
 import '../navigation/route_track.dart';
+import '../routing/lanes.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import 'cues.dart';
@@ -189,6 +190,8 @@ class DriveVoice {
     _told = now;
     if (skip) return null;
     final what = next.step.instruction;
+    // In time to change over, and not once you are at the turn.
+    final lanes = now == 1 ? null : laneWords(next.step.lanes);
     if (now == 1) {
       // The arrival speaks for itself.
       if (next.step.turn == Turn.arrive) return null;
@@ -201,7 +204,8 @@ class DriveVoice {
     }
     // Well ahead there is nothing to do yet, so no sound either.
     return Told(
-      'In ${spokenDistance(away)}, ${now == 2 ? _atSign(p, next.alongMeters) : ''}${_lower(what)}.',
+      'In ${spokenDistance(away)}, ${now == 2 ? _atSign(p, next.alongMeters) : ''}${_lower(what)}.'
+      '${lanes == null ? '' : ' Use $lanes.'}',
       now == 2 ? _cueOf(next.step.turn) : null,
     );
   }

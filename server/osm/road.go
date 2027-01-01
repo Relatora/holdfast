@@ -33,6 +33,12 @@ const (
 	lightAtStart
 	railAtEnd
 	railAtStart
+	// Cars pay to drive here.
+	toll
+	// It is a boat (see ferry.go).
+	ferry
+	// It is one of the streets around where a ferry with cars puts in.
+	byFerry
 )
 
 // classes are the kinds of road, in the order the app numbers them.
@@ -102,6 +108,11 @@ type road struct {
 	speed uint8
 	// reversed: drawn against its direction of travel.
 	reversed bool
+	// minutes a ferry takes; 0 when nobody has written it down.
+	minutes uint16
+	lanes   *roadLanes // nil when they aren't known
+	// roundabout: it is one, or a piece of it.
+	roundabout bool
 }
 
 // tagReader is how the rules ask for a tag: "" when there is none.
@@ -118,6 +129,8 @@ func roadOf(id int64, tag tagReader, passenger bool) (road, bool) {
 			return r, false
 		}
 		r.modes, r.class = rail, classRail
+	} else if tag("route") == "ferry" && tag("highway") == "" {
+		return ferryOf(id, tag)
 	} else {
 		class, ok := highways[tag("highway")]
 		if !ok {
@@ -132,6 +145,13 @@ func roadOf(id int64, tag tagReader, passenger bool) (road, bool) {
 	speed, miles := speedOf(tag("maxspeed"))
 	if r.speed = speed; miles {
 		r.flags |= inMiles
+	}
+	if r.modes&car != 0 {
+		if tollOf(tag) {
+			r.flags |= toll
+		}
+		r.lanes = lanesOf(tag, r.flags, r.reversed)
+		r.roundabout = isRoundabout(tag)
 	}
 	if r.name = tag("name"); r.name == "" {
 		r.name = tag("ref")
@@ -163,6 +183,16 @@ func modesFor(modes uint8, tag tagReader) uint8 {
 		modes &= foot // nobody drives or rides up stairs
 	}
 	return modes
+}
+
+// tollOf tells whether a car pays. Some roads are only for lorries to pay on.
+func tollOf(tag tagReader) bool {
+	for _, key := range []string{"toll:motorcar", "toll:motor_vehicle", "toll"} {
+		if value := tag(key); value != "" {
+			return value == "yes"
+		}
+	}
+	return false
 }
 
 func onewayOf(tag tagReader) (flags uint16, reversed bool) {

@@ -207,8 +207,11 @@ func (a *Areas) status(squares []osm.Square) AreaStatus {
 // fresh tells whether a square has a file that needn't be made again.
 func (a *Areas) fresh(s osm.Square, suffix string) bool {
 	info, err := os.Stat(filepath.Join(a.dir, s.ID()+suffix))
+	if err != nil || suffix == ".routing.bin" && info.ModTime().Before(streetsSince) {
+		return false
+	}
 	// The population grid is one fixed release: there is nothing to renew.
-	return err == nil && (suffix == populationSuffix || time.Since(info.ModTime()) < squareAge)
+	return suffix == populationSuffix || time.Since(info.ModTime()) < squareAge
 }
 
 // files are the sizes of a square's files, and when the oldest and the newest
@@ -259,7 +262,7 @@ func (a *Areas) Ask(where area, from string) (AreaStatus, error) {
 		retry := time.Since(a.lacking[s]) >= extraPause && slices.ContainsFunc(squareParts, func(p squarePart) bool {
 			return extra(p.suffix) && !a.fresh(s, p.suffix)
 		})
-		if time.Since(built) >= squareAge || retry {
+		if time.Since(built) >= squareAge || !a.fresh(s, ".routing.bin") || retry {
 			needed = append(needed, s)
 		}
 	}

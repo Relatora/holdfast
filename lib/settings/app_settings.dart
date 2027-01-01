@@ -12,6 +12,7 @@ import '../vehicle/vehicle.dart';
 import '../map/map_layers.dart';
 import '../borders/border_note.dart';
 import '../placement/search_order.dart';
+import '../routing/road_kinds.dart';
 import '../routing/usual_way.dart';
 import '../theme/app_theme_mode.dart';
 import '../voice/cues.dart' show DriveSound;
@@ -60,6 +61,7 @@ class AppSettings extends ChangeNotifier {
   static const _kSearchOrder = 'search_order';
   static const _kUsualWay = 'usualWay';
   static const _kParkFirst = 'parkFirst';
+  static const _kKeepOff = 'keepOff';
   static const _kHiddenLayers = 'hiddenLayers';
   static const _kShownLayers = 'shownLayers';
   static const _kOnboardingDismissed = 'onboardingDismissed';
@@ -273,6 +275,21 @@ class AppSettings extends ChangeNotifier {
   bool get parkFirst => _prefs.getBool(_kParkFirst) ?? false;
   set parkFirst(bool value) {
     _prefs.setBool(_kParkFirst, value);
+    notifyListeners();
+  }
+
+  /// The kinds of road directions go around where they can.
+  Set<RoadKind> get keepOff {
+    final names = _prefs.getStringList(_kKeepOff) ?? const [];
+    return {
+      for (final kind in RoadKind.values)
+        if (names.contains(kind.name)) kind,
+    };
+  }
+
+  void setKeepOff(RoadKind kind, bool value) {
+    final kinds = {...keepOff}..remove(kind);
+    _prefs.setStringList(_kKeepOff, [for (final k in kinds) k.name, if (value) kind.name]);
     notifyListeners();
   }
 

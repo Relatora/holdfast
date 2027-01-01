@@ -20,6 +20,7 @@ import '../pois/opening_hours.dart' show openingTime;
 import '../pois/poi.dart' show distanceMeters, formatDistance;
 import 'directions.dart';
 import 'old_map.dart';
+import 'road_kinds.dart';
 import 'route_answer.dart';
 import 'router.dart';
 import 'stop_list.dart';
@@ -288,6 +289,7 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
           note
         else if (plan?.crossesBorder ?? false)
           const DeckNote(icon: Icons.flag_rounded, text: 'This route crosses a border. Check that you can.'),
+        if (!_steps) ..._roadNotes(d, plan),
         if (closed != null)
           DeckNote(
             icon: Icons.schedule_rounded,
@@ -410,6 +412,43 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
         ]),
       ],
     );
+  }
+
+  /// What is on the way that somebody might rather not take, and the word to
+  /// go without it.
+  static Iterable<Widget> _roadNotes(Directions d, RoutePlan? plan) sync* {
+    IconData icon(RoadKind kind) => switch (kind) {
+      RoadKind.toll => Icons.toll_rounded,
+      RoadKind.highway => Icons.add_road_rounded,
+      RoadKind.ferry => Icons.directions_boat_rounded,
+    };
+    final off = d.without, on = plan?.kinds ?? const <RoadKind>{};
+    for (final kind in RoadKind.values) {
+      final undo = d.offOnThisTrip.contains(kind);
+      if (off.contains(kind) && on.contains(kind)) {
+        yield DeckNote(
+          icon: icon(kind),
+          text: 'There is no good way around ${kind.the}.',
+          action: undo ? 'All right' : null,
+          onAction: undo ? () => d.keepOff(kind, false) : null,
+        );
+      } else if (undo) {
+        yield DeckNote(
+          icon: icon(kind),
+          text: 'Without ${kind.label.toLowerCase()} on this trip.',
+          action: 'Undo',
+          onAction: () => d.keepOff(kind, false),
+        );
+      } else if (on.contains(kind) && kind != RoadKind.highway) {
+        yield DeckNote(
+          icon: icon(kind),
+          // Some only sail in summer, or not at night, and the map can't tell.
+          text: 'This way takes ${kind.one}.${kind == RoadKind.ferry ? ' Check that it runs.' : ''}',
+          action: 'Go without',
+          onAction: () => d.keepOff(kind, true),
+        );
+      }
+    }
   }
 
   /// When it is safe to set out, along the rim. With no hour to leave by,

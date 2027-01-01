@@ -72,6 +72,7 @@ FORMAT_VERSION = 1
 # Mode bits. Must match lib/routing/routing_graph.dart.
 FOOT, BIKE, CAR, RAIL = 1, 2, 4, 8
 # Edge flags. Must match lib/routing/routing_graph.dart.
+# Ferries, toll roads and lanes only come from country files (server/osm).
 # One-way: the edge may only be travelled from -> to by this mode.
 CAR_ONEWAY, BIKE_ONEWAY = 1, 2
 # The limit is posted in miles an hour.

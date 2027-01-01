@@ -34,6 +34,14 @@ void main() {
     expect(OldMap.predatesSigns(null), isFalse, reason: 'nobody knows');
   });
 
+  test('a map from before there were toll roads says so to whoever keeps off them', () {
+    expect(OldMap.predatesTolls(DateTime.utc(2026, 12, 30)), isTrue);
+    expect(OldMap.predatesTolls(DateTime.utc(2027, 1, 2)), isFalse);
+    expect(OldMap.predatesTolls(null), isFalse, reason: 'nobody knows');
+    expect(const OldMap(tolls: true, newer: NewerMap.waiting).says(), 'This map is too old to show toll roads.');
+    expect(const OldMap(tolls: true, newer: NewerMap.none).says(), isNotNull, reason: 'the bill comes later');
+  });
+
   test('it says what is missing, and why it can not be had now', () {
     String? says(NewerMap newer, {bool parking = false, bool signs = true, bool found = false}) =>
         OldMap(parking: parking, signs: signs, newer: newer).says(parking: !found);
