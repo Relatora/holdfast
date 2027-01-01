@@ -348,14 +348,14 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
                 child: switch (d.start) {
                   final start? => DeckNote(
                     icon: Icons.trip_origin_rounded,
-                    text: atStart ? 'From ${start.label}' : 'From ${start.label}. Go works once you are there.',
+                    text: 'From ${start.label}',
                     // While you are in the trip yourself, that is moved instead.
                     action: d.goesHome ? null : 'Use my location',
                     onAction: d.goesHome ? null : () => d.useMyLocation(true),
                   ),
                   null => DeckNote(
                     icon: d.fromMyLocation ? Icons.my_location_rounded : Icons.center_focus_strong_rounded,
-                    text: d.fromMyLocation ? 'From my location' : 'Map centre. Go needs my location.',
+                    text: d.fromMyLocation ? 'From my location' : 'From the map centre',
                     action: d.fromMyLocation ? 'Use map centre' : 'Use my location',
                     onAction: () => d.useMyLocation(!d.fromMyLocation),
                   ),
@@ -394,23 +394,45 @@ class _DirectionsPanelState extends State<DirectionsPanel> {
             if (widget.onPreview != null)
               DeckButton(
                 label: 'Preview',
+                // From anywhere else it is this that works.
+                main: !atStart,
                 tooltip: 'Play the trip along the route, faster than real time',
                 onPressed: widget.onPreview,
               ),
             DeckButton(
               label: tooLate ? 'Go anyway' : 'Go',
               icon: tooLate ? null : Icons.navigation_rounded,
-              main: !tooLate,
+              main: !tooLate && atStart,
               tooltip: atStart
                   ? 'Start turn-by-turn guidance'
                   : d.start == null
                   ? 'Start from My location to go live'
                   : 'Works once you are at the start',
-              onPressed: atStart ? widget.onGo : null,
+              onPressed: atStart ? widget.onGo : () => _sayWhyNot(context),
             ),
           ],
         ]),
       ],
+    );
+  }
+
+  /// Go was pressed for a trip that starts somewhere else.
+  void _sayWhyNot(BuildContext context) {
+    final here = widget.here, from = widget.directions.origin;
+    final away = here == null || from == null ? null : const Distance().distance(here, from);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          away == null
+              ? 'Go guides you from where you are, and this trip starts somewhere else.'
+              : 'Go guides you from where you are. This trip starts ${formatDistance(away)} away.',
+        ),
+        duration: const Duration(seconds: 8),
+        persist: false,
+        action: widget.onPreview == null ? null : SnackBarAction(label: 'Preview', onPressed: widget.onPreview!),
+      ),
     );
   }
 

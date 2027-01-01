@@ -36,6 +36,7 @@ class _Group {
     this.first, {
     required this.label,
     required this.named,
+    required this.spoken,
     required this.cls,
     this.side,
     this.same = false,
@@ -50,6 +51,9 @@ class _Group {
 
   final String label;
   final bool named;
+
+  /// Its name for the voice, null when that can't say it.
+  final String? spoken;
   final RoadClass cls;
 
   /// It is a ferry.
@@ -110,7 +114,7 @@ List<RouteStep> stepsFor(
         ..meters += piece.meters
         ..end = piece.shape;
     } else {
-      groups.add(_Group(piece, i, label: label, named: name != null, cls: cls, side: side, same: same, boat: boat));
+      groups.add(_Group(piece, i, label: label, named: name != null, spoken: graph.spokenNameOf(piece.edge), cls: cls, side: side, same: same, boat: boat));
     }
   }
   _foldSlipLanes(groups);
@@ -119,13 +123,11 @@ List<RouteStep> stepsFor(
   }
   final first = groups.first;
   final way0 = 'Head ${_compass(_bearing(first.start.first, first.start[1]))}';
+  String start(_Naming name) => first.boat ? _boarding(name(first)) : '$way0${_to(' on ', first, name)}';
   return [
     RouteStep(
-      instruction: first.boat
-          ? _boarding(first)
-          : first.nameless
-          ? way0
-          : '$way0 on ${first.named ? first.label : 'the ${first.label}'}',
+      instruction: start(_onTheSign),
+      spoken: start(_aloud),
       meters: first.meters,
       turn: Turn.start,
       at: first.start.first,
@@ -177,9 +179,8 @@ RouteStep _step(List<_Group> groups, int i, List<LaneHint> Function(Turn turn, b
   // How the boat lies at the landing is nothing to steer by.
   if (g.boat || previous.boat) {
     return RouteStep(
-      instruction: g.boat
-          ? _boarding(g)
-          : 'Leave the ferry${g.nameless ? '' : ' onto ${g.named ? g.label : 'the ${g.label}'}'}',
+      instruction: g.boat ? _boarding(g.label) : 'Leave the ferry${_to(' onto ', g, _onTheSign)}',
+      spoken: g.boat ? _boarding(_aloud(g)) : 'Leave the ferry${_to(' onto ', g, _aloud)}',
       meters: g.meters,
       turn: Turn.straight,
       at: g.start.first,
@@ -188,28 +189,30 @@ RouteStep _step(List<_Group> groups, int i, List<LaneHint> Function(Turn turn, b
   final gentle = turn == Turn.straight || turn == Turn.slightLeft || turn == Turn.slightRight;
   if (gentle) turn = g.side ?? turn;
 
-  final String instruction;
-  if (g.ramp) {
+  String words(_Naming name) {
+    if (g.ramp) {
     // Where the ramp leads is worth more than that it is one.
     final after = groups.skip(i + 1).where((next) => !next.ramp).firstOrNull;
-    final leads = after != null && after.named ? ' to ${after.label}' : '';
-    instruction = switch (g) {
+    final leads = after != null && after.named ? _to(' to ', after, name) : '';
+    return switch (g) {
       _ when g.same && gentle => '${turn == Turn.slightLeft ? 'Keep left' : 'Keep right'}$leads',
       _ when !gentle => '${_verb(turn)} onto the ramp$leads',
       _ when previous.cls.isFast => 'Take the exit$leads',
       _ => 'Take the ramp$leads',
     };
-  } else if (previous.ramp && g.cls.isFast && gentle) {
-    instruction = 'Merge onto ${g.named ? g.label : 'the highway'}';
-  } else if (g.same && g.named) {
-    instruction = '${_verb(turn)} to stay on ${g.label}';
-  } else if (g.nameless) {
-    instruction = _verb(turn);
-  } else {
-    instruction = '${_verb(turn)} onto ${g.named ? g.label : 'the ${g.label}'}';
   }
+  if (previous.ramp && g.cls.isFast && gentle) {
+    return 'Merge onto ${g.named ? name(g) ?? 'the highway' : 'the highway'}';
+  }
+  if (g.same && g.named) {
+    return '${_verb(turn)} to stay on ${name(g) ?? 'the same street'}';
+  }
+  return '${_verb(turn)}${_to(' onto ', g, name)}';
+  }
+
   return RouteStep(
-    instruction: instruction,
+    instruction: words(_onTheSign),
+    spoken: words(_aloud),
     meters: g.meters,
     turn: turn,
     at: g.start.first,
@@ -268,11 +271,23 @@ bool _turnsOffLike(
 }
 
 /// "Take the Wolfe Island Ferry", "Take the ferry Kingston - Wolfe Island".
-String _boarding(_Group boat) => switch (boat.label.toLowerCase()) {
-  'ferry' => 'Take the ferry',
+/// What to call a street that has a name, or null for not at all.
+typedef _Naming = String? Function(_Group street);
+String? _onTheSign(_Group street) => street.label;
+String? _aloud(_Group street) => street.named ? street.spoken : street.label;
+
+/// " onto Bank St", " onto the path", or nothing when there is no name for it.
+String _to(String joiner, _Group g, _Naming name) => switch (name(g)) {
+  null => '',
+  _ when g.nameless => '',
+  final called => '$joiner${g.named ? called : 'the $called'}',
+};
+
+String _boarding(String? boat) => switch (boat?.toLowerCase()) {
+  null || 'ferry' => 'Take the ferry',
   final name when name.contains('ferry') =>
-    'Take the ${boat.label.replaceFirst(RegExp('^the ', caseSensitive: false), '')}',
-  _ => 'Take the ferry ${boat.label}',
+    'Take the ${boat!.replaceFirst(RegExp('^the ', caseSensitive: false), '')}',
+  _ => 'Take the ferry $boat',
 };
 
 String _verb(Turn turn) => switch (turn) {

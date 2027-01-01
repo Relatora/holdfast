@@ -204,6 +204,12 @@ class Directions extends ChangeNotifier {
   List<TripStop> get points => [if (origin case final from?) _start ?? _firstStart(from), ...places];
   TripStop _firstStart(LatLng at) => TripStop(at, fromMyLocation ? 'My location' : 'The map centre');
 
+  /// Where the map was centred is somewhere else by now. Anywhere but at the
+  /// start, that is a spot like any other.
+  static const spot = 'A spot on the map';
+  TripStop _nowSpot(TripStop p) =>
+      !fromMyLocation && _start == null && p.at == origin && p.label == 'The map centre' ? TripStop(p.at, spot) : p;
+
   /// What the trip started from before that, and whether it was your position.
   LatLng? _swappedFrom;
   bool _swappedMine = false;
@@ -373,6 +379,7 @@ class Directions extends ChangeNotifier {
     if (!isOpen || from == null) return;
     if (to.length < 2) return close();
     to = _parkedLast(to);
+    if (to.first != points.first) to = [for (final p in to) _nowSpot(p)];
     final first = to.first;
     if (first == points.first) return setPlaces(to.sublist(1));
     if (_start == null) {
@@ -438,7 +445,7 @@ class Directions extends ChangeNotifier {
     final from = origin, to = door;
     if (from == null || to == null) return;
     final mine = ++_question, toLabel = doorLabel;
-    final end = _start ?? _firstStart(from);
+    final end = _start ?? _nowSpot(_firstStart(from));
     // Not when another destination was chosen since: that is where it starts.
     final asItWas = swapsBack;
     if (_start == null) {

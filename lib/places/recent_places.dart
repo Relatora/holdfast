@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../map/distance.dart';
+import '../routing/directions.dart' show Directions;
 import '../routing/trip_stops.dart';
 import 'saved_places.dart';
 
@@ -17,7 +18,7 @@ abstract final class Nameless {
   static const parkedCar = 'your car';
   static const marked = 'the marked spot';
   static const opened = 'The place you opened';
-  static const all = {'', parkedCar, marked, opened};
+  static const all = {'', parkedCar, marked, opened, Directions.spot};
 }
 
 /// The places of the trips you set off on, newest first. Like the saved ones

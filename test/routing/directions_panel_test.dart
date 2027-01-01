@@ -110,7 +110,7 @@ void main() {
     await tester.ensureVisible(find.byTooltip('Swap start and destination'));
     await tester.pumpAndSettle();
     await photo(tester, 'swap-centre');
-    expect(find.text('Map centre. Go needs my location.'), findsOneWidget);
+    expect(find.text('From the map centre'), findsOneWidget);
     expect(find.text('Use my location'), findsOneWidget);
     expect(tester.getSize(find.byTooltip('Swap start and destination')).width, greaterThanOrEqualTo(48));
     expect(tester.takeException(), isNull);

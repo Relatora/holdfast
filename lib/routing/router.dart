@@ -14,6 +14,7 @@ import '../borders/borders.dart';
 import 'lanes.dart';
 import 'road_kinds.dart';
 import 'road_signs.dart';
+import '../voice/sayable.dart';
 import 'routing_graph.dart';
 import 'steps.dart';
 
@@ -56,8 +57,12 @@ class RouteStep {
     required this.turn,
     required this.at,
     this.lanes = const [],
-  });
+    String? spoken,
+  }) : spoken = spoken ?? instruction;
   final String instruction;
+
+  /// The same for the voice, which can't say a name in another alphabet.
+  final String spoken;
   final double meters;
   final Turn turn;
 
@@ -1000,6 +1005,7 @@ class Router {
         steps: [
           RouteStep(
             instruction: 'Change trains at ${station.name}',
+            spoken: 'Change trains at ${sayable(station.name) ?? 'the next station'}',
             meters: 0,
             turn: Turn.straight,
             at: station.position,
@@ -1516,15 +1522,16 @@ class Router {
 
     final steps = boardAt != null
         ? [
-            RouteStep(instruction: 'Board at ${boardAt.name}', meters: 0, turn: Turn.start, at: boardAt.position),
+            RouteStep(instruction: 'Board at ${boardAt.name}', spoken: 'Board at ${sayable(boardAt.name) ?? 'the station'}', meters: 0, turn: Turn.start, at: boardAt.position),
             RouteStep(
               instruction: 'Ride the train ${_distance(meters)} to ${alightAt!.name} '
                   '(estimated: no live timetables offline)',
+              spoken: 'Ride the train ${_distance(meters)} to ${sayable(alightAt.name) ?? 'your station'}',
               meters: meters,
               turn: Turn.straight,
               at: boardAt.position,
             ),
-            RouteStep(instruction: 'Get off at ${alightAt.name}', meters: 0, turn: Turn.arrive, at: alightAt.position),
+            RouteStep(instruction: 'Get off at ${alightAt.name}', spoken: 'Get off at ${sayable(alightAt.name) ?? 'the station'}', meters: 0, turn: Turn.arrive, at: alightAt.position),
           ]
         : stepsFor(graph, way, arrive, allows: (edge, backwards) => profile.allows(graph, edge, backwards), lanes: profile == _Profile.car);
 

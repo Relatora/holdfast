@@ -154,9 +154,9 @@ void main() {
       await tester.ensureVisible(swap('Swap them back'));
       await settle();
       await photo(tester, 'swap-after-$look');
-      expect(find.text('From Hinode Hardware and Garden. Go works once you are there.'), findsOneWidget);
+      expect(find.text('From Hinode Hardware and Garden'), findsOneWidget);
       expect(find.textContaining('My location, '), findsOneWidget);
-      expect(go().onPressed, isNull);
+      expect(go().main, isFalse, reason: 'from here it can only say why not');
       final back = trip.directions.plan!;
       expect(const Distance().distance(back.points.first, shop), lessThan(20));
       expect(const Distance().distance(back.points.last, home), lessThan(20));

@@ -15,6 +15,7 @@ import '../routing/lanes.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import 'cues.dart';
+import 'sayable.dart';
 
 /// Something to tell the driver: in [words], or as a [cue] where those are
 /// not wanted.
@@ -73,7 +74,8 @@ class DriveVoice {
     if (_arrived) return null;
     if (p.state == NavState.arrived) {
       _arrived = true;
-      return Told('You have arrived at $destination.', Cue.arrived);
+      final there = sayable(destination);
+      return Told(there == null ? 'You have arrived.' : 'You have arrived at $there.', Cue.arrived);
     }
     if (p.state == NavState.offRoute) {
       if (rerouteFailed && !_failed) {
@@ -89,7 +91,8 @@ class DriveVoice {
     if (p.stopsDone > _stopsDone) {
       _stopsDone = p.stopsDone;
       final next = _stopsDone < track.stops.length ? track.stops[_stopsDone].label : destination;
-      return Told('You have reached ${track.stops[_stopsDone - 1].label}. Next, $next.', Cue.arrived);
+      final here = sayable(track.stops[_stopsDone - 1].label) ?? 'your stop', then = sayable(next);
+      return Told('You have reached $here.${then == null ? '' : ' Next, $then.'}', Cue.arrived);
     }
 
     // A hazard goes before a turn: the turn is told again as it gets closer.
@@ -103,7 +106,7 @@ class DriveVoice {
     if (!_started) {
       _started = true;
       final first = track.steps.firstOrNull;
-      return Told([if (first != null) '${first.step.instruction}.', ?turn?.words].join(' '), Cue.route);
+      return Told([if (first != null) '${first.step.spoken}.', ?turn?.words].join(' '), Cue.route);
     }
     return turn;
   }
@@ -189,7 +192,7 @@ class DriveVoice {
     final skip = now == 3 && away < close * 1.6;
     _told = now;
     if (skip) return null;
-    final what = next.step.instruction;
+    final what = next.step.spoken;
     // In time to change over, and not once you are at the turn.
     final lanes = now == 1 ? null : laneWords(next.step.lanes);
     if (now == 1) {
@@ -197,7 +200,7 @@ class DriveVoice {
       if (next.step.turn == Turn.arrive) return null;
       final then = p.then;
       return Told(
-        then == null ? '$what.' : '$what, then ${_lower(then.step.instruction)}.',
+        then == null ? '$what.' : '$what, then ${_lower(then.step.spoken)}.',
         _cueOf(next.step.turn),
         atTurn: true,
       );
