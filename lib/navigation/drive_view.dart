@@ -24,6 +24,8 @@ import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import '../traffic/road_traffic.dart';
+import '../routing/lanes.dart';
+import 'lane_view.dart';
 import 'other_ways.dart';
 import 'route_track.dart';
 import '../map/map_palette.dart';
@@ -112,10 +114,16 @@ class ManeuverSign extends StatelessWidget {
     };
 
     final then = p?.state == NavState.guiding ? p?.then : null;
+    final lanes = p?.state == NavState.guiding && problem == null ? p!.lanes : const <LaneHint>[];
     final foreground = colors.onChrome;
     return Semantics(
       liveRegion: true,
-      label: [?distance, overline, headline].join(', '),
+      label: [
+        ?distance,
+        overline,
+        headline,
+        if (laneWords(lanes) case final words?) 'use $words',
+      ].join(', '),
       child: Material(
         color: colors.chrome,
         elevation: 4,
@@ -179,6 +187,18 @@ class ManeuverSign extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: lanes.isEmpty
+                  ? const SizedBox(width: double.infinity)
+                  : Container(
+                      width: double.infinity,
+                      color: foreground.withValues(alpha: 0.1),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      child: LaneRow(lanes, color: foreground),
+                    ),
             ),
             // "Then": a turn so soon after the next one that it's worth
             // knowing now.

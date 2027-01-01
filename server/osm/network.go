@@ -67,6 +67,7 @@ func (n *Network) nodesOf(i int, buffer []uint32) []uint32 {
 // Between two of them a road is one edge however often it bends, which keeps
 // the search fast and the file small.
 func (n *Network) junctions() []uint8 {
+	n.timeFerries()
 	n.arms = n.countArms()
 	usage := make([]uint8, len(n.lat))
 	use := func(node uint32) { usage[node] = min(2, usage[node]+1) }
@@ -156,11 +157,13 @@ type edge struct {
 	// length in metres.
 	length float64
 	flags  uint16
+	lanes  *roadLanes // nil when they aren't known
 }
 
 // edges calls visit for every stretch of road, always in the same order.
 func (n *Network) edges(usage []uint8, visit func(edge)) {
 	var buffer []uint32
+	landings, roundabouts := n.landings(), n.roundabouts()
 	for i := range n.roads {
 		buffer = n.nodesOf(i, buffer)
 		if len(buffer) < 2 {
@@ -173,7 +176,12 @@ func (n *Network) edges(usage []uint8, visit func(edge)) {
 				continue
 			}
 			if length > 0 {
-				visit(edge{i, buffer[start : j+1], length, n.roads[i].flags | n.signFlags(i, buffer, start, j)})
+				e := edge{road: i, nodes: buffer[start : j+1], length: length, flags: n.roads[i].flags | n.signFlags(i, buffer, start, j)}
+				if n.atLanding(e, landings) {
+					e.flags |= byFerry
+				}
+				e.lanes = n.lanesAt(e, roundabouts)
+				visit(e)
 			}
 			start, length = j, 0
 		}
@@ -305,7 +313,7 @@ func (n *Network) Within(area Box) []byte {
 //	                                                    # from the one before
 //
 // Both can go on with more parts, each its number, its length in bytes and its
-// content. The only one so far is the forbidden turns (see turn.go).
+// content: the forbidden turns (see turn.go) and the lanes (see lane.go).
 type pack struct {
 	names    []string
 	nameOf   map[string]uint64
@@ -315,6 +323,7 @@ type pack struct {
 	edges    writer
 	stations []station
 	turns    []turn
+	lanes    []laneRow
 	shape    []int
 }
 
@@ -347,6 +356,9 @@ func (p *pack) add(n *Network, e edge, turns []turn) {
 	}
 	from, to := e.nodes[0], e.nodes[len(e.nodes)-1]
 	p.shape = n.simplify(e.nodes, p.shape[:0])
+	if e.lanes != nil {
+		p.lanes = append(p.lanes, laneRow{p.count, e.lanes})
+	}
 	p.count++
 	for _, value := range []uint64{
 		p.vertex(from), p.vertex(to), uint64(math.RoundToEven(e.length * 10)),
@@ -396,6 +408,11 @@ func (p *pack) encode(n *Network, shared []bool) []byte {
 	}
 	if part := p.turnsPart(n); part != nil {
 		w.uint(partTurns)
+		w.uint(uint64(len(part)))
+		w = append(w, part...)
+	}
+	if part := p.lanesPart(); part != nil {
+		w.uint(partLanes)
 		w.uint(uint64(len(part)))
 		w = append(w, part...)
 	}

@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import 'lanes.dart';
+import 'road_kinds.dart';
 import 'road_signs.dart';
 import 'turn_rules.dart';
 
@@ -34,6 +36,16 @@ abstract final class EdgeFlags {
   /// driven the other way.
   static const stopAtEnd = 8, stopAtStart = 16, lightAtEnd = 32, lightAtStart = 64;
   static const railAtEnd = 128, railAtStart = 256;
+
+  /// Cars pay to drive here.
+  static const toll = 512;
+
+  /// It is a boat. Its limit is no limit, but the speed that makes it take as
+  /// long as the crossing does, with the wait for it.
+  static const ferry = 1024;
+
+  /// It is one of the streets around where a ferry with cars puts in.
+  static const byFerry = 2048;
 
   /// Any of those signs.
   static const signs = stopAtEnd | stopAtStart | lightAtEnd | lightAtStart | railAtEnd | railAtStart;
@@ -104,6 +116,7 @@ class RoutingGraph {
     required this.shapeLon,
     required this.stations,
     this.turnNotes = const [],
+    this.lanes = const {},
   }) {
     _buildAdjacency();
   }
@@ -126,11 +139,43 @@ class RoutingGraph {
   /// The turns a car may not make, as the pack has them.
   final List<TurnNote> turnNotes;
 
+  /// The lanes of a street in the direction it is driven, by half-edge as in
+  /// [adjacency]. Of most streets they aren't known.
+  final Map<int, Lanes> lanes;
+
   /// The same for the search, worked out when a route first needs it.
   late final TurnRules turns = TurnRules(this);
 
   /// Whether there is a stop sign, a traffic light or a railway crossing.
   late final bool hasSigns = edgeFlags.any((f) => f & EdgeFlags.signs != 0);
+
+  bool isFerry(int edge) => edgeFlags[edge] & EdgeFlags.ferry != 0;
+
+  /// How fast that ferry gets you across, in km/h, with the wait for it. See
+  /// `ferryPace` in server/osm/ferry.go.
+  double ferrySpeed(int edge) {
+    final pace = edgeMaxSpeed[edge];
+    return pace == 0
+        ? 5
+        : pace <= 100
+        ? pace / 10
+        : pace - 90;
+  }
+
+  /// Where the ferries put in, in micro-degrees, each place once.
+  late final List<(int lat, int lon)> landings = {
+    for (var e = 0; e < edgeCount; e++)
+      if (isFerry(e))
+        for (final v in [edgeFrom[e], edgeTo[e]]) (vertexLat[v], vertexLon[v]),
+  }.toList();
+
+  /// What [edge] is of the roads that can be kept off, as bits.
+  int kindsOf(int edge) {
+    final flags = edgeFlags[edge];
+    return (flags & EdgeFlags.toll != 0 ? RoadKind.toll.bit : 0) |
+        (flags & EdgeFlags.ferry != 0 ? RoadKind.ferry.bit : 0) |
+        (edgeClass[edge] == RoadClass.motorway.index ? RoadKind.highway.bit : 0);
+  }
 
   /// Compressed adjacency: vertex v's half-edges are
   /// adjacency[adjacencyStart[v] .. adjacencyStart[v+1]], each encoded as
@@ -149,7 +194,7 @@ class RoutingGraph {
   double lengthMeters(int edge) => edgeLengthDm[edge] / 10;
 
   /// The posted limit of [edge], when the map has it.
-  SpeedLimit? limitOf(int edge) => edgeMaxSpeed[edge] == 0
+  SpeedLimit? limitOf(int edge) => edgeMaxSpeed[edge] == 0 || isFerry(edge)
       ? null
       : SpeedLimit(edgeMaxSpeed[edge], miles: edgeFlags[edge] & EdgeFlags.miles != 0);
 
@@ -240,7 +285,7 @@ class RoutingGraph {
     final stations = r.stations();
     // How a square joins the next is for `TripStreets`.
     if (version >= 2) r.joins();
-    final turns = r.turns(vLat, vLon);
+    final (turns, lanes) = r.extras(vLat, vLon);
 
     return RoutingGraph(
       names: names,
@@ -259,6 +304,7 @@ class RoutingGraph {
       shapeLon: Int32List.fromList(sLon),
       stations: stations,
       turnNotes: turns,
+      lanes: lanes,
     );
   }
 }

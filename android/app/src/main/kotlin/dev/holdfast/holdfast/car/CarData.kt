@@ -34,7 +34,12 @@ data class CarNow(
     val detour: Detour? = null,
     /** Where the trip goes will be closed: whether to go at all. */
     val closing: Closing? = null,
+    /** The lanes before the next turn, from the left, once it is time to change over. */
+    val lanes: List<LaneHint> = emptyList(),
 ) {
+    /** The arrows on a lane (lib/routing/lanes.dart) and the one of them to follow, 0 when it isn't the lane to be in. */
+    data class LaneHint(val arrows: Int, val take: Int)
+
     enum class Mode { LOOKING, GUIDING, OFF_ROUTE, ARRIVED }
 
     /** The answer: nothing reaches you, something will, it has. */
@@ -96,6 +101,7 @@ data class CarNow(
                 arrives = (m["arrives"] as Number?)?.toLong() ?: 0,
                 next = turn("next"),
                 then = turn("then"),
+                lanes = (m["lanes"] as List<*>?).orEmpty().map { (it as Number).toInt() }.chunked(2) { (arrows, take) -> LaneHint(arrows, take) },
                 alert = (m["alert"] as Map<*, *>?)?.let {
                     Ahead(
                         it["id"] as String,

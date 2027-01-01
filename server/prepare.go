@@ -25,9 +25,9 @@ package main
 // AutoRefresh). Apps compare each region's builtAt in index.json with their
 // own copy to offer the update.
 //
-// What the tools write improves too. When the places list gets a new format,
-// AutoRefresh rebuilds the lists in an older one right away, whatever their
-// age, and only those: the map itself can be gigabytes and hasn't changed.
+// What the tools write improves too. When the places list or the streets can say
+// more than they did, AutoRefresh rebuilds the older ones right away, whatever
+// their age, and only those: the map itself can be gigabytes and hasn't changed.
 
 import (
 	"context"
@@ -103,8 +103,9 @@ type Job struct {
 	// Refresh is true for a rebuild of a region that was already hosted.
 	Refresh bool `json:"refresh,omitempty"`
 
-	// placesOnly is a refresh of nothing but the places list.
-	placesOnly bool
+	// outdatedOnly is a refresh of nothing but the places list or the streets,
+	// whichever is from before the server knew to put more in it.
+	outdatedOnly bool
 }
 
 // Builder produces a region's files in the regions directory. The real one
@@ -197,7 +198,7 @@ func (p *Preparer) Start(id string) (Job, error) {
 // (and keep being served) until each new one is complete.
 func (p *Preparer) Refresh(id string) (Job, error) { return p.refresh(id, false) }
 
-func (p *Preparer) refresh(id string, placesOnly bool) (Job, error) {
+func (p *Preparer) refresh(id string, outdatedOnly bool) (Job, error) {
 	region, err := p.buildable(id)
 	if err != nil {
 		return Job{}, err
@@ -209,12 +210,12 @@ func (p *Preparer) refresh(id string, placesOnly bool) (Job, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if job, ok := p.jobs[id]; ok && (job.State == JobQueued || job.State == JobRunning) {
-		if job.State == JobQueued && !placesOnly {
-			job.placesOnly = false // more is wanted than was queued
+		if job.State == JobQueued && !outdatedOnly {
+			job.outdatedOnly = false // more is wanted than was queued
 		}
 		return p.snapshot(job), nil
 	}
-	job := &Job{RegionID: id, State: JobQueued, BytesTotal: region.ApproxBytes, Refresh: true, placesOnly: placesOnly}
+	job := &Job{RegionID: id, State: JobQueued, BytesTotal: region.ApproxBytes, Refresh: true, outdatedOnly: outdatedOnly}
 	p.jobs[id] = job
 	p.queue <- id
 	return p.snapshot(job), nil
@@ -273,7 +274,7 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 	defer ticker.Stop()
 	for {
 		for _, id := range p.refreshDue(time.Now(), maxAge) {
-			log.Printf("refresh %s: older than %s, its places are in an older format, or it lacks house numbers or businesses", id, maxAge)
+			log.Printf("refresh %s: older than %s, its places or streets are from before there was more in them, or it lacks house numbers or businesses", id, maxAge)
 		}
 		select {
 		case <-ctx.Done():
@@ -284,7 +285,7 @@ func (p *Preparer) AutoRefresh(ctx context.Context, maxAge, interval time.Durati
 }
 
 // refreshDue queues a refresh of every hosted region whose map was built before
-// now-maxAge, of the places list alone where only that is outdated, and of the
+// now-maxAge, of the places list or the streets where only they are outdated, and of the
 // house numbers and businesses where only they are missing, and returns their
 // ids. A region queued in the last day is skipped: if its refresh failed (the
 // planet build or Overpass was down), trying again every hour would only add
@@ -298,7 +299,8 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 			continue
 		}
 		old := now.Sub(built) >= maxAge
-		if !old && !p.placesOutdated(region) && !p.lacksCountryParts(region) {
+		outdated := p.placesOutdated(region) || p.streetsOutdated(region)
+		if !old && !outdated && !p.lacksCountryParts(region) {
 			continue
 		}
 		p.mu.Lock()
@@ -308,7 +310,7 @@ func (p *Preparer) refreshDue(now time.Time, maxAge time.Duration) []string {
 			continue
 		}
 		var err error
-		if old || p.placesOutdated(region) {
+		if old || outdated {
 			_, err = p.refresh(id, !old)
 		} else {
 			// A map from before there were house numbers or businesses: Start
@@ -437,6 +439,22 @@ func wantsCells(region CatalogRegion) bool {
 // complete is true when nothing is left to build. A map whose supply list
 // or routing pack failed earlier (Overpass is a shared, sometimes overloaded
 // service) is not complete, so asking again retries just what is missing.
+
+// streetsSince is when the server began to put ferries, toll roads and lanes in
+// the streets. Those made before are made again; whoever has them on a device
+// sees an update of a few megabytes.
+var streetsSince = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// streetsOutdated tells whether a hosted region's streets are from before that.
+// Without country files the new ones would know no more.
+func (p *Preparer) streetsOutdated(region CatalogRegion) bool {
+	if !wantsRoutes(region) || !p.builder.ReadsCountries() {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(p.dir, region.ID+".routing.bin"))
+	return err == nil && info.ModTime().Before(streetsSince)
+}
+
 func (p *Preparer) complete(region CatalogRegion) bool {
 	return p.exists(region.ID+".pmtiles") &&
 		(!wantsSupplies(region) || p.exists(region.ID+".pois.json")) &&
@@ -484,10 +502,10 @@ func (p *Preparer) work(ctx context.Context) {
 
 func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 	p.mu.Lock()
-	refresh, placesOnly := p.jobs[region.ID].Refresh, p.jobs[region.ID].placesOnly
+	refresh, outdatedOnly := p.jobs[region.ID].Refresh, p.jobs[region.ID].outdatedOnly
 	p.mu.Unlock()
-	if placesOnly {
-		p.runPlaces(ctx, region)
+	if outdatedOnly {
+		p.runOutdated(ctx, region)
 		return
 	}
 	// A refresh rebuilds everything that comes from OpenStreetMap. The
@@ -566,14 +584,26 @@ func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 	log.Printf("prepare %s: done", region.ID)
 }
 
-// runPlaces rebuilds a hosted region's places list and nothing else. The old
-// list stays when that fails.
-func (p *Preparer) runPlaces(ctx context.Context, region CatalogRegion) {
-	p.update(region.ID, func(j *Job) { j.State, j.Step, j.BytesDone = JobRunning, "supplies", j.BytesTotal })
-	log.Printf("prepare %s: importing supply locations again, for format %d", region.ID, poisFormat)
-	if err := p.builder.BuildPois(ctx, region); err != nil {
-		log.Printf("prepare %s: supplies failed: %v", region.ID, err)
-		p.update(region.ID, func(j *Job) { j.State, j.Step, j.Error = JobFailed, "", err.Error() })
+// runOutdated rebuilds a hosted region's places list and streets where they are
+// outdated, and nothing else. The old ones stay when that fails.
+func (p *Preparer) runOutdated(ctx context.Context, region CatalogRegion) {
+	var failed error
+	again := func(step, what string, build func(context.Context, CatalogRegion) error) {
+		p.update(region.ID, func(j *Job) { j.State, j.Step, j.BytesDone = JobRunning, step, j.BytesTotal })
+		log.Printf("prepare %s: making the %s again, with what was added to them", region.ID, what)
+		if err := build(ctx, region); err != nil {
+			log.Printf("prepare %s: %s failed: %v", region.ID, step, err)
+			failed = errors.Join(failed, err)
+		}
+	}
+	if p.placesOutdated(region) {
+		again("supplies", "places", p.builder.BuildPois)
+	}
+	if p.streetsOutdated(region) {
+		again("routes", "streets", p.builder.BuildRoutes)
+	}
+	if failed != nil {
+		p.update(region.ID, func(j *Job) { j.State, j.Step, j.Error = JobFailed, "", failed.Error() })
 		return
 	}
 	p.update(region.ID, func(j *Job) { j.State, j.Step = JobDone, "" })

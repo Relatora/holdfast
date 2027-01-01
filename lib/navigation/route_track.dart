@@ -14,6 +14,7 @@ import '../hazards/hazard.dart';
 import '../hazards/hazard_engine.dart' show onlyItsFeedDecides;
 import '../hazards/same_event.dart' show isYourSide;
 import '../routing/directions.dart' show avoidAreas;
+import '../routing/lanes.dart';
 import '../routing/road_signs.dart';
 import '../routing/router.dart';
 import '../signs/added_sign.dart';
@@ -69,6 +70,7 @@ class RouteTrack {
     this._limits,
     this._oneWays,
     this._posted,
+    this._boats,
   );
 
   factory RouteTrack(RoutePlan plan) {
@@ -80,7 +82,7 @@ class RouteTrack {
     final accesses = <int>{};
     final limits = <(double, SpeedLimit?)>[];
     final oneWays = <(double, bool)>[];
-    final posted = <TrackSign>[];
+    final posted = <TrackSign>[], boats = <(double, double)>[];
     for (final (i, leg) in plan.legs.indexed) {
       final paceAt = _pacesOf(leg);
       final legStart = points.length;
@@ -121,6 +123,9 @@ class RouteTrack {
       for (final (point, oneWay) in leg.oneWays) {
         oneWays.add((reached[point], oneWay));
       }
+      for (final (from, to) in leg.boats) {
+        boats.add((reached[from], reached[to]));
+      }
       for (final (point, sign) in leg.signs) {
         posted.add(TrackSign(sign, reached[point]));
       }
@@ -128,7 +133,7 @@ class RouteTrack {
         if (stop.legs == i + 1) stops.add(TrackStop(stop.label, along.last));
       }
     }
-    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, oneWays, posted);
+    return RouteTrack._(plan, points, along, seconds, steps, stops, accesses, limits, oneWays, posted, boats);
   }
 
   /// How many seconds a metre takes on the stretch of [leg] that ends at one of
@@ -182,6 +187,12 @@ class RouteTrack {
 
   final List<(double, SpeedLimit?)> _limits;
   final List<(double, bool)> _oneWays;
+
+  /// Where it goes by ferry.
+  final List<(double, double)> _boats;
+
+  /// Whether that is by ferry, [along] metres down the route.
+  bool isBoatAt(double along) => _boats.any((b) => along >= b.$1 && along < b.$2);
 
   /// Every sign that the map has on the way, in order.
   final List<TrackSign> _posted;
@@ -599,9 +610,13 @@ class NavProgress {
     required this.then,
     required this.hazards,
     this.stopsDone = 0,
+    this.lanes = const [],
   });
 
   final NavState state;
+
+  /// The lanes before the next turn, once it is time to change over.
+  final List<LaneHint> lanes;
 
   /// How many of the track's stops you have been to.
   final int stopsDone;
@@ -643,6 +658,9 @@ class NavTracker {
   /// Further than this from the route counts as off it.
   final double offRouteMeters;
 
+  /// As far as a ferry can be from the line on the map.
+  static const boatMeters = 3000.0;
+
   /// Closer than this to the end counts as arrived.
   final double arriveMeters;
 
@@ -651,6 +669,9 @@ class NavTracker {
 
   /// The turn after the next shows when it is this close after it.
   static const thenWithinMeters = 150.0;
+
+  /// The lanes show when the turn is this near, whichever comes first.
+  static const lanesMeters = 250.0, lanesSeconds = 45.0;
 
   /// Hazards are looked for this far down the road.
   static const lookAheadMeters = 3000.0;
@@ -690,7 +711,10 @@ class NavTracker {
     // A rough fix can't tell a parallel street from the route; allow for
     // half its error before calling it off route.
     final limit = offRouteMeters + math.min(accuracyMeters, 60) / 2;
-    final off = snap.offMeters > limit;
+    // A boat goes its own way over the water. Nobody on it has taken a wrong
+    // turn.
+    final afloat = snap.offMeters < boatMeters && track.isBoatAt(snap.alongMeters);
+    final off = snap.offMeters > limit && !afloat;
     _offCount = off ? _offCount + 1 : 0;
     if (!off) _along = snap.alongMeters;
     if (!off && to != null && to - snap.alongMeters <= arriveMeters) {
@@ -721,9 +745,15 @@ class NavTracker {
       }
     }
 
+    final toNext = next == null ? 0.0 : next.alongMeters - along;
+    final lanesNow =
+        next != null &&
+        (toNext <= lanesMeters || track.secondsAt(next.alongMeters) - track.secondsAt(along) <= lanesSeconds);
+
     return NavProgress(
       state: state,
-      at: off ? at : snap.point,
+      lanes: lanesNow ? next.step.lanes : const [],
+      at: snap.offMeters > limit ? at : snap.point,
       alongMeters: along,
       offMeters: snap.offMeters,
       heading: track.bearingAt(along + 1),

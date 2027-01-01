@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/placement/address_search.dart';
 import 'package:holdfast/routing/area_streets.dart';
+import 'package:holdfast/routing/lanes.dart';
+import 'package:holdfast/routing/road_kinds.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/routing/trip_streets.dart';
@@ -157,5 +159,34 @@ void main() {
     // The same road in two squares is one result, where it is nearest.
     final found = StreetIndex(named('main road')).streets('main road', near: _end);
     expect(found.single.point.longitude, closeTo(140.40, 1e-6));
+  });
+
+  test('a long trip keeps the boats, the streets that lead onto them, and the lanes', () {
+    final p = PackBuilder()..shared = {};
+    final a = p.vertex(_start.latitude, _start.longitude), pier = p.vertex(35.70, 139.60);
+    final far = p.vertex(35.70, 139.80), joint = p.vertex(_middle.latitude, _middle.longitude);
+    p
+      ..edge(a, p.vertex(35.71, 139.30), name: 'Start Lane')
+      ..edge(pier, p.vertex(35.71, 139.60), name: 'Halfway Lane')
+      ..edge(a, pier, name: 'Pier Lane', flags: EdgeFlags.byFerry)
+      ..edge(pier, far, name: 'Bay Ferry', cls: RoadClass.road, flags: EdgeFlags.ferry, maxSpeed: 110)
+      ..edge(far, joint, name: 'Main Road', cls: RoadClass.primary)
+      ..shared![joint] = _joint
+      ..lanes(1, forward: [LaneArrow.left, LaneArrow.right])
+      ..lanes(4, forward: [LaneArrow.left, LaneArrow.through], backward: [LaneArrow.through, LaneArrow.right]);
+    final graph = join({..._squares(), _west: p.build()}, limits: tight).graph;
+    int street(String name) => [
+      for (var e = 0; e < graph.edgeCount; e++)
+        if (graph.nameOf(e) == name) e,
+    ].first;
+    expect(graph.names, isNot(contains('Halfway Lane')));
+    final road = street('Main Road');
+    expect(graph.lanes, {
+      road * 2: [LaneArrow.left, LaneArrow.through],
+      road * 2 + 1: [LaneArrow.through, LaneArrow.right],
+    }, reason: 'on their own street, although others were left out');
+    final plan = Router(graph).plan(_start, _end, TravelMode.car);
+    expect(plan.kinds, {RoadKind.ferry});
+    expect(plan.steps.map((s) => s.instruction), containsAllInOrder(['Take the Bay Ferry', 'Leave the ferry onto Main Road']));
   });
 }

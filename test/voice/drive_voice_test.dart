@@ -4,6 +4,7 @@ import 'package:holdfast/hazards/hazard.dart';
 import 'package:holdfast/navigation/road_watch.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/road_signs.dart';
+import 'package:holdfast/routing/lanes.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/voice/cues.dart';
 import 'package:holdfast/voice/drive_voice.dart';
@@ -13,7 +14,11 @@ import 'package:latlong2/latlong.dart';
 const _far = Distance();
 
 /// Two kilometres east: a turn 1500 m along, another 60 m after it.
-RoutePlan _road({TravelMode mode = TravelMode.car, Map<double, RoadSign> signs = const {}}) {
+RoutePlan _road({
+  TravelMode mode = TravelMode.car,
+  Map<double, RoadSign> signs = const {},
+  List<LaneHint> lanes = const [],
+}) {
   const a = LatLng(45, -75);
   LatLng at(double m) => _far.offset(a, m, 90);
   return RoutePlan(
@@ -27,7 +32,7 @@ RoutePlan _road({TravelMode mode = TravelMode.car, Map<double, RoadSign> signs =
         duration: Duration(seconds: mode == TravelMode.car ? 130 : 1500),
         steps: [
           const RouteStep(instruction: 'Head east on Long Rd', meters: 1500, turn: Turn.start, at: a),
-          RouteStep(instruction: 'Turn left onto Fork Rd', meters: 60, turn: Turn.left, at: at(1500)),
+          RouteStep(instruction: 'Turn left onto Fork Rd', meters: 60, turn: Turn.left, at: at(1500), lanes: lanes),
           RouteStep(instruction: 'Turn right onto Last St', meters: 440, turn: Turn.right, at: at(1560)),
           RouteStep(instruction: 'Arrive at your destination', meters: 0, turn: Turn.arrive, at: at(2000)),
         ],
@@ -184,5 +189,17 @@ void main() {
     expect(await const Speaker().say('Stop sign ahead.', after: true), isTrue);
     expect(await const Speaker().play(Cue.left), isTrue);
     expect(said.last, cueSound(Cue.left));
+  });
+
+  test('says which lane to be in while there is time to change over, not at the turn', () {
+    const left = LaneArrow.left, ahead = LaneArrow.through;
+    final said = _travel(_road(lanes: const [LaneHint(left, left), LaneHint(left, left), LaneHint(ahead, 0)]), 15)
+        .map((s) => s.$2)
+        .where((words) => words.toLowerCase().contains('turn left onto fork rd'))
+        .toList();
+    expect(said, hasLength(3));
+    expect(said.take(2), everyElement(endsWith('turn left onto Fork Rd. Use the two left lanes.')));
+    expect(said.last, isNot(contains('lane')));
+    expect(_travel(_road(), 15).map((s) => s.$2).join(), isNot(contains('lane')));
   });
 }

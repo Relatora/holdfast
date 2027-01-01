@@ -428,6 +428,7 @@ func TestAMapFromBeforeHouseNumbersAndBusinessesGetsOnlyThose(t *testing.T) {
 	os.Remove(filepath.Join(b.dir, "sarnia.addresses.bin"))
 	os.Remove(filepath.Join(b.dir, "sarnia.businesses.bin"))
 	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(fmt.Sprintf(`{"format":%d,"pois":[]}`, poisFormat)), 0o644)
+	os.Chtimes(filepath.Join(b.dir, "sarnia.routing.bin"), streetsSince, streetsSince)
 	map1 := mapBuiltAt(b.dir, "sarnia")
 	p := newPreparer(t, b)
 	now, month := time.Now(), 30*24*time.Hour
@@ -463,6 +464,41 @@ func TestAMapFromBeforeHouseNumbersAndBusinessesGetsOnlyThose(t *testing.T) {
 	}
 	if got := get("/regions/sarnia.addresses.bin") + get("/regions/sarnia.businesses.bin"); got != "HFADHFBU" {
 		t.Errorf("apps get %q", got)
+	}
+}
+
+func TestStreetsFromBeforeLanesAreMadeAgainAlone(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir(), countries: true}
+	hostSarnia(t, b.dir, 5*24*time.Hour)
+	os.WriteFile(filepath.Join(b.dir, "sarnia.pois.json"), []byte(fmt.Sprintf(`{"format":%d,"pois":[]}`, poisFormat)), 0o644)
+	before := streetsSince.Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(b.dir, "sarnia.routing.bin"), before, before); err != nil {
+		t.Fatal(err)
+	}
+	map1, places := mapBuiltAt(b.dir, "sarnia"), filepath.Join(b.dir, "sarnia.pois.json")
+	places1, _ := os.Stat(places)
+	p := newPreparer(t, b)
+	now, month := time.Now(), 30*24*time.Hour
+	if due := p.refreshDue(now, month); !slices.Equal(due, []string{"sarnia"}) {
+		t.Fatalf("due = %v, want [sarnia]", due)
+	}
+	if job := waitFor(t, p, "sarnia"); job.State != JobDone {
+		t.Fatalf("job = %+v", job)
+	}
+	if data, _ := os.ReadFile(filepath.Join(b.dir, "sarnia.routing.bin")); string(data) == "old" {
+		t.Error("the streets are the old ones")
+	}
+	if now, _ := os.Stat(places); !mapBuiltAt(b.dir, "sarnia").Equal(map1) || !now.ModTime().Equal(places1.ModTime()) {
+		t.Error("the map or its places were made again for the streets")
+	}
+	if due := p.refreshDue(now.Add(48*time.Hour), month); len(due) != 0 {
+		t.Errorf("due again: %v", due)
+	}
+	// Without country files there would be nothing new in them.
+	b.countries = false
+	os.Chtimes(filepath.Join(b.dir, "sarnia.routing.bin"), before, before)
+	if due := p.refreshDue(now.Add(96*time.Hour), month); len(due) != 0 {
+		t.Errorf("due without country files: %v", due)
 	}
 }
 

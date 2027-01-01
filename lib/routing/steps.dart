@@ -9,14 +9,18 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import 'lanes.dart';
 import 'router.dart' show RouteStep, Turn;
 import 'road_signs.dart';
 import 'routing_graph.dart';
 
 /// A stretch of one street, in the direction it is travelled.
 class WayPiece {
-  const WayPiece(this.edge, this.shape, this.meters, {this.sign});
+  const WayPiece(this.edge, this.shape, this.meters, {this.backwards = false, this.sign});
   final int edge;
+
+  /// Against the direction it is drawn in.
+  final bool backwards;
   final List<LatLng> shape;
   final double meters;
 
@@ -27,14 +31,29 @@ class WayPiece {
 /// Pieces told as one step: a street under one name, or a ramp up to where it
 /// forks.
 class _Group {
-  _Group(WayPiece piece, {required this.label, required this.named, required this.cls, this.side, this.same = false})
-    : meters = piece.meters,
-      start = piece.shape,
-      end = piece.shape;
+  _Group(
+    WayPiece piece,
+    this.first, {
+    required this.label,
+    required this.named,
+    required this.cls,
+    this.side,
+    this.same = false,
+    this.boat = false,
+  }) : meters = piece.meters,
+       start = piece.shape,
+       end = piece.shape;
+
+  /// The piece of the way where one turns into it: the first of its own, or of
+  /// the lane that cuts the corner to it.
+  int first;
 
   final String label;
   final bool named;
   final RoadClass cls;
+
+  /// It is a ferry.
+  final bool boat;
 
   /// Which side of the other way on this one is, where the two part at so
   /// small an angle that both look like straight on.
@@ -50,7 +69,7 @@ class _Group {
   bool get ramp => !named && cls.isLink;
 
   /// Nothing to call it by: "the road" tells nobody anything.
-  bool get nameless => !named && cls.description == 'road';
+  bool get nameless => !named && !boat && cls.description == 'road';
 }
 
 /// The steps of [way], which ends at [to]. [allows] is whether a street may
@@ -61,31 +80,37 @@ List<RouteStep> stepsFor(
   List<WayPiece> way,
   LatLng to, {
   required bool Function(int edge, bool backwards) allows,
+  bool lanes = false,
 }) {
   final groups = <_Group>[];
   WayPiece? before;
-  for (final piece in way) {
+  for (final (i, piece) in way.indexed) {
     final name = graph.nameOf(piece.edge), cls = graph.classOf(piece.edge);
-    final label = name ?? cls.description;
+    final boat = graph.isFerry(piece.edge), label = name ?? (boat ? 'ferry' : cls.description);
     final last = groups.lastOrNull, from = before;
     before = piece;
-    final same = last != null && last.label == label && last.named == (name != null);
+    final same = last != null && last.label == label && last.named == (name != null) && last.boat == boat;
     final ramp = name == null && cls.isLink;
     // Only ramps are asked about: a street that bends past a side street is
     // still that street, but at a split in a ramp one way is the wrong one.
     final side = from != null && ramp ? _sideOf(graph, from, piece, allows) : null;
-    final stays = same && from != null && _turnsAtChoice(graph, from, piece, allows);
+    final stays = same && !boat && from != null && _turnsAtChoice(graph, from, piece, allows);
     if (same && !stays && !(ramp && side != null)) {
       last
         ..meters += piece.meters
         ..end = piece.shape;
-    } else if (last != null && name == null && cls.description == 'road' && _turnInto(last, piece) == Turn.straight) {
+    } else if (last != null &&
+        !boat &&
+        !last.boat &&
+        name == null &&
+        cls.description == 'road' &&
+        _turnInto(last, piece) == Turn.straight) {
       // Straight on over a stretch without a name is nothing to do.
       last
         ..meters += piece.meters
         ..end = piece.shape;
     } else {
-      groups.add(_Group(piece, label: label, named: name != null, cls: cls, side: side, same: same));
+      groups.add(_Group(piece, i, label: label, named: name != null, cls: cls, side: side, same: same, boat: boat));
     }
   }
   _foldSlipLanes(groups);
@@ -96,12 +121,23 @@ List<RouteStep> stepsFor(
   final way0 = 'Head ${_compass(_bearing(first.start.first, first.start[1]))}';
   return [
     RouteStep(
-      instruction: first.nameless ? way0 : '$way0 on ${first.named ? first.label : 'the ${first.label}'}',
+      instruction: first.boat
+          ? _boarding(first)
+          : first.nameless
+          ? way0
+          : '$way0 on ${first.named ? first.label : 'the ${first.label}'}',
       meters: first.meters,
       turn: Turn.start,
       at: first.start.first,
     ),
-    for (var i = 1; i < groups.length; i++) _step(groups, i),
+    for (var i = 1; i < groups.length; i++)
+      _step(
+        groups,
+        i,
+        lanes
+            ? (turn, splits) => _lanesFor(graph, way, groups[i - 1].first, groups[i].first, turn, splits, allows)
+            : null,
+      ),
     RouteStep(instruction: 'Arrive at your destination', meters: 0, turn: Turn.arrive, at: to),
   ];
 }
@@ -120,7 +156,7 @@ void _foldSlipLanes(List<_Group> groups) {
       i = end; // A real ramp: on past it.
       continue;
     }
-    final before = groups[i - 1]..meters += meters, after = groups[end];
+    final before = groups[i - 1]..meters += meters, after = groups[end]..first = groups[i].first;
     groups.removeRange(i, end);
     if (before.label != after.label || before.named != after.named) continue;
     final turn = _turn(_lastBearing(before.end), _bearing(after.start.first, after.start[1]));
@@ -135,9 +171,20 @@ void _foldSlipLanes(List<_Group> groups) {
   }
 }
 
-RouteStep _step(List<_Group> groups, int i) {
+RouteStep _step(List<_Group> groups, int i, List<LaneHint> Function(Turn turn, bool splits)? lanes) {
   final g = groups[i], previous = groups[i - 1];
   var turn = _turn(_lastBearing(previous.end), _bearing(g.start.first, g.start[1]));
+  // How the boat lies at the landing is nothing to steer by.
+  if (g.boat || previous.boat) {
+    return RouteStep(
+      instruction: g.boat
+          ? _boarding(g)
+          : 'Leave the ferry${g.nameless ? '' : ' onto ${g.named ? g.label : 'the ${g.label}'}'}',
+      meters: g.meters,
+      turn: Turn.straight,
+      at: g.start.first,
+    );
+  }
   final gentle = turn == Turn.straight || turn == Turn.slightLeft || turn == Turn.slightRight;
   if (gentle) turn = g.side ?? turn;
 
@@ -161,8 +208,72 @@ RouteStep _step(List<_Group> groups, int i) {
   } else {
     instruction = '${_verb(turn)} onto ${g.named ? g.label : 'the ${g.label}'}';
   }
-  return RouteStep(instruction: instruction, meters: g.meters, turn: turn, at: g.start.first);
+  return RouteStep(
+    instruction: instruction,
+    meters: g.meters,
+    turn: turn,
+    at: g.start.first,
+    lanes: lanes?.call(turn, gentle && g.side != null) ?? const [],
+  );
 }
+
+/// The arrows count this far beyond where they are painted: over the near half
+/// of a wide road, to where one turns into the far one.
+const _lanesReach = 60.0;
+
+/// The lanes to be in where the way goes into piece [at], coming from the turn
+/// at piece [since].
+List<LaneHint> _lanesFor(
+  RoutingGraph graph,
+  List<WayPiece> way,
+  int since,
+  int at,
+  Turn turn,
+  bool splits,
+  bool Function(int edge, bool backwards) allows,
+) {
+  var past = 0.0;
+  for (var i = at - 1; i >= since && past <= _lanesReach; i--) {
+    final piece = way[i];
+    if (graph.lanes[piece.edge * 2 + (piece.backwards ? 1 : 0)] case final lanes?) {
+      return laneHints(lanes, turn, splits: splits);
+    }
+    past += piece.meters;
+    // The arrows before a street that goes the same way are for that one.
+    if (i > since && turn != Turn.straight && _turnsOffLike(graph, way[i - 1], piece, turn, allows)) break;
+  }
+  return const [];
+}
+
+/// Whether another street leaves between [from] and [to], on the side of [turn].
+bool _turnsOffLike(
+  RoutingGraph graph,
+  WayPiece from,
+  WayPiece to,
+  Turn turn,
+  bool Function(int edge, bool backwards) allows,
+) {
+  final vertex = _between(graph, from, to);
+  if (vertex == null) return false;
+  final right = turn == Turn.slightRight || turn == Turn.right || turn == Turn.sharpRight;
+  final heading = _lastBearing(from.shape);
+  for (var i = graph.adjacencyStart[vertex]; i < graph.adjacencyStart[vertex + 1]; i++) {
+    final edge = graph.adjacency[i] >> 1, backwards = (graph.adjacency[i] & 1) == 1;
+    if (edge == from.edge || edge == to.edge || !allows(edge, backwards)) continue;
+    final shape = graph.shape(edge, backwards: backwards);
+    final off = _delta(heading, _bearing(shape.first, _along(shape, meters: 15)));
+    if (off.abs() > 15 && off.abs() < 165 && (off > 0) == right) return true;
+  }
+  return false;
+}
+
+/// "Take the Wolfe Island Ferry", "Take the ferry Kingston - Wolfe Island".
+String _boarding(_Group boat) => switch (boat.label.toLowerCase()) {
+  'ferry' => 'Take the ferry',
+  final name when name.contains('ferry') =>
+    'Take the ${boat.label.replaceFirst(RegExp('^the ', caseSensitive: false), '')}',
+  _ => 'Take the ferry ${boat.label}',
+};
 
 String _verb(Turn turn) => switch (turn) {
   Turn.straight => 'Continue',

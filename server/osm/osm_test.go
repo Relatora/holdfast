@@ -276,6 +276,8 @@ func writeCountry(t *testing.T, name string, nodes []testNode, ways []testWay, r
 
 // decoded is a pack read back, as far as the tests need it.
 type decoded struct {
+	speeds []uint64
+	lanes  map[uint64]roadLanes
 	version  uint64
 	vertices [][2]int64
 	edges    [][2]uint64
@@ -328,9 +330,8 @@ func decode(t *testing.T, pack []byte) decoded {
 		d.edges = append(d.edges, [2]uint64{number(), number()})
 		d.lengths, d.modes = append(d.lengths, number()), append(d.modes, number())
 		d.flags = append(d.flags, number())
-		for range 2 { // class, speed
-			number()
-		}
+		number() // class
+		d.speeds = append(d.speeds, number())
 		d.names = append(d.names, names[number()])
 		for range number() {
 			signed()
@@ -352,6 +353,26 @@ func decode(t *testing.T, pack []byte) decoded {
 	for at < len(pack) {
 		part, size := number(), int(number())
 		end := at + size
+		if part == partLanes {
+			kinds := []lanes{nil}
+			for range number() {
+				kind := lanes{}
+				for range number() {
+					kind = append(kind, uint16(number()))
+				}
+				kinds = append(kinds, kind)
+			}
+			edge := uint64(0)
+			d.lanes = map[uint64]roadLanes{}
+			for range number() {
+				edge += number()
+				d.lanes[edge] = roadLanes{kinds[number()], kinds[number()]}
+			}
+			if at != end {
+				t.Fatalf("the lanes end at %d, not %d", at, end)
+			}
+			continue
+		}
 		if part != partTurns {
 			t.Fatalf("part %d", part)
 		}

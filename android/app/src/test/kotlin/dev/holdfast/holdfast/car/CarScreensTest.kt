@@ -22,6 +22,7 @@ import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.navigation.model.LaneDirection
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -1075,6 +1076,26 @@ class CarScreensTest {
         /** Every value of `Turn` in lib/routing/router.dart. */
         val TURNS = listOf(
             "start", "straight", "slightLeft", "left", "sharpLeft", "slightRight", "right", "sharpRight", "uTurn", "arrive",
+        )
+    }
+
+    @Test
+    fun `shows the lanes before a turn, and which arrow to follow`() {
+        Recording.play("guiding")
+        assertTrue((map().navigationInfo as RoutingInfo).currentStep!!.lanes.isEmpty())
+        // Left; straight on; straight on or right.
+        play("guiding", "lanes" to listOf(2, 2, 8, 0, 8 or 32, 0))
+        val step = (map().navigationInfo as RoutingInfo).currentStep!!
+        assertEquals(3, step.lanes.size)
+        assertNotNull(step.lanesImage)
+        val arrows = step.lanes.map { lane -> lane.directions.map { it.shape to it.isRecommended } }
+        assertEquals(
+            listOf(
+                listOf(LaneDirection.SHAPE_NORMAL_LEFT to true),
+                listOf(LaneDirection.SHAPE_STRAIGHT to false),
+                listOf(LaneDirection.SHAPE_STRAIGHT to false, LaneDirection.SHAPE_NORMAL_RIGHT to false),
+            ),
+            arrows,
         )
     }
 }

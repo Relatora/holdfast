@@ -34,7 +34,7 @@ void main() {
         ),
       ),
     );
-    await tester.scrollUntilVisible(find.text('Blocked people'), 150, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('Blocked people'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.textContaining('Nobody. You can block'), findsOneWidget);
     await hazards.block('liar', about: 'Flood');
     await tester.pumpAndSettle();

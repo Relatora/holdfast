@@ -181,6 +181,35 @@ func TestAreaIsPreparedOnceForEverybody(t *testing.T) {
 	})
 }
 
+func TestSquaresFromBeforeLanesGetNewStreets(t *testing.T) {
+	f := &fakeSquares{}
+	a := newAreas(t, f)
+	where := area{35.68, 139.76, 25}
+	if _, err := a.Ask(where, "one"); err != nil {
+		t.Fatal(err)
+	}
+	waitForArea(t, a, where, ready)
+	id := osm.SquaresAround(35.68, 139.76, 25)[0].ID()
+	tiles, streets := filepath.Join(f.dir, id+".pmtiles"), filepath.Join(f.dir, id+".routing.bin")
+	mapped, _ := os.Stat(tiles)
+	before := streetsSince.Add(-time.Hour)
+	if err := os.Chtimes(streets, before, before); err != nil {
+		t.Fatal(err)
+	}
+	waitForArea(t, a, where, func(AreaStatus) bool {
+		// An app asks each time it opens. While the first job is finishing, that
+		// changes nothing.
+		if s, err := a.Ask(where, "one"); err != nil || !s.Ready {
+			t.Errorf("while renewing: %+v, %v", s, err)
+		}
+		info, err := os.Stat(streets)
+		return err == nil && !info.ModTime().Before(streetsSince)
+	})
+	if info, _ := os.Stat(tiles); !info.ModTime().Equal(mapped.ModTime()) {
+		t.Error("the map was made again for its streets")
+	}
+}
+
 func TestSquaresOnABorderAreReadTogether(t *testing.T) {
 	f := &fakeSquares{release: make(chan struct{})}
 	a := newAreas(t, f)

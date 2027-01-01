@@ -7,15 +7,19 @@ import 'package:holdfast/outlook/outlook.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/directions_panel.dart';
 import 'package:holdfast/routing/old_map.dart';
+import 'package:holdfast/routing/road_kinds.dart';
 import 'package:holdfast/routing/route_answer.dart';
 import 'package:holdfast/routing/router.dart';
+import 'package:holdfast/routing/routing_graph.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../photo.dart';
+import 'pack_builder.dart';
 import 'router_test.dart' show ne, se, sw, town;
 
 final _now = DateTime.now();
@@ -247,5 +251,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(directions.parkedAt, isNull);
     expect(find.textContaining('Parking for The shop'), findsNothing);
+  });
+
+  group('roads to keep off', () {
+    const from = LatLng(45.05, -75), to = LatLng(45, -75);
+
+    /// A toll road straight there, and with [street] a longer way without.
+    Future<void> open({bool street = true, int flags = EdgeFlags.toll, Set<RoadKind> settings = const {}}) async {
+      final b = PackBuilder();
+      for (final p in const [from, to, LatLng(45.025, -75.05), LatLng(45.055, -75), LatLng(44.995, -75)]) {
+        b.vertex(p.latitude, p.longitude);
+      }
+      b.edge(0, 1, name: 'Bay Crossing', cls: RoadClass.trunk, maxSpeed: 100, flags: flags);
+      b
+        ..edge(0, 3, name: 'North Pier')
+        ..edge(1, 4, name: 'South Pier');
+      if (street) {
+        b
+          ..edge(0, 2, name: 'Old Rd', cls: RoadClass.secondary)
+          ..edge(2, 1, name: 'Old Rd', cls: RoadClass.secondary);
+      }
+      directions = Directions(
+        loadPack: (_) async => b.build(),
+        mapCenter: () => from,
+        locate: () async => from,
+        keepsOff: () => settings,
+      );
+      await directions.open(to: to, label: 'Harbour', regionId: 'bay', avoid: const [], by: TravelMode.car);
+    }
+
+    testWidgets('a toll road is told of, and gone around with one tap', (tester) async {
+      await tester.runAsync(open);
+      await show(tester, const []);
+      expect(find.text('This way takes a toll road.'), findsOneWidget);
+      await tester.tap(find.text('Go without'));
+      await tester.pumpAndSettle();
+      expect(directions.plan!.steps.first.instruction, contains('Old Rd'));
+      expect(find.text('Without toll roads on this trip.'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(directions.plan!.kinds, contains(RoadKind.toll));
+      // It was about this trip.
+      directions.keepOff(RoadKind.toll, true);
+      await tester.runAsync(
+        () => directions.open(to: to, label: 'Harbour', regionId: 'bay', avoid: const [], by: TravelMode.car),
+      );
+      expect(directions.offOnThisTrip, isEmpty);
+    });
+
+    testWidgets('where there is no other way it says so', (tester) async {
+      await tester.runAsync(() => open(street: false, settings: {RoadKind.toll}));
+      await show(tester, const []);
+      expect(find.text('There is no good way around the toll road.'), findsOneWidget);
+      expect(directions.plan, isNotNull);
+    });
+
+    testWidgets('the settings count without a word, and a ferry is to be checked', (tester) async {
+      await tester.runAsync(() => open(settings: {RoadKind.toll}));
+      await show(tester, const []);
+      expect(directions.plan!.kinds, isEmpty);
+      expect(find.textContaining('toll'), findsNothing);
+      await tester.runAsync(() => open(street: false, flags: EdgeFlags.ferry));
+      await show(tester, const [], size: const Size(360, 640), letters: 1.3);
+      expect(find.text('This way takes a ferry. Check that it runs.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await photo(tester, 'roads-ferry-small');
+    });
+
+    testWidgets('looks right', (tester) async {
+      await ownLetters(tester);
+      for (final (name, theme) in [('light', AppTheme.light()), ('dark', AppTheme.dark())]) {
+        await tester.runAsync(open);
+        await show(tester, const [], size: const Size(400, 860), theme: theme);
+        await photo(tester, 'roads-toll-$name');
+      }
+    });
   });
 }

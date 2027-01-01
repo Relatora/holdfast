@@ -18,6 +18,7 @@ import 'package:latlong2/latlong.dart';
 import '../areas/square.dart';
 import '../map/distance.dart';
 import 'router.dart';
+import 'lanes.dart';
 import 'routing_graph.dart';
 import 'turn_rules.dart';
 
@@ -132,8 +133,12 @@ class TripStreets {
           }
           if (changes != null && changes.near(pack.lat[v], pack.lon[v])) close[v] = 1;
         }
-        keep = (a, b, mode, kind, name) =>
-            close[a] == 1 || close[b] == 1 || mode & ModeBits.rail != 0 || _through(kind, limits.sideRoads);
+        keep = (a, b, mode, kind, name, flags) =>
+            close[a] == 1 ||
+            close[b] == 1 ||
+            mode & ModeBits.rail != 0 ||
+            flags & (EdgeFlags.ferry | EdgeFlags.byFerry) != 0 ||
+            _through(kind, limits.sideRoads);
       }
       joined.add(pack, keep);
       pack.letGo();
@@ -229,7 +234,7 @@ RoutingGraph streetsNamed(
         any = true;
       }
     }
-    if (any) joined.add(pack, (a, b, mode, kind, name) => names[name] == 1);
+    if (any) joined.add(pack, (a, b, mode, kind, name, flags) => names[name] == 1);
   }
   return joined.graph();
 }
@@ -319,8 +324,8 @@ class _Pack {
 }
 
 /// Whether to keep a street: its ends by their number in the square, who may
-/// use it, its kind, and the number of its name.
-typedef _Keep = bool Function(int from, int to, int modes, RoadClass kind, int name);
+/// use it, its kind, the number of its name, and its [EdgeFlags].
+typedef _Keep = bool Function(int from, int to, int modes, RoadClass kind, int name, int flags);
 
 class _Joined {
   final lat = _Ints(), lon = _Ints();
@@ -332,6 +337,7 @@ class _Joined {
   final _nameOf = <String, int>{};
   final stations = <Station>[];
   final turns = <TurnNote>[];
+  final lanes = <int, Lanes>{};
 
   /// The junctions on the edge of a square, by OpenStreetMap's number: the
   /// square next to it has them too.
@@ -340,11 +346,11 @@ class _Joined {
   void add(_Pack pack, [_Keep? keep]) {
     final r = pack.r, first = from.length;
     final nameHere = Int32List(pack.names.length + 1);
-    final edges = r.uint();
+    final edges = r.uint(), kept = Int32List(edges)..fillRange(0, edges, -1);
     for (var e = 0; e < edges; e++) {
       final a = r.uint(), b = r.uint(), meters = r.uint();
       final mode = r.uint(), way = r.uint(), kind = r.uint(), limit = r.uint(), called = r.uint(), points = r.uint();
-      if (keep != null && !keep(a, b, mode, RoadClass.values[kind], called)) {
+      if (keep != null && !keep(a, b, mode, RoadClass.values[kind], called, way)) {
         r.skip(points * 2);
         continue;
       }
@@ -353,6 +359,7 @@ class _Joined {
         shapeLat.add(y += r.sint());
         shapeLon.add(x += r.sint());
       }
+      kept[e] = from.length;
       from.add(a); // Its number in this square, until all of it is read.
       to.add(b);
       length.add(meters);
@@ -390,9 +397,14 @@ class _Joined {
       from[e] = vertex(from[e]);
       to[e] = vertex(to[e]);
     }
-    for (final turn in r.turns(pack.lat, pack.lon)) {
+    final (forbidden, lanesHere) = r.extras(pack.lat, pack.lon);
+    for (final turn in forbidden) {
       if (vertexOf[turn.junction] >= 0) turns.add(turn.at(vertexOf[turn.junction]));
     }
+    lanesHere.forEach((half, arrows) {
+      final edge = kept[half >> 1];
+      if (edge >= 0) lanes[edge * 2 + (half & 1)] = arrows;
+    });
   }
 
   RoutingGraph graph() => RoutingGraph(
@@ -412,6 +424,7 @@ class _Joined {
     shapeLon: shapeLon.take(),
     stations: stations,
     turnNotes: turns,
+    lanes: lanes,
   );
 }
 

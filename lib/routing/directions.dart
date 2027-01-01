@@ -15,6 +15,7 @@ import '../hazards/hazard.dart';
 import '../location/locator.dart';
 import '../outlook/outlook.dart' show hoursSinceStart;
 import 'area_streets.dart';
+import 'road_kinds.dart';
 import 'router.dart';
 import 'routing_graph.dart';
 import 'trip_stops.dart';
@@ -81,6 +82,7 @@ class Directions extends ChangeNotifier {
     this.mayCross,
     this.parkingNear,
     this.parksFirst,
+    this.keepsOff,
   });
 
   /// Loads the routing pack of a region, by the id it was asked for with
@@ -101,6 +103,23 @@ class Directions extends ChangeNotifier {
   final Future<Borders> Function(LatLng from, LatLng to)? bordersBetween;
   final bool Function()? mayCross;
   Borders? _borders;
+
+  /// The kinds of road the settings say to keep off.
+  final Set<RoadKind> Function()? keepsOff;
+
+  /// Those to keep off on this trip only.
+  Set<RoadKind> get offOnThisTrip => _alsoOff;
+  Set<RoadKind> _alsoOff = const {};
+
+  /// All of them.
+  Set<RoadKind> get without => {...?keepsOff?.call(), ..._alsoOff};
+
+  /// Keeps off [kind] for this trip, or no longer.
+  void keepOff(RoadKind kind, bool value) {
+    if (_alsoOff.contains(kind) == value) return;
+    _alsoOff = value ? {..._alsoOff, kind} : _alsoOff.difference({kind});
+    _replan();
+  }
 
   /// The parking around a place, nearest first. Without it none is offered.
   final Iterable<Poi> Function(LatLng at)? parkingNear;
@@ -237,6 +256,7 @@ class Directions extends ChangeNotifier {
     destination = to;
     _stops = const [];
     _start = null;
+    _alsoOff = const {};
     _forgetParking();
     if (by != null) mode = by;
     _viewCenter = viewCenter;
@@ -535,10 +555,11 @@ class Directions extends ChangeNotifier {
 
   RoutePlan _leg(Router router, LatLng from, LatLng to) {
     final cross = mayCross?.call() ?? false;
-    final of = (router, mode, _borders, cross);
+    final off = without;
+    final of = (router, mode, _borders, cross, RoadKind.bitsOf(off));
     if (of != _legsOf || _legs.length > 200) _legs.clear();
     _legsOf = of;
-    return _legs[(from, to)] ??= router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: cross);
+    return _legs[(from, to)] ??= router.plan(from, to, mode, avoid: _avoid, borders: _borders, mayCross: cross, without: off);
   }
 
   void _setAvoid(List<Avoid> avoid) {
@@ -628,7 +649,7 @@ class Directions extends ChangeNotifier {
       _readingTrip == null &&
       _trip?.whole == false &&
       mode != TravelMode.train && // All of the rails are there already.
-      (plan == null || plan!.throughHazard);
+      (plan == null || plan!.throughHazard || plan!.kinds.any(without.contains));
 
   Future<void> _lookFurther() async {
     final from = origin, by = mode, mine = _question;
@@ -893,6 +914,7 @@ class Directions extends ChangeNotifier {
         avoid: _avoid,
         borders: _borders,
         mayCross: mayCross?.call() ?? false,
+        without: without,
       );
       for (final way in ways) {
         found.add(_goOn(router, way));
@@ -936,6 +958,7 @@ class Directions extends ChangeNotifier {
             avoid: avoid,
             borders: _borders,
             mayCross: mayCross?.call() ?? false,
+            without: without,
             heading: way,
           );
           final plan = _goOn(router, first);
@@ -978,6 +1001,7 @@ class Directions extends ChangeNotifier {
     destination = null;
     _stops = const [];
     _start = null;
+    _alsoOff = const {};
     _legs.clear();
     saved = null;
     _forgetParking();

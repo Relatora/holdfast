@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/drive_view.dart';
+import 'package:holdfast/navigation/lane_view.dart';
 import 'package:holdfast/navigation/route_track.dart';
 import 'package:holdfast/routing/directions.dart';
 import 'package:holdfast/routing/directions_panel.dart';
+import 'package:holdfast/routing/lanes.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/settings/app_settings.dart';
 import 'package:holdfast/theme/app_theme.dart';
@@ -12,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../photo.dart';
 import '../routing/router_test.dart' show ne, routerFor, sw, town;
 
 Widget _app(Widget child) => MaterialApp(
@@ -22,7 +25,11 @@ Widget _app(Widget child) => MaterialApp(
 void main() {
   testWidgets('a clock shows local time, whatever the time was stamped in', (tester) async {
     late BuildContext context;
-    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) => SizedBox(key: ValueKey(context = c)))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(builder: (c) => SizedBox(key: ValueKey(context = c))),
+      ),
+    );
     // As reports carry it, and as the clock on the wall has it.
     final stamped = DateTime.utc(2026, 12, 22, 21, 5);
     expect(formatClock(context, stamped), formatClock(context, stamped.toLocal()));
@@ -100,5 +107,116 @@ void main() {
   test('arrival clock and time left read naturally', () {
     expect(formatMinutes(const Duration(seconds: 61)), '2 min');
     expect(formatMinutes(const Duration(minutes: 65)), '1 h 05 min');
+  });
+
+  testWidgets('the lanes stand under the sign, and a screen reader says which', (tester) async {
+    final semantics = tester.ensureSemantics();
+    const lanes = [
+      LaneHint(LaneArrow.left, LaneArrow.left),
+      LaneHint(LaneArrow.through, 0),
+      LaneHint(LaneArrow.through | LaneArrow.right, 0),
+    ];
+    final p = NavTracker(track).update(const LatLng(45.0, -74.993));
+    NavProgress sees(List<LaneHint> lanes) => NavProgress(
+      state: p.state,
+      at: p.at,
+      alongMeters: p.alongMeters,
+      offMeters: p.offMeters,
+      heading: p.heading,
+      remainingMeters: p.remainingMeters,
+      remaining: p.remaining,
+      next: p.next,
+      toNextMeters: p.toNextMeters,
+      then: p.then,
+      hazards: p.hazards,
+      lanes: lanes,
+    );
+    await tester.pumpWidget(_app(ManeuverSign(progress: sees(const []), destination: 'NE corner')));
+    expect(find.byType(LaneRow), findsNothing);
+    await tester.pumpWidget(_app(ManeuverSign(progress: sees(lanes), destination: 'NE corner')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<CustomPaint>(find.descendant(of: find.byType(LaneRow), matching: find.byType(CustomPaint)))
+          .where((c) => c.painter is LanePainter),
+      hasLength(3),
+    );
+    expect(find.bySemanticsLabel(RegExp('use the left lane')), findsOneWidget);
+    // As many as there can be, on a small phone.
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(ManeuverSign(progress: sees([for (var i = 0; i < 4; i++) ...lanes]), destination: 'NE')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('the lanes look like those on the road', (tester) async {
+    await ownLetters(tester);
+    const a = LaneArrow.through, l = LaneArrow.left, r = LaneArrow.right;
+    Widget sign(Turn turn, String words, List<int> lanes, {bool splits = false}) => Padding(
+      padding: const EdgeInsets.all(8),
+      child: SizedBox(
+        width: 380,
+        child: ManeuverSign(
+          destination: '',
+          progress: NavProgress(
+            state: NavState.guiding,
+            at: sw,
+            alongMeters: 0,
+            offMeters: 0,
+            heading: 0,
+            remainingMeters: 5000,
+            remaining: const Duration(minutes: 5),
+            next: TrackStep(RouteStep(instruction: words, meters: 100, turn: turn, at: sw), 200, LegKind.car),
+            toNextMeters: 200,
+            then: null,
+            hazards: const [],
+            lanes: laneHints(lanes, turn, splits: splits),
+          ),
+        ),
+      ),
+    );
+    for (final (name, theme) in [
+      ('light', AppTheme.light()),
+      ('dark', AppTheme.dark()),
+      ('night', AppTheme.nightVision()),
+    ]) {
+      tester.view.physicalSize = const Size(400, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                sign(Turn.left, 'Turn left onto London Road', const [l, a, a | r]),
+                sign(Turn.slightRight, 'Take the exit to Don Valley Parkway', const [a, a, a | 16, 16], splits: true),
+                sign(Turn.right, 'Turn right onto Main Street', const [
+                  1,
+                  1 | l,
+                  128 | l,
+                  4 | a,
+                  a,
+                  a,
+                  a | 16,
+                  a | r,
+                  r,
+                  r | 64,
+                ]),
+                sign(Turn.straight, 'Continue onto Highway 402', const [128, 2, 1 | 8, 8, 64]),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await photo(tester, 'lanes-$name');
+    }
   });
 }

@@ -132,7 +132,7 @@ class MapScreen(
             busy || now.mode == CarNow.Mode.OFF_ROUTE ->
                 template.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             now.mode == CarNow.Mode.GUIDING && next != null -> template
-                .setNavigationInfo(routing(next, now.then))
+                .setNavigationInfo(routing(next, now.then, now.lanes))
                 .setDestinationTravelEstimate(CarFormat.estimate(now, warning(now)))
             else -> template.setNavigationInfo(MessageInfo.Builder(now.headline).setText(now.detail).build())
         }
@@ -189,10 +189,15 @@ class MapScreen(
     private fun field(now: CarNow): CarColor =
         CarColor.createCustom(CarTheme.now(dark = false).card(now.state), CarTheme.now(dark = true).card(now.state))
 
-    private fun routing(next: CarNow.Turn, then: CarNow.Turn?): RoutingInfo {
-        fun step(turn: CarNow.Turn) = Step.Builder(turn.text).setManeuver(CarIcons.maneuver(turn.kind)).build()
+    private fun routing(next: CarNow.Turn, then: CarNow.Turn?, lanes: List<CarNow.LaneHint>): RoutingInfo {
+        fun step(turn: CarNow.Turn, lanes: List<CarNow.LaneHint> = emptyList()) =
+            Step.Builder(turn.text).setManeuver(CarIcons.maneuver(turn.kind)).apply {
+                if (lanes.isEmpty()) return@apply
+                for (lane in lanes) addLane(CarIcons.lane(lane))
+                setLanesImage(CarIcons.lanes(lanes))
+            }.build()
         return RoutingInfo.Builder()
-            .setCurrentStep(step(next), CarFormat.distance(next.meters))
+            .setCurrentStep(step(next, lanes), CarFormat.distance(next.meters))
             .apply { if (then != null) setNextStep(step(then)) }
             .build()
     }
