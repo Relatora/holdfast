@@ -17,6 +17,7 @@ import 'package:holdfast/home/home_screen.dart';
 import 'package:holdfast/location/locator.dart';
 import 'package:holdfast/navigation/closing.dart';
 import 'package:holdfast/navigation/drive_controller.dart';
+import 'package:holdfast/navigation/drive_deck.dart';
 import 'package:holdfast/navigation/route_track.dart' show NavState, RouteTrack;
 import 'package:holdfast/net/network_gate.dart';
 import 'package:holdfast/parking/parked_car.dart';
@@ -1140,6 +1141,99 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     FlutterError.onError = report;
   });
+
+  for (final (size, letters) in const [(Size(412, 860), 1.0), (Size(360, 640), 1.3)]) {
+    testWidgets('on the road the places still ahead are dragged into another order (${size.width})', (tester) async {
+      final road = _Road()..here = const LatLng(35.61, 139.69);
+      await start(tester, locator: road);
+      await ownLetters(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      const shop = TripStop(LatLng(35.66, 139.69), 'Shop'), sam = TripStop(LatLng(35.70, 139.69), "Sam's house");
+      const end = TripStop(LatLng(35.75, 139.69), 'The end of the road');
+      await tester.runAsync(() => trip.openDirections(end.at, end.label));
+      await tester.runAsync(() => trip.setPlaces(const [sam, shop, end]));
+      await work(tester);
+      trip.start(DriveSource.device);
+      road.go(const LatLng(35.62, 139.69));
+      await work(tester);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppSettings>.value(
+          value: settings,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery.withClampedTextScaling(minScaleFactor: letters, child: child!),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ListenableBuilder(
+                  listenable: trip.directions,
+                  builder: (context, _) => DriveDeck(
+                    drive: trip.drive,
+                    destination: trip.directions.destinationLabel,
+                    hazards: const [],
+                    onEnd: () {},
+                    onAnswer: (_, _) {},
+                    onReport: () {},
+                    onAddStop: () {},
+                    onSkipStop: trip.skipStop,
+                    places: trip.directions.places,
+                    onPlaces: trip.setPlaces,
+                    onBestOrder: trip.findQuickestOrder,
+                    sooner: trip.directions.saved,
+                    working: trip.directions.busy,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await work(tester);
+
+      await tester.tap(find.text('Steps'));
+      await work(tester);
+      await tester.ensureVisible(find.text('Change the order'));
+      await tester.tap(find.text('Change the order'));
+      await work(tester);
+      await photo(tester, 'order-road-${size.width.round()}');
+      expect(find.bySemanticsLabel('Starts at'), findsNothing, reason: 'you are on your way');
+      Future<void> settle() async {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await work(tester);
+      }
+
+      await tester.timedDrag(
+        find.byIcon(Icons.drag_handle_rounded).first,
+        const Offset(0, 60),
+        const Duration(milliseconds: 500),
+      );
+      await settle();
+      expect(trip.directions.places, [shop, sam, end]);
+      expect(trip.drive.track!.stops.map((s) => s.label), ['Shop', "Sam's house"]);
+      expect(trip.drive.active, isTrue, reason: 'the trip goes on');
+
+      await tester.runAsync(() => trip.setPlaces(const [sam, shop, end]));
+      await settle();
+      await tester.tap(find.text('Best order'));
+      await settle();
+      expect(trip.directions.places, [shop, sam, end]);
+      expect(find.textContaining('The quickest order,'), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Take out Sam's house"));
+      await settle();
+      expect(trip.directions.places, [shop, end]);
+      await tester.tap(find.byTooltip('Take out Shop'));
+      await settle();
+      expect(find.byIcon(Icons.drag_handle_rounded), findsNothing, reason: 'one place has no order');
+      expect(find.text('End'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
 
   testWidgets('with no map on the phone the car says so', (tester) async {
     await start(tester, saved: false);

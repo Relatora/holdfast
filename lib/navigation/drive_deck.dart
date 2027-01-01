@@ -11,6 +11,8 @@ import '../outlook/outlook_text.dart';
 import '../pois/poi.dart' show formatDistance;
 import '../routing/directions_panel.dart' show turnIcon;
 import '../routing/router.dart' show Turn;
+import '../routing/stop_list.dart';
+import '../routing/trip_stops.dart';
 import '../traffic/road_traffic.dart';
 import '../weather/weather_alert.dart';
 import 'closing.dart';
@@ -40,6 +42,11 @@ class DriveDeck extends StatefulWidget {
     this.onParked,
     this.onAddStop,
     this.onSkipStop,
+    this.places = const [],
+    this.onPlaces,
+    this.onBestOrder,
+    this.sooner,
+    this.working = false,
     this.detours,
     this.closings,
   });
@@ -75,12 +82,24 @@ class DriveDeck extends StatefulWidget {
   /// Looks for somewhere to call at, and leaves out the next stop.
   final VoidCallback? onAddStop, onSkipStop;
 
+  /// Everywhere the trip still goes, the end last, and what to do with them in
+  /// another order.
+  final List<TripStop> places;
+  final ValueChanged<List<TripStop>>? onPlaces;
+
+  /// Finds the quickest order, and how much [sooner] that one is there.
+  final VoidCallback? onBestOrder;
+  final Duration? sooner;
+
+  /// Another way is being looked for.
+  final bool working;
+
   @override
   State<DriveDeck> createState() => _DriveDeckState();
 }
 
 class _DriveDeckState extends State<DriveDeck> {
-  bool _steps = false;
+  bool _steps = false, _order = false;
   RoadCheck? _road;
   Object? _roadKey;
 
@@ -100,6 +119,8 @@ class _DriveDeckState extends State<DriveDeck> {
       final drive = widget.drive;
       final track = drive.track;
       if (track == null) return const SizedBox.shrink();
+      // With one place left there is nothing to put in order.
+      if (widget.places.length < 2) _order = false;
       final now = drive.now;
       final road = _check(track, now);
       final progress = drive.progress;
@@ -109,6 +130,9 @@ class _DriveDeckState extends State<DriveDeck> {
       final detour = arrived ? null : widget.detours?.offer;
       final closing = arrived || detour != null ? null : widget.closings?.question;
       final alert = arrived || looking != null || detour != null || closing != null ? null : drive.alert;
+      // Whatever the road asks comes first; the list is there again after it.
+      final ordering =
+          _order && !drive.preview && !arrived && alert == null && detour == null && closing == null && looking == null;
       String clock(DateTime t) => formatClock(context, t);
 
       var says = describeDrive(
@@ -136,7 +160,11 @@ class _DriveDeckState extends State<DriveDeck> {
 
       return AnswerDeck(
         state: says.state,
-        asks: detour?.hazard.id ?? (closing == null ? null : 'closed') ?? alert?.hazard.id ?? (arrived ? 'arrived' : null),
+        asks:
+            detour?.hazard.id ??
+            (closing == null ? null : 'closed') ??
+            alert?.hazard.id ??
+            (arrived ? 'arrived' : null),
         dial: (field) => TimeDial(
           value: ((looking ?? along) / length).clamp(0.0, 1.0),
           onChanged: arrived ? null : (v) => drive.peek(v * length),
@@ -150,7 +178,17 @@ class _DriveDeckState extends State<DriveDeck> {
         ),
         children: [
           DeckSentence(says.headline, detail: _detail(says.detail, drive), small: true),
-          if (_steps && !arrived && alert == null && detour == null && closing == null)
+          if (ordering) ...[
+            SizedBox(
+              height: 12,
+              child: widget.working
+                  ? const Center(
+                      child: LinearProgressIndicator(minHeight: 6, borderRadius: BorderRadius.all(Radius.circular(3))),
+                    )
+                  : null,
+            ),
+            StopList(points: widget.places, hasStart: false, onPoints: widget.onPlaces!, saved: widget.sooner),
+          ] else if (_steps && !arrived && alert == null && detour == null && closing == null)
             _StepsLeft(
               track: track,
               along: along,
@@ -158,6 +196,9 @@ class _DriveDeckState extends State<DriveDeck> {
               nextStop: _nextStop(drive)?.label,
               onAddStop: drive.preview ? null : widget.onAddStop,
               onSkipStop: drive.preview ? null : widget.onSkipStop,
+              onOrder: drive.preview || widget.onPlaces == null || widget.places.length < 2
+                  ? null
+                  : () => setState(() => _order = true),
             ),
           if (detour != null)
             DeckActions([
@@ -210,6 +251,16 @@ class _DriveDeckState extends State<DriveDeck> {
                   onPressed: onParked,
                 ),
               _report(),
+            ])
+          else if (ordering)
+            DeckActions([
+              if (widget.onBestOrder case final best?)
+                DeckButton(
+                  label: 'Best order',
+                  tooltip: 'Find the quickest order',
+                  onPressed: widget.working ? null : best,
+                ),
+              DeckButton(label: 'Done', main: true, onPressed: () => setState(() => _order = false)),
             ])
           else
             DeckActions([
@@ -309,10 +360,11 @@ class _StepsLeft extends StatelessWidget {
     this.nextStop,
     this.onAddStop,
     this.onSkipStop,
+    this.onOrder,
   });
 
   final String? nextStop;
-  final VoidCallback? onAddStop, onSkipStop;
+  final VoidCallback? onAddStop, onSkipStop, onOrder;
 
   final RouteTrack track;
   final double along;
@@ -336,6 +388,8 @@ class _StepsLeft extends StatelessWidget {
               DeckRow(icon: Icons.add_location_alt_rounded, title: 'Add a stop', onTap: add),
             if ((nextStop, onSkipStop) case (final stop?, final skip?))
               DeckRow(icon: Icons.wrong_location_rounded, title: 'Skip $stop', onTap: skip),
+            if (onOrder case final order?)
+              DeckRow(icon: Icons.swap_vert_rounded, title: 'Change the order', onTap: order),
             for (final s in upcoming)
               DeckRow(
                 icon: turnIcon(s.step.turn, s.kind),

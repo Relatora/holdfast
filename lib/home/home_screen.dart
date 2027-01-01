@@ -1455,6 +1455,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     if (mounted && !there) say('There is no way to ${stop.label} on this map, so the trip is as it was.');
   }
 
+  /// The places still ahead in another order, or one of them left out.
+  Future<void> _change(Future<bool> trip) async {
+    if (!await trip && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There is no way in that order on this map, so the trip is as it was.')),
+      );
+    }
+  }
+
   /// Keyboard shortcuts for desktop: the same actions as the buttons.
   /// Letters are ignored while a text field has focus, so typing "l" in a
   /// search never jumps the map.
@@ -3827,6 +3836,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
                               : _saveParkedHere,
                           onAddStop: widget.training ? null : _findStop,
                           onSkipStop: _trip.skipStop,
+                          places: _directions.places,
+                          onPlaces: (places) => _change(_trip.setPlaces(places)),
+                          onBestOrder: _directions.parkedAt != null
+                              ? null
+                              : () => _change(_trip.findQuickestOrder(keepLast: _directions.places.length > 2)),
+                          sooner: _directions.saved,
+                          working: _directions.busy,
                         ),
                         icon: Icons.navigation_rounded,
                       ),

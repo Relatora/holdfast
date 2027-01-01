@@ -361,7 +361,7 @@ class Directions extends ChangeNotifier {
     if (!isOpen) return;
     if (from != null) _startAt(from);
     if (to.isEmpty) return close();
-    _callAt(to, from: from);
+    _callAt(_parkedLast(to), from: from);
     await _prepare();
   }
 
@@ -372,12 +372,7 @@ class Directions extends ChangeNotifier {
     final from = origin;
     if (!isOpen || from == null) return;
     if (to.length < 2) return close();
-    // A car park is where a drive ends. Anywhere else in the trip it is the
-    // place itself that was meant.
-    if (parkedAt != null) {
-      final lot = places.last, itself = TripStop(_door!, _doorLabel);
-      to = [for (final (i, p) in to.indexed) p == lot && i < to.length - 1 ? itself : p];
-    }
+    to = _parkedLast(to);
     final first = to.first;
     if (first == points.first) return setPlaces(to.sublist(1));
     if (_start == null) {
@@ -394,6 +389,14 @@ class Directions extends ChangeNotifier {
     _callAt(to.sublist(1));
     if (fromMyLocation && !await _whereYouAreNow()) return;
     await _prepare();
+  }
+
+  /// A car park is where a drive ends. Anywhere else in the trip it is the
+  /// place itself that was meant.
+  List<TripStop> _parkedLast(List<TripStop> to) {
+    if (parkedAt == null) return to;
+    final lot = places.last, itself = TripStop(_door!, _doorLabel);
+    return [for (final (i, p) in to.indexed) p == lot && i < to.length - 1 ? itself : p];
   }
 
   /// The trip starts where you are, and you may have moved since that was last
@@ -484,7 +487,7 @@ class Directions extends ChangeNotifier {
   /// there already.
   Future<void> findQuickestOrder({bool keepLast = true, LatLng? here}) async {
     if (here != null && !busy) _startAt(here);
-    final from = origin, all = places, was = plan;
+    final from = origin, all = places;
     if (from == null || all.length < 2 || busy || parkedAt != null) return;
     final mine = _question, by = mode;
     busy = true;
@@ -513,9 +516,17 @@ class Directions extends ChangeNotifier {
       error = 'There is no way to one of these places.';
       return notifyListeners();
     }
-    final sooner = was == null ? Duration.zero : was.duration - Duration(milliseconds: (best.seconds * 1000).round());
+    // Against the same places as they are now, from here: on the road the plan
+    // has what is behind you in it.
+    var asIs = seconds[0][0];
+    for (var i = 1; i < all.length; i++) {
+      asIs += seconds[i][i];
+    }
+    final sooner = asIs.isFinite
+        ? Duration(milliseconds: ((asIs - best.seconds) * 1000).round())
+        : null;
     // A few seconds are no reason to change what somebody had in mind.
-    if (was != null && sooner < const Duration(seconds: 30)) {
+    if (sooner != null && sooner < const Duration(seconds: 30)) {
       saved = Duration.zero;
       return notifyListeners();
     }
