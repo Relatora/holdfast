@@ -445,6 +445,31 @@ void main() {
     await putAway(tester);
   });
 
+  testWidgets('between two looks at the lists, only the globe moves on', (tester) async {
+    await showCentre(tester);
+    final world = model(tester), start = world.from;
+    world.at = start;
+    var told = 0, glided = 0;
+    void onTold() => told++;
+    void onGlide() => glided++;
+    world.addListener(onTold);
+    world.gliding.addListener(onGlide);
+    for (var i = 1; i <= 5; i++) {
+      world.glide(start.add(Duration(hours: i)));
+    }
+    expect((told, glided), (0, 5));
+    expect(world.time, start.add(const Duration(hours: 5)));
+    // Pausing there tells the lists where that is.
+    world.at = world.time;
+    expect(told, 1);
+    expect(world.time, start.add(const Duration(hours: 5)));
+    expect(world.gliding.value, isNull);
+    world
+      ..removeListener(onTold)
+      ..gliding.removeListener(onGlide);
+    await putAway(tester);
+  });
+
   testWidgets('the patrol goes from one to the next until it is ended', (tester) async {
     await showCentre(tester);
     await tester.tap(find.text('Patrol'));

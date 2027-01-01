@@ -1,12 +1,11 @@
 {
-    "name": "holdfast",
-    "short_name": "holdfast",
+    "name": "Holdfast",
+    "short_name": "Holdfast",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0F1417",
     "theme_color": "#0F1417",
-    "description": "Offline survival map: supplies, hazards and off-grid networking.",
-    "orientation": "portrait-primary",
+    "description": "Hazards, supplies and the way there, on a map of anywhere.",
     "prefer_related_applications": false,
     "icons": [
         {

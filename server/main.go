@@ -7,6 +7,9 @@
 //	REGIONS_DIR   directory with <id>.pmtiles and <id>.pois.json (default ../regions)
 //	DATABASE_URL  PostgreSQL+PostGIS connection string; in-memory store when unset
 //
+//	SITE_DIR      the website with the app in the browser, as tool/build_web.sh
+//	              makes them (default ../site/dist, when it has the app in it)
+//
 // On-demand region preparation (see prepare.go):
 //
 //	CATALOG            the app's region catalog (default ../assets/regions/catalog.json)
@@ -119,6 +122,11 @@ func main() {
 		}
 		server.complaints = complaints
 	}
+	if dir := envOr("SITE_DIR", "../site/dist"); os.Getenv("SITE_DIR") != "" || fileExists(filepath.Join(dir, "app", "index.html")) {
+		server.siteDir = dir
+		server.relays = newRelay()
+		log.Printf("the website is at /, and the app in the browser at /app/")
+	}
 	if os.Getenv("ROADWORKS") != "off" {
 		server.roadworks = NewRoadWorks(roadFeeds())
 		go server.roadworks.Run(ctx)
@@ -223,6 +231,11 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+}
+
+func fileExists(name string) bool {
+	_, err := os.Stat(name)
+	return err == nil
 }
 
 func envOr(key, fallback string) string {

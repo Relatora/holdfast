@@ -74,6 +74,9 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
   late final Ticker _play = createTicker(_onPlay);
   Duration _played = Duration.zero;
 
+  /// When the lists last followed.
+  Duration _listed = Duration.zero;
+
   Timer? _patrol;
   List<WorldEvent> _stops = const [];
   int _stop = 0;
@@ -177,23 +180,33 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
 
   void playPause() {
     setState(() {
-      if (playing) return _play.stop();
+      if (playing) return _pause();
       endPatrol();
       if (_model.isLive) _model.at = _model.from;
-      _played = Duration.zero;
+      _played = _listed = Duration.zero;
       unawaited(_play.start());
     });
   }
 
   void _onPlay(Duration elapsed) {
     final model = _model, span = model.now.difference(model.from);
-    model.at = model.time.add(span * ((elapsed - _played).inMicroseconds / _replay.inMicroseconds));
+    final to = model.time.add(span * ((elapsed - _played).inMicroseconds / _replay.inMicroseconds));
     _played = elapsed;
+    // The sun goes round in every picture. The lists would only flicker, and
+    // putting them together that often is too much for a slow computer.
+    if (elapsed - _listed < const Duration(milliseconds: 250) && to.isBefore(model.now)) return model.glide(to);
+    _listed = elapsed;
+    model.at = to;
     if (model.isLive) setState(_play.stop);
   }
 
+  void _pause() {
+    _play.stop();
+    _model.at = _model.time;
+  }
+
   void _stopPlaying() {
-    if (playing) setState(_play.stop);
+    if (playing) setState(_pause);
   }
 
   // ---- Patrol ------------------------------------------------------------------
@@ -317,6 +330,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
               spoken: 'Next tells you of one after another.',
               events: model.events,
               time: model.time,
+              gliding: model.gliding,
               layers: GlobeLayers.without(settings.globeOff),
               ice: model.feed.ice,
               currents: model.showsCurrents ? model.feed.currents : null,
@@ -479,6 +493,7 @@ class WorldViewState extends State<WorldView> with SingleTickerProviderStateMixi
                                     controller: globe,
                                     events: events,
                                     time: model.time,
+                                    gliding: model.gliding,
                                     layers: GlobeLayers.without(settings.globeOff),
                                     ice: model.feed.ice,
                                     currents: model.showsCurrents ? model.feed.currents : null,

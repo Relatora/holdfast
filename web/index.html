@@ -1,123 +1,44 @@
-<!DOCTYPE html><html><head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- `flutter build web --base-href` fills this in. -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Offline survival map: supplies, hazards and off-grid networking.">
-
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
-
-  <!-- iOS meta tags & icons -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holdfast</title>
+  <meta name="description" content="Hazards, supplies and the way there, on a map of anywhere.">
+  <meta name="theme-color" content="#0F1417">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="holdfast">
+  <meta name="apple-mobile-web-app-title" content="Holdfast">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png">
-
-  <title>holdfast</title>
   <link rel="manifest" href="manifest.json">
-  <style id="splash-screen-style">
-    html {
-      height: 100%
+  <style>
+    html, body { height: 100%; margin: 0; background: #0F1417; }
+    /* What there is to see until the app is here: a few seconds the first time. */
+    #wait {
+      position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 20px;
+      padding: 24px; box-sizing: border-box; color: #E8EEF0; text-align: center;
+      font: 500 17px/1.5 system-ui, sans-serif;
     }
-
-    body {
-      margin: 0;
-      min-height: 100%;
-      background-color: #0F1417;
-          background-size: 100% 100%;
-    }
-
-    .center {
-      margin: 0;
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      -ms-transform: translate(-50%, -50%);
-      transform: translate(-50%, -50%);
-    }
-
-    .contain {
-      display:block;
-      width:100%; height:100%;
-      object-fit: contain;
-    }
-
-    .stretch {
-      display:block;
-      width:100%; height:100%;
-    }
-
-    .cover {
-      display:block;
-      width:100%; height:100%;
-      object-fit: cover;
-    }
-
-    .bottom {
-      position: absolute;
-      bottom: 0;
-      left: 50%;
-      -ms-transform: translate(-50%, 0);
-      transform: translate(-50%, 0);
-    }
-
-    .bottomLeft {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-    }
-
-    .bottomRight {
-      position: absolute;
-      bottom: 0;
-      right: 0;
-    }
+    #wait img { width: 96px; height: 96px; border-radius: 24px; }
+    #wait p { margin: 0; max-width: 30em; }
+    #wait a { color: #FFC24B; }
+    #bar { width: 180px; height: 4px; border-radius: 2px; overflow: hidden; background: #26343A; }
+    #bar::after { content: ""; display: block; width: 40%; height: 100%; background: #FFC24B; animation: go 1.4s ease-in-out infinite; }
+    #wait.stuck #bar { display: none; }
+    @keyframes go { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { #bar::after { animation: none; width: 100%; } }
   </style>
-  <script id="splash-screen-script">
-    function removeSplashFromWeb() {
-      document.getElementById("splash")?.remove();
-      document.getElementById("splash-branding")?.remove();
-      document.body.style.background = "transparent";
-    }
-  </script>
-  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async=""></script>
-
-
-</body></html>
+  <div id="wait" role="status">
+    <img src="icons/Icon-192.png" alt="">
+    <p id="says">Holdfast is opening.</p>
+    <div id="bar"></div>
+    <noscript><p>Holdfast needs JavaScript, which is switched off in this browser.</p></noscript>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

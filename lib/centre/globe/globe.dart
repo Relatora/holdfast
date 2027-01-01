@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -24,6 +25,7 @@ class Globe extends StatefulWidget {
     required this.controller,
     required this.events,
     required this.time,
+    this.gliding,
     this.layers = const GlobeLayers(),
     this.ice,
     this.currents,
@@ -45,6 +47,9 @@ class Globe extends StatefulWidget {
 
   /// The moment it shows.
   final DateTime time;
+
+  /// One it has moved on to since, if not null.
+  final ValueListenable<DateTime?>? gliding;
   final GlobeLayers layers;
 
   /// The ice on the sea, if it is known: the whole world, Greenwich in the
@@ -107,6 +112,7 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     widget.controller.addListener(_wake);
+    widget.gliding?.addListener(_glide);
     final outline = widget.outline;
     if (outline != null) {
       _artist = GlobeArtist(outline);
@@ -141,12 +147,17 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
       old.controller.removeListener(_wake);
       widget.controller.addListener(_wake);
     }
+    if (old.gliding != widget.gliding) {
+      old.gliding?.removeListener(_glide);
+      widget.gliding?.addListener(_glide);
+    }
     if (old.selected != widget.selected) _selectedAt = _seconds;
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_wake);
+    widget.gliding?.removeListener(_glide);
     _nap?.cancel();
     _ticker.dispose();
     _artist?.dispose();
@@ -159,6 +170,8 @@ class _GlobeState extends State<Globe> with SingleTickerProviderStateMixin {
     if (_nap != null) _run();
     _frame.beat();
   }
+
+  void _glide() => _frame.beat();
 
   void _run() {
     _nap?.cancel();
@@ -296,7 +309,7 @@ class _GlobePainter extends CustomPainter {
         currents: globe.currents,
         spot: globe.spot,
         events: globe.events,
-        time: globe.time,
+        time: globe.gliding?.value ?? globe.time,
         seconds: state._seconds,
         moving: moving,
         pixelRatio: pixelRatio,

@@ -142,6 +142,8 @@ func (s *Server) planetProxy(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(h, v)
 		}
 	}
+	// See serveFile.
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)
 }

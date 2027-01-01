@@ -9,24 +9,21 @@ abstract final class Config {
   /// Defaults to the local dev server in `server/`. The Android emulator
   /// reaches the host machine at 10.0.2.2 instead of localhost, so pass that
   /// address when running there.
-  static const serverUrl = String.fromEnvironment(
-    'HOLDFAST_SERVER',
-    defaultValue: 'http://localhost:8787',
-  );
+  ///
+  /// `/` is the server the app itself was loaded from, for the app in a
+  /// browser.
+  static final serverUrl = _server == '/' ? Uri.base.origin : _server;
+  static const _server = String.fromEnvironment('HOLDFAST_SERVER', defaultValue: 'http://localhost:8787');
 
   /// Where region files (`<id>.pmtiles`, `<id>.pois.json`) and the
   /// `index.json` listing live. In production this is object storage behind
   /// a CDN; in development the Go server serves `regions/` from the repo.
-  static const regionsUrl = String.fromEnvironment(
-    'HOLDFAST_REGIONS',
-    defaultValue: '$serverUrl/regions',
-  );
+  static final regionsUrl = _regions.isEmpty ? '$serverUrl/regions' : _regions;
+  static const _regions = String.fromEnvironment('HOLDFAST_REGIONS');
 
   /// Where the squares that saved areas are made of live. See `lib/areas/`.
-  static const squaresUrl = String.fromEnvironment(
-    'HOLDFAST_SQUARES',
-    defaultValue: '$serverUrl/squares',
-  );
+  static final squaresUrl = _squares.isEmpty ? '$serverUrl/squares' : _squares;
+  static const _squares = String.fromEnvironment('HOLDFAST_SQUARES');
 
   /// The sign-in service in `accounts/`. Empty until it is online: the app
   /// then says nothing about accounts, because there are none.

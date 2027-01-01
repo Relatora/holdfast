@@ -43,6 +43,8 @@ When you drive, Holdfast can tell the server how fast each stretch of road went,
 
 It sets no cookies, has no trackers, and loads nothing from other companies. The list of what goes on in the world comes from the Holdfast server. Links to other sites are links, and nothing is sent there until you follow one.
 
+Holdfast in a browser is the app, so everything above goes for it too, with two differences. Canada's emergency alerts, and the letters of other alphabets, come through the Holdfast server, so Pelmorex and Google don't see you. And it has no offline mode: to use nothing, close it. What you set and save stays in that browser, until you clear its data.
+
 ## Questions
 
 Holdfast is made by Amr Abdallah. Ask on [GitHub](https://github.com/Relatora/holdfast/issues). What you write there is public too.

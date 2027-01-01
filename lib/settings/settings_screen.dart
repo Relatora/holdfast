@@ -126,9 +126,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             also: 'android home screen add nearest help',
           ),
         ]),
-      // The web preview streams every map from the server, so it has
+      // A browser gets every map from the server as it goes, so there is
       // nothing to offer offline.
-      if (!kIsWeb)
+      if (kIsWeb)
+        SettingsSection('In a browser', [
+          Setting(
+            const ListTile(
+              leading: Icon(Icons.public_rounded),
+              title: Text('This needs the internet'),
+              subtitle: Text(
+                'Maps are not kept here, so nothing works without a connection. Nor does it warn you while it is '
+                'closed. For that, and for Android Auto and widgets, install the app on your phone or PC.',
+              ),
+            ),
+            also: 'offline web browser install app android auto widgets notifications',
+          ),
+        ])
+      else
         SettingsSection('Connection', [
           Setting(
             FeltSwitchTile(
