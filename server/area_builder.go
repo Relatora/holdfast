@@ -185,14 +185,17 @@ func (b *GeofabrikBuilder) BuildBusinesses(ctx context.Context, squares []osm.Sq
 	return nil
 }
 
-// cityFiles gives the country files that hold a city map.
-func (b *GeofabrikBuilder) cityFiles(ctx context.Context, area osm.Box) (sources, paths []string, release func(), err error) {
+// filesFor gives the country files that hold a map: those it names, or those
+// where it is.
+func (b *GeofabrikBuilder) filesFor(ctx context.Context, region CatalogRegion) (sources, paths []string, release func(), err error) {
 	list, err := b.extracts(ctx)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	for _, e := range list.Within(area) {
-		sources = append(sources, e.ID)
+	if sources = region.Sources; len(sources) == 0 {
+		for _, e := range list.Within(boxOf(region)) {
+			sources = append(sources, e.ID)
+		}
 	}
 	if len(sources) == 0 {
 		return nil, nil, nil, errors.New("no country file has this place")
@@ -208,7 +211,7 @@ func boxOf(region CatalogRegion) osm.Box {
 // CityAddresses writes a city map's addresses, <dir>/<id>.addresses.bin.
 func (b *GeofabrikBuilder) CityAddresses(ctx context.Context, dir string, region CatalogRegion) error {
 	area := boxOf(region)
-	sources, paths, release, err := b.cityFiles(ctx, area)
+	sources, paths, release, err := b.filesFor(ctx, region)
 	if err != nil {
 		return err
 	}
@@ -228,7 +231,7 @@ func (b *GeofabrikBuilder) CityAddresses(ctx context.Context, dir string, region
 // <dir>/<id>.businesses.bin.
 func (b *GeofabrikBuilder) CityBusinesses(ctx context.Context, dir string, region CatalogRegion) error {
 	area := boxOf(region)
-	sources, paths, release, err := b.cityFiles(ctx, area)
+	sources, paths, release, err := b.filesFor(ctx, region)
 	if err != nil {
 		return err
 	}
@@ -247,7 +250,7 @@ func (b *GeofabrikBuilder) CityBusinesses(ctx context.Context, dir string, regio
 // BuildCity writes a city map's streets, <dir>/<id>.routing.bin.
 func (b *GeofabrikBuilder) BuildCity(ctx context.Context, dir string, region CatalogRegion) error {
 	area := boxOf(region)
-	sources, paths, release, err := b.cityFiles(ctx, area)
+	sources, paths, release, err := b.filesFor(ctx, region)
 	if err != nil {
 		return err
 	}
@@ -264,6 +267,41 @@ func (b *GeofabrikBuilder) BuildCity(ctx context.Context, dir string, region Cat
 	data = nil
 	runtime.GC()
 	return writeWhole(filepath.Join(dir, region.ID+".routing.bin"), pack)
+}
+
+// BuildCountry writes the places of a country, <dir>/<id>.pois.json, and its
+// streets, <dir>/<id>.streets.bin.
+func (b *GeofabrikBuilder) BuildCountry(ctx context.Context, dir string, region CatalogRegion) error {
+	area := boxOf(region)
+	sources, paths, release, err := b.filesFor(ctx, region)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	started := time.Now()
+	data, err := osm.Read(paths, b.Workers)
+	if err != nil {
+		return err
+	}
+	places, err := data.Places.Divide([]string{region.ID}, started.UTC().Format("2006-01-02T15:04:05Z"), func(lat, lon float64) string {
+		if area.Holds(lat, lon) {
+			return region.ID
+		}
+		return ""
+	})[region.ID].Encode()
+	if err != nil {
+		return err
+	}
+	if err := writeWhole(filepath.Join(dir, region.ID+".pois.json"), places); err != nil {
+		return err
+	}
+	streets := data.Network.InSquares(area)
+	log.Printf("prepare %s: streets and places from %v in %s", region.ID, sources, time.Since(started).Round(time.Second))
+	data = nil
+	runtime.GC()
+	return writeWhole(filepath.Join(dir, region.ID+streetsSuffix), streets)
 }
 
 func (b *GeofabrikBuilder) write(name string, raw []byte) error {

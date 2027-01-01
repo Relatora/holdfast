@@ -55,7 +55,11 @@ enum SidePack {
 
   /// Shops, restaurants and offices, for finding one offline
   /// (`business_book.dart`).
-  businesses('businesses.bin', 'businessesBytes');
+  businesses('businesses.bin', 'businessesBytes'),
+
+  /// The streets of a country, divided in squares so that only those of a trip
+  /// are read (`streets_file.dart`). A city has [routing] instead.
+  streets('streets.bin', 'streetsBytes');
 
   const SidePack(this.extension, this.indexKey);
 
@@ -70,7 +74,19 @@ enum SidePack {
 
 /// All of a file that [RegionFiles.packSource] named; null when it is gone.
 /// Reads while everything waits, so not for the isolate that draws.
-Uint8List? readSource(String source) => impl.readSource(source);
+///
+/// A source can also be a part of a file, as [partOf] names it.
+Uint8List? readSource(String source) {
+  final part = _part.firstMatch(source);
+  if (part == null) return impl.readSource(source);
+  return impl.readPart(part[1]!, int.parse(part[2]!), int.parse(part[3]!));
+}
+
+/// The [length] bytes from [start] of the file [source], for [readSource].
+String partOf(String source, int start, int length) => '$source|$start|$length';
+
+/// No file name has this sign on Windows, and none of ours anywhere.
+final _part = RegExp(r'^(.*)\|(\d+)\|(\d+)$', dotAll: true);
 
 /// Said when a map doesn't fit.
 const noRoom = "There isn't enough room on this device";

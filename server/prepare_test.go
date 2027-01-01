@@ -65,6 +65,13 @@ func (b *fakeBuilder) BuildBusinesses(_ context.Context, r CatalogRegion) error 
 	return os.WriteFile(filepath.Join(b.dir, r.ID+".businesses.bin"), []byte("HFBU"), 0o644)
 }
 
+func (b *fakeBuilder) BuildCountry(ctx context.Context, r CatalogRegion) error {
+	if err := b.BuildPois(ctx, r); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(b.dir, r.ID+".streets.bin"), []byte("HFSQ"), 0o644)
+}
+
 func (b *fakeBuilder) BuildsCells() bool { return b.cells }
 
 func (b *fakeBuilder) BuildCells(_ context.Context, r CatalogRegion) error {
@@ -81,6 +88,7 @@ func (b *fakeBuilder) BuildRoutes(_ context.Context, r CatalogRegion) error {
 var testCatalog = map[string]CatalogRegion{
 	"sarnia": {ID: "sarnia", Level: "city", ApproxBytes: 1000},
 	"mexico": {ID: "mexico", Level: "country", ApproxBytes: 2000},
+	"egypt":  {ID: "egypt", Level: "country", ApproxBytes: 2000, Sources: []string{"egypt"}},
 	"europe": {ID: "europe", Level: "continent", ApproxBytes: 46_000_000_000},
 	"world":  {ID: "world", Level: "world", ApproxBytes: 1, RemoteURL: "https://example.org/planet.pmtiles"},
 }
@@ -657,5 +665,37 @@ func TestStreetsFallBackToTheTool(t *testing.T) {
 	}
 	if len(asked) != 2 {
 		t.Errorf("asked for %v", asked)
+	}
+}
+
+// A country that names its files comes with streets, places, house numbers and
+// businesses; any other is a map alone.
+func TestPrepareCountry(t *testing.T) {
+	b := &fakeBuilder{dir: t.TempDir(), countries: true}
+	p := newPreparer(t, b)
+	for _, id := range []string{"egypt", "mexico"} {
+		if _, err := p.Start(id); err != nil {
+			t.Fatal(err)
+		}
+		if job := waitFor(t, p, id); job.State != JobDone || (job.Note == "") != (id == "egypt") {
+			t.Fatalf("%s: %+v", id, job)
+		}
+	}
+	for _, suffix := range []string{".pois.json", ".streets.bin", ".addresses.bin", ".businesses.bin"} {
+		if !p.exists("egypt" + suffix) {
+			t.Errorf("Egypt has no %s", suffix)
+		}
+		if p.exists("mexico" + suffix) {
+			t.Errorf("Mexico has a %s", suffix)
+		}
+	}
+	// One from before there were streets gets them, and keeps its map.
+	os.Remove(filepath.Join(b.dir, "egypt.streets.bin"))
+	if due := p.refreshDue(time.Now(), 24*time.Hour); !slices.Equal(due, []string{"egypt"}) {
+		t.Fatalf("due: %v", due)
+	}
+	waitFor(t, p, "egypt")
+	if !p.exists("egypt.streets.bin") || b.maps.Load() != 2 {
+		t.Errorf("streets %v, maps made %d times", p.exists("egypt.streets.bin"), b.maps.Load())
 	}
 }

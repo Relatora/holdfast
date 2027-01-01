@@ -12,6 +12,20 @@ Uint8List? readSource(String source) {
   return file.existsSync() ? file.readAsBytesSync() : null;
 }
 
+/// Null as well when the file is too short for it.
+Uint8List? readPart(String source, int start, int length) {
+  final file = File(source);
+  if (!file.existsSync()) return null;
+  final open = file.openSync();
+  try {
+    if (start + length > open.lengthSync()) return null;
+    open.setPositionSync(start);
+    return open.readSync(length);
+  } finally {
+    open.closeSync();
+  }
+}
+
 /// Phones and desktops: regions live under the app-support directory as
 /// `<id>.pmtiles`, `<id>.pois.json` and one file per [SidePack].
 ///

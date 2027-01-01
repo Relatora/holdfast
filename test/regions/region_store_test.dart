@@ -14,6 +14,7 @@ const _catalog = '''
   {"id": "ontario", "name": "Ontario", "level": "province", "parent": "canada", "bbox": [-95, 41, -74, 57], "approxBytes": 2300000000},
   {"id": "ottawa", "name": "Ottawa–Gatineau", "level": "city", "parent": "ontario", "bbox": [-76.4, 45.2, -75.3, 45.6], "approxBytes": 21000000},
   {"id": "sarnia", "name": "Sarnia–Port Huron", "level": "city", "parent": "ontario", "bbox": [-82.5, 42.9, -82.2, 43.1], "approxBytes": 2400000},
+  {"id": "egypt", "name": "Egypt", "level": "country", "bbox": [24.6, 21.9, 37, 31.8], "approxBytes": 173000000, "sources": ["egypt"]},
   {"id": "europe", "name": "Europe", "level": "continent", "bbox": [-25, 34, 45, 72], "approxBytes": 46000000000}
 ]}''';
 
@@ -66,6 +67,7 @@ class _FakeFiles implements RegionFiles {
     onProgress(2, 2);
     if (!downloaded.contains(regionId)) downloaded.add(regionId);
     damaged.remove(regionId);
+    if (packs.containsKey(SidePack.streets)) this.packs[SidePack.streets.fileName(regionId)] = 80000000;
   }
 
   @override
@@ -115,6 +117,9 @@ class _FakeServer {
   /// Hosted regions whose supply list is missing.
   final mapOnly = <String>{};
 
+  /// Hosted countries whose streets are there.
+  final withStreets = <String>{};
+
   /// How many bytes of a file get through before the connection breaks.
   int? breaksAfter;
 
@@ -135,6 +140,7 @@ class _FakeServer {
                 if (builtAt[e.key] case final built?) 'builtAt': built.toIso8601String(),
                 if (mapBuiltAt[e.key] case final built?) 'mapBuiltAt': built.toIso8601String(),
                 if (!mapOnly.contains(e.key)) ...{'poisBytes': 1000, 'routingBytes': 1000, 'populationBytes': 100},
+                if (withStreets.contains(e.key)) 'streetsBytes': 80000000,
               },
           },
           'prepare': {'enabled': true, 'maxBytes': 3000000000},
@@ -354,6 +360,32 @@ void main() {
       expect(store.builtAt(ottawa), november);
       expect(store.updateAvailable(ottawa), isFalse);
       expect(store.dataKey(ottawa), isNot(keyBefore), reason: 'caches must load the new files');
+    });
+
+    test('a country saved before it had streets gets them, and keeps its map', () async {
+      server.hosted['egypt'] = 173000000;
+      server.builtAt['egypt'] = server.mapBuiltAt['egypt'] = october;
+      server.mapOnly.add('egypt');
+      await store.refreshHosted();
+      final egypt = store.byId('egypt')!;
+      await store.download(egypt);
+      expect(egypt.hasStreets, isTrue, reason: 'maps of it do');
+      expect(store.streetsHere(egypt), isFalse, reason: 'this one does not');
+      expect(store.updateAvailable(egypt), isFalse, reason: 'nor has the server any');
+
+      // No newer build: another device may have had them the same minute.
+      server.withStreets.add('egypt');
+      final later = RegionStore(files: files, client: MockClient((r) async => server.handle(r)));
+      await later.load(bundle: _Bundle());
+      expect(later.streetsHere(egypt), isFalse);
+      expect(later.updateAvailable(egypt), isTrue);
+      expect(later.updateBrings(egypt), 'for directions');
+      expect(later.updateSizeOf(egypt), 80000000);
+      await later.update(egypt);
+      expect(files.basemaps, [true, false]);
+      expect(later.streetsHere(egypt), isTrue);
+      expect(later.updateAvailable(egypt), isFalse);
+      expect(later.updateBrings(egypt), isNull);
     });
 
     test('when only the places are newer, the basemap stays', () async {

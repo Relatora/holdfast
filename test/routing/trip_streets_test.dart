@@ -3,11 +3,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdfast/placement/address_search.dart';
+import 'package:holdfast/regions/region_files.dart' show readSource;
 import 'package:holdfast/routing/area_streets.dart';
 import 'package:holdfast/routing/lanes.dart';
 import 'package:holdfast/routing/road_kinds.dart';
 import 'package:holdfast/routing/router.dart';
 import 'package:holdfast/routing/routing_graph.dart';
+import 'package:holdfast/routing/streets_file.dart';
 import 'package:holdfast/routing/trip_streets.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -143,6 +145,46 @@ void main() {
     expect(area.covers(_middle), isTrue);
     // A square whose file is gone is left out.
     expect((await const AreaStreets({_west: 'nowhere'}).between([_start])).graph.edgeCount, 0);
+  });
+
+  test('a country has its squares in one file', () async {
+    final folder = Directory.systemTemp.createTempSync('holdfast');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final packs = _squares();
+    final ids = [_west, _east];
+    final head = BytesBuilder()..add('HFSQ\x01'.codeUnits);
+    void number(int v) => head.add([for (var i = 0; i < 4; i++) v >> (8 * i) & 0xff]);
+    number(ids.length);
+    var at = 9 + 20 * ids.length;
+    for (final id in ids) {
+      final [_, x, y] = id.split('-').map(int.parse).toList();
+      [x, y, at, 0, packs[id]!.length].forEach(number);
+      at += packs[id]!.length;
+    }
+    for (final id in ids) {
+      head.add(packs[id]!);
+    }
+    final whole = head.takeBytes();
+    final file = File('${folder.path}/land.streets.bin')..writeAsBytesSync(whole);
+
+    final squares = squaresIn(file.path);
+    expect(squares.keys, ids);
+    for (final id in ids) {
+      expect(readSource(squares[id]!), packs[id]);
+    }
+    final area = AreaStreets(squares);
+    expect(Router((await area.between([_start, _end])).graph).plan(_start, _end, TravelMode.car).legs, hasLength(1));
+    expect((await area.search('end lane', near: _start)).single.title, 'End Lane');
+
+    // Cut short, its last square is gone and not half there.
+    file.writeAsBytesSync(whole.sublist(0, whole.length - 1));
+    expect(readSource(squaresIn(file.path)[_east]!), isNull);
+    for (final broken in [<int>[], whole.sublist(0, 20), [...'HFRT'.codeUnits, ...whole.sublist(4)]]) {
+      file.writeAsBytesSync(broken);
+      expect(squaresIn(file.path), isEmpty);
+    }
+    file.deleteSync();
+    expect(squaresIn(file.path), isEmpty);
   });
 
   test('looking up a street reads only those with that name', () {

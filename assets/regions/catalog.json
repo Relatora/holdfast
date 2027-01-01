@@ -14,7 +14,7 @@
     { "id": "canada", "name": "Canada", "level": "country", "parent": "north-america", "bbox": [-141, 41.6, -52.6, 72], "approxBytes": 10000000000 },
     { "id": "united-states", "name": "United States", "level": "country", "parent": "north-america", "bbox": [-125, 24.4, -66.9, 49.4], "approxBytes": 24000000000 },
     { "id": "mexico", "name": "Mexico", "level": "country", "parent": "north-america", "bbox": [-118.4, 14.5, -86.7, 32.7], "approxBytes": 2600000000 },
-    { "id": "egypt", "name": "Egypt", "level": "country", "parent": "africa", "bbox": [24.6, 21.9, 37, 31.8], "approxBytes": 173000000 },
+    { "id": "egypt", "name": "Egypt", "level": "country", "parent": "africa", "bbox": [24.6, 21.9, 37, 31.8], "approxBytes": 173000000, "sources": ["egypt"] },
 
     { "id": "alberta", "name": "Alberta", "level": "province", "parent": "canada", "bbox": [-120, 49, -110, 60], "approxBytes": 564000000 },
     { "id": "british-columbia", "name": "British Columbia", "level": "province", "parent": "canada", "bbox": [-139.1, 48.2, -114, 60], "approxBytes": 1300000000 },

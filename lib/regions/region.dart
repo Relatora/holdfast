@@ -43,6 +43,7 @@ class Region {
     required this.approxBytes,
     this.parentId,
     this.remoteUrl,
+    this.sources = const [],
   });
 
   final String id;
@@ -62,6 +63,10 @@ class Region {
   /// whole-world entry uses it, pointing at the daily Protomaps planet build.
   final String? remoteUrl;
 
+  /// The country files the server takes the streets and places of a map larger
+  /// than a city from. Without any it is a map alone.
+  final List<String> sources;
+
   LatLng get center => LatLng((south + north) / 2, (west + east) / 2);
 
   /// Zoom level at which the box roughly fills a phone-width screen.
@@ -73,8 +78,8 @@ class Region {
     return (math.log(360 * 1.5 / span) / math.ln2).clamp(1.0, 14.0);
   }
 
-  /// Whether maps of this kind come with streets to find a way on.
-  bool get hasStreets => level == RegionLevel.city;
+  /// Whether this map comes with streets to find a way on.
+  bool get hasStreets => level == RegionLevel.city || sources.isNotEmpty;
 
   bool contains(double latitude, double longitude) =>
       latitude >= south && latitude <= north && longitude >= west && longitude <= east;
@@ -92,6 +97,7 @@ class Region {
       approxBytes: (json['approxBytes']! as num).toInt(),
       parentId: json['parent'] as String?,
       remoteUrl: json['remoteUrl'] as String?,
+      sources: [...?(json['sources'] as List?)?.cast<String>()],
     );
   }
 }

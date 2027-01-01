@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +33,42 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../areas/area_fakes.dart';
 import '../routing/pack_builder.dart';
 
+/// A device with the map of Egypt, and its streets once those are downloaded.
+class _CountryFiles extends FakeFiles {
+  _CountryFiles(this.file);
+  final String file;
+  bool here = false;
+
+  @override
+  Future<void> download({
+    required String regionId,
+    required Uri? basemap,
+    Uri? pois,
+    Map<SidePack, Uri> packs = const {},
+    required void Function(int received, int total) onProgress,
+    void Function(int received)? onPacks,
+    required DownloadCancel cancel,
+    bool restart = false,
+  }) async {
+    await super.download(
+      regionId: regionId,
+      basemap: basemap,
+      pois: pois,
+      packs: packs,
+      onProgress: onProgress,
+      onPacks: onPacks,
+      cancel: cancel,
+      restart: restart,
+    );
+    if (packs.containsKey(SidePack.streets)) here = true;
+  }
+
+  @override
+  Future<String?> packSource(String regionId, SidePack pack) async => pack == SidePack.streets
+      ? here ? file : null
+      : await super.packSource(regionId, pack);
+}
+
 void main() {
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 8; i++) {
@@ -40,7 +78,7 @@ void main() {
 
   /// The map screen on a device that has [files], saved as one area.
   /// [map] answers for the map server.
-  Future<RegionStore> home(WidgetTester tester, {required bool saved, FakeFiles? on, MockClient? map}) async {
+  Future<RegionStore> home(WidgetTester tester, {required bool saved, FakeFiles? on, MockClient? map, Map<String, Object> also = const {}}) async {
     SharedPreferences.setMockInitialValues({
       'onboardingDismissed': true,
       if (saved) ...{
@@ -50,6 +88,7 @@ void main() {
             '"squares": {"9-454-201": "2026-12-24T00:00:00.000Z"}, "parts": {}, "overview": true}',
         'activeRegion': 'area-1',
       },
+      ...also,
     });
     final settings = await AppSettings.load();
     final hazards = HazardRepository.sandbox(deviceId: 'me');
@@ -98,7 +137,9 @@ void main() {
       ..sizeOf = (id) => id == 'overview' ? 45 : 1000;
     final server = FakeAreaServer()
       ..squares['35.6800'] = ['9-454-201']
-      ..state['9-454-201'] = 'ready';
+      ..state['9-454-201'] = 'ready'
+      // The same map that is here: only the streets are new.
+      ..builtAt['9-454-201'] = DateTime.utc(2026, 12, 24);
     // The pretend maps have no file to read pictures from.
     final report = FlutterError.onError;
     FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
@@ -139,6 +180,76 @@ void main() {
     expect(files.streets, {'9-454-201'});
     expect(find.textContaining('can have them'), findsNothing);
     expect(find.textContaining('min by car'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 40));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('directions in a country from before it had streets: it gets them, then the way', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('holdfast');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    // One road down the middle of the map, in every square along it.
+    final pack = PackBuilder()..shared = {};
+    pack.edge(pack.vertex(22.5, 30.8), pack.vertex(31.2, 30.8), name: 'Desert Road');
+    final road = pack.build();
+    final rows = [for (var y = 205; y < 230; y++) (299, y)];
+    final file = BytesBuilder()..add('HFSQ\x01'.codeUnits);
+    void number(int v) => file.add([for (var i = 0; i < 4; i++) v >> (8 * i) & 0xff]);
+    number(rows.length);
+    for (final (i, (x, y)) in rows.indexed) {
+      [x, y, 9 + 20 * rows.length + i * road.length, 0, road.length].forEach(number);
+    }
+    for (final _ in rows) {
+      file.add(road);
+    }
+    final files = _CountryFiles((File('${folder.path}/streets')..writeAsBytesSync(file.takeBytes())).path);
+    await files.download(regionId: 'egypt', basemap: Uri(), pois: Uri(), onProgress: (_, _) {}, cancel: DownloadCancel());
+
+    const built = '2026-12-31T00:00:00.000Z';
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final regions = await home(
+      tester,
+      saved: false,
+      on: files,
+      also: {
+        'readyRegions': ['egypt'],
+        'activeRegion': 'egypt',
+        'regionBuiltAt': jsonEncode({'egypt': built}),
+      },
+      map: MockClient(
+        (r) async => r.url.path.endsWith('/index.json')
+            ? http.Response(
+                jsonEncode({
+                  'regions': {
+                    'egypt': {'pmtilesBytes': 1000, 'poisBytes': 10, 'streetsBytes': 5000, 'builtAt': built, 'mapBuiltAt': built},
+                  },
+                }),
+                200,
+              )
+            : http.Response('', 503),
+      ),
+    );
+    Future<void> work() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    expect(regions.streetsHere(regions.byId('egypt')!), isFalse);
+    await tester.longPressAt(const Offset(206, 300));
+    await work();
+    await tester.tap(find.text('Directions'));
+    await work();
+    expect(find.textContaining('Egypt can have them'), findsOneWidget);
+    await tester.tap(find.text('Get them'));
+    await work();
+    expect(files.here, isTrue);
+    expect(files.fetched.last.map, isNull, reason: 'the map itself stays');
+    expect(find.textContaining('can have them'), findsNothing);
+    expect(find.textContaining('by car'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 40));

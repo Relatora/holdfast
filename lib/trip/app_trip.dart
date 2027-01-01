@@ -384,7 +384,7 @@ class AppTrip {
   Region? downloadedAt(LatLng point, {bool streets = false}) {
     Region? best;
     for (final r in downloaded) {
-      if (streets && !r.hasStreets) continue;
+      if (streets && !regions.streetsHere(r)) continue;
       if (r.contains(point.latitude, point.longitude) && (best == null || r.approxBytes < best.approxBytes)) best = r;
     }
     return best;
@@ -399,16 +399,19 @@ class AppTrip {
   Region? mapFor(LatLng point) {
     final active = regions.activeRegion;
     final here = active != null && active.contains(point.latitude, point.longitude);
-    if (here && active.hasStreets) return active;
+    if (here && regions.streetsHere(active)) return active;
     final close = active != null && metersFrom(active, point) <= 2000;
     return downloadedAt(point, streets: true) ??
-        (close && active.hasStreets ? active : null) ??
+        (close && regions.streetsHere(active) ? active : null) ??
         (here ? active : downloadedAt(point)) ??
         (close ? active : null);
   }
 
   /// The map the last directions were asked for on.
   Region? routeMap;
+
+  /// Whether that map had its streets then. They can come while you look at it.
+  bool routeMapHadStreets = false;
 
   /// The map the car works with: the trip's while there is one, because its
   /// roads are the ones in memory, and otherwise the one you are on.
@@ -642,6 +645,7 @@ class AppTrip {
     // the destination is only known once they are.
     if (screen == null) await readPlacesOf(region);
     routeMap = region;
+    routeMapHadStreets = regions.streetsHere(region);
     await directions.open(
       to: to,
       label: label,
@@ -831,7 +835,7 @@ class WayFinder {
     bool has(Region map, LatLng at) => map.contains(at.latitude, at.longitude);
     final maps = [
       for (final map in _trip.downloaded)
-        if (map.hasStreets && has(map, from) && has(map, to)) map,
+        if (_trip.regions.streetsHere(map) && has(map, from) && has(map, to)) map,
     ]..sort((a, b) => a.approxBytes.compareTo(b.approxBytes));
     if (maps.isEmpty) return null;
     _from = from;

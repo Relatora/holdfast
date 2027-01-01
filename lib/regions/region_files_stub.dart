@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'region_files.dart';
 
 Uint8List? readSource(String source) => null;
+Uint8List? readPart(String source, int start, int length) => null;
 
 /// Placeholder for platforms with neither `dart:io` nor JS interop. Never
 /// used in practice; it only satisfies the conditional import.
