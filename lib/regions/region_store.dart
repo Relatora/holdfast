@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -109,6 +110,9 @@ class RegionStore extends ChangeNotifier {
   /// The server build a partial download belongs to: {id: ISO time}.
   static const _kPartOf = 'regionPartBuiltAt';
 
+  /// Maps somebody asked for that aren't all here.
+  static const _kWanted = 'regionsWanted';
+
   List<Region> regions = const [];
   final Map<String, int> _hostedBytes = {};
   final Map<String, bool> _hostedPois = {};
@@ -128,6 +132,30 @@ class RegionStore extends ChangeNotifier {
 
   /// Which server build each partial download belongs to.
   Map<String, DateTime> _partOf = {};
+
+  Set<String> _wanted = {};
+
+  /// Whether the download of [region] was cut off, by a lost connection or
+  /// because the app was closed, and nobody has called it off.
+  bool isUnfinished(Region region) =>
+      _wanted.contains(region.id) &&
+      !_ready.contains(region.id) &&
+      switch (stateOf(region).phase) {
+        RegionPhase.downloading || RegionPhase.preparing || RegionPhase.updating => false,
+        _ => true,
+      };
+
+  /// The maps of [isUnfinished] that can go on now.
+  List<Region> get unfinished => [
+    if (serverReachable && !offlineMode)
+      for (final id in _wanted)
+        if (byId(id) case final region? when isUnfinished(region)) region,
+  ];
+
+  /// All that comes with [region] when it is downloaded: a country's streets
+  /// and house numbers are half as much again as its map.
+  int downloadSizeOf(Region region) =>
+      region is SavedArea ? sizeOf(region) : sizeOf(region) + (_hostedExtras[region.id] ?? 0);
 
   /// Counts the updates applied to each region in this session. Anything
   /// that caches a region's data keys it by [dataKey], which includes this,
@@ -193,6 +221,7 @@ class RegionStore extends ChangeNotifier {
     await _lookForStreets();
     _builtAt = _readTimes(prefs, _kBuiltAt);
     _partOf = _readTimes(prefs, _kPartOf);
+    _wanted = {...?prefs.getStringList(_kWanted)}..removeAll(_ready);
     await areas.load();
     _activeId = prefs.getString(_kActive);
     planetUrl = prefs.getString(_kPlanet);
@@ -511,7 +540,7 @@ class RegionStore extends ChangeNotifier {
   List<Region> get deviceRegions {
     final list = [
       for (final region in regions)
-        if (_ready.contains(region.id) || _states.containsKey(region.id)) region,
+        if (_ready.contains(region.id) || _states.containsKey(region.id) || _wanted.contains(region.id)) region,
       ...areas.list,
     ];
     // Stable sort: only the active map moves; the rest keep catalog order.
@@ -643,12 +672,26 @@ class RegionStore extends ChangeNotifier {
   /// doesn't host it yet.
   Future<void> download(Region region) async {
     if (region is SavedArea) return areas.download(region);
+    // Two at once would write to the same files.
+    if (!_starting.add(region.id)) return;
+    try {
+      await _download(region);
+    } finally {
+      _starting.remove(region.id);
+      _paused.remove(region.id);
+    }
+  }
+
+  final Set<String> _starting = {};
+
+  Future<void> _download(Region region) async {
     final phase = stateOf(region).phase;
     if (phase case RegionPhase.downloading || RegionPhase.preparing || RegionPhase.updating) return;
     if (offlineMode) return;
     // Downloading a map that is already here is an update: it keeps working
     // (and showing as ready) while the new build arrives beside it.
     final updating = _ready.contains(region.id);
+    if (!updating && _wanted.add(region.id)) await _persist();
     if (!updating && (!isHosted(region) || _missingSupplies(region))) {
       final prepared = await _prepare(region);
       if (!prepared) return;
@@ -667,7 +710,9 @@ class RegionStore extends ChangeNotifier {
     }
 
     final cancel = _cancels[region.id] = DownloadCancel();
-    _states[region.id] = RegionState(downloadingPhase, total: updating ? updateSizeOf(region) : sizeOf(region));
+    final total = updating && keepsMap ? updateSizeOf(region) : downloadSizeOf(region);
+    var packs = 0;
+    _states[region.id] = RegionState(downloadingPhase, total: total);
     notifyListeners();
     try {
       await files.download(
@@ -682,12 +727,18 @@ class RegionStore extends ChangeNotifier {
         },
         cancel: cancel,
         restart: restart,
-        onProgress: (received, total) {
-          _states[region.id] = RegionState(downloadingPhase, received: received, total: total);
+        onPacks: (received) {
+          packs = received;
+          _states[region.id] = RegionState(downloadingPhase, received: received, total: math.max(total, received));
+          notifyListeners();
+        },
+        onProgress: (received, map) {
+          _states[region.id] = RegionState(downloadingPhase, received: packs + received, total: packs + map);
           notifyListeners();
         },
       );
       _states.remove(region.id);
+      _wanted.remove(region.id);
       _ready.add(region.id);
       _activeId ??= region.id; // the first map becomes the active one
       _partOf.remove(region.id);
@@ -698,9 +749,11 @@ class RegionStore extends ChangeNotifier {
       await _persist();
     } on DownloadCancelledException {
       _states.remove(region.id);
+      await _calledOff(region);
     } catch (error) {
       final full = isFull(error);
       if (full) {
+        _wanted.remove(region.id);
         // Half a map would hold on to the last room there is.
         _partOf.remove(region.id);
         await files.discardParts(region.id).catchError((_) {});
@@ -773,10 +826,17 @@ class RegionStore extends ChangeNotifier {
         await Future<void>.delayed(pollInterval);
         if (cancel.isCancelled) {
           _states.remove(region.id);
+          await _calledOff(region);
           return false;
         }
         response = await _client.get(url).timeout(const Duration(seconds: 15));
       }
+    } on StateError catch (error) {
+      // The server said no: asking again by itself won't change that.
+      _states[region.id] = RegionState(RegionPhase.failed, error: '$error');
+      _wanted.remove(region.id);
+      await _persist();
+      return false;
     } catch (error) {
       _states[region.id] = RegionState(RegionPhase.failed, error: '$error');
       return false;
@@ -798,8 +858,23 @@ class RegionStore extends ChangeNotifier {
     }
   }
 
-  void cancelDownload(Region region) =>
-      region is SavedArea ? unawaited(areas.stop(region)) : _cancels[region.id]?.cancel();
+  final Set<String> _paused = {};
+
+  /// [region] was stopped: for good, unless it was only for now.
+  Future<void> _calledOff(Region region) async {
+    if (_paused.contains(region.id)) return;
+    _wanted.remove(region.id);
+    await _persist();
+  }
+
+  /// Stops the download of [region]. Only [forNow], it goes on by itself.
+  void cancelDownload(Region region, {bool forNow = false}) {
+    if (region is SavedArea) return unawaited(areas.stop(region));
+    final cancel = _cancels[region.id];
+    if (cancel == null) return;
+    if (forNow) _paused.add(region.id);
+    cancel.cancel();
+  }
 
   Future<void> remove(Region region) async {
     if (region is SavedArea) {
@@ -811,6 +886,7 @@ class RegionStore extends ChangeNotifier {
     _states.remove(region.id);
     _builtAt.remove(region.id);
     _partOf.remove(region.id);
+    _wanted.remove(region.id);
     _updateErrors.remove(region.id);
     if (_activeId == region.id) _activeId = _firstReady;
     await _persist();
@@ -843,6 +919,7 @@ class RegionStore extends ChangeNotifier {
     await prefs.setStringList(_kReady, _ready.toList());
     await prefs.setString(_kBuiltAt, _writeTimes(_builtAt));
     await prefs.setString(_kPartOf, _writeTimes(_partOf));
+    await prefs.setStringList(_kWanted, _wanted.toList());
     if (_activeId == null) {
       await prefs.remove(_kActive);
     } else {

@@ -499,6 +499,50 @@ void main() {
     });
   });
 
+  group('a download that was cut off', () {
+    Future<RegionStore> restarted() async {
+      final again = RegionStore(files: files, client: MockClient((r) async => server.handle(r)));
+      addTearDown(again.dispose);
+      await again.load(bundle: _Bundle());
+      await again.refreshHosted();
+      return again;
+    }
+
+    test('is still known after a restart, until it is finished', () async {
+      files.failNext = http.ClientException('connection closed');
+      await store.download(store.byId('ottawa')!);
+      final again = await restarted();
+      final ottawa = again.byId('ottawa')!;
+      expect(again.isUnfinished(ottawa), isTrue);
+      expect(again.unfinished, [ottawa]);
+      expect(again.deviceRegions, contains(ottawa));
+      await again.download(ottawa);
+      expect(again.isUnfinished(ottawa), isFalse);
+      expect((await restarted()).unfinished, isEmpty);
+    });
+
+    test('by a version that did not keep note of it is not taken up again', () async {
+      // It can't be told from one that was stopped on purpose.
+      SharedPreferences.setMockInitialValues({'regionPartBuiltAt': '{"ottawa": "2026-12-20T00:00:00.000Z"}'});
+      expect((await restarted()).unfinished, isEmpty);
+    });
+
+    test('is over when they delete it, and when there is no room', () async {
+      files.failNext = http.ClientException('connection closed');
+      await store.download(store.byId('ottawa')!);
+      await store.remove(store.byId('ottawa')!);
+      expect(store.unfinished, isEmpty);
+      files.failNext = Exception('FileSystemException: OS Error, errno = 28');
+      await store.download(store.byId('ottawa')!);
+      expect(store.unfinished, isEmpty);
+    });
+
+    test('is not begun twice by two who ask at once', () async {
+      await Future.wait([for (var i = 0; i < 2; i++) store.download(store.byId('ottawa')!)]);
+      expect(files.restarts, hasLength(1));
+    });
+  });
+
   test('On this device lists stored maps with the active one first', () async {
     expect(store.deviceRegions, isEmpty);
     await store.download(store.byId('ottawa')!);

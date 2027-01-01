@@ -71,6 +71,9 @@ class PlatformRegionFiles implements RegionFiles {
     // screen swaps old for new in one step, and a cancelled or failed
     // update leaves the old map whole.
     final staged = <File>[];
+    // What is left of an older build must not be continued: not now, and not by
+    // the next try either, should this one be cut off before it gets to them.
+    if (restart) await discardParts(regionId);
 
     // The side packs first: an update may have nothing else.
     final client = _newClient();
@@ -84,10 +87,27 @@ class PlatformRegionFiles implements RegionFiles {
       ]) {
         if (url == null) continue;
         if (cancel.isCancelled) throw const DownloadCancelledException();
-        final response = await client.send(http.Request('GET', url));
-        if (response.statusCode == 200) {
-          // Straight to the file: a big city's streets are 40 MB.
-          final part = File('${(await _file(name)).path}.part'), sink = part.openWrite();
+        // Straight to the file: a big city's streets are 40 MB, a country's 80,
+        // and what is here of them already isn't fetched again.
+        final part = File('${(await _file(name)).path}.part');
+        final here = await part.exists() ? await part.length() : 0;
+        final request = http.Request('GET', url);
+        if (here > 0) request.headers['Range'] = 'bytes=$here-';
+        var response = await client.send(request);
+        if (response.statusCode == 416 && !_isAll(response, here)) {
+          // More than there is: not the same file.
+          await response.stream.drain<void>();
+          response = await client.send(http.Request('GET', url));
+        }
+        if (response.statusCode == 416) {
+          // All of it is here: there is nothing from there on.
+          await response.stream.drain<void>();
+          staged.add(part);
+          onPacks?.call(received += here);
+        } else if (response.statusCode == 200 || response.statusCode == 206) {
+          final goesOn = response.statusCode == 206;
+          if (goesOn) received += here;
+          final sink = part.openWrite(mode: goesOn ? FileMode.append : FileMode.write);
           try {
             await for (final chunk in response.stream) {
               sink.add(chunk);
@@ -117,9 +137,7 @@ class PlatformRegionFiles implements RegionFiles {
     }
 
     final basemapPart = File('${(await _file('$regionId.pmtiles')).path}.part');
-    // What is left of an older build must not be continued, now or by the
-    // next update.
-    if ((restart || basemap == null) && await basemapPart.exists()) await basemapPart.delete();
+    if (basemap == null && await basemapPart.exists()) await basemapPart.delete();
     if (basemap != null) {
       await _resumableDownload(basemap, basemapPart, onProgress, cancel);
       staged.add(basemapPart);
@@ -143,6 +161,11 @@ class PlatformRegionFiles implements RegionFiles {
     }
   }
 
+  /// Whether the [here] bytes that are here are the whole file, by what a
+  /// server says that has none after them: `Content-Range: bytes */1234`.
+  static bool _isAll(http.BaseResponse response, int here) =>
+      here > 0 && response.headers['content-range']?.split('/').last == '$here';
+
   /// Downloads [url] into [part], continuing from whatever is already there.
   Future<void> _resumableDownload(
     Uri url,
@@ -157,7 +180,12 @@ class PlatformRegionFiles implements RegionFiles {
     try {
       final request = http.Request('GET', url);
       if (received > 0) request.headers['Range'] = 'bytes=$received-';
-      final response = await client.send(request);
+      var response = await client.send(request);
+      if (response.statusCode == 416) {
+        await response.stream.drain<void>();
+        if (_isAll(response, received)) return onProgress(received, received);
+        response = await client.send(http.Request('GET', url));
+      }
 
       if (response.statusCode == 200) {
         received = 0; // server ignored the Range header: start over

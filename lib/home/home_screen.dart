@@ -1633,16 +1633,38 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   Region? get _routeMap => _trip.routeMap;
 
   /// No map to find a way on at [at]: the area around it can be had.
-  void _needsMap(String what, LatLng at) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('$what the map of that area on this device.'),
-      persist: false,
-      duration: const Duration(seconds: 8),
-      action: _canSaveAreas
-          ? SnackBarAction(label: 'Save area', onPressed: () => _saveArea(at))
-          : SnackBarAction(label: 'Get maps', onPressed: _openRegions),
-    ),
-  );
+  void _needsMap(String what, LatLng at) {
+    // Its map may be on the way, or have stopped there.
+    final coming = [
+      for (final map in _regions.deviceRegions)
+        if (map is! SavedArea && map.contains(at.latitude, at.longitude))
+          if (_regions.isUnfinished(map) ||
+              _regions.stateOf(map).phase == RegionPhase.downloading ||
+              _regions.stateOf(map).phase == RegionPhase.preparing)
+            map,
+    ].firstOrNull;
+    final stopped = coming != null && _regions.isUnfinished(coming);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(switch (coming) {
+          null => '$what the map of that area on this device.',
+          final map when stopped => '$what the map of ${map.name}, and that is not all here yet.',
+          final map => '$what the map of ${map.name}, which is still on its way.',
+        }),
+        persist: false,
+        duration: const Duration(seconds: 8),
+        action: switch (coming) {
+          final map? when stopped && !_regions.offlineMode => SnackBarAction(
+            label: 'Get the rest',
+            onPressed: () => _regions.download(map),
+          ),
+          null when _canSaveAreas => SnackBarAction(label: 'Save area', onPressed: () => _saveArea(at)),
+          null => SnackBarAction(label: 'Get maps', onPressed: _openRegions),
+          _ => SnackBarAction(label: 'My maps', onPressed: _openRegions),
+        },
+      ),
+    );
+  }
 
   bool get _canSaveAreas => !widget.training && _regions.files.storesOffline;
 

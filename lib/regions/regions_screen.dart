@@ -392,7 +392,7 @@ class _RegionTile extends StatelessWidget {
   static const _bigDownload = 5000000000; // 5 GB
 
   Future<void> _startDownload(BuildContext context, RegionStore store) async {
-    final size = store.sizeOf(region);
+    final size = store.downloadSizeOf(region);
     if (size >= _bigDownload && store.files.storesOffline) {
       final ok = await showDialog<bool>(
         context: context,
@@ -426,7 +426,8 @@ class _RegionTile extends StatelessWidget {
     final area = region is SavedArea ? region as SavedArea : null;
     final size = area != null && area.approxBytes == 0
         ? 'size not known yet'
-        : '${store.isEstimate(region) ? '≈ ' : ''}${formatBytes(store.sizeOf(region))}';
+        : '${store.isEstimate(region) ? '≈ ' : ''}${formatBytes(state.phase == RegionPhase.ready ? store.sizeOf(region) : store.downloadSizeOf(region))}';
+    final unfinished = store.isUnfinished(region);
     final where = area != null
         ? '${area.km} km around'
         : [if (showLevel) region.level.singular, ?parent?.name].join(' in ');
@@ -467,6 +468,7 @@ class _RegionTile extends StatelessWidget {
           else if (store.builtAt(region) case final built?)
             'Map from ${formatDate(built)}',
         ].join(' · '),
+      RegionPhase.available || RegionPhase.preparable when unfinished => 'Not all here yet · $size',
       RegionPhase.available || RegionPhase.preparable => [
           if (where.isNotEmpty) where,
           size,
@@ -494,12 +496,12 @@ class _RegionTile extends StatelessWidget {
           ],
         ),
       // One that isn't finished can be thrown away as well.
-      RegionPhase.unavailable || RegionPhase.available || RegionPhase.failed when area != null => Row(
+      RegionPhase.unavailable || RegionPhase.available || RegionPhase.preparable || RegionPhase.failed when area != null || unfinished => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (state.phase != RegionPhase.unavailable)
               IconButton.filledTonal(
-                tooltip: state.phase == RegionPhase.failed ? 'Try again' : 'Download',
+                tooltip: state.phase == RegionPhase.failed ? 'Try again' : unfinished ? 'Get the rest' : 'Download',
                 onPressed: () => store.download(region),
                 icon: Icon(state.phase == RegionPhase.failed ? Icons.refresh_rounded : Icons.download_rounded),
               ),

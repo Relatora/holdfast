@@ -127,6 +127,74 @@ void main() {
     expect(File('${maps.path}/town.pmtiles').existsSync(), isFalse, reason: 'all of it or nothing');
   });
 
+  group('a download that goes on', () {
+    // As a server does: the rest of the file, or that there is none.
+    late List<String?> ranges;
+    http.Client serving(Map<String, String> bodies) => MockClient((request) async {
+      final body = bodies[request.url.pathSegments.last]!;
+      final range = request.headers['Range'];
+      ranges.add(range);
+      if (range == null) return http.Response(body, 200);
+      final from = int.parse(RegExp(r'\d+').stringMatch(range)!);
+      if (from >= body.length) return http.Response('', 416, headers: {'content-range': 'bytes */${body.length}'});
+      return http.Response(body.substring(from), 206);
+    });
+    setUp(() => ranges = []);
+
+    Future<List<int>> get(http.Client server, {bool restart = false}) async {
+      final told = <int>[];
+      await PlatformRegionFiles(newClient: () => server).download(
+        regionId: 'land',
+        basemap: Uri.parse('http://maps/land.pmtiles'),
+        packs: {SidePack.streets: Uri.parse('http://maps/land.streets.bin')},
+        onProgress: (_, _) {},
+        onPacks: told.add,
+        cancel: DownloadCancel(),
+        restart: restart,
+      );
+      return told;
+    }
+
+    const whole = {'land.pmtiles': 'the whole map', 'land.streets.bin': 'all streets'};
+    Map<String, String> here() => {
+      for (final f in maps.listSync().cast<File>()) f.uri.pathSegments.last: f.readAsStringSync(),
+    };
+
+    for (final (what, streets, map) in [
+      ('fetches only the rest', 'all st', 'the wh'),
+      ('fetches nothing of what is all here', 'all streets', 'the whole map'),
+      ('does not trust a part longer than the file', 'something else, longer', 'another map, which is longer'),
+    ]) {
+      test(what, () async {
+        File('${maps.path}/land.streets.bin.part').writeAsStringSync(streets);
+        File('${maps.path}/land.pmtiles.part').writeAsStringSync(map);
+        final told = await get(serving(whole));
+        expect(here(), whole);
+        expect(told.last, 'all streets'.length);
+        expect(ranges, contains('bytes=${streets.length}-'));
+      });
+    }
+
+    test('starts over when it is of an older one', () async {
+      File('${maps.path}/land.streets.bin.part').writeAsStringSync('old st');
+      File('${maps.path}/land.pmtiles.part').writeAsStringSync('old ma');
+      await get(serving(whole), restart: true);
+      expect(here(), whole);
+      expect(ranges, [null, null]);
+    });
+
+    test('mixes nothing old in when the new start is cut off as well', () async {
+      File('${maps.path}/land.streets.bin.part').writeAsStringSync('old st');
+      File('${maps.path}/land.pmtiles.part').writeAsStringSync('old ma');
+      await expectLater(
+        get(MockClient((_) async => throw http.ClientException('connection closed')), restart: true),
+        throwsA(isA<http.ClientException>()),
+      );
+      await get(serving(whole));
+      expect(here(), whole);
+    });
+  });
+
   test('a full device is known by its number, on Android and on Windows', () {
     for (final (number, full) in [(28, true), (39, true), (112, true), (2, false), (128, false), (5, false)]) {
       final error = FileSystemException('writeFrom failed', 'a.part', OSError('', number));

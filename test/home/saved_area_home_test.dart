@@ -31,6 +31,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../areas/area_fakes.dart';
+import '../photo.dart';
 import '../routing/pack_builder.dart';
 
 /// A device with the map of Egypt, and its streets once those are downloaded.
@@ -295,8 +296,8 @@ void main() {
       }
     }
 
-    // A small phone.
-    tester.view.physicalSize = const Size(360, 740);
+    // A small phone, with room for the speed that a preview lets you set.
+    tester.view.physicalSize = const Size(360, 780);
     await tester.pump();
     await tester.longPressAt(const Offset(180, 200));
     await work();
@@ -373,7 +374,7 @@ void main() {
     await tester.tap(find.text('Done'));
     await work();
     // Back down: the height of the report's panel is forgotten with it.
-    expect(tester.getCenter(find.byType(DrivePuck)).dy, greaterThan(740 * 0.42));
+    expect(tester.getCenter(find.byType(DrivePuck)).dy, greaterThan(780 * 0.42));
     expect(tester.widget<SignWarning>(warning).slim, isFalse);
     clear();
 
@@ -382,6 +383,34 @@ void main() {
     await work();
     expect(tester.getRect(sign).right, lessThan(tester.getRect(speed).left));
     expect(tester.takeException(), isNull);
+    await photo(tester, 'preview-wide');
+
+    // Faster than the road allows, on purpose, and it says so.
+    final faster = find.bySemanticsLabel('Faster');
+    for (var i = 0; i < 40 && faster.evaluate().isEmpty; i++) {
+      await work(); // What was reported is still being driven past.
+    }
+    expect(tester.widget<SpeedBubble>(speed).over, isFalse);
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(faster);
+      await tester.pump();
+    }
+    for (var i = 0; i < 10 && !tester.widget<SpeedBubble>(speed).over; i++) {
+      await work();
+    }
+    expect(tester.widget<SpeedBubble>(speed).over, isTrue);
+    for (final (name, size, letters) in const [
+      ('phone', Size(400, 860), 1.0),
+      ('small', Size(360, 640), 1.3),
+      ('low', Size(860, 400), 1.0),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      await work();
+      expect(tester.takeException(), isNull, reason: name);
+      await photo(tester, 'preview-$name');
+    }
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 40));
     FlutterError.onError = report;
@@ -420,6 +449,52 @@ void main() {
     }
     expect(byCar, findsOneWidget);
     expect(find.textContaining('Dentist'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 40));
+    FlutterError.onError = report;
+  });
+
+  testWidgets('directions where the map is only half here name that map, and get the rest', (tester) async {
+    const built = '2026-12-31T00:00:00.000Z';
+    final report = FlutterError.onError;
+    FlutterError.onError = (e) => e.library == 'image resource service' ? null : report?.call(e);
+    final files = FakeFiles();
+    final regions = await home(
+      tester,
+      saved: false,
+      on: files,
+      also: {
+        'regionsWanted': ['canada'],
+        'regionPartBuiltAt': jsonEncode({'canada': built}),
+      },
+      map: MockClient(
+        (r) async => r.url.path.endsWith('/index.json')
+            ? http.Response(
+                jsonEncode({
+                  'regions': {
+                    'canada': {'pmtilesBytes': 1000, 'poisBytes': 10, 'builtAt': built},
+                  },
+                }),
+                200,
+              )
+            : http.Response('', 503),
+      ),
+    );
+    final canada = regions.byId('canada')!;
+    expect(regions.isUnfinished(canada), isTrue);
+    // With no map yet the screen opens above Canada.
+    await tester.longPressAt(const Offset(206, 300));
+    await settle(tester);
+    await tester.tap(find.text('Directions'));
+    await settle(tester);
+    expect(find.textContaining('the map of Canada, and that is not all here yet'), findsOneWidget);
+    expect(find.text('Save area'), findsNothing);
+    await tester.tap(find.text('Get the rest'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await settle(tester);
+    expect(regions.isUnfinished(canada), isFalse);
+    expect(regions.readyRegions, contains(canada));
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 40));
     FlutterError.onError = report;

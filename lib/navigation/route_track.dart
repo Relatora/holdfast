@@ -63,7 +63,7 @@ class RouteTrack {
     this.plan,
     this.points,
     this._along,
-    this._seconds,
+    this._planned,
     this.steps,
     this.stops,
     this._accesses,
@@ -173,8 +173,56 @@ class RouteTrack {
 
   final List<LatLng> points;
   final List<double> _along;
-  final List<double> _seconds;
+
+  /// When each point is reached as planned, and at the [speeds] chosen.
+  final List<double> _planned;
+  late List<double> _seconds = _planned;
   final List<TrackStep> steps;
+
+  /// The speeds somebody has chosen for a preview, in metres a second, by the
+  /// number of the step. All other steps go as planned, and every time along
+  /// the route follows from both.
+  Map<int, double> get speeds => _speeds;
+  Map<int, double> _speeds = const {};
+
+  set speeds(Map<int, double> chosen) {
+    _speeds = Map.unmodifiable(chosen);
+    if (chosen.isEmpty) {
+      _seconds = _planned;
+      return;
+    }
+    final seconds = <double>[if (points.isNotEmpty) 0];
+    for (var i = 0; i + 1 < points.length; i++) {
+      final middle = (_along[i] + _along[i + 1]) / 2;
+      final speed = isBoatAt(middle) ? null : chosen[stepAt(middle)];
+      seconds.add(seconds.last + (speed == null ? _planned[i + 1] - _planned[i] : (_along[i + 1] - _along[i]) / speed));
+    }
+    _seconds = seconds;
+  }
+
+  /// The number of the step that is under way [along] metres down the route.
+  int stepAt(double along) => math.max(0, steps.lastIndexWhere((s) => s.alongMeters <= along + 0.5));
+
+  /// How far it is from the start of step [index] to the next one.
+  (double from, double to) spanOf(int index) =>
+      (steps[index].alongMeters, index + 1 < steps.length ? steps[index + 1].alongMeters : length);
+
+  /// Whether the speed on step [index] is for whoever travels to choose: not
+  /// on a train or a ferry, nor where the step has no length.
+  bool canChooseSpeed(int index) {
+    if (index >= steps.length) return false;
+    final (from, to) = spanOf(index);
+    return to - from >= 1 && steps[index].kind != LegKind.rail && !isBoatAt((from + to) / 2);
+  }
+
+  /// The speed on step [index] in metres a second: the one chosen, or what
+  /// the plan makes of it on average.
+  double speedOf(int index) {
+    if (_speeds[index] case final chosen?) return chosen;
+    final (from, to) = spanOf(index);
+    final seconds = _secondsIn(_planned, to) - _secondsIn(_planned, from);
+    return seconds <= 0 ? 0 : (to - from) / seconds;
+  }
 
   /// The segments from where you stand to the road, by their first point.
   final Set<int> _accesses;
@@ -433,16 +481,21 @@ class RouteTrack {
   double secondsAt(double meters) => usualSecondsAt(meters) + extraUntil(traffic, meters);
 
   /// The same on a road without traffic.
-  double usualSecondsAt(double meters) {
+  double usualSecondsAt(double meters) => _secondsIn(_seconds, meters);
+
+  double _secondsIn(List<double> reached, double meters) {
     if (points.length < 2) return 0;
     final m = meters.clamp(0.0, length);
     final i = _segmentAt(m);
     final span = _along[i + 1] - _along[i];
     final t = span <= 0 ? 0.0 : (m - _along[i]) / span;
-    return _seconds[i] + (_seconds[i + 1] - _seconds[i]) * t;
+    return reached[i] + (reached[i + 1] - reached[i]) * t;
   }
 
   double get totalSeconds => secondsAt(length);
+
+  /// The same at the speeds of the plan, whatever was chosen since.
+  double get plannedSeconds => _secondsIn(_planned, length);
 
   /// How far along the route the planned clock reads [seconds] (the
   /// inverse of [usualSecondsAt]), for playing the route back.
