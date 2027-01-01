@@ -22,9 +22,10 @@ abstract class SquareFeed<T> extends ChangeNotifier {
     required this.every,
     required this.lasts,
     http.Client? client,
-    this.server = Config.serverUrl,
+    String? server,
     this.clock = DateTime.now,
-  }) : client = client ?? GatedClient(gate);
+  }) : server = server ?? Config.serverUrl,
+       client = client ?? GatedClient(gate);
 
   final NetworkGate gate;
   final String server, path;

@@ -3,11 +3,12 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:latlong2/latlong.dart';
 
 /// How big a region is. People pick a level first, then a region in it.
 enum RegionLevel {
-  city('Cities', 'City', 'A metro area. Quick to download.'),
+  city('Cities', 'City', kIsWeb ? 'A metro area.' : 'A metro area. Quick to download.'),
   province('Provinces & states', 'Province/state', 'Good for a road trip or evacuation.'),
   country('Countries', 'Country', 'Plan for several gigabytes.'),
   continent('Continents', 'Continent', 'Tens of gigabytes. Desktop or large phones.'),

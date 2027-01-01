@@ -21,6 +21,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +36,9 @@ import 'intro_scene.dart';
 /// The intro's words. Kept here, plain, so they read the same in the
 /// widget and its tests.
 abstract final class IntroText {
-  static const message = 'When the internet goes down, Holdfast keeps working with the maps you saved.';
+  static const message = kIsWeb
+      ? 'In a browser, Holdfast needs the internet. The app you install keeps working when it goes down.'
+      : 'When the internet goes down, Holdfast keeps working with the maps you saved.';
   static const report =
       'See a fire, a flood or a blocked road? Report it to warn people nearby. '
       'With no signal, it goes out later by itself.';

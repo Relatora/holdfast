@@ -10,6 +10,7 @@ import 'dart:async';
 import 'weather/alert_ready.dart';
 import 'weather/solar_service.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -146,7 +147,7 @@ Future<void> main() async {
   regions.load();
   // The hills under each downloaded map, for when there is no signal.
   final heights = Heights(gate: network);
-  regions.addListener(() => unawaited(heights.keep(regions.readyRegions)));
+  if (!kIsWeb) regions.addListener(() => unawaited(heights.keep(regions.readyRegions)));
   // Reports are sent and fetched every half minute, so they are the first to
   // notice that the map server can be reached again.
   hazards.addListener(() {

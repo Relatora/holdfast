@@ -152,12 +152,14 @@ python tool/build_routing.py ottawa
 go -C server run .
 
 # 3. Run the app
-flutter run -d chrome          # web preview: streams the map from the server
+flutter run -d chrome          # in a browser: streams the map from the server
 flutter run -d windows         # desktop: downloads maps for offline use
 flutter run -d emulator-5554 --dart-define=HOLDFAST_SERVER=http://10.0.2.2:8787
 ```
 
 The server can also prepare the map, places and streets for **any area on Earth** (`POST /v1/areas?lat=35.68&lon=139.76&km=50`), from [Geofabrik](https://download.geofabrik.de)'s country files instead of the shared Overpass servers: see [`areas.go`](server/areas.go) and [the plan](docs/superpowers/specs/2026-12-24-any-area-offline-design.md). In the app: hold a spot on the map, or open Maps, and choose **Save this area** (25, 50 or 100 km around). An area has the map, the places and directions. A trip in it gets a street map of its own, joined from the area's squares: all of Greater Tokyo's 5.3 million stretches of street would be too much for a phone at once. See [`trip_streets.dart`](lib/routing/trip_streets.dart).
+
+**In a browser.** `tool/build_web.sh` builds the website with the app in it, and the server then has them at http://localhost:8787 and http://localhost:8787/app/. No code, letters or trackers come from other companies, and the server passes on what a browser can't get by itself ([`relay.go`](server/relay.go)). Like the app, it asks the weather services and a few others directly ([which, and for what](assets/legal/privacy.md)). How smooth the globe is there: [measurements](docs/globe-in-a-browser.md).
 
 For a production-like backend with PostgreSQL + PostGIS: `docker compose -f server/docker-compose.yml up`.
 
@@ -201,7 +203,7 @@ The car shows the phone's own trip: the next turn, the sentence from the panel, 
 |---|---|
 | **Android** | Checked by hand on the emulator, release build. |
 | **Windows** | Released. Location is checked by hand and the command centre's smoothness measured; the rest is covered by tests. |
-| **Web** | A preview that streams the map from the server. |
+| **Web** | The whole app, with the world on its globe. Maps stream from the server, so it needs the internet, and it has no Android Auto and no widgets. Checked in Edge and Chrome, at phone size too; not in Firefox, Safari or on a real phone. Not online yet. |
 | **Android Auto** | An earlier version has been on a real drive. Since then checked on an in-car emulator and by replaying recorded routes. |
 | **iPhone, CarPlay, macOS, Linux** | Code only. Never built (#18). |
 

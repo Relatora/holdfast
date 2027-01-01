@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -43,12 +44,20 @@ class _Card {
 }
 
 const _cards = [
-  _Card(
-    Icons.wifi_off_rounded,
-    'Maps that work with no signal',
-    'Download a region once. Search, find supplies and see hazards with no '
-        'internet at all. GPS keeps working without a connection.',
-  ),
+  if (kIsWeb)
+    _Card(
+      Icons.public_rounded,
+      'The whole world, in a browser',
+      'Look anywhere on earth, with what is going on there. In a browser that needs the internet. The app you '
+          'install also works without.',
+    )
+  else
+    _Card(
+      Icons.wifi_off_rounded,
+      'Maps that work with no signal',
+      'Download a region once. Search, find supplies and see hazards with no '
+          'internet at all. GPS keeps working without a connection.',
+    ),
   _Card(
     Icons.inventory_2_rounded,
     'Find supplies fast',
@@ -67,12 +76,19 @@ const _cards = [
     'Reports travel over Wi-Fi, cell or Starlink, whichever is up. With no '
         'link at all, yours wait on this device and go out when one is back.',
   ),
-  _Card(
-    Icons.download_for_offline_rounded,
-    'Choose your first map',
-    'Pick a city, a province, a whole country, a continent, or the entire '
-        'world. Bigger regions need more space, and you can add more later.',
-  ),
+  if (kIsWeb)
+    _Card(
+      Icons.map_rounded,
+      'Choose your first map',
+      'Pick a city or a province, and its supplies and directions open with the map. You can add more later.',
+    )
+  else
+    _Card(
+      Icons.download_for_offline_rounded,
+      'Choose your first map',
+      'Pick a city, a province, a whole country, a continent, or the entire '
+          'world. Bigger regions need more space, and you can add more later.',
+    ),
 ];
 
 /// Five swipeable flashcards with a parallax tilt and animated page dots.
@@ -102,10 +118,7 @@ class _OnboardingCarouselState extends State<OnboardingCarousel> {
 
   bool get _onLast => _page.round() == _cards.length - 1;
 
-  void _next() => _pages.nextPage(
-        duration: const Duration(milliseconds: 380),
-        curve: Curves.easeOutCubic,
-      );
+  void _next() => _pages.nextPage(duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
 
   @override
   Widget build(BuildContext context) {
@@ -166,11 +179,7 @@ class _OnboardingCarouselState extends State<OnboardingCarousel> {
                                 icon: const Icon(Icons.map_rounded),
                                 label: const Text('Choose maps'),
                               )
-                            : FilledButton(
-                                key: const ValueKey('next'),
-                                onPressed: _next,
-                                child: const Text('Next'),
-                              ),
+                            : FilledButton(key: const ValueKey('next'), onPressed: _next, child: const Text('Next')),
                       ),
                     ],
                   ),
@@ -304,18 +313,20 @@ class _Dots extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         for (var i = 0; i < count; i++)
-          Builder(builder: (context) {
-            final closeness = (1 - (page - i).abs()).clamp(0.0, 1.0);
-            return Container(
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: 8 + 18 * closeness,
-              height: 8,
-              decoration: BoxDecoration(
-                color: Color.lerp(color.withValues(alpha: 0.3), color, closeness),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            );
-          }),
+          Builder(
+            builder: (context) {
+              final closeness = (1 - (page - i).abs()).clamp(0.0, 1.0);
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: 8 + 18 * closeness,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: Color.lerp(color.withValues(alpha: 0.3), color, closeness),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              );
+            },
+          ),
       ],
     );
   }

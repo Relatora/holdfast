@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -84,7 +85,7 @@ class PlaceSearchBar extends StatelessWidget {
       searchController: controller,
       builder: (context, controller) => SearchBar(
         controller: controller,
-        hintText: index.isEmpty ? 'Download a map to search' : 'Search an address, coffee, pharmacy…',
+        hintText: index.isEmpty ? '${kIsWeb ? 'Choose' : 'Download'} a map to search' : 'Search an address, coffee, pharmacy…',
         leading: Padding(
           padding: const EdgeInsets.only(left: 6),
           child: Icon(Icons.search_rounded, color: colors.onChrome),

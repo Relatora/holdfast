@@ -63,7 +63,15 @@ class WorldModel extends ChangeNotifier {
         ? from
         : value;
     _sort();
+    gliding.value = null;
   }
+
+  /// Moves on to [value] without looking again at what is going on then: for
+  /// the pictures between two times that [at] is set. Only the globe follows.
+  void glide(DateTime value) => gliding.value = _at = value;
+
+  /// The moment the globe has come to since the last time everybody was told.
+  final gliding = ValueNotifier<DateTime?>(null);
 
   /// What is on the globe, the most important first.
   List<WorldEvent> get events => _events;
@@ -184,6 +192,7 @@ class WorldModel extends ChangeNotifier {
     feed.removeListener(_gather);
     reports.removeListener(_gather);
     settings.removeListener(_onSettings);
+    gliding.dispose();
     super.dispose();
   }
 }

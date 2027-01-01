@@ -92,13 +92,13 @@ class WorldFeed extends ChangeNotifier {
     required this.prefs,
     required this.gate,
     http.Client? client,
-    String server = Config.serverUrl,
+    String? server,
     HeightShelf? shelf,
     this.onAnswer,
   })
     : _client = client ?? GatedClient(gate),
       _shelf = shelf ?? layerShelf(),
-      _url = Uri.parse('$server/v1/world') {
+      _url = Uri.parse('${server ?? Config.serverUrl}/v1/world') {
     if (prefs.getString(_kLast) case final last?) {
       try {
         picture = WorldPicture.fromJson(jsonDecode(last));

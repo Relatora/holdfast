@@ -29,6 +29,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xml/xml.dart';
 
+import '../config.dart';
 import '../hazards/hazard_details.dart' show sentenceCase;
 import '../net/network_gate.dart';
 import '../settings/app_settings.dart';
@@ -343,11 +344,16 @@ class AlertReadyService {
     return null;
   }
 
+  /// Where a browser gets [url]: these sites answer no web page, so the map
+  /// server passes them on.
+  static Uri relayed(Uri url) =>
+      Uri.parse('${Config.serverUrl}/v1/alert-ready/${url.host.split('.').first}${url.path}');
+
   static final unreadable = AlertReadyMessage(id: '', sent: DateTime.fromMillisecondsSinceEpoch(0));
 
   Future<String?> _get(Uri url) async {
     final response = await _client
-        .get(url, headers: kIsWeb ? null : const {'User-Agent': 'Holdfast'})
+        .get(kIsWeb ? relayed(url) : url, headers: kIsWeb ? null : const {'User-Agent': 'Holdfast'})
         .timeout(const Duration(seconds: 15));
     return response.statusCode == 200 ? utf8.decode(response.bodyBytes, allowMalformed: true) : null;
   }

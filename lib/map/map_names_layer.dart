@@ -53,6 +53,22 @@ class _MapNamesLayerState extends State<MapNamesLayer> {
   int? _from;
 
   @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_onLetters);
+  }
+
+  /// The letters of another alphabet have come, which a browser only gets when
+  /// it first needs them. What was laid out without them is a row of boxes.
+  void _onLetters() {
+    if (!mounted) return;
+    setState(() {
+      _sizes.clear();
+      _forgetLetters();
+    });
+  }
+
+  @override
   void didUpdateWidget(MapNamesLayer old) {
     super.didUpdateWidget(old);
     if (old.palette != widget.palette) _forgetLetters();
@@ -60,6 +76,7 @@ class _MapNamesLayerState extends State<MapNamesLayer> {
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onLetters);
     _forgetLetters();
     super.dispose();
   }

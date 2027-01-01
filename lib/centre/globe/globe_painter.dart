@@ -18,6 +18,7 @@ import '../world_event.dart';
 import 'globe_currents.dart';
 import 'globe_look.dart';
 import 'globe_marks.dart';
+import 'globe_net.dart';
 import 'globe_paths.dart';
 import 'globe_scenes.dart';
 import 'globe_view.dart';
@@ -259,12 +260,7 @@ class GlobeArtist {
   /// Lays [ice] over the sea. The land comes over it, for a sharp coast.
   void _drawIce(Canvas canvas, GlobeView v, ui.Image ice) {
     // Bohai Bay freezes, at 38 degrees. No sea closer to the equator does.
-    final net = _Net(v, beyond: 36), texture = Float32List(net.positions.length);
-    for (var i = 0; i < net.lons.length; i++) {
-      texture[i * 2] = (net.lons[i] + 180) / 360 * ice.width;
-      texture[i * 2 + 1] = ((90 - net.lats[i]) / 180 * ice.height).clamp(1, ice.height - 1);
-    }
-    final sheet = net.vertices(texture: texture);
+    final net = _netOf(v), sheet = net.vertices(beyond: 36, texture: _onPicture(v, ice.width, ice.height));
     canvas.drawVertices(
       sheet,
       BlendMode.srcOver,
@@ -278,6 +274,26 @@ class GlobeArtist {
         ),
     );
     sheet.dispose();
+  }
+
+  GlobeNet? _net;
+  GlobeNet _netOf(GlobeView v) => switch (_net) {
+    final net? when _viewKey(net.view) == _viewKey(v) => net,
+    _ => _net = GlobeNet(v),
+  };
+
+  /// Where the places of the net are on a flat picture of the whole world,
+  /// [wide] by [high]. Past one edge of it, it comes in again at the other.
+  static Float32List _onPicture(GlobeView v, int wide, int high) {
+    final texture = Float32List(GlobeNet.places * 2);
+    for (var r = 0, i = 0; r <= GlobeNet.rows; r++) {
+      final y = ((90 - GlobeNet.north(r)) / 180 * high).clamp(1.0, high - 1.0);
+      for (var c = 0; c <= GlobeNet.columns; c++, i += 2) {
+        texture[i] = (v.lon + GlobeNet.east(c) + 180) / 360 * wide;
+        texture[i + 1] = y;
+      }
+    }
+    return texture;
   }
 
   void _drawWorld(Canvas canvas, GlobeView v, GlobeLook look, {required bool borders, ui.Image? ice}) {
@@ -362,13 +378,8 @@ class GlobeArtist {
       _sheetKey = (f.look, f.layers.borders, ice);
     }
     _air(canvas, v, f.look, math.max(0, 1 - v.flat * 3));
-    // The sheet is exactly the world wide, so going past an edge of it comes
-    // in again at the other.
-    final net = _Net(v), texture = Float32List(net.positions.length);
-    for (var i = 0; i < net.lons.length; i++) {
-      texture[i * 2] = (net.lons[i] + 180) * flat.perDegree;
-      texture[i * 2 + 1] = ((90 - net.lats[i]) * flat.perDegree).clamp(1, flat.size.height - 1);
-    }
+    // The sheet is exactly the world wide.
+    final texture = _onPicture(v, 2048, 1024), cloth = _netOf(v).vertices(texture: texture);
     final paint = Paint()
       ..shader = ImageShader(
         _sheet!,
@@ -377,7 +388,8 @@ class GlobeArtist {
         Matrix4.identity().storage,
         filterQuality: FilterQuality.medium,
       );
-    canvas.drawVertices(net.vertices(texture: texture), BlendMode.srcOver, paint);
+    canvas.drawVertices(cloth, BlendMode.srcOver, paint);
+    cloth.dispose();
   }
 
   // ---- Night -----------------------------------------------------------------
@@ -397,18 +409,26 @@ class GlobeArtist {
 
   void _drawNight(Canvas canvas, GlobeView v, GlobeLook look, DateTime time) {
     final sun = sunAbove(time);
-    final a = sun.$1 * math.pi / 180, b = sun.$2 * math.pi / 180;
-    final sx = math.cos(b) * math.cos(a), sy = math.cos(b) * math.sin(a), sz = math.sin(b);
-    final net = _Net(v), colors = Int32List(net.lons.length);
-    for (var i = 0; i < colors.length; i++) {
-      final p = net.lons[i] * math.pi / 180, q = net.lats[i] * math.pi / 180, c = math.cos(q);
-      final high = c * math.cos(p) * sx + c * math.sin(p) * sy + math.sin(q) * sz;
-      // From the last of the sun to 12 degrees under, when it is dark.
-      final dark = ((0.02 - high) / 0.228).clamp(0.0, 1.0);
-      colors[i] = look.dark.withValues(alpha: look.darkness * dark * dark * (3 - 2 * dark)).toARGB32();
+    final north = sun.$2 * math.pi / 180, sinN = math.sin(north), cosN = math.cos(north);
+    // How far each column is turned to the sun, once for all its places.
+    final across = Float64List(GlobeNet.columns + 1);
+    for (var c = 0; c < across.length; c++) {
+      across[c] = math.cos((v.lon + GlobeNet.east(c) - sun.$1) * math.pi / 180) * cosN;
+    }
+    final colors = Int32List(GlobeNet.places), ink = look.dark.toARGB32() & 0xFFFFFF, most = look.darkness * 255;
+    for (var r = 0, i = 0; r <= GlobeNet.rows; r++) {
+      final q = GlobeNet.north(r) * math.pi / 180, sinQ = math.sin(q) * sinN, cosQ = math.cos(q);
+      for (var c = 0; c <= GlobeNet.columns; c++, i++) {
+        final high = cosQ * across[c] + sinQ;
+        // From the last of the sun to 12 degrees under, when it is dark.
+        final deep = (0.02 - high) / 0.228, dark = deep <= 0 ? 0.0 : (deep >= 1 ? 1.0 : deep);
+        colors[i] = (most * dark * dark * (3 - 2 * dark)).round() << 24 | ink;
+      }
     }
     if (v.isGlobe) canvas.clipPath(Path()..addOval(Rect.fromCircle(center: v.middle, radius: v.radius)));
-    canvas.drawVertices(net.vertices(colors: colors), BlendMode.dst, Paint());
+    final cloth = _netOf(v).vertices(colors: colors);
+    canvas.drawVertices(cloth, BlendMode.dst, Paint());
+    cloth.dispose();
   }
 
   // ---- Events ----------------------------------------------------------------
@@ -651,60 +671,4 @@ class GlobeArtist {
   final early = 9.87 * math.sin(2 * b) - 7.53 * math.cos(b) - 1.5 * math.sin(b);
   final hours = u.hour + (u.minute + early) / 60;
   return (lonFrom(180 - hours * 15, 0), lat);
-}
-
-/// A net of places over the world and where they fall on screen, or of the
-/// part [beyond] that many degrees from the equator.
-class _Net {
-  _Net(this.view, {this.beyond = 0}) {
-    final n = (columns + 1) * (rows + 1);
-    positions = Float32List(n * 2);
-    lons = Float32List(n);
-    lats = Float32List(n);
-    front = Float32List(n);
-    for (var r = 0, i = 0; r <= rows; r++) {
-      if (!_has(r) && !_has(r - 1)) {
-        i += columns + 1;
-        continue;
-      }
-      for (var c = 0; c <= columns; c++, i++) {
-        // Just short of half way round, so that both ends stay on their side.
-        final off = (c / columns * 2 - 1) * 179.999;
-        lons[i] = view.lon + off;
-        lats[i] = 90 - r / rows * 180;
-        final (at, towards) = view.project(lons[i], lats[i]);
-        positions[i * 2] = at.dx;
-        positions[i * 2 + 1] = at.dy;
-        front[i] = towards;
-      }
-    }
-  }
-
-  final GlobeView view;
-  final double beyond;
-
-  /// Whether the net has the cells under row [r].
-  bool _has(int r) => beyond == 0 || (90 - (r + 0.5) / rows * 180).abs() > beyond;
-
-  static const columns = 120, rows = 60;
-  late final Float32List positions, lons, lats, front;
-
-  ui.Vertices vertices({Int32List? colors, Float32List? texture}) {
-    final near = <int>[];
-    for (var r = 0; r < rows; r++) {
-      if (!_has(r)) continue;
-      for (var c = 0; c < columns; c++) {
-        final a = r * (columns + 1) + c, b = a + 1, d = a + columns + 1, e = d + 1;
-        // Not what is round the back: it would show through the front.
-        if (front[a] + front[b] + front[d] + front[e] > 0) near.addAll([a, b, d, b, e, d]);
-      }
-    }
-    return ui.Vertices.raw(
-      VertexMode.triangles,
-      positions,
-      colors: colors,
-      textureCoordinates: texture,
-      indices: Uint16List.fromList(near),
-    );
-  }
 }

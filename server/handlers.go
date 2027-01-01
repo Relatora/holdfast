@@ -42,6 +42,11 @@ type Server struct {
 	complaints *Complaints
 	// roadworks is what the road agencies say; nil turns that off.
 	roadworks *RoadWorks
+	// siteDir has the website and the app in the browser; empty leaves them out.
+	siteDir string
+	// relays passes on what the app in the browser can't get itself; nil when
+	// there is none.
+	relays *relay
 	// callerHeader is where the proxy in front of this server writes who a
 	// request came from; empty when there is none.
 	callerHeader string
@@ -74,6 +79,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/areas", s.areaStatus)
 	mux.HandleFunc("POST /v1/areas", s.askArea)
 	mux.HandleFunc("GET /squares/{file}", s.squareFile)
+	if s.siteDir != "" {
+		mux.Handle("GET /", site(s.siteDir))
+	}
+	if s.relays != nil {
+		mux.HandleFunc("GET /v1/alert-ready/{path...}", s.alertReady)
+		mux.HandleFunc("GET /app/fonts/{path...}", s.letters)
+	}
 	return withCORS(mux)
 }
 
@@ -392,6 +404,11 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, dir string) {
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
+	if r.Header.Get("Range") != "" {
+		// A browser can't keep several parts of one file at once, and fails some
+		// of them for trying. The app keeps what it has drawn.
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	http.ServeContent(w, r, name, info.ModTime(), f)
 }
 

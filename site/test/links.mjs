@@ -8,6 +8,8 @@ const wrong = [];
 for (const page of pages) {
   const html = readFileSync(join(dist, page), 'utf8');
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  // The app in the browser counts from its own folder.
+  const base = html.match(/<base href="([^"]+)"/)?.[1] ?? '/';
   const said = [...html.matchAll(/<(\w+)([^>]*)>/g)].flatMap(([, tag, rest]) =>
     [...rest.matchAll(/\s(href|src|srcset)="([^"]*)"/g)].map(([, name, value]) => [tag, name, value]));
   for (const [tag, name, value] of said) {
@@ -17,7 +19,7 @@ for (const page of pages) {
       } else if (link.startsWith('#')) {
         if (!ids.has(link.slice(1))) wrong.push(`${page}: no ${link}`);
       } else {
-        const file = join(dist, link.split('#')[0]);
+        const file = join(dist, link.startsWith('/') ? '' : base, link.split('#')[0]);
         if (!existsSync(link.endsWith('/') ? join(file, 'index.html') : file)) wrong.push(`${page}: no ${link}`);
       }
     }

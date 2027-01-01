@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,7 +71,7 @@ class _RegionsScreenState extends State<RegionsScreen> {
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
                   tabs: [
-                    Tab(text: 'On this device (${store.deviceRegions.length})'),
+                    Tab(text: '${kIsWeb ? 'Chosen' : 'On this device'} (${store.deviceRegions.length})'),
                     for (final level in RegionLevel.catalog) Tab(text: level.label),
                   ],
                 ),
@@ -159,7 +160,7 @@ class _StatusBanner extends StatelessWidget {
       return (Icons.cloud_off_rounded, "Can't reach the map server. Maps already on this device still work.");
     }
     if (!store.files.storesOffline) {
-      return (Icons.public_rounded, 'Web preview: maps stream from the server. Install the app to keep them offline.');
+      return (Icons.public_rounded, 'In a browser, maps come from the server as you look at them. Install the app to keep them for when there is no internet.');
     }
     if (store.prepareMaxBytes case final max?) {
       return (

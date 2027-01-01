@@ -28,10 +28,17 @@ class WeekLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.watch<WorldModel>(), look = CentreLook.of(context);
     final from = model.from, now = model.now, span = now.difference(from).inMinutes.toDouble();
-    final at = model.time.difference(from).inMinutes.toDouble().clamp(0.0, span);
+    double reached() => model.time.difference(from).inMinutes.toDouble().clamp(0.0, span);
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final local = model.time.toLocal();
-    final when = '${days[local.weekday - 1]} ${local.day}, ${_clock(context, local)}';
+    String when() {
+      final local = model.time.toLocal();
+      return '${days[local.weekday - 1]} ${local.day}, ${_clock(context, local)}';
+    }
+
+    // The hand and the clock go on with the globe; the rest when everybody is
+    // told.
+    Widget gliding(WidgetBuilder build) =>
+        ListenableBuilder(listenable: model.gliding, builder: (context, _) => build(context));
     return Container(
       height: height,
       color: look.slab,
@@ -57,16 +64,18 @@ class WeekLine extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: ExcludeSemantics(
-                    child: CustomPaint(
-                      painter: _WeekPainter(
-                        events: model.all,
-                        watches: model.watches,
-                        from: from,
-                        now: now,
-                        at: at / math.max(1, span),
-                        look: look,
-                        globe: GlobeLook.of(context),
-                        scale: MediaQuery.textScalerOf(context),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _WeekPainter(
+                          events: model.all,
+                          watches: model.watches,
+                          from: from,
+                          now: now,
+                          at: reached() / math.max(1, span),
+                          look: look,
+                          globe: GlobeLook.of(context),
+                          scale: MediaQuery.textScalerOf(context),
+                        ),
                       ),
                     ),
                   ),
@@ -87,14 +96,15 @@ class WeekLine extends StatelessWidget {
                       overlayShape: const RoundSliderOverlayShape(overlayRadius: _WeekPainter.inset),
                       trackShape: const RoundedRectSliderTrackShape(),
                     ),
-                    child: Slider(
-                      max: math.max(1, span),
-                      value: at,
-                      semanticFormatterCallback: (_) => model.isLive ? 'Now' : when,
-                      onChangeStart: (_) => onTouch(),
-                      // The last hour is now.
-                      onChanged: (v) =>
-                          model.at = v > span - 60 ? null : from.add(Duration(minutes: v.round())),
+                    child: gliding(
+                      (_) => Slider(
+                        max: math.max(1, span),
+                        value: reached(),
+                        semanticFormatterCallback: (_) => model.isLive ? 'Now' : when(),
+                        onChangeStart: (_) => onTouch(),
+                        // The last hour is now.
+                        onChanged: (v) => model.at = v > span - 60 ? null : from.add(Duration(minutes: v.round())),
+                      ),
                     ),
                   ),
                 ),
@@ -110,7 +120,7 @@ class WeekLine extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(when, maxLines: 1, style: condensed(18, look.ink)),
+                      gliding((_) => Text(when(), maxLines: 1, style: condensed(18, look.ink))),
                       const SizedBox(height: 2),
                       InkWell(
                         onTap: () {
@@ -138,10 +148,8 @@ class WeekLine extends StatelessWidget {
     );
   }
 
-  static String _clock(BuildContext context, DateTime t) => MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(t),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  static String _clock(BuildContext context, DateTime t) => MaterialLocalizations.of(context)
+      .formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
 }
 
 /// What began every six hours, stacked by kind, and the days under it.
