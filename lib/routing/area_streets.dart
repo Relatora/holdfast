@@ -40,7 +40,22 @@ class AreaStreets {
 
   static List<AddressResult> _search((Map<String, String>, String, LatLng, HouseNumber, int?) asked) {
     final (sources, query, near, house, most) = asked;
-    final graph = streetsNamed([...sources.keys], (id) => readSource(sources[id]!), StreetIndex.asksFor(query));
-    return StreetIndex(graph).search(query, near: near, house: house, most: most);
+    List<AddressResult> among(Iterable<String> squares) {
+      final graph = streetsNamed([...squares], (id) => readSource(sources[id]!), StreetIndex.asksFor(query));
+      return StreetIndex(graph).search(query, near: near, house: house, most: most);
+    }
+
+    // Going through a whole country takes seconds, at every letter. The closest
+    // come first anyway: the others are looked at when those are few.
+    if (sources.length > 2 * _nearby) {
+      final away = {for (final id in sources.keys) id: Square.parse(id)?.metersFrom(near) ?? double.infinity};
+      final closest = [...sources.keys]..sort((a, b) => away[a]!.compareTo(away[b]!));
+      final found = among(closest.take(_nearby));
+      if (found.length >= _enough) return found;
+    }
+    return among(sources.keys);
   }
+
+  /// So many squares hold a city and what is around it.
+  static const _nearby = 12, _enough = 4;
 }

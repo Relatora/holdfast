@@ -137,7 +137,7 @@ class FakeAreaServer {
   /// Answers this instead, while set.
   http.Response? Function(http.Request)? instead;
 
-  static final built = DateTime.utc(2026, 12, 24);
+  static final built = DateTime.utc(2027, 1, 1, 3);
 
   Future<http.Response> handle(http.Request request) async {
     if (request.url.path.endsWith('/index.json')) {

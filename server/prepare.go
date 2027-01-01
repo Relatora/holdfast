@@ -56,6 +56,11 @@ type CatalogRegion struct {
 	BBox        [4]float64 `json:"bbox"`
 	ApproxBytes int64      `json:"approxBytes"`
 	RemoteURL   string     `json:"remoteUrl"`
+	// Sources are the country files that its streets, places, house numbers and
+	// businesses come from. Cities find theirs by where they are. A larger map
+	// has these things only when it is said here: what touches its box can be
+	// many more countries than it is about.
+	Sources []string `json:"sources"`
 }
 
 // LoadCatalog reads the app's region catalog, keyed by id.
@@ -131,6 +136,9 @@ type Builder interface {
 	BuildAddresses(ctx context.Context, region CatalogRegion) error
 	// BuildBusinesses writes <dir>/<id>.businesses.bin.
 	BuildBusinesses(ctx context.Context, region CatalogRegion) error
+	// BuildCountry writes the places of a country and its streets in squares,
+	// <dir>/<id>.pois.json and <dir>/<id>.streets.bin.
+	BuildCountry(ctx context.Context, region CatalogRegion) error
 }
 
 var (
@@ -359,7 +367,7 @@ func BuiltAt(dir, id string) time.Time {
 
 // regionFiles names every file a region can have, the map first.
 func regionFiles(id string) []string {
-	return []string{id + ".pmtiles", id + ".pois.json", id + ".routing.bin", id + ".population.bin", id + ".cells.bin", id + addressesSuffix, id + businessesSuffix}
+	return []string{id + ".pmtiles", id + ".pois.json", id + ".routing.bin", id + ".population.bin", id + ".cells.bin", id + addressesSuffix, id + businessesSuffix, id + streetsSuffix}
 }
 
 // Status reports the job for id. ok is false when there has been no job.
@@ -470,6 +478,9 @@ func (p *Preparer) complete(region CatalogRegion) bool {
 		!p.lacksCountryParts(region)
 }
 
+// streetsSuffix is the file with the streets of a country, see osm.InSquares.
+const streetsSuffix = ".streets.bin"
+
 // countryPart is a file of places to go to, read from country files. Maps with
 // streets to drive have them.
 type countryPart struct {
@@ -481,13 +492,17 @@ type countryPart struct {
 // countryParts are those that a region should have, none when there are no
 // country files.
 func (p *Preparer) countryParts(region CatalogRegion) []countryPart {
-	if !wantsRoutes(region) || !p.builder.ReadsCountries() {
+	if !wantsRoutes(region) && len(region.Sources) == 0 || !p.builder.ReadsCountries() {
 		return nil
 	}
-	return []countryPart{
+	parts := []countryPart{
 		{addressesSuffix, "addresses", "house numbers", "House numbers can only be found with a connection", p.builder.BuildAddresses},
 		{businessesSuffix, "businesses", "businesses", "Shops and restaurants can only be found with a connection", p.builder.BuildBusinesses},
 	}
+	if !wantsRoutes(region) {
+		parts = append(parts, countryPart{streetsSuffix, "routes", "streets and places", "Directions are unavailable", p.builder.BuildCountry})
+	}
+	return parts
 }
 
 // lacksCountryParts tells whether any of them is still to be made.
@@ -538,7 +553,7 @@ func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 			log.Printf("prepare %s: supplies failed: %v", region.ID, err)
 			notes = append(notes, "The supply list could not be built: "+err.Error())
 		}
-	} else if !wantsSupplies(region) {
+	} else if !wantsSupplies(region) && len(region.Sources) == 0 {
 		notes = append(notes, "Supply lists are only built for cities and provinces.")
 	}
 
@@ -549,7 +564,7 @@ func (p *Preparer) run(ctx context.Context, region CatalogRegion) {
 			log.Printf("prepare %s: routes failed: %v", region.ID, err)
 			notes = append(notes, "Directions could not be built: "+err.Error())
 		}
-	} else if !wantsRoutes(region) {
+	} else if !wantsRoutes(region) && len(region.Sources) == 0 {
 		notes = append(notes, "Offline directions are only built for cities so far.")
 	}
 
@@ -636,6 +651,8 @@ type ToolBuilder struct {
 	// Businesses does the same for its shops, restaurants and offices. It is
 	// there whenever Addresses is.
 	Businesses func(ctx context.Context, dir string, region CatalogRegion) error
+	// Country writes the streets and places of a country. So is it.
+	Country func(ctx context.Context, dir string, region CatalogRegion) error
 	// Cells is true when OPENCELLID_TOKEN is set, which build_cells.py
 	// reads from the environment it inherits.
 	Cells bool
@@ -675,6 +692,10 @@ func (b ToolBuilder) BuildAddresses(ctx context.Context, region CatalogRegion) e
 
 func (b ToolBuilder) BuildBusinesses(ctx context.Context, region CatalogRegion) error {
 	return b.Businesses(ctx, b.OutDir, region)
+}
+
+func (b ToolBuilder) BuildCountry(ctx context.Context, region CatalogRegion) error {
+	return b.Country(ctx, b.OutDir, region)
 }
 
 func (b ToolBuilder) BuildsCells() bool { return b.Cells }

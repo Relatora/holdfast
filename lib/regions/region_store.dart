@@ -13,6 +13,7 @@ import '../areas/saved_areas.dart';
 import '../map/map_files.dart';
 import '../pois/poi_index.dart';
 import '../routing/area_streets.dart';
+import '../routing/streets_file.dart';
 import 'region.dart';
 import 'region_files.dart';
 import 'region_state.dart';
@@ -189,6 +190,7 @@ class RegionStore extends ChangeNotifier {
         }
       }
     }
+    await _lookForStreets();
     _builtAt = _readTimes(prefs, _kBuiltAt);
     _partOf = _readTimes(prefs, _kPartOf);
     await areas.load();
@@ -334,6 +336,7 @@ class RegionStore extends ChangeNotifier {
           // The map may have been deleted meanwhile, or be on its way anew.
           if (!_ready.contains(id) || _states.containsKey(id)) continue;
           await files.savePack(id, pack, response.bodyBytes);
+          if (pack == SidePack.streets) _withoutStreets.remove(id);
         }
       }
     } on Exception catch (e) {
@@ -404,6 +407,25 @@ class RegionStore extends ChangeNotifier {
   /// update brings it back, also when the server has nothing newer.
   final Map<String, ({bool basemap})> _damaged = {};
 
+  /// Countries on this device without the streets that should come with them:
+  /// they were downloaded before there were any.
+  final Set<String> _withoutStreets = {};
+
+  Future<void> _lookForStreets() async {
+    _withoutStreets.clear();
+    for (final region in regions) {
+      if (region.sources.isEmpty || !_ready.contains(region.id)) continue;
+      if (await files.packSource(region.id, SidePack.streets) == null) _withoutStreets.add(region.id);
+    }
+  }
+
+  /// Whether there are streets on this device to find a way with in [region].
+  /// A browser reads a city's from the server, and no country's.
+  bool streetsHere(Region region) => region.hasStreets && !_withoutStreets.contains(region.id);
+
+  bool _canHaveStreets(Region region) =>
+      _withoutStreets.contains(region.id) && (_hostedPacks[region.id]?.containsKey(SidePack.streets) ?? false);
+
   /// True when the server has a newer build of a map stored on this device,
   /// or what is missing from it.
   /// Never on the web, which streams the server's current files anyway.
@@ -412,7 +434,7 @@ class RegionStore extends ChangeNotifier {
     if (offlineMode || !files.storesOffline || !_ready.contains(region.id)) return false;
     final hosted = _hostedBuiltAt[region.id];
     final local = _builtAt[region.id];
-    return hosted != null && (_damaged.containsKey(region.id) || local != null && hosted.isAfter(local));
+    return hosted != null && (_damaged.containsKey(region.id) || _canHaveStreets(region) || local != null && hosted.isAfter(local));
   }
 
   /// Whether the update waiting for [region] leaves its basemap as it is:
@@ -430,8 +452,11 @@ class RegionStore extends ChangeNotifier {
       : isSmallUpdate(region) ? _hostedExtras[region.id] ?? 0 : sizeOf(region);
 
   /// What the update brings that an area was saved without, in words; null
-  /// when it is a newer map. See [SavedAreas.updateBrings].
-  String? updateBrings(Region region) => region is SavedArea ? areas.updateBrings(region) : null;
+  /// when it is a newer map. See [SavedAreas.updateBrings]. Of other maps only
+  /// a country can lack something: its streets.
+  String? updateBrings(Region region) => region is SavedArea
+      ? areas.updateBrings(region)
+      : isSmallUpdate(region) && _canHaveStreets(region) ? 'for directions' : null;
 
   /// Maps on this device with an update waiting, in [deviceRegions] order.
   List<Region> get updatable => [
@@ -559,7 +584,12 @@ class RegionStore extends ChangeNotifier {
   }
 
   /// The streets of a region that has them in squares, as a saved area does.
-  Future<AreaStreets?> streetsOf(Region region) async => region is SavedArea ? areas.streetsOf(region) : null;
+  Future<AreaStreets?> streetsOf(Region region) async {
+    if (region is SavedArea) return areas.streetsOf(region);
+    final file = await files.packSource(region.id, SidePack.streets);
+    final squares = file == null ? const <String, String>{} : squaresIn(file);
+    return squares.isEmpty ? null : AreaStreets(squares);
+  }
 
   /// Where the [pack]s of [region] are on this device, for `readSource`: one
   /// for a map, and for an area one for each of its squares that has it.
@@ -664,6 +694,7 @@ class RegionStore extends ChangeNotifier {
       _damaged.remove(region.id);
       if (build != null) _builtAt[region.id] = build;
       if (updating) _revisions[region.id] = (_revisions[region.id] ?? 0) + 1;
+      await _lookForStreets();
       await _persist();
     } on DownloadCancelledException {
       _states.remove(region.id);

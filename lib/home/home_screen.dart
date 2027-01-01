@@ -1651,8 +1651,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
     final to = _directions.destination;
     if (_routeMap == null || to == null || _directions.error == null || _directions.busy) return null;
     final map = _regions.byId(_routeMap!.id) ?? _routeMap!;
-    if (map.hasStreets) return null;
-    if (map is SavedArea) {
+    if (_regions.streetsHere(map)) return null;
+    if (map is SavedArea || map.sources.isNotEmpty && _canSaveAreas) {
       final state = _regions.stateOf(map);
       if (state.phase == RegionPhase.updating) {
         return DeckNote(
@@ -1689,8 +1689,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin i
   /// The streets that directions were waiting for have come.
   void _planWithNewStreets() {
     final to = _directions.destination;
-    if (to == null || _directions.busy || _directions.plan != null || _routeMap?.hasStreets != false) return;
-    if (_mapFor(to)?.hasStreets ?? false) {
+    if (to == null || _directions.busy || _directions.plan != null) return;
+    if (_routeMap == null || _trip.routeMapHadStreets) return;
+    if (_mapFor(to) case final map? when _regions.streetsHere(map)) {
       _openDirections(to, _directions.destinationLabel, by: _directions.mode, border: _wayOutBorder);
     }
   }

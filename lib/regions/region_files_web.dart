@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'region_files.dart';
 
 Uint8List? readSource(String source) => null;
+Uint8List? readPart(String source, int start, int length) => null;
 
 /// Web build: nothing is stored; the map streams tiles from the server with
 /// HTTP range requests, and the POI pack is fetched on demand.

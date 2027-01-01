@@ -124,7 +124,7 @@ void main() {
     final store = await open();
     final area = await store.areas.save(_tokyo, 50, 'Tokyo');
     await until(() => files.fetched.any((f) => f.id == '9-1-1'));
-    server.builtAt['9-1-1'] = DateTime.utc(2027);
+    server.builtAt['9-1-1'] = DateTime.utc(2027, 1, 30);
     files
       ..before = null
       ..fetched.clear();
@@ -338,6 +338,24 @@ void main() {
     await again.refreshHosted();
     expect(server.asked, everyElement(startsWith('GET')));
     expect(again.updatable, isEmpty);
+  });
+
+  test('an area from before there were English names asks for them', () async {
+    server.addresses = server.businesses = true;
+    server.builtAt['9-1-1'] = server.builtAt['9-1-2'] = DateTime.utc(2026, 12, 31);
+    final store = await open();
+    final area = await store.areas.save(_tokyo, 50, 'Tokyo');
+    await until(() => phase(store, area) == RegionPhase.ready);
+    await store.refreshHosted();
+    expect(server.asked.last, startsWith('POST'));
+
+    server.builtAt.clear(); // made again
+    await store.refreshHosted();
+    expect(store.updateAvailable(store.byId(area.id)!), isTrue);
+    await store.update(store.byId(area.id)!);
+    server.asked.clear();
+    await store.refreshHosted();
+    expect(server.asked, everyElement(startsWith('GET')));
   });
 
   test('an area without businesses is offered those, by name', () async {

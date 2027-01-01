@@ -197,6 +197,7 @@ func main() {
 		if countries != nil {
 			builder.Streets = countries.BuildCity
 			builder.Addresses, builder.Businesses = countries.CityAddresses, countries.CityBusinesses
+			builder.Country = countries.BuildCountry
 		}
 		if !builder.Cells {
 			log.Printf("offline tower positioning off: set OPENCELLID_TOKEN (free at opencellid.org)")

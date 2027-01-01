@@ -49,6 +49,10 @@ class SavedAreas extends ChangeNotifier {
   /// The server prepares squares anew after a month, when asked.
   static const _old = Duration(days: 30);
 
+  /// Since then streets and places have their English names. What is older the
+  /// server makes again, once it is asked to.
+  static final _named = DateTime.utc(2027, 1, 1, 2);
+
   /// How often to ask how the preparing is going, and how long to wait after
   /// the connection drops.
   @visibleForTesting
@@ -255,7 +259,8 @@ class SavedAreas extends ChangeNotifier {
       if (isReady(area)) {
         if (_working.containsKey(area.id)) continue;
         try {
-          final old = DateTime.now().difference(builtAt(area)!) > _old;
+          final built = builtAt(area)!;
+          final old = DateTime.now().difference(built) > _old || built.isBefore(_named);
           // Asked to, a server makes the parts that came after this map.
           final bare = !area.squares.every((id) => _packs.values.every((here) => here.contains(id)));
           _said[area.id] = await askAboutArea(_client, area.center, area.km, prepare: old || bare);
