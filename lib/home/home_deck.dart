@@ -320,6 +320,7 @@ class NearestDeck extends StatelessWidget {
                         icon: hit.poi.icon,
                         title: hit.poi.title,
                         subtitle:
+                            '${hit.poi.english == null ? '' : '${hit.poi.english}, '}'
                             '${hit.poi.shortKind}, ${formatDistance(hit.meters)} '
                             '${compassTo(place, LatLng(hit.poi.latitude, hit.poi.longitude))}'
                             '${isAcross?.call(hit.poi) ?? false ? ', across the border' : ''}'

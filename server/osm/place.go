@@ -174,6 +174,13 @@ func placeOf(e element) (place, bool) {
 			p.Tags[key] = value
 		}
 	}
+	tag := func(key string) string { return e.tags[key] }
+	if english := englishName(tag, p.Name); english != "" {
+		if p.Tags == nil {
+			p.Tags = Tags{}
+		}
+		p.Tags["name:en"] = english
+	}
 	return p, true
 }
 

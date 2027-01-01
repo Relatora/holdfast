@@ -88,7 +88,10 @@ def main() -> None:
     region = find_region(args.region)
     west, south, east, north = region["bbox"]
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    target = args.out_dir / f"{region['id']}.pmtiles"
+    # A large map can live on another disk, with a link to it here: follow it,
+    # or the new map would take the place of the link.
+    target = (args.out_dir / f"{region['id']}.pmtiles").resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
     # Extract to a side file and rename when complete: the region server
     # only serves finished names, so a half-written map is never handed out
     # (and the server reports progress from the side file's size).

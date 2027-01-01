@@ -62,7 +62,7 @@ class CarPlaces {
   CarPlace _poi(Poi poi, LatLng near, {bool isAcross = false}) => offer(
     poi.id,
     TripStop(poi.wayIn, poi.title),
-    detail: _with(poi.shortKind, poi.wayIn, near, isAcross: isAcross),
+    detail: _with([?poi.english, poi.shortKind].join(', '), poi.wayIn, near, isAcross: isAcross),
     icon: poi.category.id,
   );
 

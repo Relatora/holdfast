@@ -156,6 +156,7 @@ class PlaceSearchBar extends StatelessWidget {
           title: Text(poi.title),
           subtitle: Text(
             [
+              ?poi.english,
               if (from != null)
                 formatDistance(distanceMeters(from.latitude, from.longitude, poi.latitude, poi.longitude)),
               poi.kind,
@@ -318,7 +319,7 @@ class _StarredPlaceTile extends StatelessWidget {
     return ListTile(
       leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
-      subtitle: Text([poi.kind, if (live == null) 'not in this map' else ?poi.address].join(' · ')),
+      subtitle: Text([?poi.english, poi.kind, if (live == null) 'not in this map' else ?poi.address].join(' · ')),
       trailing: StarButton(poi: poi),
       onTap: () => onSelected(poi),
     );

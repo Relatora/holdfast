@@ -15,6 +15,7 @@ import (
 // long way round.
 func ferryOf(id int64, tag tagReader) (road, bool) {
 	r := road{id: id, class: classRoad, flags: ferry, name: tag("name")}
+	r.english = englishName(tag, r.name)
 	if !no[tag("access")] {
 		r.modes = foot | bike
 		for _, key := range []string{"motorcar", "motor_vehicle", "vehicle"} {

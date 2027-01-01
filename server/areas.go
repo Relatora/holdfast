@@ -207,7 +207,7 @@ func (a *Areas) status(squares []osm.Square) AreaStatus {
 // fresh tells whether a square has a file that needn't be made again.
 func (a *Areas) fresh(s osm.Square, suffix string) bool {
 	info, err := os.Stat(filepath.Join(a.dir, s.ID()+suffix))
-	if err != nil || suffix == ".routing.bin" && info.ModTime().Before(streetsSince) {
+	if err != nil || suffix == ".routing.bin" && info.ModTime().Before(namesSince) {
 		return false
 	}
 	// The population grid is one fixed release: there is nothing to renew.

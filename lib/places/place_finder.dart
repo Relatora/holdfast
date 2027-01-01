@@ -514,7 +514,7 @@ class _PlaceFinderScreenState extends State<PlaceFinderScreen> {
     Widget poiTile(Poi poi, {bool isAcross = false}) => ListTile(
       leading: Icon(poi.icon, color: nightSafe(context, poi.category.color)),
       title: Text(poi.title),
-      subtitle: Text([poi.kind, ?poi.address, ?openNow(poi.hours, longitude: poi.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t)), if (isAcross) 'across the border'].join(' · ')),
+      subtitle: Text([?poi.english, poi.kind, ?poi.address, ?openNow(poi.hours, longitude: poi.longitude, now: DateTime.now(), clock: (t) => formatClock(context, t)), if (isAcross) 'across the border'].join(' · ')),
       trailing: Text(formatDistance(distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude))),
       onTap: () => _pick(poi.wayIn, poi.title),
     );

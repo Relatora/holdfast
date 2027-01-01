@@ -87,6 +87,18 @@ KEPT_TAGS = ("amenity", "brand", "opening_hours", "phone", "addr:street", "addr:
              "addr:city", "website", "generator:source", "drinking_water", "tourism")
 
 
+def english_name(tags: dict, name: str) -> str:
+    """What a place is called in English, when its name doesn't say so already.
+
+    As englishName in server/osm/english.go.
+    """
+    for key in ("name:en", "int_name"):
+        english = tags.get(key, "").strip()
+        if english and len(english.encode()) <= 120:
+            return "" if english.lower() in name.lower() else english
+    return ""
+
+
 def overpass_query(bbox: list[float]) -> str:
     west, south, east, north = bbox
     area = f"({south},{west},{north},{east})"  # Overpass wants S,W,N,E
@@ -265,6 +277,8 @@ def to_poi(element: dict) -> dict | None:
         "lon": round(lon, 6),
     }
     extra = {k: tags[k] for k in KEPT_TAGS if k in tags}
+    if english := english_name(tags, poi["name"]):
+        extra["name:en"] = english
     if extra:
         poi["tags"] = extra
     return poi

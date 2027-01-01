@@ -102,6 +102,8 @@ func setOf(values ...string) map[string]bool {
 type road struct {
 	id    int64
 	name  string
+	// english is its name in English, when that is another one.
+	english string
 	modes uint8
 	flags uint16
 	class uint8
@@ -155,6 +157,8 @@ func roadOf(id int64, tag tagReader, passenger bool) (road, bool) {
 	}
 	if r.name = tag("name"); r.name == "" {
 		r.name = tag("ref")
+	} else {
+		r.english = englishName(tag, r.name)
 	}
 	return r, true
 }

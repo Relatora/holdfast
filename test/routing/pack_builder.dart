@@ -10,6 +10,9 @@ import 'package:latlong2/latlong.dart';
 /// real decoder at the same time.
 class PackBuilder {
   final _names = <String>[];
+
+  /// What streets are called in English, by their name.
+  final english = <String, List<String>>{};
   final _vertices = <LatLng>[];
   final _edges = <_Edge>[];
   final _stations = <(String, LatLng)>[];
@@ -190,6 +193,25 @@ class PackBuilder {
       final part = out.takeBytes();
       out.add(before);
       uint(2);
+      uint(part.length);
+      out.add(part);
+    }
+    if (english.isNotEmpty) {
+      final before = out.takeBytes();
+      var last = 0;
+      for (final (i, name) in _names.indexed) {
+        for (final other in english[name] ?? const <String>[]) {
+          uint(i - last);
+          text(other);
+          last = i;
+        }
+      }
+      final length = out.length;
+      out.add([for (var i = 0; i < 4; i++) length >> (8 * i) & 0xff]);
+      out.add(ascii.encode('HFEN'));
+      final part = out.takeBytes();
+      out.add(before);
+      uint(3);
       uint(part.length);
       out.add(part);
     }

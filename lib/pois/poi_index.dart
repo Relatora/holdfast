@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:latlong2/latlong.dart';
+import '../placement/letters.dart';
 import 'parking.dart';
-
 import 'poi.dart';
 
 /// A place plus how far it is from the point that was asked about.
@@ -70,17 +70,22 @@ class PoiIndex {
   /// The live copy of a place, or null when this region doesn't have it.
   Poi? byId(String id) => _byId[id];
 
-  /// Places of the given [categories] (all when empty) whose title contains
-  /// [query], case-insensitively, or that are what [query] asks for.
+  /// What each of [pois] can be found by, made once: a search goes through all
+  /// of them at every letter.
+  late final List<String> _texts = [for (final poi in pois) '${_names(poi)}\n${searchable(poi.tags['brand'] ?? '')}'];
+
+  /// Its name here and the English one.
+  static String _names(Poi poi) => searchable('${poi.title}\n${poi.english ?? ''}');
+
+  /// Places of the given [categories] (all when empty) whose name contains
+  /// [query], in either language and however it is accented, or that are what
+  /// [query] asks for.
   List<Poi> filter({Set<PoiCategory> categories = const {}, String query = ''}) {
-    final needle = query.trim().toLowerCase();
+    final needles = needlesOf(query), needle = needles.first;
     return [
-      for (final poi in pois)
+      for (final (i, poi) in pois.indexed)
         if ((categories.isEmpty || categories.contains(poi.category)) &&
-            (needle.isEmpty ||
-                poi.title.toLowerCase().contains(needle) ||
-                poi.isKind(needle) ||
-                (poi.tags['brand']?.toLowerCase().contains(needle) ?? false)))
+            (needle.isEmpty || needles.any(_texts[i].contains) || poi.isKind(needle)))
           poi,
     ];
   }
@@ -92,8 +97,8 @@ class PoiIndex {
   /// last, unless they are what was asked for: whoever looks up "hospital"
   /// in a hurry has a person to take there.
   List<Poi> search(String query, {LatLng? near, int limit = 30}) {
-    final needle = query.trim().toLowerCase();
-    final word = RegExp('(^|[^\\p{L}\\p{N}])${RegExp.escape(needle)}', unicode: true);
+    final needles = needlesOf(query), needle = needles.first;
+    final word = RegExp('(^|[^\\p{L}\\p{N}])(${needles.map(RegExp.escape).join('|')})', unicode: true);
     final forAnimals = _animalQuery.hasMatch(needle);
     final park = needle.length >= 4 && 'parking'.startsWith(needle);
     final lots = [
@@ -111,7 +116,7 @@ class PoiIndex {
               // "Hos" is a hospital before it is the hostel next door.
               (poi.isKind(needle)
                   ? (poi.category == PoiCategory.lodging ? 1 : 0)
-                  : word.hasMatch(poi.title.toLowerCase())
+                  : word.hasMatch(_names(poi))
                   ? 1
                   : 2),
           meters: near == null
