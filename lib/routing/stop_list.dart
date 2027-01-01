@@ -12,18 +12,22 @@ class StopList extends StatelessWidget {
     super.key,
     required this.points,
     required this.onPoints,
+    this.hasStart = true,
     this.live = false,
     this.keepLast = true,
     this.onKeepLast,
     this.saved,
   });
 
-  /// The start of the trip, and everywhere it goes, the end last.
+  /// The start of the trip, and everywhere it goes, the end last. On the way
+  /// there is no start any more ([hasStart]), only what is still ahead.
   final List<TripStop> points;
   final ValueChanged<List<TripStop>> onPoints;
+  final bool hasStart;
 
   /// It starts at your own position. That can be moved, and not be taken out.
   final bool live;
+
   /// Whether the quickest order still ends where the trip does. Without
   /// [onKeepLast] none is looked for.
   final bool keepLast;
@@ -42,7 +46,7 @@ class StopList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = HoldfastColors.of(context).onField;
-    final last = points.length - 1;
+    final last = points.length - 1, first = hasStart ? 0 : -1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -53,11 +57,8 @@ class StopList extends StatelessWidget {
             shrinkWrap: true,
             padding: EdgeInsets.zero,
             buildDefaultDragHandles: false,
-            proxyDecorator: (child, _, _) => Material(
-              color: on.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-              child: child,
-            ),
+            proxyDecorator: (child, _, _) =>
+                Material(color: on.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12), child: child),
             itemCount: points.length,
             onReorderItem: _move,
             itemBuilder: (context, i) => Row(
@@ -67,7 +68,7 @@ class StopList extends StatelessWidget {
                 SizedBox(
                   width: 34,
                   // The signs and numbers that are on the map.
-                  child: i == 0 || i == last
+                  child: i == first || i == last
                       ? Icon(
                           i == last
                               ? Icons.flag_rounded
@@ -82,7 +83,7 @@ class StopList extends StatelessWidget {
                           radius: 11,
                           backgroundColor: on,
                           child: Text(
-                            '$i',
+                            '${i - first}',
                             textScaler: TextScaler.noScaling,
                             style: TextStyle(
                               color: DeckScope.of(context).field,
@@ -130,7 +131,7 @@ class StopList extends StatelessWidget {
                 : 'The quickest order, ${saved.inMinutes < 1 ? 'a little' : '${saved.inMinutes} min'} sooner.',
           ),
         // With two places to go to there is only one order that ends at the last.
-        if (onKeepLast != null && points.length > 3)
+        if (onKeepLast != null && last - first > 2)
           DeckNote(
             icon: Icons.flag_rounded,
             text: keepLast ? 'The trip ends at ${points[last].label}' : 'The trip can end anywhere',
