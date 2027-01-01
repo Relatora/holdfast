@@ -61,6 +61,19 @@ class DriveController extends ChangeNotifier {
   bool _headingUp = true;
   LocateProblem? _problem;
   DateTime _startedAt = DateTime.now();
+
+  /// When you would be there at the speeds of the plan.
+  DateTime? _plannedArrival;
+
+  /// How much sooner a preview gets there at the speeds chosen in it than as
+  /// planned; less than nothing is later.
+  Duration get sooner {
+    final track = _track, planned = _plannedArrival;
+    if (!preview || track == null || planned == null) return Duration.zero;
+    return planned.difference(_startedAt.add(_seconds(track.totalSeconds)));
+  }
+
+  static Duration _seconds(double seconds) => Duration(milliseconds: (seconds * 1000).round());
   double? _peek;
   Timer? _peekHome;
   int _reroutes = 0;
@@ -216,6 +229,7 @@ class DriveController extends ChangeNotifier {
           },
         );
       case DriveSource.preview:
+        _plannedArrival = _startedAt.add(_seconds(_track!.plannedSeconds));
         _sim = RouteSimulator(_track!, speedUp: speedUp);
         _simFrom = Duration.zero;
         _clock
@@ -252,13 +266,43 @@ class DriveController extends ChangeNotifier {
       final track = _track!, seconds = track.secondsAt(track.snap(at).alongMeters);
       _sim = RouteSimulator(track, speedUp: _speedUp);
       _simFrom = Duration(milliseconds: (seconds / _speedUp * 1000).round());
-      _startedAt = before.subtract(Duration(milliseconds: (seconds * 1000).round()));
+      _startedAt = before.subtract(_seconds(seconds));
+      _plannedArrival = _startedAt.add(_seconds(track.plannedSeconds));
       _clock.reset();
     }
     _reroutes++;
     _rerouteFailed = false;
     if (at != null) return _update(at);
     notifyListeners();
+  }
+
+  /// Plays step [index] of the preview at [metersPerSecond], or with no index
+  /// every step that has a speed to choose. When you arrive follows from it.
+  void setSpeed(double metersPerSecond, {int? index}) {
+    final track = _track;
+    if (track == null) return;
+    _retime({
+      if (index != null) ...track.speeds,
+      for (final i in index == null ? Iterable<int>.generate(track.steps.length) : [index])
+        if (track.canChooseSpeed(i)) i: metersPerSecond,
+    });
+  }
+
+  /// Back to the speeds of the plan.
+  void clearSpeeds() => _retime(const {});
+
+  void _retime(Map<int, double> speeds) {
+    final track = _track, at = _lastAt, sim = _sim;
+    if (!preview || track == null || at == null || sim == null || _playback == null) return;
+    // From here on, at the same time of day: what is behind you has been.
+    final before = now, along = _progress?.alongMeters ?? 0;
+    track.speeds = speeds;
+    final seconds = track.secondsAt(along);
+    _simFrom = Duration(milliseconds: (seconds / _speedUp * 1000).round());
+    _startedAt = before.subtract(_seconds(seconds));
+    _clock.reset();
+    if (_clock.isRunning) _speedMps = sim.at(_simFrom).speedMps;
+    _update(at);
   }
 
   void _setTrack(RoutePlan plan) {

@@ -270,4 +270,50 @@ void main() {
     await wait();
     expect(store.updatable, isEmpty);
   });
+
+  group('a new map whose download was cut off', () {
+    setUp(() async {
+      // Sarnia isn't here yet, and somebody asks for it while on the road.
+      await store.remove(store.byId('sarnia')!);
+      free = false;
+      files.fails = StateError('connection closed');
+      await store.download(store.byId('sarnia')!);
+      files.fails = null;
+      files.begun.clear();
+      await store.refreshHosted();
+    });
+
+    test('goes on by itself on Wi-Fi, before any update', () async {
+      await wait();
+      expect(files.begun, isEmpty);
+      free = true;
+      await wait();
+      expect(files.begun, ['sarnia', 'ottawa']);
+      expect(store.unfinished, isEmpty);
+    });
+
+    test('pauses for a trip, and then goes on', () async {
+      files.ends = Completer();
+      free = true;
+      await wait();
+      busy = true;
+      await wait();
+      expect(files.cancelled, 1);
+      files.ends = null;
+      busy = false;
+      await wait();
+      expect(files.begun, ['sarnia', 'sarnia', 'ottawa']);
+    });
+
+    test('stays stopped when they stop it', () async {
+      files.ends = Completer();
+      free = true;
+      await wait();
+      store.cancelDownload(store.byId('sarnia')!);
+      files.ends = null;
+      await wait();
+      expect(files.begun, ['sarnia', 'ottawa']);
+      expect(store.unfinished, isEmpty);
+    });
+  });
 }

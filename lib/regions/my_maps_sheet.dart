@@ -40,8 +40,8 @@ class _MyMapsSheet extends StatelessWidget {
       for (final r in store.deviceRegions)
         if (store.stateOf(r).phase case RegionPhase.ready || RegionPhase.updating) r,
     ];
-    // Areas can take a while: this is where people look how far they are.
-    final coming = [for (final area in store.areas.list) if (!maps.contains(area)) area];
+    // They can take a while: this is where people look how far they are.
+    final coming = [for (final map in store.deviceRegions) if (!maps.contains(map)) map];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
@@ -94,7 +94,7 @@ class _MyMapsSheet extends StatelessWidget {
                         child: Icon(regionLevelIcon(area.level)),
                       ),
                       title: Text(area.name),
-                      subtitle: Text(_comingAlong(store.stateOf(area))),
+                      subtitle: Text(store.isUnfinished(area) ? 'Not all here yet' : _comingAlong(store.stateOf(area))),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => Navigator.pop(context, const ManageMaps()),
                     ),

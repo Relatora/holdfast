@@ -7,7 +7,8 @@ import 'region.dart';
 import 'region_files.dart' show noRoom;
 import 'region_store.dart';
 
-/// Updates the maps on this device by itself, on Wi-Fi.
+/// Updates the maps on this device by itself, on Wi-Fi, and finishes those
+/// whose download was cut off.
 ///
 /// One after the other, while the app is open, and never on a connection that
 /// somebody pays for by the gigabyte. The map in use keeps working until the
@@ -72,15 +73,20 @@ class MapUpdater {
   /// trip is over. Then nobody has to be told that there is one.
   Future<bool> takesCareOf(Region region) async => _wants(region) && await isFree();
 
+  /// Names what there is to get of [region]: a newer one, or the rest of one
+  /// whose download was cut off.
+  String? _keyOf(Region region) =>
+      regions.updateKey(region) ?? (regions.isUnfinished(region) ? '${region.id}@rest' : null);
+
   bool _wants(Region region) {
-    final key = regions.updateKey(region);
+    final key = _keyOf(region);
     if (_closed || key == null || !settings.updateMapsOnWifi) return false;
     if (!_left.containsKey(key)) return true;
     final until = _left[key];
     return until != null && !_clock().isBefore(until);
   }
 
-  Region? get _next => regions.loaded ? regions.updatable.where(_wants).firstOrNull : null;
+  Region? get _next => regions.loaded ? [...regions.unfinished, ...regions.updatable].where(_wants).firstOrNull : null;
 
   void _go() => unawaited(_work());
 
@@ -101,24 +107,24 @@ class MapUpdater {
 
   /// Whether to go on with the next one.
   Future<bool> _update(Region region) async {
-    final key = regions.updateKey(region)!;
+    final key = _keyOf(region)!;
     var held = false;
     final watching = Timer.periodic(watch, (_) async {
       if (settings.updateMapsOnWifi && !busy() && await isFree()) return;
       held = true;
-      regions.cancelDownload(region);
+      regions.cancelDownload(region, forNow: true);
     });
     try {
       await regions.download(region);
     } finally {
       watching.cancel();
     }
-    if (regions.updateKey(region) != key) return true; // It is here.
+    if (_keyOf(region) != key) return true; // It is here, or was called off.
     // Without its connection a download fails before anybody has looked.
     if (held || !await isFree()) return false;
     // Stopped by hand, or there is no room for it: trying again by itself
     // would only fill the device up every time.
-    if (regions.updateError(region) case null || noRoom) {
+    if (regions.updateError(region) ?? regions.stateOf(region).error case null || noRoom) {
       _left[key] = null;
     } else {
       _left[key] = _clock().add(_rest(_failures[key] = (_failures[key] ?? 0) + 1));

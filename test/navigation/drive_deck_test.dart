@@ -16,6 +16,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../centre/centre_harness.dart' show loadAppFonts;
+import '../photo.dart';
 import '../routing/router_test.dart' show ne, routerFor, sw, town;
 
 final _now = DateTime.utc(2026, 12, 22, 13);
@@ -34,6 +36,8 @@ Hazard _smoke(double km) => Hazard(
 );
 
 void main() {
+  setUpAll(loadAppFonts);
+
   final plan = routerFor(town()).plan(sw, ne, TravelMode.walk);
   final track = RouteTrack(plan);
 
@@ -205,6 +209,114 @@ void main() {
       expect(find.text('Still there'), findsNothing);
       await tester.tap(find.text('Carry on'));
       expect(seen.votes, [null]);
+      drive.dispose();
+    });
+
+    testWidgets('the speed of a preview is set by the step, and the arrival follows', (tester) async {
+      final drive = DriveController(locator: _StillLocator());
+      final byCar = routerFor(town()).plan(sw, ne, TravelMode.car);
+      drive.start(byCar, source: DriveSource.preview);
+      await show(tester, drive);
+      final road = drive.track!;
+      String said() => tester.widget<Text>(find.textContaining('to go')).data!;
+      final saidBefore = said();
+      final planned = road.totalSeconds, first = road.speedOf(0), began = drive.now;
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.bySemanticsLabel('Slower'));
+        await tester.pump();
+      }
+      expect(road.speedOf(0), lessThan(first));
+      expect(road.totalSeconds, greaterThan(planned));
+      expect(drive.progress!.remaining.inSeconds, closeTo(road.totalSeconds, 2));
+      expect(drive.now.difference(began).inSeconds.abs(), lessThan(2), reason: 'the clock does not jump');
+      expect(road.speeds.keys, [0]);
+      expect(said(), isNot(saidBefore), reason: 'the card says when you are there now');
+      expect(said(), contains('later than planned'));
+      expect(drive.sooner.inSeconds, closeTo(planned - road.totalSeconds, 2));
+
+      // Another step, from the list.
+      await tester.tap(find.text('Steps'));
+      await tester.pump();
+      final next = find.textContaining('onto East Ave');
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await tester.pump();
+      expect(find.textContaining('Later: '), findsOneWidget);
+      final slow = road.totalSeconds;
+      final hold = await tester.startGesture(tester.getCenter(find.bySemanticsLabel('Faster')));
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 110));
+      }
+      await hold.up();
+      await tester.pump();
+      expect(road.speeds, hasLength(2));
+      expect(road.speeds.values.last * 3.6, greaterThan(50), reason: 'a hold is many presses');
+      expect(road.totalSeconds, lessThan(slow));
+      await photo(tester, 'speed-steps');
+
+      final same = find.textContaining('on every step');
+      await tester.scrollUntilVisible(same, -60, scrollable: find.byType(Scrollable).last);
+      await tester.tap(same);
+      await tester.pump();
+      expect(road.speeds.values.toSet(), hasLength(1));
+      await tester.tap(find.text('Speeds as planned'));
+      await tester.pump();
+      expect(road.speeds, isEmpty);
+      expect(road.totalSeconds, planned);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5)); // The camera is back from the step that was tapped.
+      expect(said(), isNot(contains('than planned')));
+      drive.dispose();
+    });
+
+    for (final (name, size, letters) in [
+      ('phone', const Size(400, 860), 1.0),
+      ('small', const Size(360, 640), 1.3),
+      ('wide', const Size(1280, 760), 1.0),
+    ]) {
+      testWidgets('the speed fits: $name', (tester) async {
+        final drive = DriveController(locator: _StillLocator())
+          ..start(routerFor(town()).plan(sw, ne, TravelMode.car), source: DriveSource.preview);
+        await show(tester, drive);
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await photo(tester, 'speed-$name');
+        await tester.tap(find.text('Steps'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await photo(tester, 'speed-$name-steps');
+        await tester.ensureVisible(find.bySemanticsLabel('Faster'));
+        await tester.pump();
+        expect(find.bySemanticsLabel('Faster').hitTestable(), findsOneWidget);
+        final road = find.descendant(of: find.byType(SpeedRow), matching: find.byType(Text)).first;
+        expect(tester.getSize(road).width, greaterThan(100), reason: 'the name of the road can be read');
+        drive.dispose();
+      });
+    }
+
+    testWidgets('a real drive has no speed to set', (tester) async {
+      final drive = DriveController(locator: _StillLocator())..start(plan);
+      await tester.pump();
+      await show(tester, drive);
+      expect(find.byType(SpeedRow), findsNothing);
+      drive.setSpeed(50);
+      expect(drive.track!.speeds, isEmpty);
+
+      // Nor does it take over what was tried in a preview before.
+      final usual = drive.track!.totalSeconds;
+      drive
+        ..start(plan, source: DriveSource.preview)
+        ..setSpeed(4);
+      expect(drive.track!.totalSeconds, lessThan(usual));
+      drive.start(plan);
+      await tester.pump();
+      expect(drive.track!.totalSeconds, usual);
+      expect(drive.track!.speeds, isEmpty);
+      expect(drive.sooner, Duration.zero);
       drive.dispose();
     });
 
