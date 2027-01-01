@@ -15,6 +15,7 @@ import 'lanes.dart';
 import 'road_kinds.dart';
 import 'road_signs.dart';
 import 'turn_rules.dart';
+import '../voice/sayable.dart';
 
 /// Mode bits on an edge. Must match `tool/build_routing.py`.
 abstract final class ModeBits {
@@ -194,6 +195,14 @@ class RoutingGraph {
   LatLng vertex(int v) => LatLng(vertexLat[v] / 1e6, vertexLon[v] / 1e6);
 
   String? nameOf(int edge) => edgeName[edge] == 0 ? null : names[edgeName[edge] - 1];
+
+  /// The same as the voice can say it: its English name, if the one on the
+  /// sign is in another alphabet. Null when it has none.
+  String? spokenNameOf(int edge) {
+    final name = nameOf(edge);
+    if (name == null) return null;
+    return sayable(name) ?? otherNames[edgeName[edge] - 1]?.map(sayable).nonNulls.firstOrNull;
+  }
 
   RoadClass classOf(int edge) => RoadClass.values[edgeClass[edge]];
 

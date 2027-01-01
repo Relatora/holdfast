@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import '../links/geo_link.dart';
 import '../voice/cues.dart' show DriveSound;
 import '../voice/drive_voice.dart' show spokenDistance;
+import '../voice/sayable.dart';
 import 'car_link.dart';
 import 'car_places.dart';
 
@@ -206,7 +207,7 @@ class CarVoice {
   String _aboutTrip(String act) {
     final scene = host.scene(), progress = scene.progress;
     if (progress == null || scene.track == null) return _noTrip;
-    final to = scene.destination.isEmpty ? 'the end' : scene.destination;
+    final to = sayable(scene.destination) ?? 'the end';
     switch (act) {
       case 'query_destination':
         return 'You are going to $to.';
@@ -216,7 +217,7 @@ class CarVoice {
         return 'You get to $to at ${clock(scene.now.add(progress.remaining))}, in ${spokenTime(progress.remaining)}.';
     }
     final next = progress.next;
-    return next == null ? 'No more turns.' : 'In ${spokenDistance(progress.toNextMeters)}: ${next.step.instruction}.';
+    return next == null ? 'No more turns.' : 'In ${spokenDistance(progress.toNextMeters)}: ${next.step.spoken}.';
   }
 
   /// The kind of hazard that is meant (its name in [HazardType]), or null when

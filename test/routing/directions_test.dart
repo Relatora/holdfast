@@ -268,7 +268,7 @@ void main() {
       final d = await trip();
       await d.useMyLocation(false);
       await d.swapEnds();
-      expect(d.destinationLabel, 'The map centre');
+      expect(d.destinationLabel, 'A spot on the map');
       await d.swapEnds();
       expect((d.start, d.fromMyLocation, d.origin), (null, false, sw));
       await d.swapEnds();
@@ -387,7 +387,7 @@ void main() {
       final d = await trip();
       await d.useMyLocation(false);
       await move(d, 0, 1);
-      expect((order(d), d.goesHome), ('The dam, The map centre, The mill', false));
+      expect((order(d), d.goesHome), ('The dam, A spot on the map, The mill', false));
       await move(d, 1, 0);
       expect((d.start, d.fromMyLocation, d.origin), (null, false, nw));
     });

@@ -128,7 +128,7 @@ void main() {
     expect(order(), ['Home', 'My location', 'Shop']);
     await tester.tap(find.widgetWithText(DeckButton, 'Done'));
     await tester.pumpAndSettle();
-    expect(find.text('From Home. Go works once you are there.'), findsOneWidget);
+    expect(find.text('From Home'), findsOneWidget);
     expect(find.byTooltip('Swap start and destination'), findsOneWidget);
   });
 

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../voice/sayable.dart';
 import 'router.dart';
 
 /// Somewhere a trip goes: a stop on the way, or the end of it.
@@ -44,7 +45,7 @@ RoutePlan joinParts(List<RoutePlan> parts, List<String> calls) {
       ..add(
         last.withSteps([
           ...last.steps.take(last.steps.length - 1),
-          RouteStep(instruction: 'Stop at ${calls[i]}', meters: end.meters, turn: end.turn, at: end.at),
+          RouteStep(instruction: 'Stop at ${calls[i]}', spoken: 'Stop at ${sayable(calls[i]) ?? 'the next place'}', meters: end.meters, turn: end.turn, at: end.at),
         ]),
       );
     stops.add(RouteStop(calls[i], legs.length));

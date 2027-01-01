@@ -68,7 +68,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2200);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
-    for (final (here, goEnabled) in [(sw, true), (null, false)]) {
+    for (final (here, canGo) in [(sw, true), (null, false)]) {
       final d = Directions(loadPack: (_) async => town().build(), mapCenter: () => sw, locate: () async => here);
       await tester.runAsync(() => d.open(to: ne, label: 'NE corner', regionId: 'town', avoid: const []));
       var went = false, previewed = false;
@@ -86,12 +86,13 @@ void main() {
         ),
       );
       await tester.tap(find.text('Go'));
-      await tester.tap(find.text('Preview'));
-      expect(went, goEnabled);
+      await tester.pumpAndSettle();
+      expect(went, canGo);
+      // Pressed for a trip from somewhere else, it says why, and what works.
+      expect(find.textContaining('this trip starts somewhere else'), canGo ? findsNothing : findsOneWidget);
+      await tester.tap(find.text('Preview').last);
       expect(previewed, isTrue);
       expect(find.textContaining('arrive'), findsOneWidget);
-      // Greyed out, Go says what it needs, in words.
-      expect(find.textContaining('Go needs my location'), goEnabled ? findsNothing : findsOneWidget);
     }
   });
 
