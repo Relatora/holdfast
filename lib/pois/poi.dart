@@ -91,6 +91,10 @@ class Poi {
   /// What to show as a title: the name, else the brand, else what it is.
   String get title => name.isNotEmpty ? name : (tags['brand'] ?? (category == PoiCategory.parking || category == PoiCategory.lodging || isHospital ? kind : category.label));
 
+  /// What it is called in English, when that is another name than [title]. Only
+  /// maps built since 0.68 say so.
+  String? get english => tags['name:en'];
+
   /// A clinic for animals. Maps downloaded before 0.18 don't say so, and put
   /// it among the clinics for people, so there the name decides.
   bool get forAnimals =>

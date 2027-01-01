@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../routing/pack_builder.dart';
 import '../areas/area_fakes.dart';
 
 /// Made by the map server: `server/osm/address_test.go` says what is in it,
@@ -98,6 +99,27 @@ void main() {
     expect(await finder.streets('10 Oak Street', near: _near, map: null), isEmpty);
     files.addressesIn = 'test/placement/gone.bin';
     expect(await titles('10 Oak Street'), isEmpty);
+  });
+
+  test('a house is found by the other name of its street', () async {
+    final pack = PackBuilder();
+    pack
+      ..edge(pack.vertex(43, -82), pack.vertex(43.002, -82), name: 'Oak Street')
+      ..english['Oak Street'] = ['Eichenallee'];
+    const map = Region(
+      id: 'elmford', name: 'Elmford', level: RegionLevel.city,
+      west: -83, south: 42, east: -81, north: 44, approxBytes: 1000,
+    );
+    final files = FakeFiles()
+      ..addressesIn = 'test/placement/elmford.addresses.bin'
+      ..addresses.add('elmford');
+    final client = MockClient((ask) async =>
+        ask.url.path.endsWith('elmford.routing.bin') ? http.Response.bytes(pack.build(), 200) : http.Response('', 503));
+    final finder = AddressFinder(regions: RegionStore(files: files, client: client), client: client);
+    Future<List<AddressResult>> ask(String query) => finder.streets(query, near: _near, map: map);
+    expect((await ask('10 Eichenallee')).first.title, '10 Oak Street');
+    expect((await ask('10 Oak Street')).first.title, '10 Oak Street');
+    expect((await ask('9999 Eichenallee')).single.isStreet, isTrue, reason: 'no such house');
   });
 
   test('a file that is broken, gone or newer costs only its own houses', () {

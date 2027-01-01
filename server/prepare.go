@@ -445,6 +445,12 @@ func wantsCells(region CatalogRegion) bool {
 // sees an update of a few megabytes.
 var streetsSince = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// namesSince is when the streets and places of squares began to have their
+// English names. Squares made before are made again when somebody asks for them.
+// Hosted cities get the names when their maps are renewed: most are in countries
+// that write in one alphabet, and a download for that alone isn't worth it.
+var namesSince = time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC)
+
 // streetsOutdated tells whether a hosted region's streets are from before that.
 // Without country files the new ones would know no more.
 func (p *Preparer) streetsOutdated(region CatalogRegion) bool {

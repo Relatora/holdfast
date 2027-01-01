@@ -20,6 +20,7 @@ import 'package:latlong2/latlong.dart';
 import '../pois/poi.dart';
 import 'address_book.dart';
 import 'address_search.dart';
+import 'letters.dart';
 import 'pack_reader.dart';
 import 'typed_address.dart';
 
@@ -123,7 +124,7 @@ List<FoundPlace> withBusinesses(
     if (businesses.isEmpty || poi.isKind(words)) {
       first.add(place); // As the places list has put them.
     } else {
-      others.add((place: place, score: _score(place.meters, wanted.fit(poi.title))));
+      others.add((place: place, score: _score(place.meters, math.min(wanted.fit(poi.title), wanted.fit(poi.english ?? '')))));
     }
   }
   final named = <String, List<Poi>>{};
@@ -317,7 +318,7 @@ class _Wanted {
   /// Which terms are in [text]: those that are a word of it, and those that
   /// only begin one.
   ({int whole, int begun}) inText(String text) {
-    final folded = _fold(text), ascii = folded.length == text.length && !_beyondAscii.hasMatch(text);
+    final folded = _fold(text), ascii = folded.length == text.length && !beyondAscii.hasMatch(text);
     var whole = 0, begun = 0;
     for (final (i, term) in terms.indexed) {
       switch (term.inText(folded, ascii: ascii)) {
@@ -371,13 +372,8 @@ class _Wanted {
       folded.split(_between).where((w) => w.isNotEmpty && !_filler.contains(w)).length <= terms.length;
 }
 
-final _beyondAscii = RegExp(r'[^\x00-\x7f]');
-
 /// Lower case, without accents or apostrophes: "McDonald’s" is "mcdonalds".
-String _fold(String text) {
-  final lower = text.toLowerCase().replaceAll(_apostrophe, '');
-  return _beyondAscii.hasMatch(lower) ? withoutAccents(lower) : lower;
-}
+String _fold(String text) => searchable(text.replaceAll(_apostrophe, ''));
 
 final _apostrophe = RegExp("['’‘`]");
 
@@ -405,6 +401,8 @@ class _Term {
     var best = _find(word, text);
     if (best < 2 && _spelled != word) best = math.max(best, _find(_spelled, text));
     if (best < 2 && !ascii && _umlauts != word) best = math.max(best, _find(_umlauts, text));
+    // "el", typed so far, is also the one of "El Pollo": see [searchable].
+    if (best < 2 && word == 'el' && _find('al', text) == 2) best = 2;
     if (best < 2 && _plural != null && _find(_plural, text) == 2) best = 2;
     return best;
   }

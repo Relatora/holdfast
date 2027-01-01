@@ -313,10 +313,12 @@ func (n *Network) Within(area Box) []byte {
 //	                                                    # from the one before
 //
 // Both can go on with more parts, each its number, its length in bytes and its
-// content: the forbidden turns (see turn.go) and the lanes (see lane.go).
+// content: the forbidden turns (see turn.go), the lanes (see lane.go) and, always
+// last, the English names (see english.go).
 type pack struct {
 	names    []string
 	nameOf   map[string]uint64
+	english  map[uint64][]string
 	vertices []uint32
 	vertexOf map[uint32]uint64
 	count    uint64 // of edges
@@ -328,7 +330,7 @@ type pack struct {
 }
 
 func newPack() *pack {
-	return &pack{nameOf: map[string]uint64{}, vertexOf: map[uint32]uint64{}}
+	return &pack{nameOf: map[string]uint64{}, english: map[uint64][]string{}, vertexOf: map[uint32]uint64{}}
 }
 
 func (p *pack) vertex(node uint32) uint64 {
@@ -353,6 +355,7 @@ func (p *pack) add(n *Network, e edge, turns []turn) {
 			name = uint64(len(p.names))
 			p.nameOf[r.name] = name
 		}
+		p.called(name, r.english)
 	}
 	from, to := e.nodes[0], e.nodes[len(e.nodes)-1]
 	p.shape = n.simplify(e.nodes, p.shape[:0])
@@ -413,6 +416,11 @@ func (p *pack) encode(n *Network, shared []bool) []byte {
 	}
 	if part := p.lanesPart(); part != nil {
 		w.uint(partLanes)
+		w.uint(uint64(len(part)))
+		w = append(w, part...)
+	}
+	if part := p.englishPart(); part != nil {
+		w.uint(partEnglish)
 		w.uint(uint64(len(part)))
 		w = append(w, part...)
 	}

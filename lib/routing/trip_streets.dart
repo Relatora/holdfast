@@ -229,7 +229,7 @@ RoutingGraph streetsNamed(
     final names = Uint8List(pack.names.length + 1);
     var any = false;
     for (final (i, name) in pack.names.indexed) {
-      if (wanted(name)) {
+      if (wanted(name) || (pack.otherNames[i]?.any(wanted) ?? false)) {
         names[i + 1] = 1;
         any = true;
       }
@@ -297,6 +297,7 @@ class _Pack {
     final r = this.r = PackReader(bytes);
     version = r.header();
     names = List.generate(r.uint(), (_) => r.text());
+    otherNames = PackReader.englishNames(bytes);
     final count = r.uint();
     lat = Int32List(count);
     lon = Int32List(count);
@@ -320,6 +321,7 @@ class _Pack {
   late final int _at;
   late final int version;
   late final List<String> names;
+  late final Map<int, List<String>> otherNames;
   late final Int32List lat, lon;
 }
 
@@ -335,6 +337,7 @@ class _Joined {
   final modes = _Bytes(), cls = _Bytes(), speed = _Bytes();
   final names = <String>[];
   final _nameOf = <String, int>{};
+  final otherNames = <int, List<String>>{};
   final stations = <Station>[];
   final turns = <TurnNote>[];
   final lanes = <int, Lanes>{};
@@ -373,6 +376,10 @@ class _Joined {
           names.add(text);
           return names.length;
         });
+        for (final other in pack.otherNames[called - 1] ?? const <String>[]) {
+          final known = otherNames[nameHere[called] - 1] ??= [];
+          if (!known.contains(other)) known.add(other);
+        }
       }
       name.add(nameHere[called]);
       shapeStart.add(shapeLat.length);
@@ -409,6 +416,7 @@ class _Joined {
 
   RoutingGraph graph() => RoutingGraph(
     names: names,
+    otherNames: otherNames,
     vertexLat: lat.take(),
     vertexLon: lon.take(),
     edgeFrom: from.take(),

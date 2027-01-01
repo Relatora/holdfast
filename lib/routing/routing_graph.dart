@@ -117,12 +117,18 @@ class RoutingGraph {
     required this.stations,
     this.turnNotes = const [],
     this.lanes = const {},
+    this.otherNames = const {},
   }) {
     _buildAdjacency();
   }
 
   /// Street names; an edge's [edgeName] is an index into this plus one.
   final List<String> names;
+
+  /// What the streets in [names] are called in English, by their place in that
+  /// list. Only those that are called something else, and where somebody has
+  /// written it down.
+  final Map<int, List<String>> otherNames;
 
   /// Vertex positions in micro-degrees.
   final Int32List vertexLat, vertexLon;
@@ -305,6 +311,7 @@ class RoutingGraph {
       stations: stations,
       turnNotes: turns,
       lanes: lanes,
+      otherNames: PackReader.englishNames(bytes),
     );
   }
 }
@@ -353,6 +360,28 @@ class PackReader {
   Map<int, int> joins() {
     var vertex = 0, node = 0;
     return {for (var left = uint(); left > 0; left--) vertex += uint(): node += sint()};
+  }
+
+  static const _englishMark = 'HFEN';
+
+  /// What the street names of a pack are in English, by their place in its list
+  /// of names. They are read from its end, so that a search needn't go through
+  /// all the streets first. See server/osm/english.go.
+  static Map<int, List<String>> englishNames(Uint8List bytes) {
+    final end = bytes.length - 8;
+    if (end < 0) return const {};
+    for (var i = 0; i < 4; i++) {
+      if (bytes[end + 4 + i] != _englishMark.codeUnitAt(i)) return const {};
+    }
+    final length = bytes[end] + bytes[end + 1] * 0x100 + bytes[end + 2] * 0x10000 + bytes[end + 3] * 0x1000000;
+    if (length > end) throw const RoutingFormatException('Routing pack is truncated');
+    final r = PackReader(bytes)..offset = end - length;
+    final names = <int, List<String>>{};
+    var name = 0;
+    while (r.offset < end) {
+      (names[name += r.uint()] ??= []).add(r.text());
+    }
+    return names;
   }
 
   /// Passes over [count] numbers.

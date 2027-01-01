@@ -20,6 +20,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../pois/poi.dart';
 import '../routing/routing_graph.dart';
+import 'letters.dart';
 import 'typed_address.dart';
 
 /// Where a result came from, which the list shows.
@@ -216,18 +217,6 @@ String plainLetters(String word) => withoutAccents(word)
     .replaceAll('oe', 'o')
     .replaceAll('ue', 'u');
 
-/// [word], in lower case, with plain letters for those with an accent.
-String withoutAccents(String word) {
-  const from = 'àáâãäåāăąçćčďèéêëēėęěğìíîïīįıłñńňòóôõöøōőŕřśšşșťțùúûüūůűųýÿźžż';
-  const to = 'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrssssttuuuuuuuuyyzzz';
-  final plain = StringBuffer();
-  for (final letter in word.split('')) {
-    final at = from.indexOf(letter);
-    plain.write(at >= 0 ? to[at] : letter);
-  }
-  return '$plain';
-}
-
 /// Street-name words people abbreviate, both ways round: "st" and
 /// "street" match each other.
 const _abbreviations = {
@@ -263,15 +252,20 @@ bool isStreetWord(String word) => _abbreviations.containsKey(word) || _abbreviat
 
 /// Lower case, no punctuation, abbreviations spelled out, so "Main St."
 /// and "main street" are the same words.
-List<String> normalizeWords(String text) => [
-      for (final word in text.toLowerCase().replaceAll(RegExp(r"[^\p{L}\p{N}\s]", unicode: true), ' ').split(RegExp(r'\s+')))
-        if (word.isNotEmpty) _abbreviations[word] ?? word,
-    ];
+List<String> normalizeWords(String text) {
+  final words = [for (final word in wordsOf(plainArabic(text.toLowerCase()))) _abbreviations[word] ?? word];
+  // "El Haram" and "Al Haram" are one street. As the last word it may be the
+  // start of "Elm": see [wordsMatch].
+  for (var i = 0; i < words.length - 1; i++) {
+    if (words[i] == 'el') words[i] = 'al';
+  }
+  return words;
+}
 
 /// True when every query word starts a word of [name], in any order:
 /// "main" finds "Main Street", "2nd ave" finds "2nd Avenue".
 bool wordsMatch(List<String> query, List<String> name) =>
-    query.isNotEmpty && query.every((q) => name.any((w) => w.startsWith(q)));
+    query.isNotEmpty && query.every((q) => name.any((w) => w.startsWith(q) || q == 'el' && w == 'al'));
 
 /// The street names of one region's routing pack, with where each street
 /// runs, for street and crossing lookups.
@@ -282,7 +276,10 @@ class StreetIndex {
       if (id == 0) continue;
       (_edgesByName[id - 1] ??= []).add(e);
     }
-    _words = [for (final name in graph.names) normalizeWords(name)];
+    _words = [
+      for (final (n, name) in graph.names.indexed)
+        [normalizeWords(name), for (final other in graph.otherNames[n] ?? const <String>[]) normalizeWords(other)],
+    ];
   }
 
   final RoutingGraph graph;
@@ -317,7 +314,9 @@ class StreetIndex {
   ];
 
   final _edgesByName = <int, List<int>>{};
-  late final List<List<String>> _words;
+
+  /// The words of every name, and after them those of its names in English.
+  late final List<List<List<String>>> _words;
 
   /// Streets whose name matches [query], each placed at its point nearest
   /// [near] (a long road is found where you're looking, not at one end). Two
@@ -338,15 +337,15 @@ class StreetIndex {
     final hits = <({int name, double meters, LatLng point})>[];
     for (var n = 0; n < graph.names.length; n++) {
       final edges = _edgesByName[n];
-      if (edges == null || !_isCalled(_words[n], wanted)) continue;
+      if (edges == null || !_words[n].any((name) => _isCalled(name, wanted))) continue;
       for (final (point, meters) in _eachStreet(edges, near, limit)) {
         hits.add((name: n, meters: meters, point: point));
       }
     }
+    bool isExact(int n) => _words[n].any((name) => name.join(' ') == words.join(' '));
     // Exact names first, then the nearest.
     hits.sort((a, b) {
-      final exact = (_words[b.name].join(' ') == words.join(' ') ? 1 : 0) -
-          (_words[a.name].join(' ') == words.join(' ') ? 1 : 0);
+      final exact = (isExact(b.name) ? 1 : 0) - (isExact(a.name) ? 1 : 0);
       return exact != 0 ? exact : a.meters.compareTo(b.meters);
     });
     final subtitle = switch (TypedAddress(query).number) {
@@ -358,7 +357,7 @@ class StreetIndex {
       for (final h in hits.take(limit))
         AddressResult(
           title: graph.names[h.name],
-          subtitle: subtitle,
+          subtitle: [?_english(h.name), subtitle].join(' · '),
           point: h.point,
           source: AddressSource.street,
           isStreet: true,
@@ -372,9 +371,9 @@ class StreetIndex {
     final parts = _crossed(query);
     if (parts.length != 2 || parts.any((p) => p.trim().isEmpty)) return const [];
     final a = normalizeWords(parts[0]), b = normalizeWords(parts[1]);
-    final namesA = [for (var n = 0; n < graph.names.length; n++) if (wordsMatch(a, _words[n])) n];
-    final namesB = [for (var n = 0; n < graph.names.length; n++) if (wordsMatch(b, _words[n])) n];
-    final results = <({String title, LatLng point, double meters})>[];
+    final namesA = [for (var n = 0; n < graph.names.length; n++) if (_words[n].any((name) => wordsMatch(a, name))) n];
+    final namesB = [for (var n = 0; n < graph.names.length; n++) if (_words[n].any((name) => wordsMatch(b, name))) n];
+    final results = <({String title, String? english, LatLng point, double meters})>[];
     for (final na in namesA) {
       final vertices = <int>{
         for (final e in _edgesByName[na] ?? const <int>[]) ...[graph.edgeFrom[e], graph.edgeTo[e]],
@@ -395,16 +394,25 @@ class StreetIndex {
           }
         }
         if (best != null) {
-          results.add((title: '${graph.names[na]} & ${graph.names[nb]}', point: graph.vertex(best), meters: bestMeters));
+          results.add((
+            title: '${graph.names[na]} & ${graph.names[nb]}',
+            english: _english(na) == null && _english(nb) == null
+                ? null
+                : '${_english(na) ?? graph.names[na]} & ${_english(nb) ?? graph.names[nb]}',
+            point: graph.vertex(best), meters: bestMeters,
+          ));
         }
       }
     }
     results.sort((x, y) => x.meters.compareTo(y.meters));
     return [
       for (final r in results.take(limit))
-        AddressResult(title: r.title, subtitle: 'Crossing on your map', point: r.point, source: AddressSource.crossing),
+        AddressResult(title: r.title, subtitle: [?r.english, 'Crossing on your map'].join(' · '), point: r.point, source: AddressSource.crossing),
     ];
   }
+
+  /// What the street name [n] is in English, when the map has that too.
+  String? _english(int n) => graph.otherNames[n]?.first;
 
   /// How far apart two pieces of road of one name are two streets.
   static const _apart = 3000.0;
@@ -456,14 +464,14 @@ List<AddressResult> placeResults(Iterable<Poi> pois, String query, {required Lat
   if (words.isEmpty) return const [];
   final hits = <({Poi poi, double meters})>[
     for (final poi in pois)
-      if (wordsMatch(words, normalizeWords('${poi.title} ${poi.address ?? ''}')))
+      if (wordsMatch(words, normalizeWords('${poi.title} ${poi.english ?? ''} ${poi.address ?? ''}')))
         (poi: poi, meters: distanceMeters(near.latitude, near.longitude, poi.latitude, poi.longitude)),
   ]..sort((a, b) => a.meters.compareTo(b.meters));
   return [
     for (final h in hits.take(limit))
       AddressResult(
         title: h.poi.title,
-        subtitle: h.poi.address ?? h.poi.kind,
+        subtitle: [?h.poi.english, h.poi.address ?? h.poi.kind].join(' · '),
         point: LatLng(h.poi.latitude, h.poi.longitude),
         source: AddressSource.place,
       ),

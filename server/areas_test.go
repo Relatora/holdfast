@@ -192,7 +192,7 @@ func TestSquaresFromBeforeLanesGetNewStreets(t *testing.T) {
 	id := osm.SquaresAround(35.68, 139.76, 25)[0].ID()
 	tiles, streets := filepath.Join(f.dir, id+".pmtiles"), filepath.Join(f.dir, id+".routing.bin")
 	mapped, _ := os.Stat(tiles)
-	before := streetsSince.Add(-time.Hour)
+	before := namesSince.Add(-time.Hour)
 	if err := os.Chtimes(streets, before, before); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestSquaresFromBeforeLanesGetNewStreets(t *testing.T) {
 			t.Errorf("while renewing: %+v, %v", s, err)
 		}
 		info, err := os.Stat(streets)
-		return err == nil && !info.ModTime().Before(streetsSince)
+		return err == nil && !info.ModTime().Before(namesSince)
 	})
 	if info, _ := os.Stat(tiles); !info.ModTime().Equal(mapped.ModTime()) {
 		t.Error("the map was made again for its streets")

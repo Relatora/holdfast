@@ -97,8 +97,13 @@ class AddressFinder {
   /// [near] first. The street names of a city are read once.
   Future<List<AddressResult>> streets(String query, {required LatLng near, required Region? map}) async {
     if (map == null) return const [];
-    final (doors, house) = await _doors(query, near, map);
-    final streets = await _streetsCalled(query, near, map, house);
+    var (doors, house) = await _doors(query, near, map);
+    var streets = await _streetsCalled(query, near, map, house);
+    if (house == HouseNumber.missing) {
+      // House numbers are listed under the local name of their street only.
+      doors = await _doorsByLocalName(query, streets, near, map);
+      if (doors.isNotEmpty) streets = await _streetsCalled(query, near, map, HouseNumber.found);
+    }
     if (!_ownFirst || TypedAddress(query).saysWhere) return [...doors, ...streets];
     return [
       ...doors,
@@ -111,6 +116,22 @@ class AddressFinder {
   /// streets of a map take long to read, and the search keeps one map's.
   Future<List<AddressResult>> doors(String query, {required LatLng near, required Region map}) async =>
       (await _doors(query, near, map)).$1;
+
+  /// The doors for a [query] with the other name of one of [streets], such as
+  /// "12 Talaat Harb Street".
+  Future<List<AddressResult>> _doorsByLocalName(String query, List<AddressResult> streets, LatLng near, Region map) async {
+    final address = TypedAddress(query);
+    if (address.number == null) return const [];
+    final names = {
+      for (final hit in streets)
+        if (hit.isStreet && !address.streetNames.any((n) => wordsMatch(normalizeWords(n.words), normalizeWords(hit.title)))) hit.title,
+    };
+    for (final name in names.take(3)) {
+      final (doors, _) = await _doors('${address.number} $name', near, map);
+      if (doors.isNotEmpty) return doors;
+    }
+    return const [];
+  }
 
   /// The doors of [map] that [query] can mean.
   Future<(List<AddressResult>, HouseNumber)> _doors(String query, LatLng near, Region map) async {
